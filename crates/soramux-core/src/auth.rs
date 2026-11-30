@@ -1,0 +1,75 @@
+//! Scoped agent session token claims and RPC authorization rules
+//! (docs/SPEC.md §6.3, docs/standards/agent-prompt-template.md).
+//!
+//! Pure data and policy only; cryptographic signing/verification lives in `soramux-transport`.
+
+/// Claims carried inside a short-lived `SORAMUX_SESSION_TOKEN`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionTokenClaims {
+    /// Cluster hosting the session.
+    pub cluster_id: String,
+    /// Session UUIDv7 this token is scoped to.
+    pub session_id: String,
+    /// Optional project id the session belongs to (scopes worktree RPCs).
+    pub project_id: Option<String>,
+    /// Expiration timestamp in Unix milliseconds.
+    pub expires_unix_ms: i64,
+}
+
+/// ConnectRPC procedures allowed for a scoped agent token (docs/standards/agent-prompt-template.md).
+const AGENT_ALLOWED_PROCEDURES: &[&str] = &[
+    "/soramux.v1.CoordinationService/AskHuman",
+    "/soramux.v1.CoordinationService/SendMessage",
+    "/soramux.v1.CoordinationService/ListMessages",
+    "/soramux.v1.CoordinationService/DelegateTask",
+    "/soramux.v1.CoordinationService/ReportTaskStatus",
+    "/soramux.v1.WorkspaceService/AnalyzeWorktrees",
+    "/soramux.v1.WorkspaceService/PruneWorktrees",
+    "/soramux.v1.WorkspaceService/LockWorktree",
+    "/soramux.v1.WorkspaceService/UnlockWorktree",
+    "/soramux.v1.WorkspaceService/ListDirectory",
+    "/soramux.v1.WorkspaceService/ReadFile",
+    "/soramux.v1.WorkspaceService/GetGitDiff",
+    "/soramux.v1.WorkspaceService/GetPrStatus",
+];
+
+/// Returns `true` if `procedure_path` (e.g. `"/soramux.v1.CoordinationService/AskHuman"`)
+/// may be invoked using a scoped agent session token.
+#[must_use]
+pub fn is_procedure_allowed_for_agent(procedure_path: &str) -> bool {
+    AGENT_ALLOWED_PROCEDURES.contains(&procedure_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_coordination_and_scoped_workspace_only() {
+        assert!(is_procedure_allowed_for_agent(
+            "/soramux.v1.CoordinationService/AskHuman"
+        ));
+        assert!(is_procedure_allowed_for_agent(
+            "/soramux.v1.WorkspaceService/AnalyzeWorktrees"
+        ));
+        // Human-only and admin RPCs must be denied.
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.CoordinationService/ResolveAsk"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.CoordinationService/ListPendingAsks"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.WorkspaceService/RegisterProject"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.ClusterService/RegisterPeer"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.AccountService/DeleteAccountProfile"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.SessionService/StopSession"
+        ));
+    }
+}

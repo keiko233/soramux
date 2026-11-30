@@ -66,6 +66,21 @@ uuid_id!(
     AskId,
     "ask"
 );
+uuid_id!(
+    /// A managed git worktree record.
+    WorktreeId,
+    "worktree"
+);
+uuid_id!(
+    /// An inter-agent coordination message.
+    MessageId,
+    "message"
+);
+uuid_id!(
+    /// A task status report.
+    ReportId,
+    "report"
+);
 
 /// Identifies a soramuxd cluster. `"local"` is the implicit default.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]

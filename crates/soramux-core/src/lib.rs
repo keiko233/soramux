@@ -7,8 +7,10 @@
 //! `soramux-runtime`; only `soramux-daemon` wires them together.
 
 pub mod agent;
+pub mod auth;
 pub mod error;
 pub mod ids;
+pub mod prompt;
 pub mod runtime;
 pub mod storage;
 pub mod worktree;

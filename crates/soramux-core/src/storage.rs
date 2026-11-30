@@ -1,12 +1,20 @@
 //! Storage abstractions implemented by `soramux-storage`
-//! (docs/architecture/storage-hybrid.md). Draft shapes.
+//! (docs/architecture/storage-hybrid.md).
+//!
+//! Pure traits and value types only; concrete SQLite (`sqlx`) and `redb`
+//! implementations live in `soramux-storage`.
 
 use std::future::Future;
+
+use crate::proto::{
+    AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AskRequest, AskResolution, ClusterRef,
+    PeerNode, Project, Session, SessionStatus, TaskReport, UsageSummaryResponse, WorktreeInfo,
+};
 
 /// `(seq, encoded DaemonEvent)` pairs, oldest first.
 pub type ReplayBatch = Vec<(u64, Vec<u8>)>;
 
-/// Append-only, seq-ordered event log backing `WatchEvents(after_seq)` replay (redb `events`).
+/// Append-only, seq-ordered event log backing `WatchEvents(after_seq)` replay (`redb` `events_v1`).
 pub trait EventLog: Send + Sync {
     /// Storage error type.
     type Error: std::error::Error + Send + Sync + 'static;
@@ -24,4 +32,466 @@ pub trait EventLog: Send + Sync {
         after_seq: u64,
         limit: usize,
     ) -> impl Future<Output = Result<Option<ReplayBatch>, Self::Error>> + Send;
+
+    /// Returns the latest assigned sequence number, or `0` if the log is empty.
+    fn latest_seq(&self) -> impl Future<Output = Result<u64, Self::Error>> + Send;
+}
+
+/// Bounded raw PTY scrollback snapshots (`redb` `pty_scrollback_v1`, 256 KiB cap).
+pub trait ScrollbackStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Atomically replaces the scrollback snapshot for `session_id` (truncating from the front
+    /// if the bytes exceed the 256 KiB bound).
+    fn write_scrollback(
+        &self,
+        session_id: &str,
+        bytes: &[u8],
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Reads the latest scrollback snapshot for `session_id`, if any.
+    fn read_scrollback(
+        &self,
+        session_id: &str,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send;
+
+    /// Deletes the scrollback snapshot for `session_id`.
+    fn delete_scrollback(
+        &self,
+        session_id: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+/// Cached quota probe envelope persisted in `redb` (`quota_cache_v1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuotaCacheEntry {
+    /// Protobuf-encoded `QuotaSnapshot`.
+    pub encoded_snapshot: Vec<u8>,
+    /// Unix timestamp in milliseconds when the snapshot was fetched.
+    pub fetched_unix_ms: i64,
+    /// Consecutive probe failure count (used for exponential backoff on HTTP 429).
+    pub failure_count: u32,
+    /// Earliest Unix timestamp in milliseconds when the next probe is allowed.
+    pub next_allowed_probe_unix_ms: i64,
+}
+
+/// Hot quota cache store (`redb` `quota_cache_v1`).
+pub trait QuotaCacheStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Fetches a cached quota entry for `profile_id`.
+    fn get_quota_cache(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<Option<QuotaCacheEntry>, Self::Error>> + Send;
+
+    /// Inserts or replaces the cached quota entry for `profile_id`.
+    fn put_quota_cache(
+        &self,
+        profile_id: &str,
+        entry: &QuotaCacheEntry,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Removes the cached quota entry for `profile_id`.
+    fn delete_quota_cache(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+/// Relational record for a registered cluster.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClusterRecord {
+    /// Cluster identity (`"local"` or peer fingerprint/alias).
+    pub cluster_ref: ClusterRef,
+    /// Daemon version string.
+    pub daemon_version: Option<String>,
+    /// Creation timestamp (ms).
+    pub created_unix_ms: i64,
+    /// Last update timestamp (ms).
+    pub updated_unix_ms: i64,
+}
+
+/// Relational store for cluster metadata and federated peers.
+pub trait ClusterStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts or updates a cluster record.
+    fn upsert_cluster(
+        &self,
+        record: &ClusterRecord,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches a cluster record by id.
+    fn get_cluster(
+        &self,
+        cluster_id: &str,
+    ) -> impl Future<Output = Result<Option<ClusterRecord>, Self::Error>> + Send;
+
+    /// Inserts or updates a peer node.
+    fn upsert_peer(
+        &self,
+        peer: &PeerNode,
+        auth_token: Option<&str>,
+        created_unix_ms: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Removes a peer by `cluster_id`. Returns `true` if a row was deleted.
+    fn remove_peer(
+        &self,
+        cluster_id: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Lists all registered peers.
+    fn list_peers(&self) -> impl Future<Output = Result<Vec<PeerNode>, Self::Error>> + Send;
+
+    /// Updates health metrics for an existing peer.
+    fn update_peer_health(
+        &self,
+        cluster_id: &str,
+        online: bool,
+        rtt_ms: u32,
+        last_seen_unix_ms: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+/// Relational store for registered projects.
+pub trait ProjectStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts or updates a project.
+    fn upsert_project(
+        &self,
+        project: &Project,
+        build_cache_mode: Option<&str>,
+        now_unix_ms: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches a project by `project_id`.
+    fn get_project(
+        &self,
+        project_id: &str,
+    ) -> impl Future<Output = Result<Option<Project>, Self::Error>> + Send;
+
+    /// Fetches a project by `(cluster_id, repo_root)`.
+    fn get_project_by_repo_root(
+        &self,
+        cluster_id: &str,
+        repo_root: &str,
+    ) -> impl Future<Output = Result<Option<Project>, Self::Error>> + Send;
+
+    /// Lists all projects for `cluster_id`.
+    fn list_projects(
+        &self,
+        cluster_id: &str,
+    ) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
+}
+
+/// Relational record for a managed git worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeRecord {
+    /// UUIDv7 worktree id.
+    pub worktree_id: String,
+    /// Owning project id.
+    pub project_id: String,
+    /// Normalized slug under `<repo_root>/.worktree/<slug>`.
+    pub slug: String,
+    /// Canonical absolute path.
+    pub path: String,
+    /// Git branch name.
+    pub branch: String,
+    /// Bound session id, if any.
+    pub bound_session_id: Option<String>,
+    /// Whether the worktree is locked against pruning.
+    pub locked: bool,
+    /// Optional lock reason / owner.
+    pub lock_reason: Option<String>,
+    /// Creation timestamp (ms).
+    pub created_unix_ms: i64,
+    /// Last analysis timestamp (ms).
+    pub last_analyzed_unix_ms: Option<i64>,
+    /// Observed disk usage in bytes.
+    pub disk_bytes: u64,
+    /// Observed dirty state.
+    pub is_dirty: bool,
+    /// Observed unmerged commit count.
+    pub unmerged_commits: u32,
+}
+
+impl WorktreeRecord {
+    /// Converts this record to the wire [`WorktreeInfo`] message.
+    #[must_use]
+    pub fn to_proto(&self) -> WorktreeInfo {
+        WorktreeInfo {
+            path: self.path.clone(),
+            branch: self.branch.clone(),
+            bound_session_id: self.bound_session_id.clone().unwrap_or_default(),
+            disk_bytes: self.disk_bytes,
+            is_dirty: self.is_dirty,
+            unmerged_commits: self.unmerged_commits,
+            slug: self.slug.clone(),
+            locked: self.locked,
+            lock_reason: self.lock_reason.clone().unwrap_or_default(),
+            ..Default::default()
+        }
+    }
+}
+
+/// Relational store for managed git worktrees.
+pub trait WorktreeStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts or updates a worktree record.
+    fn upsert_worktree(
+        &self,
+        record: &WorktreeRecord,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches a worktree by `(project_id, slug)`.
+    fn get_worktree_by_slug(
+        &self,
+        project_id: &str,
+        slug: &str,
+    ) -> impl Future<Output = Result<Option<WorktreeRecord>, Self::Error>> + Send;
+
+    /// Fetches a worktree by canonical `path`.
+    fn get_worktree_by_path(
+        &self,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<WorktreeRecord>, Self::Error>> + Send;
+
+    /// Lists all worktrees belonging to `project_id`.
+    fn list_worktrees(
+        &self,
+        project_id: &str,
+    ) -> impl Future<Output = Result<Vec<WorktreeRecord>, Self::Error>> + Send;
+
+    /// Deletes a worktree record by `path`. Returns `true` if a row was deleted.
+    fn delete_worktree_by_path(
+        &self,
+        path: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
+
+/// Relational store for isolated agent account profiles.
+pub trait AccountStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts or updates an account profile.
+    fn upsert_profile(
+        &self,
+        profile: &AccountProfile,
+        updated_unix_ms: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches an account profile by `profile_id`.
+    fn get_profile(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<Option<AccountProfile>, Self::Error>> + Send;
+
+    /// Lists account profiles, optionally filtered by `provider`.
+    fn list_profiles(
+        &self,
+        provider_filter: Option<AgentProvider>,
+    ) -> impl Future<Output = Result<Vec<AccountProfile>, Self::Error>> + Send;
+
+    /// Deletes an account profile by `profile_id`. Returns `true` if deleted.
+    fn delete_profile(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
+
+/// Relational store for agent sessions.
+pub trait SessionStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts or updates a session snapshot.
+    fn upsert_session(
+        &self,
+        session: &Session,
+        failure_reason: Option<&str>,
+        stopped_unix_ms: Option<i64>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches a session by `session_id`.
+    fn get_session(
+        &self,
+        session_id: &str,
+    ) -> impl Future<Output = Result<Option<Session>, Self::Error>> + Send;
+
+    /// Lists sessions, optionally including terminal (`STOPPED`, `COMPLETED`, `FAILED`) ones.
+    fn list_sessions(
+        &self,
+        include_stopped: bool,
+    ) -> impl Future<Output = Result<Vec<Session>, Self::Error>> + Send;
+
+    /// Updates a session's status and timestamps.
+    fn update_session_status(
+        &self,
+        session_id: &str,
+        status: SessionStatus,
+        failure_reason: Option<&str>,
+        updated_unix_ms: i64,
+        stopped_unix_ms: Option<i64>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+/// Page of persisted ACP transcript updates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TranscriptPage {
+    /// Ordered updates with `index > after_index`.
+    pub updates: Vec<AcpUpdate>,
+    /// Next cursor index to pass to `GetTranscript`.
+    pub next_index: u64,
+    /// Whether more items exist beyond this page.
+    pub has_more: bool,
+}
+
+/// Relational store for verbatim ACP transcript items (`transcript_items`).
+pub trait TranscriptStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Persists one ACP transcript update.
+    fn append_transcript(
+        &self,
+        update: &AcpUpdate,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Pages transcript updates with `idx > after_index` (oldest first), capped at `limit`.
+    fn list_transcript_after(
+        &self,
+        session_id: &str,
+        after_index: u64,
+        limit: u32,
+    ) -> impl Future<Output = Result<TranscriptPage, Self::Error>> + Send;
+}
+
+/// Relational store for human-in-the-loop asks (questions, ACP permissions, elicitations).
+pub trait AskStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts a new pending ask.
+    fn insert_ask(
+        &self,
+        ask: &AskRequest,
+        blocking: bool,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches an ask by `ask_id`.
+    fn get_ask(
+        &self,
+        ask_id: &str,
+    ) -> impl Future<Output = Result<Option<AskRequest>, Self::Error>> + Send;
+
+    /// Marks an ask resolved and returns the [`AskResolution`].
+    fn resolve_ask(
+        &self,
+        ask_id: &str,
+        answer: &str,
+        selected_option_id: &str,
+        cancelled: bool,
+        resolved_by_client: &str,
+        resolved_unix_ms: i64,
+    ) -> impl Future<Output = Result<Option<AskResolution>, Self::Error>> + Send;
+
+    /// Lists all unresolved asks, oldest first.
+    fn list_pending_asks(
+        &self,
+    ) -> impl Future<Output = Result<Vec<AskRequest>, Self::Error>> + Send;
+}
+
+/// Relational store for inter-agent coordination messages.
+pub trait MessageStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Persists an agent message.
+    fn insert_message(
+        &self,
+        message: &AgentMessage,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Lists recent messages addressed to or sent by `session_id`, newest last, up to `limit`.
+    fn list_messages(
+        &self,
+        session_id: &str,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<AgentMessage>, Self::Error>> + Send;
+}
+
+/// Relational store for task status reports.
+pub trait TaskReportStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Persists a task report.
+    fn insert_task_report(
+        &self,
+        report: &TaskReport,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Lists task reports for `session_id`, oldest first.
+    fn list_task_reports(
+        &self,
+        session_id: &str,
+    ) -> impl Future<Output = Result<Vec<TaskReport>, Self::Error>> + Send;
+}
+
+/// One token-usage turn row stored in `usage_turns`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsageTurnRecord {
+    /// Provider-unique turn id (idempotent upsert key).
+    pub usage_turn_id: String,
+    /// Agent provider.
+    pub provider: AgentProvider,
+    /// Account profile id.
+    pub profile_id: String,
+    /// Model identifier.
+    pub model: String,
+    /// Uncached input tokens.
+    pub input_tokens: u64,
+    /// Output tokens.
+    pub output_tokens: u64,
+    /// Cache read tokens.
+    pub cache_read_tokens: u64,
+    /// Cache write tokens.
+    pub cache_write_tokens: u64,
+    /// Estimated API cost in USD.
+    pub estimated_api_usd: f64,
+    /// Turn timestamp (ms).
+    pub timestamp_unix_ms: i64,
+    /// Optional origin log path.
+    pub source_path: Option<String>,
+}
+
+/// Relational store for token/cost usage analytics (`usage_turns`).
+pub trait UsageStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Idempotently inserts a usage turn record.
+    fn insert_usage_turn(
+        &self,
+        turn: &UsageTurnRecord,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Aggregates token and cost totals over `[from_unix_ms, to_unix_ms]`, optionally
+    /// filtered to a single `profile_id`.
+    fn summarize_usage(
+        &self,
+        from_unix_ms: i64,
+        to_unix_ms: i64,
+        profile_id: Option<&str>,
+    ) -> impl Future<Output = Result<UsageSummaryResponse, Self::Error>> + Send;
 }

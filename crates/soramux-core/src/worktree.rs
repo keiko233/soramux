@@ -1,8 +1,9 @@
 //! The `.worktree/` standard (docs/SPEC.md §3, docs/architecture/worktree-management.md).
 //!
-//! Pure path/slug logic only; git operations live in `soramux-runtime`.
+//! Pure path/slug/exclude logic only; git operations live in `soramux-runtime`.
 
-use std::path::{Path, PathBuf};
+use std::collections::BTreeSet;
+use std::path::{Component, Path, PathBuf};
 
 use crate::CoreError;
 
@@ -15,7 +16,14 @@ pub const EXCLUDE_LINE: &str = "/.worktree/";
 /// Maximum slug length in bytes.
 pub const MAX_SLUG_LEN: usize = 48;
 
-/// Validates a session slug: `[a-z0-9-]`, no leading/trailing/double `-`, 1..=48 bytes.
+/// Windows reserved device basenames rejected as worktree slugs.
+const RESERVED_SLUGS: &[&str] = &[
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+/// Validates a session slug: `[a-z0-9-]`, no leading/trailing/double `-`, 1..=48 bytes,
+/// not a reserved Windows device name.
 ///
 /// # Errors
 /// Returns [`CoreError::InvalidSlug`] describing the first violated rule.
@@ -36,6 +44,9 @@ pub fn validate_slug(slug: &str) -> Result<(), CoreError> {
     if slug.starts_with('-') || slug.ends_with('-') || slug.contains("--") {
         return Err(invalid("no leading, trailing or repeated '-'"));
     }
+    if RESERVED_SLUGS.contains(&slug) {
+        return Err(invalid("reserved device name"));
+    }
     Ok(())
 }
 
@@ -55,7 +66,49 @@ pub fn slugify(title: &str) -> Option<String> {
         }
     }
     let trimmed = out.trim_end_matches('-');
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    if trimmed.is_empty() || RESERVED_SLUGS.contains(&trimmed) {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
+/// Allocates a collision-free valid slug from `title` (falling back to `session-<id-prefix>`
+/// or `"session"`), appending `-2`, `-3`, … while staying within [`MAX_SLUG_LEN`].
+#[must_use]
+pub fn allocate_slug(title: &str, session_id: &str, existing: &BTreeSet<String>) -> String {
+    let base = slugify(title).unwrap_or_else(|| {
+        let short: String = session_id
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(8)
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        if short.is_empty() {
+            "session".to_owned()
+        } else {
+            format!("session-{short}")
+        }
+    });
+
+    if !existing.contains(&base) {
+        return base;
+    }
+
+    for suffix_num in 2u32.. {
+        let suffix = format!("-{suffix_num}");
+        let max_base = MAX_SLUG_LEN.saturating_sub(suffix.len());
+        let prefix = base[..base.len().min(max_base)].trim_end_matches('-');
+        let candidate = if prefix.is_empty() {
+            format!("s{suffix}")
+        } else {
+            format!("{prefix}{suffix}")
+        };
+        if !existing.contains(&candidate) {
+            return candidate;
+        }
+    }
+    unreachable!("u32 suffix space exhausted")
 }
 
 /// Returns `<repo_root>/.worktree/<slug>` after validating `slug`.
@@ -65,6 +118,51 @@ pub fn slugify(title: &str) -> Option<String> {
 pub fn worktree_path(repo_root: &Path, slug: &str) -> Result<PathBuf, CoreError> {
     validate_slug(slug)?;
     Ok(repo_root.join(WORKTREE_DIR).join(slug))
+}
+
+/// Checks whether `existing` `.git/info/exclude` content already excludes `.worktree/`.
+/// Returns `Some(updated_content)` if an append is needed, or `None` if already excluded.
+#[must_use]
+pub fn ensure_exclude_content(existing: &str) -> Option<String> {
+    let already_present = existing.lines().any(|line| {
+        let trimmed = line.trim();
+        matches!(
+            trimmed,
+            ".worktree" | ".worktree/" | "/.worktree" | "/.worktree/"
+        )
+    });
+    if already_present {
+        return None;
+    }
+
+    let line_ending = if existing.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut out = String::with_capacity(existing.len() + EXCLUDE_LINE.len() + 4);
+    out.push_str(existing);
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push_str(line_ending);
+    }
+    out.push_str(EXCLUDE_LINE);
+    out.push_str(line_ending);
+    Some(out)
+}
+
+/// Pure check that `canonical_candidate` lies inside `canonical_root` with no `..` components.
+///
+/// Callers MUST canonicalize both paths (resolving symlinks) before calling this helper
+/// (docs/SPEC.md §6.5).
+#[must_use]
+pub fn is_confined_path(canonical_root: &Path, canonical_candidate: &Path) -> bool {
+    if canonical_candidate
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return false;
+    }
+    canonical_candidate.starts_with(canonical_root)
 }
 
 #[cfg(test)]
@@ -78,16 +176,65 @@ mod tests {
             Some("fix-pty-resize-windows")
         );
         assert_eq!(slugify("日本語"), None);
+        assert_eq!(slugify("CON"), None);
         assert!(slugify(&"a".repeat(100)).is_some_and(|s| s.len() == MAX_SLUG_LEN));
     }
 
     #[test]
-    fn rejects_path_traversal() {
+    fn rejects_path_traversal_and_reserved_names() {
         assert!(worktree_path(Path::new("/repo"), "../etc").is_err());
         assert!(validate_slug("a--b").is_err());
+        assert!(validate_slug("nul").is_err());
         assert_eq!(
             worktree_path(Path::new("/repo"), "feat-acp").unwrap(),
             PathBuf::from("/repo/.worktree/feat-acp")
         );
+    }
+
+    #[test]
+    fn allocate_slug_handles_collisions_and_truncation() {
+        let mut existing = BTreeSet::new();
+        let long_title = "a".repeat(60);
+        let first = allocate_slug(&long_title, "0193", &existing);
+        assert_eq!(first.len(), MAX_SLUG_LEN);
+        existing.insert(first);
+
+        let second = allocate_slug(&long_title, "0193", &existing);
+        assert!(second.ends_with("-2"));
+        assert!(second.len() <= MAX_SLUG_LEN);
+        assert!(validate_slug(&second).is_ok());
+
+        let fallback = allocate_slug("日本語", "0193abcd-1234", &existing);
+        assert_eq!(fallback, "session-0193abcd");
+    }
+
+    #[test]
+    fn exclude_content_is_idempotent_and_preserves_line_endings() {
+        assert_eq!(ensure_exclude_content(""), Some("/.worktree/\n".to_owned()));
+        assert_eq!(
+            ensure_exclude_content("# header\r\n*.log"),
+            Some("# header\r\n*.log\r\n/.worktree/\r\n".to_owned())
+        );
+        assert_eq!(ensure_exclude_content("# header\n/.worktree/\n"), None);
+        assert_eq!(ensure_exclude_content(".worktree/\n"), None);
+    }
+
+    #[test]
+    fn confined_path_rejects_escapes() {
+        let root = Path::new("/repo/.worktree/feat");
+        assert!(is_confined_path(root, Path::new("/repo/.worktree/feat")));
+        assert!(is_confined_path(
+            root,
+            Path::new("/repo/.worktree/feat/src/main.rs")
+        ));
+        assert!(!is_confined_path(
+            root,
+            Path::new("/repo/.worktree/feat-other/src/main.rs")
+        ));
+        assert!(!is_confined_path(root, Path::new("/etc/passwd")));
+        assert!(!is_confined_path(
+            root,
+            Path::new("/repo/.worktree/feat/../other")
+        ));
     }
 }
