@@ -1,0 +1,745 @@
+//! Command execution against the daemon via `soramux-sdk`.
+
+use std::fmt::Write as _;
+
+use anyhow::{Context as _, bail};
+use serde::Serialize;
+use soramux_sdk::{
+    SdkError, SoramuxClient,
+    v1::{
+        AnalyzeWorktreesRequest, AskHumanRequest, DelegateTaskRequest, ListMessagesRequest,
+        LockWorktreeRequest, PruneWorktreesRequest, ReportTaskStatusRequest, ResolveAskRequest,
+        SendMessageRequest, UnlockWorktreeRequest,
+    },
+};
+
+use crate::ask::ask_and_wait;
+use crate::cli::{
+    AskArgs, AskCommand, Command, DelegateArgs, GlobalOptions, LockArgs, MsgCommand, PruneArgs,
+    ReportArgs, SendArgs, TaskCommand, UnlockArgs, WorktreeCommand,
+};
+use crate::output::format_bytes;
+
+/// Executes one non-MCP command.
+///
+/// # Errors
+/// Returns [`SdkError`] for daemon/RPC failures and `anyhow` errors for local
+/// output failures.
+pub async fn execute(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    command: Command,
+) -> anyhow::Result<()> {
+    match command {
+        Command::Ask(args) => handle_ask(client, options, args).await,
+        Command::Msg(MsgCommand::Send(args)) => handle_send(client, options, args).await,
+        Command::Msg(MsgCommand::List(args)) => {
+            handle_list_messages(client, options, args.limit).await
+        }
+        Command::Task(TaskCommand::Report(args)) => handle_report(client, options, args).await,
+        Command::Delegate(args) => handle_delegate(client, options, args).await,
+        Command::Worktree(WorktreeCommand::List(args)) => {
+            handle_worktree_analyze(client, options, &args.project, false).await
+        }
+        Command::Worktree(WorktreeCommand::Analyze(args)) => {
+            handle_worktree_analyze(client, options, &args.project, true).await
+        }
+        Command::Worktree(WorktreeCommand::Prune(args)) => {
+            handle_worktree_prune(client, options, args).await
+        }
+        Command::Worktree(WorktreeCommand::Lock(args)) => {
+            handle_worktree_lock(client, options, args).await
+        }
+        Command::Worktree(WorktreeCommand::Unlock(args)) => {
+            handle_worktree_unlock(client, options, args).await
+        }
+        Command::Mcp | Command::Acp => bail!("internal dispatch error"),
+    }
+}
+
+async fn handle_ask(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: AskArgs,
+) -> anyhow::Result<()> {
+    if let Some(action) = args.action {
+        return match action {
+            AskCommand::Resolve {
+                ask_id,
+                answer,
+                option_id,
+                cancel,
+            } => handle_resolve(client, options, ask_id, answer, option_id, cancel).await,
+            AskCommand::List => handle_list_asks(client, options).await,
+        };
+    }
+
+    let question = args.question.or(args.question_flag).ok_or_else(|| {
+        SdkError::InvalidArgument("missing question for `soramux ask`".to_owned())
+    })?;
+    let session = options.require_session()?.to_owned();
+    let request = AskHumanRequest {
+        session_id: session,
+        question,
+        suggested_options: args.options,
+        blocking: args.blocking,
+        ..Default::default()
+    };
+
+    if args.blocking {
+        let (ask, resolution) = ask_and_wait(client, request).await?;
+        if options.json {
+            print_json(&serde_json::json!({
+                "ask": ask,
+                "resolution": resolution,
+            }))?;
+        } else {
+            println!("{}", resolution_text(&resolution));
+        }
+    } else {
+        let ask = client.ask_human(request).await?;
+        if options.json {
+            print_json(&ask)?;
+        } else {
+            println!("{}", ask.ask_id);
+        }
+    }
+    Ok(())
+}
+
+fn resolution_text(resolution: &soramux_sdk::v1::AskResolution) -> String {
+    if resolution.cancelled {
+        return "(cancelled)".to_owned();
+    }
+    if !resolution.answer.is_empty() {
+        return resolution.answer.clone();
+    }
+    if !resolution.selected_option_id.is_empty() {
+        return resolution.selected_option_id.clone();
+    }
+    "(no answer)".to_owned()
+}
+
+async fn handle_resolve(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    ask_id: String,
+    answer: Option<String>,
+    option_id: Option<String>,
+    cancel: bool,
+) -> anyhow::Result<()> {
+    let resolution = client
+        .resolve_ask(ResolveAskRequest {
+            ask_id: ask_id.clone(),
+            answer: answer.unwrap_or_default(),
+            selected_option_id: option_id.unwrap_or_default(),
+            cancelled: cancel,
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&resolution)?;
+    } else if cancel {
+        println!("cancelled ask {ask_id}");
+    } else {
+        println!("resolved ask {ask_id}: {}", resolution_text(&resolution));
+    }
+    Ok(())
+}
+
+async fn handle_list_asks(client: &SoramuxClient, options: &GlobalOptions) -> anyhow::Result<()> {
+    let response = client.list_pending_asks().await?;
+    if options.json {
+        print_json(&response)?;
+        return Ok(());
+    }
+    if response.asks.is_empty() {
+        println!("no pending asks");
+        return Ok(());
+    }
+    let rows: Vec<[String; 4]> = response
+        .asks
+        .iter()
+        .map(|ask| {
+            [
+                ask.ask_id.clone(),
+                ask_kind_label(ask.kind.as_known()).to_owned(),
+                ask.session_id.clone(),
+                ask.question.clone(),
+            ]
+        })
+        .collect();
+    print_table(&["ASK", "KIND", "SESSION", "QUESTION"], &rows);
+    Ok(())
+}
+
+fn ask_kind_label(kind: Option<soramux_sdk::v1::AskKind>) -> &'static str {
+    match kind {
+        Some(soramux_sdk::v1::AskKind::Question) => "question",
+        Some(soramux_sdk::v1::AskKind::Permission) => "permission",
+        Some(soramux_sdk::v1::AskKind::Elicitation) => "elicitation",
+        _ => "unspecified",
+    }
+}
+
+async fn handle_send(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: SendArgs,
+) -> anyhow::Result<()> {
+    let from_session = options.require_session()?.to_owned();
+    let to_session = args.recipient().map(str::to_owned).ok_or_else(|| {
+        SdkError::InvalidArgument("missing recipient for `soramux msg send`".to_owned())
+    })?;
+    let body = args.message_body().map(str::to_owned).ok_or_else(|| {
+        SdkError::InvalidArgument("missing body for `soramux msg send`".to_owned())
+    })?;
+    let message = client
+        .send_message(SendMessageRequest {
+            from_session_id: from_session,
+            to_session_id: to_session,
+            to_cluster_id: args.to_cluster.unwrap_or_default(),
+            body,
+            artifact_paths: args.artifacts,
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&message)?;
+    } else {
+        println!("{}", message.message_id);
+    }
+    Ok(())
+}
+
+async fn handle_list_messages(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    limit: u32,
+) -> anyhow::Result<()> {
+    let session = options.require_session()?.to_owned();
+    let response = client
+        .list_messages(ListMessagesRequest {
+            session_id: session,
+            limit,
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&response)?;
+        return Ok(());
+    }
+    if response.messages.is_empty() {
+        println!("no messages");
+        return Ok(());
+    }
+    for message in &response.messages {
+        let from = if message.from_cluster_id.is_empty() {
+            message.from_session_id.clone()
+        } else {
+            format!("{}:{}", message.from_cluster_id, message.from_session_id)
+        };
+        let to = if message.to_cluster_id.is_empty() {
+            message.to_session_id.clone()
+        } else {
+            format!("{}:{}", message.to_cluster_id, message.to_session_id)
+        };
+        println!("[{}] {from} -> {to}: {}", message.unix_ms, message.body);
+        if !message.artifact_paths.is_empty() {
+            println!("  artifacts: {}", message.artifact_paths.join(", "));
+        }
+    }
+    Ok(())
+}
+
+async fn handle_report(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: ReportArgs,
+) -> anyhow::Result<()> {
+    let session = options.require_session()?.to_owned();
+    let state = args.task_state().ok_or_else(|| {
+        SdkError::InvalidArgument("missing state for `soramux task report`".to_owned())
+    })?;
+    let summary = args.task_summary().ok_or_else(|| {
+        SdkError::InvalidArgument("missing summary for `soramux task report`".to_owned())
+    })?;
+    let report = client
+        .report_task_status(ReportTaskStatusRequest {
+            session_id: session,
+            state: state.as_str().to_owned(),
+            summary: summary.to_owned(),
+            artifact_paths: args.artifacts,
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&report)?;
+    } else {
+        println!("reported {} ({})", report.state, report.report_id);
+    }
+    Ok(())
+}
+
+async fn handle_delegate(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: DelegateArgs,
+) -> anyhow::Result<()> {
+    let parent = options.require_session()?.to_owned();
+    let prompt = args.task_prompt().map(str::to_owned).ok_or_else(|| {
+        SdkError::InvalidArgument("missing prompt for `soramux delegate`".to_owned())
+    })?;
+    let target = args.target_cluster.unwrap_or_default();
+    if !target.is_empty() {
+        soramux_sdk::ClusterId::parse(&target)
+            .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
+    }
+    let response = client
+        .delegate_task(DelegateTaskRequest {
+            parent_session_id: parent,
+            target_cluster_id: target,
+            provider: args
+                .provider
+                .map_or_else(Default::default, |p| p.to_proto().into()),
+            profile_id: args.profile.unwrap_or_default(),
+            runtime_kind: args
+                .runtime
+                .map_or_else(Default::default, |r| r.to_proto().into()),
+            project_id: args.project.unwrap_or_default(),
+            prompt,
+            create_worktree: args.worktree,
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&response)?;
+    } else {
+        println!("{}", response.child_session_id);
+    }
+    Ok(())
+}
+
+async fn handle_worktree_analyze(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    project: &str,
+    detailed: bool,
+) -> anyhow::Result<()> {
+    let response = client
+        .analyze_worktrees(AnalyzeWorktreesRequest {
+            project_id: project.to_owned(),
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&response)?;
+        return Ok(());
+    }
+    if response.worktrees.is_empty() {
+        println!("no worktrees for project {project}");
+        return Ok(());
+    }
+    if detailed {
+        for worktree in &response.worktrees {
+            println!("{}  {}", worktree.slug, worktree.path);
+            println!(
+                "  branch:   {}",
+                empty_as(worktree.branch.as_str(), "(detached)")
+            );
+            println!(
+                "  session:  {}",
+                empty_as(worktree.bound_session_id.as_str(), "(orphaned)")
+            );
+            println!("  disk:     {}", format_bytes(worktree.disk_bytes));
+            println!("  dirty:    {}", yes_no(worktree.is_dirty));
+            println!("  unmerged: {}", worktree.unmerged_commits);
+            if worktree.locked {
+                println!(
+                    "  locked:   {}",
+                    empty_as(worktree.lock_reason.as_str(), "yes")
+                );
+            }
+            println!();
+        }
+        println!(
+            "total: {} across {} worktree(s); {} orphaned",
+            format_bytes(response.total_disk_bytes),
+            response.worktrees.len(),
+            response.orphaned_count
+        );
+    } else {
+        let rows: Vec<[String; 7]> = response
+            .worktrees
+            .iter()
+            .map(|worktree| {
+                [
+                    worktree.slug.clone(),
+                    empty_as(worktree.branch.as_str(), "(detached)").to_owned(),
+                    empty_as(worktree.bound_session_id.as_str(), "(orphaned)").to_owned(),
+                    format_bytes(worktree.disk_bytes),
+                    yes_no(worktree.is_dirty).to_owned(),
+                    worktree.unmerged_commits.to_string(),
+                    yes_no(worktree.locked).to_owned(),
+                ]
+            })
+            .collect();
+        print_table(
+            &[
+                "SLUG", "BRANCH", "SESSION", "DISK", "DIRTY", "UNMERGED", "LOCKED",
+            ],
+            &rows,
+        );
+        println!(
+            "\n{} across {} worktree(s); {} orphaned",
+            format_bytes(response.total_disk_bytes),
+            response.worktrees.len(),
+            response.orphaned_count
+        );
+    }
+    Ok(())
+}
+
+async fn handle_worktree_prune(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: PruneArgs,
+) -> anyhow::Result<()> {
+    let response = client
+        .prune_worktrees(PruneWorktreesRequest {
+            project_id: args.project,
+            dry_run: args.dry_run || !args.apply,
+            include_dirty: args.include_dirty,
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&response)?;
+        return Ok(());
+    }
+    let verb = if args.apply {
+        "removed"
+    } else {
+        "would remove"
+    };
+    println!(
+        "{verb} {} worktree(s), reclaiming {}",
+        response.removed_paths.len(),
+        format_bytes(response.reclaimed_bytes)
+    );
+    for path in &response.removed_paths {
+        println!("  {path}");
+    }
+    Ok(())
+}
+
+async fn handle_worktree_lock(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: LockArgs,
+) -> anyhow::Result<()> {
+    let worktree = client
+        .lock_worktree(LockWorktreeRequest {
+            project_id: args.project,
+            slug: args.slug.clone(),
+            reason: args.reason.unwrap_or_default(),
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&worktree)?;
+    } else {
+        println!("locked {} ({})", args.slug, worktree.path);
+    }
+    Ok(())
+}
+
+async fn handle_worktree_unlock(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: UnlockArgs,
+) -> anyhow::Result<()> {
+    let worktree = client
+        .unlock_worktree(UnlockWorktreeRequest {
+            project_id: args.project,
+            slug: args.slug.clone(),
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        print_json(&worktree)?;
+    } else {
+        println!("unlocked {} ({})", args.slug, worktree.path);
+    }
+    Ok(())
+}
+
+fn print_json<T: Serialize>(value: &T) -> anyhow::Result<()> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).context("serializing JSON output")?
+    );
+    Ok(())
+}
+
+fn print_table<const N: usize>(header: &[&str; N], rows: &[[String; N]]) {
+    let mut widths: [usize; N] = std::array::from_fn(|index| header[index].len());
+    for row in rows {
+        for (index, cell) in row.iter().enumerate() {
+            widths[index] = widths[index].max(cell.len());
+        }
+    }
+    print_row(header, &widths);
+    for row in rows {
+        print_row(row, &widths);
+    }
+}
+
+fn print_row<const N: usize>(cells: &[impl AsRef<str>; N], widths: &[usize; N]) {
+    let mut line = String::new();
+    for (index, cell) in cells.iter().enumerate() {
+        if index > 0 {
+            line.push_str("  ");
+        }
+        if index + 1 == N {
+            line.push_str(cell.as_ref());
+        } else {
+            let _ = write!(line, "{:<width$}", cell.as_ref(), width = widths[index]);
+        }
+    }
+    println!("{line}");
+}
+
+fn yes_no(value: bool) -> &'static str {
+    if value { "yes" } else { "no" }
+}
+
+fn empty_as<'a>(value: &'a str, fallback: &'a str) -> &'a str {
+    if value.is_empty() { fallback } else { value }
+}
+
+/// Builds the request used by the MCP `soramux_delegate_task` tool.
+#[must_use]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors the field set of proto DelegateTaskRequest"
+)]
+pub fn delegate_request(
+    parent_session_id: String,
+    prompt: String,
+    provider: Option<soramux_sdk::v1::AgentProvider>,
+    profile_id: Option<String>,
+    runtime: Option<soramux_sdk::v1::RuntimeKind>,
+    project_id: Option<String>,
+    target_cluster_id: Option<String>,
+    create_worktree: bool,
+) -> DelegateTaskRequest {
+    DelegateTaskRequest {
+        parent_session_id,
+        target_cluster_id: target_cluster_id.unwrap_or_default(),
+        provider: provider.unwrap_or_default().into(),
+        profile_id: profile_id.unwrap_or_default(),
+        runtime_kind: runtime.unwrap_or_default().into(),
+        project_id: project_id.unwrap_or_default(),
+        prompt,
+        create_worktree,
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by `AskHuman` from the CLI or MCP server.
+#[must_use]
+pub fn ask_human_request(
+    session_id: String,
+    question: String,
+    suggested_options: Vec<String>,
+    blocking: bool,
+) -> AskHumanRequest {
+    AskHumanRequest {
+        session_id,
+        question,
+        suggested_options,
+        blocking,
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by the MCP `soramux_send_message` tool.
+#[must_use]
+pub fn send_message_request(
+    from_session_id: String,
+    to_session_id: String,
+    body: String,
+    to_cluster_id: Option<String>,
+    artifact_paths: Vec<String>,
+) -> SendMessageRequest {
+    SendMessageRequest {
+        from_session_id,
+        to_session_id,
+        to_cluster_id: to_cluster_id.unwrap_or_default(),
+        body,
+        artifact_paths,
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by the MCP `soramux_report_task_status` tool.
+#[must_use]
+pub fn report_status_request(
+    session_id: String,
+    state: &str,
+    summary: String,
+    artifact_paths: Vec<String>,
+) -> ReportTaskStatusRequest {
+    ReportTaskStatusRequest {
+        session_id,
+        state: state.to_owned(),
+        summary,
+        artifact_paths,
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by the MCP `soramux_list_messages` tool.
+#[must_use]
+pub fn list_messages_request(session_id: String, limit: u32) -> ListMessagesRequest {
+    ListMessagesRequest {
+        session_id,
+        limit,
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by the MCP `soramux_worktree_analyze` / `_list` tools.
+#[must_use]
+pub fn analyze_worktrees_request(project_id: String) -> AnalyzeWorktreesRequest {
+    AnalyzeWorktreesRequest {
+        project_id,
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by the MCP `soramux_worktree_prune` tool.
+#[must_use]
+pub fn prune_worktrees_request(
+    project_id: String,
+    dry_run: bool,
+    include_dirty: bool,
+) -> PruneWorktreesRequest {
+    PruneWorktreesRequest {
+        project_id,
+        dry_run,
+        include_dirty,
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by the MCP `soramux_worktree_lock` tool.
+#[must_use]
+pub fn lock_worktree_request(
+    project_id: String,
+    slug: String,
+    reason: Option<String>,
+) -> LockWorktreeRequest {
+    LockWorktreeRequest {
+        project_id,
+        slug,
+        reason: reason.unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
+/// Builds the request used by the MCP `soramux_worktree_unlock` tool.
+#[must_use]
+pub fn unlock_worktree_request(project_id: String, slug: String) -> UnlockWorktreeRequest {
+    UnlockWorktreeRequest {
+        project_id,
+        slug,
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soramux_sdk::v1::{AgentProvider, RuntimeKind};
+
+    #[test]
+    fn delegate_request_maps_optional_fields() {
+        let request = delegate_request(
+            "parent".into(),
+            "prompt".into(),
+            Some(AgentProvider::Codex),
+            Some("profile".into()),
+            Some(RuntimeKind::Podman),
+            Some("project".into()),
+            Some("edge".into()),
+            true,
+        );
+        assert_eq!(request.parent_session_id, "parent");
+        assert_eq!(request.target_cluster_id, "edge");
+        assert_eq!(request.provider, AgentProvider::Codex);
+        assert_eq!(request.profile_id, "profile");
+        assert_eq!(request.runtime_kind, RuntimeKind::Podman);
+        assert_eq!(request.project_id, "project");
+        assert!(request.create_worktree);
+
+        let defaults = delegate_request(
+            "parent".into(),
+            "prompt".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+        );
+        assert_eq!(defaults.provider, AgentProvider::Unspecified);
+        assert_eq!(defaults.runtime_kind, RuntimeKind::Unspecified);
+        assert_eq!(defaults.target_cluster_id, "");
+    }
+
+    #[test]
+    fn message_and_report_requests_are_wired() {
+        let ask = ask_human_request("s".into(), "why?".into(), vec!["yes".into()], true);
+        assert_eq!(ask.session_id, "s");
+        assert_eq!(ask.question, "why?");
+        assert_eq!(ask.suggested_options, ["yes"]);
+        assert!(ask.blocking);
+
+        let message = send_message_request(
+            "from".into(),
+            "to".into(),
+            "body".into(),
+            Some("edge".into()),
+            vec!["a".into()],
+        );
+        assert_eq!(message.from_session_id, "from");
+        assert_eq!(message.to_cluster_id, "edge");
+        assert_eq!(message.artifact_paths, ["a"]);
+
+        let report = report_status_request("s".into(), "done", "finished".into(), vec![]);
+        assert_eq!(report.state, "done");
+        assert_eq!(report.summary, "finished");
+
+        let list = list_messages_request("s".into(), 3);
+        assert_eq!(list.session_id, "s");
+        assert_eq!(list.limit, 3);
+
+        let prune = prune_worktrees_request("p".into(), true, false);
+        assert!(prune.dry_run);
+        assert!(!prune.include_dirty);
+
+        let analyze = analyze_worktrees_request("p".into());
+        assert_eq!(analyze.project_id, "p");
+
+        let lock = lock_worktree_request("p".into(), "slug".into(), Some("why".into()));
+        assert_eq!(lock.project_id, "p");
+        assert_eq!(lock.slug, "slug");
+        assert_eq!(lock.reason, "why");
+
+        let unlock = unlock_worktree_request("p".into(), "slug".into());
+        assert_eq!(unlock.project_id, "p");
+        assert_eq!(unlock.slug, "slug");
+    }
+}

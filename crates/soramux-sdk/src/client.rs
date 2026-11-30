@@ -1,0 +1,327 @@
+//! Typed client over the local IPC transport.
+
+use std::fmt;
+
+use connectrpc::client::ClientConfig;
+use http::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
+use soramux_proto::connect::soramux::v1::{
+    AccountServiceClient, ClusterServiceClient, CoordinationServiceClient, SessionServiceClient,
+    WorkspaceServiceClient,
+};
+use soramux_proto::v1::{
+    AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, AskHumanRequest, AskRequest,
+    AskResolution, ClusterInfoResponse, DelegateTaskRequest, DelegateTaskResponse, Empty,
+    ListMessagesRequest, ListMessagesResponse, ListPendingAsksResponse, LockWorktreeRequest,
+    PingRequest, PingResponse, PruneWorktreesRequest, PruneWorktreesResponse,
+    ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, TaskReport,
+    UnlockWorktreeRequest, WorktreeInfo,
+};
+use soramux_transport::{LocalConnector, LocalEndpoint};
+
+use crate::{ClusterId, SdkError, SoramuxClientConfig};
+
+/// Header carrying the target cluster for `ClusterRouterLayer` routing.
+pub const CLUSTER_HEADER: &str = "x-cluster-id";
+
+/// A cheap-to-clone, thread-safe client for every Phase 1 soramux service.
+///
+/// All RPCs go through one [`LocalConnector`] (which pools local IPC
+/// connections) and a [`ClientConfig`] carrying the routing and
+/// authentication headers. Accessors return freshly constructed generated
+/// clients that share the connector, so repeated CLI/MCP calls reuse the
+/// underlying connection.
+#[derive(Clone)]
+pub struct SoramuxClient {
+    config: SoramuxClientConfig,
+    connector: LocalConnector,
+    client_config: ClientConfig,
+}
+
+impl SoramuxClient {
+    /// Builds a client from `config`.
+    ///
+    /// No I/O happens until the first RPC; a missing daemon surfaces as
+    /// [`SdkError::Unreachable`] on that call.
+    ///
+    /// # Errors
+    /// Returns [`SdkError::InvalidArgument`] when the cluster id or session
+    /// token cannot be encoded as an HTTP header value.
+    pub fn new(config: SoramuxClientConfig) -> Result<Self, SdkError> {
+        let connector = LocalConnector::with_protocol(config.endpoint().clone(), config.protocol());
+        let mut headers = HeaderMap::new();
+        let cluster = HeaderValue::try_from(config.cluster_id().as_str()).map_err(|_| {
+            SdkError::InvalidArgument("cluster id is not a valid header value".to_owned())
+        })?;
+        headers.insert(HeaderName::from_static(CLUSTER_HEADER), cluster);
+        if let Some(token) = config.session_token() {
+            let bearer = HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| {
+                SdkError::InvalidArgument(
+                    "session token is not a valid HTTP header value".to_owned(),
+                )
+            })?;
+            headers.insert(AUTHORIZATION, bearer);
+        }
+        let client_config = connector.client_config().with_default_headers(headers);
+        Ok(Self {
+            config,
+            connector,
+            client_config,
+        })
+    }
+
+    /// Builds a client from `SORAMUX_SOCKET`, `SORAMUX_CLUSTER_ID` and
+    /// `SORAMUX_SESSION_TOKEN`.
+    ///
+    /// # Errors
+    /// See [`SoramuxClientConfig::from_env`] and [`Self::new`].
+    pub fn from_env() -> Result<Self, SdkError> {
+        Self::new(SoramuxClientConfig::from_env()?)
+    }
+
+    /// The configuration this client was built from.
+    #[must_use]
+    pub fn config(&self) -> &SoramuxClientConfig {
+        &self.config
+    }
+
+    /// The daemon endpoint.
+    #[must_use]
+    pub fn endpoint(&self) -> &LocalEndpoint {
+        self.config.endpoint()
+    }
+
+    /// The target cluster id.
+    #[must_use]
+    pub fn cluster_id(&self) -> &ClusterId {
+        self.config.cluster_id()
+    }
+
+    /// The underlying local transport connector.
+    #[must_use]
+    pub fn connector(&self) -> &LocalConnector {
+        &self.connector
+    }
+
+    /// A generated `ClusterService` client with headers attached.
+    #[must_use]
+    pub fn cluster(&self) -> ClusterServiceClient<LocalConnector> {
+        ClusterServiceClient::new(self.connector.clone(), self.client_config.clone())
+    }
+
+    /// A generated `AccountService` client with headers attached.
+    #[must_use]
+    pub fn account(&self) -> AccountServiceClient<LocalConnector> {
+        AccountServiceClient::new(self.connector.clone(), self.client_config.clone())
+    }
+
+    /// A generated `SessionService` client with headers attached.
+    #[must_use]
+    pub fn session(&self) -> SessionServiceClient<LocalConnector> {
+        SessionServiceClient::new(self.connector.clone(), self.client_config.clone())
+    }
+
+    /// A generated `CoordinationService` client with headers attached.
+    #[must_use]
+    pub fn coordination(&self) -> CoordinationServiceClient<LocalConnector> {
+        CoordinationServiceClient::new(self.connector.clone(), self.client_config.clone())
+    }
+
+    /// A generated `WorkspaceService` client with headers attached.
+    #[must_use]
+    pub fn workspace(&self) -> WorkspaceServiceClient<LocalConnector> {
+        WorkspaceServiceClient::new(self.connector.clone(), self.client_config.clone())
+    }
+
+    /// Returns daemon version, cluster identity and detected agents.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn get_cluster_info(&self) -> Result<ClusterInfoResponse, SdkError> {
+        self.cluster()
+            .get_cluster_info(Empty::default())
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Round-trips a health ping with the daemon.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn ping(&self, request: PingRequest) -> Result<PingResponse, SdkError> {
+        self.cluster()
+            .ping(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Posts a human-in-the-loop ask.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn ask_human(&self, request: AskHumanRequest) -> Result<AskRequest, SdkError> {
+        self.coordination()
+            .ask_human(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Resolves an ask (operator-only command).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn resolve_ask(&self, request: ResolveAskRequest) -> Result<AskResolution, SdkError> {
+        self.coordination()
+            .resolve_ask(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Lists unanswered asks (operator-only command).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn list_pending_asks(&self) -> Result<ListPendingAsksResponse, SdkError> {
+        self.coordination()
+            .list_pending_asks(Empty::default())
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Sends an inter-agent message.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn send_message(
+        &self,
+        request: SendMessageRequest,
+    ) -> Result<AgentMessage, SdkError> {
+        self.coordination()
+            .send_message(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Lists messages for one session.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn list_messages(
+        &self,
+        request: ListMessagesRequest,
+    ) -> Result<ListMessagesResponse, SdkError> {
+        self.coordination()
+            .list_messages(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Delegates a task to a child session.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn delegate_task(
+        &self,
+        request: DelegateTaskRequest,
+    ) -> Result<DelegateTaskResponse, SdkError> {
+        self.coordination()
+            .delegate_task(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Reports task progress to the parent / human.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn report_task_status(
+        &self,
+        request: ReportTaskStatusRequest,
+    ) -> Result<TaskReport, SdkError> {
+        self.coordination()
+            .report_task_status(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Analyses `<repo_root>/.worktree/` for one project.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn analyze_worktrees(
+        &self,
+        request: AnalyzeWorktreesRequest,
+    ) -> Result<AnalyzeWorktreesResponse, SdkError> {
+        self.workspace()
+            .analyze_worktrees(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Prunes worktrees (`dry_run` by default at the CLI layer).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn prune_worktrees(
+        &self,
+        request: PruneWorktreesRequest,
+    ) -> Result<PruneWorktreesResponse, SdkError> {
+        self.workspace()
+            .prune_worktrees(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Locks a worktree so prune/cleanup never removes it.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn lock_worktree(
+        &self,
+        request: LockWorktreeRequest,
+    ) -> Result<WorktreeInfo, SdkError> {
+        self.workspace()
+            .lock_worktree(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Removes a worktree lock.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn unlock_worktree(
+        &self,
+        request: UnlockWorktreeRequest,
+    ) -> Result<WorktreeInfo, SdkError> {
+        self.workspace()
+            .unlock_worktree(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+}
+
+impl fmt::Debug for SoramuxClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SoramuxClient")
+            .field("endpoint", self.config.endpoint())
+            .field("cluster_id", self.config.cluster_id())
+            .field(
+                "session_token",
+                &self.config.session_token().map(|_| "<redacted>"),
+            )
+            .finish_non_exhaustive()
+    }
+}

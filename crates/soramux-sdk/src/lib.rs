@@ -1,18 +1,25 @@
 //! UI-agnostic typed Rust client for soramuxd.
 //!
-//! Consumed by `soramux-cli`, future native desktop/mobile clients and daemon-to-daemon
-//! peer RPC. Re-exports the generated contract so consumers need a single dependency.
+//! `SoramuxClient` wraps the generated ConnectRPC clients for all five Phase 1
+//! services over the zero-port local IPC transport
+//! ([`soramux_transport::LocalConnector`]). It attaches the `x-cluster-id`
+//! routing header and, when configured, `Authorization: Bearer <session
+//! token>` to every RPC, and maps Connect error codes into typed [`SdkError`]
+//! variants so the CLI, MCP server and future native clients can branch
+//! without string matching.
+//!
+//! Consumed by `soramux-cli`, future native desktop/mobile clients and
+//! daemon-to-daemon peer RPC. See docs/SPEC.md §3.3, §5 and §6.3, and
+//! docs/standards/architecture-ledger.md.
+
+mod client;
+mod config;
+mod error;
+
+pub use client::SoramuxClient;
+pub use config::{SoramuxClientConfig, endpoint_from_socket_arg};
+pub use error::SdkError;
 
 pub use soramux_core::ids::ClusterId;
 pub use soramux_proto::{connect, v1};
-
-/// SDK errors.
-#[derive(Debug, thiserror::Error)]
-pub enum SdkError {
-    /// The daemon is not reachable on the local endpoint.
-    #[error("soramuxd is not running or not reachable: {0}")]
-    Unreachable(String),
-    /// Feature not implemented yet in this scaffolding phase.
-    #[error("not implemented yet: {0}")]
-    NotImplemented(&'static str),
-}
+pub use soramux_transport::{LocalConnector, LocalEndpoint, LocalProtocol, default_endpoint};

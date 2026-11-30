@@ -12,7 +12,15 @@ publish.workspace = true
 [dependencies]
 soramux-core.workspace = true
 soramux-proto = { workspace = true, features = ["connect"] }
+soramux-transport.workspace = true
+connectrpc.workspace = true
+http.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio-util = { workspace = true, features = ["rt"] }
 
 [lints]
 workspace = true

@@ -1,0 +1,886 @@
+//! Command-line surface (`soramux`), mapped to the Phase 1 RPC contract in
+//! docs/standards/agent-prompt-template.md.
+
+use std::fmt;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use soramux_sdk::{ClusterId, SdkError, v1};
+
+/// `soramux` companion CLI.
+#[derive(Debug, Parser)]
+#[command(
+    name = "soramux",
+    version,
+    about = "soramux companion CLI",
+    long_about = "Companion CLI for soramuxd. Managed agents should rely on \
+                  SORAMUX_SOCKET, SORAMUX_SESSION_TOKEN, SORAMUX_SESSION_ID and \
+                  SORAMUX_CLUSTER_ID instead of passing them explicitly."
+)]
+pub struct Cli {
+    /// Target cluster (`x-cluster-id`); defaults to `$SORAMUX_CLUSTER_ID` or `local`.
+    #[arg(long, global = true, value_name = "ID")]
+    pub cluster: Option<String>,
+
+    /// Daemon socket / named pipe; defaults to `$SORAMUX_SOCKET` or the platform default.
+    #[arg(long, global = true, value_name = "PATH")]
+    pub socket: Option<String>,
+
+    /// Scoped session token; defaults to `$SORAMUX_SESSION_TOKEN`.
+    #[arg(long, global = true, value_name = "TOKEN")]
+    pub token: Option<String>,
+
+    /// Acting session id; defaults to `$SORAMUX_SESSION_ID`.
+    #[arg(long, global = true, value_name = "ID")]
+    pub session: Option<String>,
+
+    /// Machine-readable JSON output for agents and scripts.
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// Phase 1 CLI commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Ask the human a question (non-blocking by default).
+    Ask(AskArgs),
+    /// Send or list inter-agent messages.
+    #[command(subcommand)]
+    Msg(MsgCommand),
+    /// Report task progress to the parent / human.
+    #[command(subcommand)]
+    Task(TaskCommand),
+    /// Delegate a sub-task to a new child session.
+    Delegate(DelegateArgs),
+    /// Inspect and maintain `<repo_root>/.worktree/`.
+    #[command(subcommand)]
+    Worktree(WorktreeCommand),
+    /// Run the stdio MCP server exposing coordination tools to agents.
+    Mcp,
+    /// Run as a northbound ACP agent over stdio (Phase 2).
+    Acp,
+}
+
+/// `soramux ask ...` or `soramux ask resolve|list ...`.
+#[derive(Debug, Args)]
+#[command(args_conflicts_with_subcommands = true)]
+pub struct AskArgs {
+    #[command(subcommand)]
+    pub action: Option<AskCommand>,
+
+    /// Question text shown in the Ask Inbox (positional form).
+    #[arg(value_name = "QUESTION")]
+    pub question: Option<String>,
+
+    /// Question text shown in the Ask Inbox (flag form used by the agent prompt).
+    #[arg(long = "question", value_name = "TEXT", conflicts_with = "question")]
+    pub question_flag: Option<String>,
+
+    /// Suggested answer; repeat for multiple options.
+    #[arg(long = "option", value_name = "OPTION")]
+    pub options: Vec<String>,
+
+    /// Wait for `ResolveAsk` and print the answer.
+    #[arg(long, conflicts_with = "no_wait")]
+    pub blocking: bool,
+
+    /// Return immediately with the ask id (the default).
+    #[arg(long = "no-wait", conflicts_with = "blocking")]
+    pub no_wait: bool,
+}
+
+/// Operator commands for the Ask Inbox.
+#[derive(Debug, Subcommand)]
+pub enum AskCommand {
+    /// Answer or cancel a pending ask.
+    Resolve {
+        /// Ask id returned by `soramux ask`.
+        ask_id: String,
+        /// Free-text answer (or elicitation JSON).
+        #[arg(long, value_name = "TEXT")]
+        answer: Option<String>,
+        /// ACP permission option id.
+        #[arg(long = "option-id", value_name = "ID")]
+        option_id: Option<String>,
+        /// Dismiss the ask.
+        #[arg(long)]
+        cancel: bool,
+    },
+    /// List unanswered asks.
+    List,
+}
+
+/// Inter-agent messaging.
+#[derive(Debug, Subcommand)]
+pub enum MsgCommand {
+    /// Send a message to another session.
+    Send(SendArgs),
+    /// List recent messages for a session (defaults to `--session`).
+    List(ListArgs),
+}
+
+/// `soramux msg send`.
+#[derive(Debug, Args)]
+pub struct SendArgs {
+    /// Recipient session id (positional form).
+    #[arg(value_name = "TO_SESSION")]
+    pub to_session: Option<String>,
+    /// Message body (positional form).
+    #[arg(value_name = "BODY")]
+    pub body: Option<String>,
+    /// Recipient session id (flag form used by the agent prompt).
+    #[arg(long = "to-session", value_name = "ID", conflicts_with = "to_session")]
+    pub to_session_flag: Option<String>,
+    /// Message body (flag form used by the agent prompt).
+    #[arg(long = "body", value_name = "TEXT", conflicts_with = "body")]
+    pub body_flag: Option<String>,
+    /// Recipient cluster id (empty means local).
+    #[arg(long = "to-cluster", value_name = "ID")]
+    pub to_cluster: Option<String>,
+    /// Artifact path visible to the recipient; repeat for multiple.
+    #[arg(long = "artifact", value_name = "PATH")]
+    pub artifacts: Vec<String>,
+}
+
+impl SendArgs {
+    /// The recipient session from either the positional or flag form.
+    #[must_use]
+    pub fn recipient(&self) -> Option<&str> {
+        self.to_session
+            .as_deref()
+            .or(self.to_session_flag.as_deref())
+    }
+
+    /// The message body from either the positional or flag form.
+    #[must_use]
+    pub fn message_body(&self) -> Option<&str> {
+        self.body.as_deref().or(self.body_flag.as_deref())
+    }
+}
+
+/// `soramux msg list`.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// Maximum number of messages to return.
+    #[arg(long, value_name = "N", default_value_t = 20)]
+    pub limit: u32,
+}
+
+/// Task status reporting.
+#[derive(Debug, Subcommand)]
+pub enum TaskCommand {
+    /// Report progress / completion / failure.
+    Report(ReportArgs),
+}
+
+/// `soramux task report`.
+#[derive(Debug, Args)]
+pub struct ReportArgs {
+    /// Task state (positional form).
+    #[arg(value_name = "STATE", value_enum)]
+    pub state: Option<TaskState>,
+    /// One-line summary of what changed or what is blocking (positional form).
+    #[arg(value_name = "SUMMARY")]
+    pub summary: Option<String>,
+    /// Task state (flag form used by the agent prompt).
+    #[arg(
+        long = "state",
+        value_name = "STATE",
+        value_enum,
+        conflicts_with = "state"
+    )]
+    pub state_flag: Option<TaskState>,
+    /// One-line summary (flag form used by the agent prompt).
+    #[arg(long = "summary", value_name = "TEXT", conflicts_with = "summary")]
+    pub summary_flag: Option<String>,
+    /// Artifact path a reviewer needs; repeat for multiple.
+    #[arg(long = "artifact", value_name = "PATH")]
+    pub artifacts: Vec<String>,
+}
+
+impl ReportArgs {
+    /// The task state from either the positional or flag form.
+    #[must_use]
+    pub fn task_state(&self) -> Option<TaskState> {
+        self.state.or(self.state_flag)
+    }
+
+    /// The summary from either the positional or flag form.
+    #[must_use]
+    pub fn task_summary(&self) -> Option<&str> {
+        self.summary.as_deref().or(self.summary_flag.as_deref())
+    }
+}
+
+/// The four Phase 1 task states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum TaskState {
+    /// Work is ongoing.
+    Progress,
+    /// Work is complete.
+    Done,
+    /// Work cannot proceed without input.
+    Blocked,
+    /// Work failed.
+    Failed,
+}
+
+impl TaskState {
+    /// Wire value used by `ReportTaskStatusRequest.state`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Progress => "progress",
+            Self::Done => "done",
+            Self::Blocked => "blocked",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// Parses the wire value accepted by the daemon.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "progress" => Some(Self::Progress),
+            "done" => Some(Self::Done),
+            "blocked" => Some(Self::Blocked),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+}
+
+/// `soramux delegate`.
+#[derive(Debug, Args)]
+pub struct DelegateArgs {
+    /// Task prompt for the child session (positional form).
+    #[arg(value_name = "PROMPT")]
+    pub prompt: Option<String>,
+    /// Task prompt for the child session (flag form used by the agent prompt).
+    #[arg(long = "prompt", value_name = "TEXT", conflicts_with = "prompt")]
+    pub prompt_flag: Option<String>,
+    /// Agent provider (claude-code, codex, antigravity, opencode, cursor, custom).
+    #[arg(long, value_name = "PROVIDER")]
+    pub provider: Option<ProviderArg>,
+    /// Account profile id.
+    #[arg(long, value_name = "ID")]
+    pub profile: Option<String>,
+    /// Runtime (host, podman, docker, apple-container, wsl, win-sandbox, kubernetes).
+    #[arg(long, value_name = "RUNTIME")]
+    pub runtime: Option<RuntimeArg>,
+    /// Registered project id.
+    #[arg(long, value_name = "ID")]
+    pub project: Option<String>,
+    /// Place the child session on another cluster.
+    #[arg(long = "target-cluster", value_name = "ID")]
+    pub target_cluster: Option<String>,
+    /// Create an isolated worktree for the child session.
+    #[arg(long)]
+    pub worktree: bool,
+}
+
+impl DelegateArgs {
+    /// The child task prompt from either the positional or flag form.
+    #[must_use]
+    pub fn task_prompt(&self) -> Option<&str> {
+        self.prompt.as_deref().or(self.prompt_flag.as_deref())
+    }
+}
+
+/// Agent provider names accepted by `--provider`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ProviderArg {
+    /// Claude Code.
+    ClaudeCode,
+    /// Codex CLI.
+    Codex,
+    /// Google Antigravity (`agy`).
+    Antigravity,
+    /// `OpenCode`.
+    Opencode,
+    /// Cursor.
+    Cursor,
+    /// User-defined provider.
+    Custom,
+}
+
+impl ProviderArg {
+    /// Maps to the protobuf enum.
+    #[must_use]
+    pub fn to_proto(self) -> v1::AgentProvider {
+        match self {
+            Self::ClaudeCode => v1::AgentProvider::ClaudeCode,
+            Self::Codex => v1::AgentProvider::Codex,
+            Self::Antigravity => v1::AgentProvider::Antigravity,
+            Self::Opencode => v1::AgentProvider::Opencode,
+            Self::Cursor => v1::AgentProvider::Cursor,
+            Self::Custom => v1::AgentProvider::Custom,
+        }
+    }
+}
+
+/// Runtime names accepted by `--runtime`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RuntimeArg {
+    /// Bare-metal host process.
+    Host,
+    /// Rootless Podman.
+    Podman,
+    /// Docker.
+    Docker,
+    /// macOS 26+ Apple Container.
+    AppleContainer,
+    /// WSL2 / wslc.
+    Wsl,
+    /// Windows Sandbox.
+    WinSandbox,
+    /// Kubernetes (reserved).
+    Kubernetes,
+}
+
+impl RuntimeArg {
+    /// Maps to the protobuf enum.
+    #[must_use]
+    pub fn to_proto(self) -> v1::RuntimeKind {
+        match self {
+            Self::Host => v1::RuntimeKind::Host,
+            Self::Podman => v1::RuntimeKind::Podman,
+            Self::Docker => v1::RuntimeKind::Docker,
+            Self::AppleContainer => v1::RuntimeKind::AppleContainer,
+            Self::Wsl => v1::RuntimeKind::Wsl,
+            Self::WinSandbox => v1::RuntimeKind::WinSandbox,
+            Self::Kubernetes => v1::RuntimeKind::Kubernetes,
+        }
+    }
+}
+
+/// Worktree management.
+#[derive(Debug, Subcommand)]
+pub enum WorktreeCommand {
+    /// Compact worktree table for one project.
+    List(ProjectArgs),
+    /// Detailed disk / dirty / unmerged / orphan report.
+    Analyze(ProjectArgs),
+    /// Remove orphaned/clean worktrees (dry run unless `--apply`).
+    Prune(PruneArgs),
+    /// Lock a worktree so prune/cleanup never removes it.
+    Lock(LockArgs),
+    /// Remove a worktree lock.
+    Unlock(UnlockArgs),
+}
+
+/// `--project <id>`.
+#[derive(Debug, Args)]
+pub struct ProjectArgs {
+    /// Registered project id.
+    #[arg(long, value_name = "ID")]
+    pub project: String,
+}
+
+/// `soramux worktree prune`.
+#[derive(Debug, Args)]
+pub struct PruneArgs {
+    /// Registered project id.
+    #[arg(long, value_name = "ID")]
+    pub project: String,
+    /// Keep the default dry-run behaviour (explicit form).
+    #[arg(long = "dry-run", conflicts_with = "apply")]
+    pub dry_run: bool,
+    /// Actually delete worktrees (default is a dry run).
+    #[arg(long)]
+    pub apply: bool,
+    /// Also remove dirty worktrees (never removes locked ones).
+    #[arg(long = "include-dirty")]
+    pub include_dirty: bool,
+}
+
+/// `soramux worktree lock`.
+#[derive(Debug, Args)]
+pub struct LockArgs {
+    /// Worktree slug (`<repo_root>/.worktree/<slug>`).
+    pub slug: String,
+    /// Registered project id.
+    #[arg(long, value_name = "ID")]
+    pub project: String,
+    /// Reason recorded by `git worktree lock`.
+    #[arg(long, value_name = "TEXT")]
+    pub reason: Option<String>,
+}
+
+/// `soramux worktree unlock`.
+#[derive(Debug, Args)]
+pub struct UnlockArgs {
+    /// Worktree slug (`<repo_root>/.worktree/<slug>`).
+    pub slug: String,
+    /// Registered project id.
+    #[arg(long, value_name = "ID")]
+    pub project: String,
+}
+
+/// Resolved global options, including environment fallbacks.
+#[derive(Clone, PartialEq, Eq)]
+pub struct GlobalOptions {
+    /// Target cluster.
+    pub cluster: ClusterId,
+    /// Socket / named-pipe override.
+    pub socket: Option<String>,
+    /// Scoped session token.
+    pub token: Option<String>,
+    /// Acting session id.
+    pub session: Option<String>,
+    /// Whether output should be JSON.
+    pub json: bool,
+}
+
+impl GlobalOptions {
+    /// Resolves flags with environment fallbacks.
+    ///
+    /// Explicit flags win; then `SORAMUX_CLUSTER_ID`, `SORAMUX_SOCKET`,
+    /// `SORAMUX_SESSION_TOKEN` and `SORAMUX_SESSION_ID`; then `local` for the
+    /// cluster and the platform default for the socket.
+    ///
+    /// # Errors
+    /// Returns [`SdkError::InvalidArgument`] when the cluster id is malformed.
+    pub fn resolve(cli: &Cli, env: impl Fn(&str) -> Option<String>) -> Result<Self, SdkError> {
+        let cluster_raw = cli
+            .cluster
+            .clone()
+            .or_else(|| env("SORAMUX_CLUSTER_ID"))
+            .unwrap_or_else(|| "local".to_owned());
+        let cluster = ClusterId::parse(&cluster_raw)
+            .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
+        let socket = cli
+            .socket
+            .clone()
+            .or_else(|| env("SORAMUX_SOCKET"))
+            .filter(|value| !value.trim().is_empty());
+        let token = cli
+            .token
+            .clone()
+            .or_else(|| env("SORAMUX_SESSION_TOKEN"))
+            .filter(|value| !value.is_empty());
+        let session = cli
+            .session
+            .clone()
+            .or_else(|| env("SORAMUX_SESSION_ID"))
+            .filter(|value| !value.is_empty());
+        Ok(Self {
+            cluster,
+            socket,
+            token,
+            session,
+            json: cli.json,
+        })
+    }
+
+    /// Resolves flags from the process environment.
+    ///
+    /// # Errors
+    /// See [`Self::resolve`].
+    pub fn from_process_env(cli: &Cli) -> Result<Self, SdkError> {
+        Self::resolve(cli, |key| std::env::var(key).ok())
+    }
+
+    /// The acting session id, or a usage error explaining how to set it.
+    ///
+    /// # Errors
+    /// Returns [`SdkError::InvalidArgument`] when no session id is configured.
+    pub fn require_session(&self) -> Result<&str, SdkError> {
+        self.session.as_deref().ok_or_else(|| {
+            SdkError::InvalidArgument(
+                "no session id: pass --session or set SORAMUX_SESSION_ID".to_owned(),
+            )
+        })
+    }
+}
+
+impl fmt::Debug for GlobalOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GlobalOptions")
+            .field("cluster", &self.cluster)
+            .field("socket", &self.socket)
+            .field("token", &self.token.as_ref().map(|_| "<redacted>"))
+            .field("session", &self.session)
+            .field("json", &self.json)
+            .finish()
+    }
+}
+
+/// Parses an MCP `state` string into a [`TaskState`].
+#[must_use]
+pub fn parse_task_state(value: &str) -> Option<TaskState> {
+    TaskState::parse(value)
+}
+
+/// Parses an MCP/provider string into a protobuf [`v1::AgentProvider`].
+#[must_use]
+pub fn parse_provider(value: &str) -> Option<v1::AgentProvider> {
+    match value {
+        "claude-code" | "claude" => Some(v1::AgentProvider::ClaudeCode),
+        "codex" => Some(v1::AgentProvider::Codex),
+        "antigravity" | "agy" => Some(v1::AgentProvider::Antigravity),
+        "opencode" => Some(v1::AgentProvider::Opencode),
+        "cursor" => Some(v1::AgentProvider::Cursor),
+        "custom" => Some(v1::AgentProvider::Custom),
+        _ => None,
+    }
+}
+
+/// Parses an MCP/runtime string into a protobuf [`v1::RuntimeKind`].
+#[must_use]
+pub fn parse_runtime(value: &str) -> Option<v1::RuntimeKind> {
+    match value {
+        "host" => Some(v1::RuntimeKind::Host),
+        "podman" => Some(v1::RuntimeKind::Podman),
+        "docker" => Some(v1::RuntimeKind::Docker),
+        "apple-container" => Some(v1::RuntimeKind::AppleContainer),
+        "wsl" => Some(v1::RuntimeKind::Wsl),
+        "win-sandbox" => Some(v1::RuntimeKind::WinSandbox),
+        "kubernetes" => Some(v1::RuntimeKind::Kubernetes),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_env(_: &str) -> Option<String> {
+        None
+    }
+
+    fn parse(argv: &[&str]) -> Cli {
+        Cli::try_parse_from(argv).unwrap_or_else(|error| panic!("{argv:?}: {error}"))
+    }
+
+    #[test]
+    fn global_defaults_are_local_and_json_off() {
+        let cli = parse(&["soramux", "acp"]);
+        let options = GlobalOptions::resolve(&cli, no_env).expect("options");
+        assert!(options.cluster.is_local());
+        assert_eq!(options.socket, None);
+        assert_eq!(options.token, None);
+        assert_eq!(options.session, None);
+        assert!(!options.json);
+    }
+
+    #[test]
+    fn global_env_fallbacks_and_flag_precedence() {
+        let cli = parse(&[
+            "soramux",
+            "--cluster",
+            "flag-cluster",
+            "--socket",
+            "/tmp/flag.sock",
+            "msg",
+            "list",
+        ]);
+        let env = |key: &str| match key {
+            "SORAMUX_CLUSTER_ID" => Some("env-cluster".to_owned()),
+            "SORAMUX_SOCKET" => Some("/tmp/env.sock".to_owned()),
+            "SORAMUX_SESSION_TOKEN" => Some("env-token".to_owned()),
+            "SORAMUX_SESSION_ID" => Some("env-session".to_owned()),
+            _ => None,
+        };
+        let options = GlobalOptions::resolve(&cli, env).expect("options");
+        assert_eq!(options.cluster.as_str(), "flag-cluster");
+        assert_eq!(options.socket.as_deref(), Some("/tmp/flag.sock"));
+        assert_eq!(options.token.as_deref(), Some("env-token"));
+        assert_eq!(options.session.as_deref(), Some("env-session"));
+
+        let cli = parse(&["soramux", "ask", "why?", "--json"]);
+        let options = GlobalOptions::resolve(&cli, env).expect("options");
+        assert_eq!(options.cluster.as_str(), "env-cluster");
+        assert_eq!(options.socket.as_deref(), Some("/tmp/env.sock"));
+        assert!(options.json);
+    }
+
+    #[test]
+    fn invalid_cluster_id_is_an_error() {
+        let cli = parse(&["soramux", "--cluster", "bad id", "acp"]);
+        let error = GlobalOptions::resolve(&cli, no_env).expect_err("invalid cluster");
+        assert!(matches!(error, SdkError::InvalidArgument(_)));
+    }
+
+    #[test]
+    fn ask_parses_question_options_and_modes() {
+        let cli = parse(&[
+            "soramux",
+            "ask",
+            "ship it?",
+            "--option",
+            "yes",
+            "--option",
+            "no",
+            "--blocking",
+        ]);
+        let Command::Ask(args) = cli.command else {
+            panic!("expected ask");
+        };
+        assert!(args.action.is_none());
+        assert_eq!(args.question.as_deref(), Some("ship it?"));
+        assert_eq!(args.question_flag, None);
+        assert_eq!(args.options, ["yes", "no"]);
+        assert!(args.blocking);
+        assert!(!args.no_wait);
+
+        let cli = parse(&["soramux", "ask", "--question", "why?", "--blocking"]);
+        let Command::Ask(args) = cli.command else {
+            panic!("expected ask");
+        };
+        assert_eq!(args.question, None);
+        assert_eq!(args.question_flag.as_deref(), Some("why?"));
+
+        let cli = parse(&["soramux", "ask", "why?", "--no-wait"]);
+        let Command::Ask(args) = cli.command else {
+            panic!("expected ask");
+        };
+        assert!(args.no_wait);
+        assert!(!args.blocking);
+    }
+
+    #[test]
+    fn ask_blocking_and_no_wait_conflict() {
+        let error = Cli::try_parse_from(["soramux", "ask", "why?", "--blocking", "--no-wait"])
+            .expect_err("conflict");
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn ask_subcommands_parse() {
+        let cli = parse(&[
+            "soramux",
+            "ask",
+            "resolve",
+            "ask-1",
+            "--answer",
+            "yes",
+            "--option-id",
+            "allow",
+        ]);
+        let Command::Ask(args) = cli.command else {
+            panic!("expected ask");
+        };
+        let Some(AskCommand::Resolve {
+            ask_id,
+            answer,
+            option_id,
+            cancel,
+        }) = args.action
+        else {
+            panic!("expected resolve");
+        };
+        assert_eq!(ask_id, "ask-1");
+        assert_eq!(answer.as_deref(), Some("yes"));
+        assert_eq!(option_id.as_deref(), Some("allow"));
+        assert!(!cancel);
+
+        let cli = parse(&["soramux", "ask", "list"]);
+        let Command::Ask(args) = cli.command else {
+            panic!("expected ask");
+        };
+        assert!(matches!(args.action, Some(AskCommand::List)));
+    }
+
+    #[test]
+    fn msg_send_and_list_parse() {
+        let cli = parse(&[
+            "soramux",
+            "msg",
+            "send",
+            "session-2",
+            "hello",
+            "--to-cluster",
+            "edge",
+            "--artifact",
+            "a.txt",
+            "--artifact",
+            "b.txt",
+        ]);
+        let Command::Msg(MsgCommand::Send(args)) = cli.command else {
+            panic!("expected msg send");
+        };
+        assert_eq!(args.recipient(), Some("session-2"));
+        assert_eq!(args.message_body(), Some("hello"));
+        assert_eq!(args.to_cluster.as_deref(), Some("edge"));
+        assert_eq!(args.artifacts, ["a.txt", "b.txt"]);
+
+        let cli = parse(&[
+            "soramux",
+            "msg",
+            "send",
+            "--to-session",
+            "session-3",
+            "--body",
+            "flag form",
+        ]);
+        let Command::Msg(MsgCommand::Send(args)) = cli.command else {
+            panic!("expected msg send");
+        };
+        assert_eq!(args.recipient(), Some("session-3"));
+        assert_eq!(args.message_body(), Some("flag form"));
+
+        let cli = parse(&["soramux", "msg", "list", "--limit", "5"]);
+        let Command::Msg(MsgCommand::List(args)) = cli.command else {
+            panic!("expected msg list");
+        };
+        assert_eq!(args.limit, 5);
+    }
+
+    #[test]
+    fn task_report_validates_state() {
+        let cli = parse(&[
+            "soramux",
+            "task",
+            "report",
+            "blocked",
+            "waiting on review",
+            "--artifact",
+            "report.md",
+        ]);
+        let Command::Task(TaskCommand::Report(args)) = cli.command else {
+            panic!("expected task report");
+        };
+        assert_eq!(args.task_state(), Some(TaskState::Blocked));
+        assert_eq!(args.task_summary(), Some("waiting on review"));
+        assert_eq!(args.artifacts, ["report.md"]);
+
+        let cli = parse(&[
+            "soramux",
+            "task",
+            "report",
+            "--state",
+            "done",
+            "--summary",
+            "finished",
+        ]);
+        let Command::Task(TaskCommand::Report(args)) = cli.command else {
+            panic!("expected task report");
+        };
+        assert_eq!(args.task_state(), Some(TaskState::Done));
+        assert_eq!(args.task_summary(), Some("finished"));
+
+        let error = Cli::try_parse_from(["soramux", "task", "report", "sideways", "nope"])
+            .expect_err("invalid state");
+        assert_eq!(error.kind(), clap::error::ErrorKind::InvalidValue);
+    }
+
+    #[test]
+    fn delegate_parses_every_flag() {
+        let cli = parse(&[
+            "soramux",
+            "delegate",
+            "do the thing",
+            "--provider",
+            "codex",
+            "--profile",
+            "profile-1",
+            "--runtime",
+            "podman",
+            "--project",
+            "project-1",
+            "--target-cluster",
+            "edge",
+            "--worktree",
+        ]);
+        let Command::Delegate(args) = cli.command else {
+            panic!("expected delegate");
+        };
+        assert_eq!(args.task_prompt(), Some("do the thing"));
+        assert_eq!(args.provider, Some(ProviderArg::Codex));
+        assert_eq!(args.profile.as_deref(), Some("profile-1"));
+        assert_eq!(args.runtime, Some(RuntimeArg::Podman));
+        assert_eq!(args.project.as_deref(), Some("project-1"));
+        assert_eq!(args.target_cluster.as_deref(), Some("edge"));
+        assert!(args.worktree);
+
+        let cli = parse(&["soramux", "delegate", "--prompt", "flag form"]);
+        let Command::Delegate(args) = cli.command else {
+            panic!("expected delegate");
+        };
+        assert_eq!(args.task_prompt(), Some("flag form"));
+    }
+
+    #[test]
+    fn worktree_subcommands_parse() {
+        let cli = parse(&["soramux", "worktree", "list", "--project", "p1"]);
+        let Command::Worktree(WorktreeCommand::List(args)) = cli.command else {
+            panic!("expected worktree list");
+        };
+        assert_eq!(args.project, "p1");
+
+        let cli = parse(&["soramux", "worktree", "analyze", "--project", "p1"]);
+        assert!(matches!(
+            cli.command,
+            Command::Worktree(WorktreeCommand::Analyze(_))
+        ));
+
+        let cli = parse(&[
+            "soramux",
+            "worktree",
+            "prune",
+            "--project",
+            "p1",
+            "--apply",
+            "--include-dirty",
+        ]);
+        let Command::Worktree(WorktreeCommand::Prune(args)) = cli.command else {
+            panic!("expected worktree prune");
+        };
+        assert!(!args.dry_run);
+        assert!(args.apply);
+        assert!(args.include_dirty);
+
+        let cli = parse(&[
+            "soramux",
+            "worktree",
+            "prune",
+            "--project",
+            "p1",
+            "--dry-run",
+        ]);
+        let Command::Worktree(WorktreeCommand::Prune(args)) = cli.command else {
+            panic!("expected worktree prune");
+        };
+        assert!(args.dry_run);
+        assert!(!args.apply);
+
+        let cli = parse(&[
+            "soramux",
+            "worktree",
+            "lock",
+            "slug-1",
+            "--project",
+            "p1",
+            "--reason",
+            "investigating",
+        ]);
+        let Command::Worktree(WorktreeCommand::Lock(args)) = cli.command else {
+            panic!("expected worktree lock");
+        };
+        assert_eq!(args.slug, "slug-1");
+        assert_eq!(args.reason.as_deref(), Some("investigating"));
+
+        let cli = parse(&["soramux", "worktree", "unlock", "slug-1", "--project", "p1"]);
+        let Command::Worktree(WorktreeCommand::Unlock(args)) = cli.command else {
+            panic!("expected worktree unlock");
+        };
+        assert_eq!(args.slug, "slug-1");
+    }
+
+    #[test]
+    fn mcp_and_acp_parse() {
+        assert!(matches!(parse(&["soramux", "mcp"]).command, Command::Mcp));
+        assert!(matches!(parse(&["soramux", "acp"]).command, Command::Acp));
+    }
+
+    #[test]
+    fn require_session_error_is_usage_error() {
+        let cli = parse(&["soramux", "msg", "send", "s2", "hello"]);
+        let options = GlobalOptions::resolve(&cli, no_env).expect("options");
+        let error = options.require_session().expect_err("missing session");
+        assert!(matches!(error, SdkError::InvalidArgument(_)));
+    }
+}
