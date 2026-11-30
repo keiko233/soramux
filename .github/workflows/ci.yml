@@ -1,0 +1,104 @@
+# Verification gates from docs/SPEC.md §8 and AGENTS.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, ledger)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: soramux-core builds on its own (no feature unification)
+        run: cargo check -p soramux-core --locked
+      - name: Architecture ledger
+        run: cargo xtask ledger
+
+  rust-cross:
+    name: Rust check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  proto:
+    name: Protobuf (lint, format, breaking, codegen drift)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: taiki-e/cache-cargo-install-action@v2
+        with:
+          tool: protoc-gen-buffa@0.9.2
+      - uses: taiki-e/cache-cargo-install-action@v2
+        with:
+          tool: protoc-gen-buffa-packaging@0.9.2
+      - uses: taiki-e/cache-cargo-install-action@v2
+        with:
+          tool: connectrpc-codegen@0.9.0
+      - run: pnpm proto:lint
+      - name: Breaking-change check against main
+        if: github.event_name == 'pull_request'
+        run: pnpm exec buf breaking --against "https://github.com/${{ github.repository }}.git#branch=main"
+      - name: Generated code is up to date
+        run: |
+          pnpm proto:gen
+          git diff --exit-code -- crates/soramux-proto/src/generated packages/proto-ts/src/gen
+
+  frontend:
+    name: Frontend (build, typecheck, oxlint, knip, vitest, prettier)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm knip
+      - run: pnpm test
+      - run: pnpm format:check
+
+  advisories:
+    name: RustSec advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
