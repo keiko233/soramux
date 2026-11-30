@@ -1,0 +1,2004 @@
+//! SQLite relational store (`sqlx`, WAL, foreign keys ON).
+//!
+//! Schema and migration rules: docs/architecture/storage-hybrid.md#sqlite-schema.
+
+use std::fmt;
+use std::path::Path;
+
+use buffa::Enumeration as _;
+use soramux_core::proto::{
+    AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AskKind, AskRequest,
+    AskResolution, ClusterRef, ModelUsageRow, PeerNode, Project, RuntimeKind, Session,
+    SessionStatus, TaskReport, UsageSummaryResponse,
+};
+use soramux_core::storage::{
+    AccountStore, AskStore, ClusterRecord, ClusterStore, MessageStore, ProjectStore, SessionStore,
+    TaskReportStore, TranscriptPage, TranscriptStore, UsageStore, UsageTurnRecord, WorktreeRecord,
+    WorktreeStore,
+};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::{Row as _, SqlitePool};
+
+use crate::StorageError;
+
+/// Embedded schema migrations, applied on every [`SqliteStore::open`].
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// SQLite-backed relational store (`soramux.db`).
+pub struct SqliteStore {
+    pool: SqlitePool,
+}
+
+impl fmt::Debug for SqliteStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SqliteStore").finish_non_exhaustive()
+    }
+}
+
+impl SqliteStore {
+    /// Opens (or creates) the SQLite database at `path`, enables WAL +
+    /// foreign-key enforcement, and applies pending migrations.
+    ///
+    /// # Errors
+    /// Returns [`StorageError`] if the parent directory or database file cannot
+    /// be created, migrations fail, `PRAGMA foreign_keys` is not active, or a
+    /// connection cannot be established.
+    pub async fn open(path: &Path) -> Result<Self, StorageError> {
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+
+        let options = SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(5)
+            .connect_with(options)
+            .await?;
+
+        MIGRATOR.run(&pool).await?;
+
+        let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&pool)
+            .await?;
+        if foreign_keys != 1 {
+            return Err(StorageError::InvalidData(
+                "SQLite foreign_keys pragma is not ON".to_owned(),
+            ));
+        }
+
+        tracing::debug!(path = %path.display(), "opened sqlite store");
+        Ok(Self { pool })
+    }
+
+    /// Checkpoints the WAL and closes the pool.
+    ///
+    /// # Errors
+    /// Returns [`StorageError`] if the checkpoint or pool shutdown fails.
+    pub async fn close(&self) -> Result<(), StorageError> {
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&self.pool)
+            .await?;
+        self.pool.close().await;
+        Ok(())
+    }
+}
+
+type SqliteRow = sqlx::sqlite::SqliteRow;
+type EnvMap = buffa::__private::HashMap<String, String>;
+
+fn required_text(row: &SqliteRow, column: &str) -> Result<String, StorageError> {
+    Ok(row.try_get::<String, _>(column)?)
+}
+
+fn optional_text(row: &SqliteRow, column: &str) -> Result<Option<String>, StorageError> {
+    Ok(row.try_get::<Option<String>, _>(column)?)
+}
+
+fn required_integer(row: &SqliteRow, column: &str) -> Result<i64, StorageError> {
+    Ok(row.try_get::<i64, _>(column)?)
+}
+
+fn optional_integer(row: &SqliteRow, column: &str) -> Result<Option<i64>, StorageError> {
+    Ok(row.try_get::<Option<i64>, _>(column)?)
+}
+
+fn required_bool(row: &SqliteRow, column: &str) -> Result<bool, StorageError> {
+    Ok(row.try_get::<i64, _>(column)? != 0)
+}
+
+fn optional_bool(row: &SqliteRow, column: &str) -> Result<Option<bool>, StorageError> {
+    Ok(optional_integer(row, column)?.map(|value| value != 0))
+}
+
+fn nullable(value: &str) -> Option<&str> {
+    (!value.is_empty()).then_some(value)
+}
+
+fn to_i64(value: u64, field: &str) -> Result<i64, StorageError> {
+    i64::try_from(value).map_err(|_| {
+        StorageError::InvalidData(format!(
+            "{field} value {value} does not fit into SQLite INTEGER"
+        ))
+    })
+}
+
+fn to_u64(value: i64, field: &str) -> Result<u64, StorageError> {
+    u64::try_from(value)
+        .map_err(|_| StorageError::InvalidData(format!("{field} stored value {value} is negative")))
+}
+
+fn to_u32(value: i64, field: &str) -> Result<u32, StorageError> {
+    u32::try_from(value).map_err(|_| {
+        StorageError::InvalidData(format!(
+            "{field} stored value {value} does not fit into u32"
+        ))
+    })
+}
+
+fn invalid_enum(kind: &str, value: &str) -> StorageError {
+    StorageError::InvalidData(format!("unknown {kind} `{value}`"))
+}
+
+fn parse_provider(value: &str) -> Result<AgentProvider, StorageError> {
+    AgentProvider::from_proto_name(value).ok_or_else(|| invalid_enum("AgentProvider", value))
+}
+
+fn parse_runtime_kind(value: &str) -> Result<RuntimeKind, StorageError> {
+    RuntimeKind::from_proto_name(value).ok_or_else(|| invalid_enum("RuntimeKind", value))
+}
+
+fn parse_session_status(value: &str) -> Result<SessionStatus, StorageError> {
+    SessionStatus::from_proto_name(value).ok_or_else(|| invalid_enum("SessionStatus", value))
+}
+
+fn parse_transport(value: &str) -> Result<AgentTransport, StorageError> {
+    AgentTransport::from_proto_name(value).ok_or_else(|| invalid_enum("AgentTransport", value))
+}
+
+fn parse_ask_kind(value: &str) -> Result<AskKind, StorageError> {
+    AskKind::from_proto_name(value).ok_or_else(|| invalid_enum("AskKind", value))
+}
+
+fn cluster_from_row(row: &SqliteRow) -> Result<ClusterRecord, StorageError> {
+    Ok(ClusterRecord {
+        cluster_ref: ClusterRef {
+            cluster_id: required_text(row, "cluster_id")?,
+            display_name: required_text(row, "display_name")?,
+            os: required_text(row, "os")?,
+            arch: required_text(row, "arch")?,
+            ..Default::default()
+        },
+        daemon_version: optional_text(row, "daemon_version")?,
+        created_unix_ms: required_integer(row, "created_unix_ms")?,
+        updated_unix_ms: required_integer(row, "updated_unix_ms")?,
+    })
+}
+
+fn peer_from_row(row: &SqliteRow) -> Result<PeerNode, StorageError> {
+    Ok(PeerNode {
+        r#ref: ClusterRef {
+            cluster_id: required_text(row, "cluster_id")?,
+            display_name: optional_text(row, "alias")?.unwrap_or_default(),
+            ..Default::default()
+        }
+        .into(),
+        endpoint_url: required_text(row, "endpoint_url")?,
+        ed25519_pubkey: required_text(row, "ed25519_pubkey")?,
+        online: required_bool(row, "online")?,
+        last_seen_unix_ms: optional_integer(row, "last_seen_unix_ms")?.unwrap_or_default(),
+        rtt_ms: optional_integer(row, "rtt_ms")?
+            .map(|value| to_u32(value, "peers.rtt_ms"))
+            .transpose()?
+            .unwrap_or_default(),
+        ..Default::default()
+    })
+}
+
+fn project_from_row(row: &SqliteRow) -> Result<Project, StorageError> {
+    Ok(Project {
+        project_id: required_text(row, "project_id")?,
+        cluster_id: required_text(row, "cluster_id")?,
+        name: required_text(row, "name")?,
+        repo_root: required_text(row, "repo_root")?,
+        default_runtime: parse_runtime_kind(&required_text(row, "default_runtime")?)?.into(),
+        share_rust_build_cache: required_bool(row, "share_rust_build_cache")?,
+        ..Default::default()
+    })
+}
+
+fn slug_from_path(path: &str) -> Result<String, StorageError> {
+    Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| {
+            StorageError::InvalidData(format!("worktree path `{path}` has no final component"))
+        })
+}
+
+fn worktree_from_row(row: &SqliteRow) -> Result<WorktreeRecord, StorageError> {
+    let path = required_text(row, "path")?;
+    Ok(WorktreeRecord {
+        worktree_id: required_text(row, "worktree_id")?,
+        project_id: required_text(row, "project_id")?,
+        slug: slug_from_path(&path)?,
+        path,
+        branch: required_text(row, "branch")?,
+        bound_session_id: optional_text(row, "bound_session_id")?,
+        locked: required_bool(row, "locked")?,
+        lock_reason: optional_text(row, "lock_owner")?,
+        created_unix_ms: required_integer(row, "created_unix_ms")?,
+        last_analyzed_unix_ms: optional_integer(row, "last_analyzed_unix_ms")?,
+        disk_bytes: optional_integer(row, "disk_bytes")?
+            .map(|value| to_u64(value, "worktrees.disk_bytes"))
+            .transpose()?
+            .unwrap_or_default(),
+        is_dirty: optional_bool(row, "is_dirty")?.unwrap_or_default(),
+        unmerged_commits: optional_integer(row, "unmerged_commits")?
+            .map(|value| to_u32(value, "worktrees.unmerged_commits"))
+            .transpose()?
+            .unwrap_or_default(),
+    })
+}
+
+fn profile_from_row(row: &SqliteRow) -> Result<AccountProfile, StorageError> {
+    let extra_env_json = required_text(row, "extra_env_json")?;
+    let extra_env: EnvMap = serde_json::from_str(&extra_env_json)?;
+    Ok(AccountProfile {
+        profile_id: required_text(row, "profile_id")?,
+        cluster_id: required_text(row, "cluster_id")?,
+        name: required_text(row, "name")?,
+        provider: parse_provider(&required_text(row, "provider")?)?.into(),
+        isolated_config_dir: required_text(row, "isolated_config_dir")?,
+        extra_env,
+        auth_ready: required_bool(row, "auth_ready")?,
+        created_unix_ms: required_integer(row, "created_unix_ms")?,
+        ..Default::default()
+    })
+}
+
+fn session_from_row(row: &SqliteRow) -> Result<Session, StorageError> {
+    Ok(Session {
+        session_id: required_text(row, "session_id")?,
+        cluster_id: required_text(row, "cluster_id")?,
+        title: required_text(row, "title")?,
+        provider: parse_provider(&required_text(row, "provider")?)?.into(),
+        profile_id: required_text(row, "profile_id")?,
+        runtime_kind: parse_runtime_kind(&required_text(row, "runtime_kind")?)?.into(),
+        container_id: optional_text(row, "container_id")?.unwrap_or_default(),
+        project_id: optional_text(row, "project_id")?.unwrap_or_default(),
+        working_dir: required_text(row, "working_dir")?,
+        git_branch: optional_text(row, "git_branch")?.unwrap_or_default(),
+        is_worktree: required_bool(row, "is_worktree")?,
+        status: parse_session_status(&required_text(row, "status")?)?.into(),
+        parent_session_id: optional_text(row, "parent_session_id")?.unwrap_or_default(),
+        created_unix_ms: required_integer(row, "created_unix_ms")?,
+        updated_unix_ms: required_integer(row, "updated_unix_ms")?,
+        transport: parse_transport(&required_text(row, "transport")?)?.into(),
+        acp_session_id: optional_text(row, "acp_session_id")?.unwrap_or_default(),
+        current_mode_id: optional_text(row, "current_mode_id")?.unwrap_or_default(),
+        acp_init_json: optional_text(row, "acp_init_json")?.unwrap_or_default(),
+        ..Default::default()
+    })
+}
+
+fn transcript_from_row(row: &SqliteRow) -> Result<AcpUpdate, StorageError> {
+    Ok(AcpUpdate {
+        session_id: required_text(row, "session_id")?,
+        index: to_u64(required_integer(row, "idx")?, "transcript_items.idx")?,
+        kind: required_text(row, "kind")?,
+        update_json: required_text(row, "update_json")?,
+        acp_protocol_version: to_u32(
+            required_integer(row, "acp_protocol_version")?,
+            "transcript_items.acp_protocol_version",
+        )?,
+        unix_ms: required_integer(row, "unix_ms")?,
+        ..Default::default()
+    })
+}
+
+fn ask_from_row(row: &SqliteRow) -> Result<AskRequest, StorageError> {
+    let suggested_options: Vec<String> =
+        serde_json::from_str(&required_text(row, "suggested_options_json")?)?;
+    let options = serde_json::from_str(&required_text(row, "options_json")?)?;
+    Ok(AskRequest {
+        ask_id: required_text(row, "ask_id")?,
+        cluster_id: required_text(row, "cluster_id")?,
+        session_id: required_text(row, "session_id")?,
+        question: required_text(row, "question")?,
+        suggested_options,
+        created_unix_ms: required_integer(row, "created_unix_ms")?,
+        resolved: required_bool(row, "resolved")?,
+        kind: parse_ask_kind(&required_text(row, "kind")?)?.into(),
+        options,
+        acp_tool_call_json: optional_text(row, "acp_tool_call_json")?.unwrap_or_default(),
+        acp_schema_json: optional_text(row, "acp_schema_json")?.unwrap_or_default(),
+        ..Default::default()
+    })
+}
+
+fn message_from_row(row: &SqliteRow) -> Result<AgentMessage, StorageError> {
+    let artifact_paths: Vec<String> =
+        serde_json::from_str(&required_text(row, "artifact_paths_json")?)?;
+    Ok(AgentMessage {
+        message_id: required_text(row, "message_id")?,
+        from_cluster_id: required_text(row, "from_cluster_id")?,
+        from_session_id: required_text(row, "from_session_id")?,
+        to_cluster_id: required_text(row, "to_cluster_id")?,
+        to_session_id: required_text(row, "to_session_id")?,
+        body: required_text(row, "body")?,
+        artifact_paths,
+        unix_ms: required_integer(row, "created_unix_ms")?,
+        ..Default::default()
+    })
+}
+
+fn task_report_from_row(row: &SqliteRow) -> Result<TaskReport, StorageError> {
+    let artifact_paths: Vec<String> =
+        serde_json::from_str(&required_text(row, "artifact_paths_json")?)?;
+    Ok(TaskReport {
+        report_id: required_text(row, "report_id")?,
+        cluster_id: required_text(row, "cluster_id")?,
+        session_id: required_text(row, "session_id")?,
+        state: required_text(row, "state")?,
+        summary: required_text(row, "summary")?,
+        artifact_paths,
+        unix_ms: required_integer(row, "created_unix_ms")?,
+        ..Default::default()
+    })
+}
+
+impl ClusterStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn upsert_cluster(&self, record: &ClusterRecord) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO clusters (
+                cluster_id, display_name, os, arch, daemon_version,
+                created_unix_ms, updated_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (cluster_id) DO UPDATE SET
+                display_name = excluded.display_name,
+                os = excluded.os,
+                arch = excluded.arch,
+                daemon_version = excluded.daemon_version,
+                updated_unix_ms = excluded.updated_unix_ms",
+        )
+        .bind(&record.cluster_ref.cluster_id)
+        .bind(&record.cluster_ref.display_name)
+        .bind(&record.cluster_ref.os)
+        .bind(&record.cluster_ref.arch)
+        .bind(record.daemon_version.as_deref())
+        .bind(record.created_unix_ms)
+        .bind(record.updated_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_cluster(&self, cluster_id: &str) -> Result<Option<ClusterRecord>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM clusters WHERE cluster_id = ?")
+            .bind(cluster_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(cluster_from_row).transpose()
+    }
+
+    async fn upsert_peer(
+        &self,
+        peer: &PeerNode,
+        auth_token: Option<&str>,
+        created_unix_ms: i64,
+    ) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO peers (
+                cluster_id, endpoint_url, ed25519_pubkey, alias, online,
+                last_seen_unix_ms, rtt_ms, auth_token, created_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (cluster_id) DO UPDATE SET
+                endpoint_url = excluded.endpoint_url,
+                ed25519_pubkey = excluded.ed25519_pubkey,
+                alias = excluded.alias,
+                online = excluded.online,
+                last_seen_unix_ms = excluded.last_seen_unix_ms,
+                rtt_ms = excluded.rtt_ms,
+                auth_token = excluded.auth_token",
+        )
+        .bind(&peer.r#ref.cluster_id)
+        .bind(&peer.endpoint_url)
+        .bind(&peer.ed25519_pubkey)
+        .bind(nullable(&peer.r#ref.display_name))
+        .bind(peer.online)
+        .bind((peer.last_seen_unix_ms != 0).then_some(peer.last_seen_unix_ms))
+        .bind(i64::from(peer.rtt_ms))
+        .bind(auth_token)
+        .bind(created_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn remove_peer(&self, cluster_id: &str) -> Result<bool, Self::Error> {
+        let result = sqlx::query("DELETE FROM peers WHERE cluster_id = ?")
+            .bind(cluster_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn list_peers(&self) -> Result<Vec<PeerNode>, Self::Error> {
+        let rows = sqlx::query("SELECT * FROM peers ORDER BY created_unix_ms, cluster_id")
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(peer_from_row).collect()
+    }
+
+    async fn update_peer_health(
+        &self,
+        cluster_id: &str,
+        online: bool,
+        rtt_ms: u32,
+        last_seen_unix_ms: i64,
+    ) -> Result<(), Self::Error> {
+        let result = sqlx::query(
+            "UPDATE peers SET online = ?, rtt_ms = ?, last_seen_unix_ms = ?
+             WHERE cluster_id = ?",
+        )
+        .bind(online)
+        .bind(i64::from(rtt_ms))
+        .bind(last_seen_unix_ms)
+        .bind(cluster_id)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound {
+                entity: "peer",
+                id: cluster_id.to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+impl ProjectStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn upsert_project(
+        &self,
+        project: &Project,
+        build_cache_mode: Option<&str>,
+        now_unix_ms: i64,
+    ) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO projects (
+                project_id, cluster_id, name, repo_root, default_runtime,
+                share_rust_build_cache, build_cache_mode, created_unix_ms, updated_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (project_id) DO UPDATE SET
+                cluster_id = excluded.cluster_id,
+                name = excluded.name,
+                repo_root = excluded.repo_root,
+                default_runtime = excluded.default_runtime,
+                share_rust_build_cache = excluded.share_rust_build_cache,
+                build_cache_mode = excluded.build_cache_mode,
+                updated_unix_ms = excluded.updated_unix_ms",
+        )
+        .bind(&project.project_id)
+        .bind(&project.cluster_id)
+        .bind(&project.name)
+        .bind(&project.repo_root)
+        .bind(project.default_runtime.to_string())
+        .bind(project.share_rust_build_cache)
+        .bind(build_cache_mode)
+        .bind(now_unix_ms)
+        .bind(now_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_project(&self, project_id: &str) -> Result<Option<Project>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM projects WHERE project_id = ?")
+            .bind(project_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(project_from_row).transpose()
+    }
+
+    async fn get_project_by_repo_root(
+        &self,
+        cluster_id: &str,
+        repo_root: &str,
+    ) -> Result<Option<Project>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM projects WHERE cluster_id = ? AND repo_root = ?")
+            .bind(cluster_id)
+            .bind(repo_root)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(project_from_row).transpose()
+    }
+
+    async fn list_projects(&self, cluster_id: &str) -> Result<Vec<Project>, Self::Error> {
+        let rows =
+            sqlx::query("SELECT * FROM projects WHERE cluster_id = ? ORDER BY name, project_id")
+                .bind(cluster_id)
+                .fetch_all(&self.pool)
+                .await?;
+        rows.iter().map(project_from_row).collect()
+    }
+}
+
+impl WorktreeStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn upsert_worktree(&self, record: &WorktreeRecord) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO worktrees (
+                worktree_id, project_id, path, branch, bound_session_id, locked,
+                lock_owner, created_unix_ms, last_analyzed_unix_ms, disk_bytes,
+                is_dirty, unmerged_commits
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (worktree_id) DO UPDATE SET
+                project_id = excluded.project_id,
+                path = excluded.path,
+                branch = excluded.branch,
+                bound_session_id = excluded.bound_session_id,
+                locked = excluded.locked,
+                lock_owner = excluded.lock_owner,
+                last_analyzed_unix_ms = excluded.last_analyzed_unix_ms,
+                disk_bytes = excluded.disk_bytes,
+                is_dirty = excluded.is_dirty,
+                unmerged_commits = excluded.unmerged_commits",
+        )
+        .bind(&record.worktree_id)
+        .bind(&record.project_id)
+        .bind(&record.path)
+        .bind(&record.branch)
+        .bind(record.bound_session_id.as_deref())
+        .bind(record.locked)
+        .bind(record.lock_reason.as_deref())
+        .bind(record.created_unix_ms)
+        .bind(record.last_analyzed_unix_ms)
+        .bind(to_i64(record.disk_bytes, "worktrees.disk_bytes")?)
+        .bind(record.is_dirty)
+        .bind(i64::from(record.unmerged_commits))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_worktree_by_slug(
+        &self,
+        project_id: &str,
+        slug: &str,
+    ) -> Result<Option<WorktreeRecord>, Self::Error> {
+        let rows = sqlx::query("SELECT * FROM worktrees WHERE project_id = ? ORDER BY path")
+            .bind(project_id)
+            .fetch_all(&self.pool)
+            .await?;
+        for row in &rows {
+            let record = worktree_from_row(row)?;
+            if record.slug == slug {
+                return Ok(Some(record));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn get_worktree_by_path(
+        &self,
+        path: &str,
+    ) -> Result<Option<WorktreeRecord>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM worktrees WHERE path = ?")
+            .bind(path)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(worktree_from_row).transpose()
+    }
+
+    async fn list_worktrees(&self, project_id: &str) -> Result<Vec<WorktreeRecord>, Self::Error> {
+        let rows = sqlx::query("SELECT * FROM worktrees WHERE project_id = ? ORDER BY path")
+            .bind(project_id)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(worktree_from_row).collect()
+    }
+
+    async fn delete_worktree_by_path(&self, path: &str) -> Result<bool, Self::Error> {
+        let result = sqlx::query("DELETE FROM worktrees WHERE path = ?")
+            .bind(path)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+impl AccountStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn upsert_profile(
+        &self,
+        profile: &AccountProfile,
+        updated_unix_ms: i64,
+    ) -> Result<(), Self::Error> {
+        let extra_env_json = serde_json::to_string(&profile.extra_env)?;
+        sqlx::query(
+            "INSERT INTO account_profiles (
+                profile_id, cluster_id, name, provider, isolated_config_dir,
+                extra_env_json, auth_ready, created_unix_ms, updated_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (profile_id) DO UPDATE SET
+                cluster_id = excluded.cluster_id,
+                name = excluded.name,
+                provider = excluded.provider,
+                isolated_config_dir = excluded.isolated_config_dir,
+                extra_env_json = excluded.extra_env_json,
+                auth_ready = excluded.auth_ready,
+                updated_unix_ms = excluded.updated_unix_ms",
+        )
+        .bind(&profile.profile_id)
+        .bind(&profile.cluster_id)
+        .bind(&profile.name)
+        .bind(profile.provider.to_string())
+        .bind(&profile.isolated_config_dir)
+        .bind(extra_env_json)
+        .bind(profile.auth_ready)
+        .bind(profile.created_unix_ms)
+        .bind(updated_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_profile(&self, profile_id: &str) -> Result<Option<AccountProfile>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM account_profiles WHERE profile_id = ?")
+            .bind(profile_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(profile_from_row).transpose()
+    }
+
+    async fn list_profiles(
+        &self,
+        provider_filter: Option<AgentProvider>,
+    ) -> Result<Vec<AccountProfile>, Self::Error> {
+        let rows = if let Some(provider) = provider_filter {
+            sqlx::query("SELECT * FROM account_profiles WHERE provider = ? ORDER BY name")
+                .bind(provider.proto_name())
+                .fetch_all(&self.pool)
+                .await?
+        } else {
+            sqlx::query("SELECT * FROM account_profiles ORDER BY name")
+                .fetch_all(&self.pool)
+                .await?
+        };
+        rows.iter().map(profile_from_row).collect()
+    }
+
+    async fn delete_profile(&self, profile_id: &str) -> Result<bool, Self::Error> {
+        let result = sqlx::query("DELETE FROM account_profiles WHERE profile_id = ?")
+            .bind(profile_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+impl SessionStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn upsert_session(
+        &self,
+        session: &Session,
+        failure_reason: Option<&str>,
+        stopped_unix_ms: Option<i64>,
+    ) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO sessions (
+                session_id, cluster_id, title, provider, profile_id, runtime_kind,
+                container_id, project_id, working_dir, git_branch, is_worktree,
+                status, parent_session_id, failure_reason, transport, acp_session_id,
+                current_mode_id, acp_init_json, created_unix_ms, updated_unix_ms,
+                stopped_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (session_id) DO UPDATE SET
+                cluster_id = excluded.cluster_id,
+                title = excluded.title,
+                provider = excluded.provider,
+                profile_id = excluded.profile_id,
+                runtime_kind = excluded.runtime_kind,
+                container_id = excluded.container_id,
+                project_id = excluded.project_id,
+                working_dir = excluded.working_dir,
+                git_branch = excluded.git_branch,
+                is_worktree = excluded.is_worktree,
+                status = excluded.status,
+                parent_session_id = excluded.parent_session_id,
+                failure_reason = excluded.failure_reason,
+                transport = excluded.transport,
+                acp_session_id = excluded.acp_session_id,
+                current_mode_id = excluded.current_mode_id,
+                acp_init_json = excluded.acp_init_json,
+                updated_unix_ms = excluded.updated_unix_ms,
+                stopped_unix_ms = excluded.stopped_unix_ms",
+        )
+        .bind(&session.session_id)
+        .bind(&session.cluster_id)
+        .bind(&session.title)
+        .bind(session.provider.to_string())
+        .bind(&session.profile_id)
+        .bind(session.runtime_kind.to_string())
+        .bind(nullable(&session.container_id))
+        .bind(nullable(&session.project_id))
+        .bind(&session.working_dir)
+        .bind(nullable(&session.git_branch))
+        .bind(session.is_worktree)
+        .bind(session.status.to_string())
+        .bind(nullable(&session.parent_session_id))
+        .bind(failure_reason)
+        .bind(session.transport.to_string())
+        .bind(nullable(&session.acp_session_id))
+        .bind(nullable(&session.current_mode_id))
+        .bind(nullable(&session.acp_init_json))
+        .bind(session.created_unix_ms)
+        .bind(session.updated_unix_ms)
+        .bind(stopped_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_session(&self, session_id: &str) -> Result<Option<Session>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM sessions WHERE session_id = ?")
+            .bind(session_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(session_from_row).transpose()
+    }
+
+    async fn list_sessions(&self, include_stopped: bool) -> Result<Vec<Session>, Self::Error> {
+        let rows = if include_stopped {
+            sqlx::query("SELECT * FROM sessions ORDER BY updated_unix_ms DESC, session_id DESC")
+                .fetch_all(&self.pool)
+                .await?
+        } else {
+            sqlx::query(
+                "SELECT * FROM sessions
+                 WHERE status NOT IN (
+                    'SESSION_STATUS_COMPLETED', 'SESSION_STATUS_FAILED', 'SESSION_STATUS_STOPPED'
+                 )
+                 ORDER BY updated_unix_ms DESC, session_id DESC",
+            )
+            .fetch_all(&self.pool)
+            .await?
+        };
+        rows.iter().map(session_from_row).collect()
+    }
+
+    async fn update_session_status(
+        &self,
+        session_id: &str,
+        status: SessionStatus,
+        failure_reason: Option<&str>,
+        updated_unix_ms: i64,
+        stopped_unix_ms: Option<i64>,
+    ) -> Result<(), Self::Error> {
+        let result = sqlx::query(
+            "UPDATE sessions
+             SET status = ?, failure_reason = ?, updated_unix_ms = ?, stopped_unix_ms = ?
+             WHERE session_id = ?",
+        )
+        .bind(status.proto_name())
+        .bind(failure_reason)
+        .bind(updated_unix_ms)
+        .bind(stopped_unix_ms)
+        .bind(session_id)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound {
+                entity: "session",
+                id: session_id.to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+impl TranscriptStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn append_transcript(&self, update: &AcpUpdate) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO transcript_items (
+                session_id, idx, kind, update_json, acp_protocol_version, unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (session_id, idx) DO UPDATE SET
+                kind = excluded.kind,
+                update_json = excluded.update_json,
+                acp_protocol_version = excluded.acp_protocol_version,
+                unix_ms = excluded.unix_ms",
+        )
+        .bind(&update.session_id)
+        .bind(to_i64(update.index, "transcript_items.idx")?)
+        .bind(&update.kind)
+        .bind(&update.update_json)
+        .bind(i64::from(update.acp_protocol_version))
+        .bind(update.unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn list_transcript_after(
+        &self,
+        session_id: &str,
+        after_index: u64,
+        limit: u32,
+    ) -> Result<TranscriptPage, Self::Error> {
+        if limit == 0 {
+            return Ok(TranscriptPage {
+                updates: Vec::new(),
+                next_index: after_index,
+                has_more: false,
+            });
+        }
+
+        let limit = limit.min(1000);
+        let fetch = i64::from(limit) + 1;
+        let rows = sqlx::query(
+            "SELECT * FROM transcript_items
+             WHERE session_id = ? AND idx > ?
+             ORDER BY idx ASC
+             LIMIT ?",
+        )
+        .bind(session_id)
+        .bind(to_i64(after_index, "transcript_items.idx")?)
+        .bind(fetch)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut updates = rows
+            .iter()
+            .map(transcript_from_row)
+            .collect::<Result<Vec<_>, _>>()?;
+        let has_more = updates.len() > usize::try_from(limit).unwrap_or(usize::MAX);
+        if has_more {
+            updates.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        }
+        let next_index = updates.last().map_or(after_index, |update| update.index);
+        Ok(TranscriptPage {
+            updates,
+            next_index,
+            has_more,
+        })
+    }
+}
+
+impl AskStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn insert_ask(&self, ask: &AskRequest, blocking: bool) -> Result<(), Self::Error> {
+        let suggested_options_json = serde_json::to_string(&ask.suggested_options)?;
+        let options_json = serde_json::to_string(&ask.options)?;
+        sqlx::query(
+            "INSERT INTO asks (
+                ask_id, cluster_id, session_id, question, suggested_options_json,
+                blocking, kind, options_json, acp_tool_call_json, acp_schema_json,
+                cancelled, resolved, created_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+        )
+        .bind(&ask.ask_id)
+        .bind(&ask.cluster_id)
+        .bind(&ask.session_id)
+        .bind(&ask.question)
+        .bind(suggested_options_json)
+        .bind(blocking)
+        .bind(ask.kind.to_string())
+        .bind(options_json)
+        .bind(nullable(&ask.acp_tool_call_json))
+        .bind(nullable(&ask.acp_schema_json))
+        .bind(ask.resolved)
+        .bind(ask.created_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_ask(&self, ask_id: &str) -> Result<Option<AskRequest>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM asks WHERE ask_id = ?")
+            .bind(ask_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(ask_from_row).transpose()
+    }
+
+    async fn resolve_ask(
+        &self,
+        ask_id: &str,
+        answer: &str,
+        selected_option_id: &str,
+        cancelled: bool,
+        resolved_by_client: &str,
+        resolved_unix_ms: i64,
+    ) -> Result<Option<AskResolution>, Self::Error> {
+        let result = sqlx::query(
+            "UPDATE asks SET
+                resolved = 1,
+                answer = ?,
+                selected_option_id = ?,
+                cancelled = ?,
+                resolved_by_client = ?,
+                resolved_unix_ms = ?
+             WHERE ask_id = ?",
+        )
+        .bind(answer)
+        .bind(nullable(selected_option_id))
+        .bind(cancelled)
+        .bind(resolved_by_client)
+        .bind(resolved_unix_ms)
+        .bind(ask_id)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Ok(None);
+        }
+        Ok(Some(AskResolution {
+            ask_id: ask_id.to_owned(),
+            answer: answer.to_owned(),
+            resolved_unix_ms,
+            selected_option_id: selected_option_id.to_owned(),
+            cancelled,
+            ..Default::default()
+        }))
+    }
+
+    async fn list_pending_asks(&self) -> Result<Vec<AskRequest>, Self::Error> {
+        let rows = sqlx::query(
+            "SELECT * FROM asks WHERE resolved = 0 ORDER BY created_unix_ms ASC, ask_id ASC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(ask_from_row).collect()
+    }
+}
+
+impl MessageStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn insert_message(&self, message: &AgentMessage) -> Result<(), Self::Error> {
+        let artifact_paths_json = serde_json::to_string(&message.artifact_paths)?;
+        sqlx::query(
+            "INSERT INTO messages (
+                message_id, from_cluster_id, from_session_id, to_cluster_id,
+                to_session_id, body, artifact_paths_json, created_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&message.message_id)
+        .bind(&message.from_cluster_id)
+        .bind(&message.from_session_id)
+        .bind(&message.to_cluster_id)
+        .bind(&message.to_session_id)
+        .bind(&message.body)
+        .bind(artifact_paths_json)
+        .bind(message.unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn list_messages(
+        &self,
+        session_id: &str,
+        limit: u32,
+    ) -> Result<Vec<AgentMessage>, Self::Error> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query(
+            "SELECT * FROM messages
+             WHERE from_session_id = ? OR to_session_id = ?
+             ORDER BY created_unix_ms DESC, message_id DESC
+             LIMIT ?",
+        )
+        .bind(session_id)
+        .bind(session_id)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut messages = rows
+            .iter()
+            .map(message_from_row)
+            .collect::<Result<Vec<_>, _>>()?;
+        messages.reverse();
+        Ok(messages)
+    }
+}
+
+impl TaskReportStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn insert_task_report(&self, report: &TaskReport) -> Result<(), Self::Error> {
+        let artifact_paths_json = serde_json::to_string(&report.artifact_paths)?;
+        sqlx::query(
+            "INSERT INTO task_reports (
+                report_id, cluster_id, session_id, state, summary,
+                artifact_paths_json, created_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&report.report_id)
+        .bind(&report.cluster_id)
+        .bind(&report.session_id)
+        .bind(&report.state)
+        .bind(&report.summary)
+        .bind(artifact_paths_json)
+        .bind(report.unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn list_task_reports(&self, session_id: &str) -> Result<Vec<TaskReport>, Self::Error> {
+        let rows = sqlx::query(
+            "SELECT * FROM task_reports
+             WHERE session_id = ?
+             ORDER BY created_unix_ms ASC, report_id ASC",
+        )
+        .bind(session_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(task_report_from_row).collect()
+    }
+}
+
+impl UsageStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn insert_usage_turn(&self, turn: &UsageTurnRecord) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO usage_turns (
+                usage_turn_id, provider, profile_id, model, input_tokens,
+                output_tokens, cache_read_tokens, cache_write_tokens,
+                estimated_api_usd, timestamp_unix_ms, source_path
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (usage_turn_id) DO UPDATE SET
+                provider = excluded.provider,
+                profile_id = excluded.profile_id,
+                model = excluded.model,
+                input_tokens = excluded.input_tokens,
+                output_tokens = excluded.output_tokens,
+                cache_read_tokens = excluded.cache_read_tokens,
+                cache_write_tokens = excluded.cache_write_tokens,
+                estimated_api_usd = excluded.estimated_api_usd,
+                timestamp_unix_ms = excluded.timestamp_unix_ms,
+                source_path = excluded.source_path",
+        )
+        .bind(&turn.usage_turn_id)
+        .bind(turn.provider.proto_name())
+        .bind(&turn.profile_id)
+        .bind(&turn.model)
+        .bind(to_i64(turn.input_tokens, "usage_turns.input_tokens")?)
+        .bind(to_i64(turn.output_tokens, "usage_turns.output_tokens")?)
+        .bind(to_i64(
+            turn.cache_read_tokens,
+            "usage_turns.cache_read_tokens",
+        )?)
+        .bind(to_i64(
+            turn.cache_write_tokens,
+            "usage_turns.cache_write_tokens",
+        )?)
+        .bind(turn.estimated_api_usd)
+        .bind(turn.timestamp_unix_ms)
+        .bind(turn.source_path.as_deref())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "token totals fit comfortably in f64 for a display ratio"
+    )]
+    async fn summarize_usage(
+        &self,
+        from_unix_ms: i64,
+        to_unix_ms: i64,
+        profile_id: Option<&str>,
+    ) -> Result<UsageSummaryResponse, Self::Error> {
+        let rows = if let Some(profile_id) = profile_id {
+            sqlx::query(
+                "SELECT provider, profile_id, model,
+                    CAST(COALESCE(SUM(input_tokens), 0) AS INTEGER) AS input_tokens,
+                    CAST(COALESCE(SUM(output_tokens), 0) AS INTEGER) AS output_tokens,
+                    CAST(COALESCE(SUM(cache_read_tokens), 0) AS INTEGER) AS cache_read_tokens,
+                    CAST(COALESCE(SUM(cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens,
+                    COALESCE(SUM(estimated_api_usd), 0.0) AS estimated_api_usd
+                 FROM usage_turns
+                 WHERE timestamp_unix_ms >= ? AND timestamp_unix_ms <= ? AND profile_id = ?
+                 GROUP BY provider, profile_id, model
+                 ORDER BY provider, profile_id, model",
+            )
+            .bind(from_unix_ms)
+            .bind(to_unix_ms)
+            .bind(profile_id)
+            .fetch_all(&self.pool)
+            .await?
+        } else {
+            sqlx::query(
+                "SELECT provider, profile_id, model,
+                    CAST(COALESCE(SUM(input_tokens), 0) AS INTEGER) AS input_tokens,
+                    CAST(COALESCE(SUM(output_tokens), 0) AS INTEGER) AS output_tokens,
+                    CAST(COALESCE(SUM(cache_read_tokens), 0) AS INTEGER) AS cache_read_tokens,
+                    CAST(COALESCE(SUM(cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens,
+                    COALESCE(SUM(estimated_api_usd), 0.0) AS estimated_api_usd
+                 FROM usage_turns
+                 WHERE timestamp_unix_ms >= ? AND timestamp_unix_ms <= ?
+                 GROUP BY provider, profile_id, model
+                 ORDER BY provider, profile_id, model",
+            )
+            .bind(from_unix_ms)
+            .bind(to_unix_ms)
+            .fetch_all(&self.pool)
+            .await?
+        };
+
+        let mut summary = UsageSummaryResponse::default();
+        let mut total_cache_read: u64 = 0;
+        let mut total_input: u64 = 0;
+        for row in &rows {
+            let input_tokens = to_u64(required_integer(row, "input_tokens")?, "input_tokens")?;
+            let cache_read_tokens = to_u64(
+                required_integer(row, "cache_read_tokens")?,
+                "cache_read_tokens",
+            )?;
+            total_input = total_input.saturating_add(input_tokens);
+            total_cache_read = total_cache_read.saturating_add(cache_read_tokens);
+
+            let provider = parse_provider(&required_text(row, "provider")?)?;
+            summary.rows.push(ModelUsageRow {
+                provider: provider.into(),
+                profile_id: required_text(row, "profile_id")?,
+                model: required_text(row, "model")?,
+                input_tokens,
+                output_tokens: to_u64(required_integer(row, "output_tokens")?, "output_tokens")?,
+                cache_read_tokens,
+                cache_write_tokens: to_u64(
+                    required_integer(row, "cache_write_tokens")?,
+                    "cache_write_tokens",
+                )?,
+                estimated_api_usd: row.try_get::<f64, _>("estimated_api_usd")?,
+                ..Default::default()
+            });
+        }
+
+        summary.total_estimated_api_usd =
+            summary.rows.iter().map(|row| row.estimated_api_usd).sum();
+        let cache_denominator = total_input.saturating_add(total_cache_read);
+        summary.avg_cache_hit_ratio = if cache_denominator == 0 {
+            0.0
+        } else {
+            // Weighted cache hit ratio across all matching turns.
+            total_cache_read as f64 / cache_denominator as f64
+        };
+        Ok(summary)
+    }
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::assert_is_empty,
+    reason = "tests assert empty collections where an equality diff adds no signal"
+)]
+mod tests {
+    use super::*;
+    use soramux_core::proto::{AskOption, PermissionOptionKind};
+    use tempfile::TempDir;
+
+    fn db_path(dir: &TempDir) -> std::path::PathBuf {
+        dir.path().join("nested").join("soramux.db")
+    }
+
+    async fn open_store(dir: &TempDir) -> SqliteStore {
+        SqliteStore::open(&db_path(dir)).await.unwrap()
+    }
+
+    fn sample_cluster() -> ClusterRecord {
+        ClusterRecord {
+            cluster_ref: ClusterRef {
+                cluster_id: "local".to_owned(),
+                display_name: "Local daemon".to_owned(),
+                os: "linux".to_owned(),
+                arch: "x86_64".to_owned(),
+                ..Default::default()
+            },
+            daemon_version: Some("0.1.0".to_owned()),
+            created_unix_ms: 1_000,
+            updated_unix_ms: 2_000,
+        }
+    }
+
+    fn sample_project() -> Project {
+        Project {
+            project_id: "project-1".to_owned(),
+            cluster_id: "local".to_owned(),
+            name: "soramux".to_owned(),
+            repo_root: "/tmp/soramux".to_owned(),
+            default_runtime: RuntimeKind::RUNTIME_KIND_HOST.into(),
+            share_rust_build_cache: true,
+            ..Default::default()
+        }
+    }
+
+    fn sample_profile() -> AccountProfile {
+        let mut extra_env = EnvMap::default();
+        extra_env.insert("CLAUDE_CONFIG_DIR".to_owned(), "/tmp/profile".to_owned());
+        AccountProfile {
+            profile_id: "profile-1".to_owned(),
+            cluster_id: "local".to_owned(),
+            name: "claude-work".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            isolated_config_dir: "/tmp/profile".to_owned(),
+            extra_env,
+            auth_ready: true,
+            created_unix_ms: 500,
+            ..Default::default()
+        }
+    }
+
+    fn sample_session() -> Session {
+        Session {
+            session_id: "session-1".to_owned(),
+            cluster_id: "local".to_owned(),
+            title: "Fix the storage layer".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            profile_id: "profile-1".to_owned(),
+            runtime_kind: RuntimeKind::RUNTIME_KIND_HOST.into(),
+            container_id: String::new(),
+            project_id: "project-1".to_owned(),
+            working_dir: "/tmp/soramux/.worktree/fix-storage".to_owned(),
+            git_branch: "feat/storage".to_owned(),
+            is_worktree: true,
+            status: SessionStatus::SESSION_STATUS_RUNNING.into(),
+            parent_session_id: String::new(),
+            created_unix_ms: 10_000,
+            updated_unix_ms: 20_000,
+            transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+            acp_session_id: "acp-session-1".to_owned(),
+            current_mode_id: "default".to_owned(),
+            acp_init_json: "{}".to_owned(),
+            ..Default::default()
+        }
+    }
+
+    async fn seed_cluster(store: &SqliteStore) {
+        store.upsert_cluster(&sample_cluster()).await.unwrap();
+    }
+
+    async fn seed_project_and_profile(store: &SqliteStore) {
+        seed_cluster(store).await;
+        store
+            .upsert_project(&sample_project(), Some("a"), 2_000)
+            .await
+            .unwrap();
+        store
+            .upsert_profile(&sample_profile(), 2_000)
+            .await
+            .unwrap();
+    }
+
+    async fn seed_session(store: &SqliteStore) -> Session {
+        seed_project_and_profile(store).await;
+        let session = sample_session();
+        store.upsert_session(&session, None, None).await.unwrap();
+        session
+    }
+
+    #[tokio::test]
+    async fn open_sets_wal_foreign_keys_and_creates_parent_dir() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        let journal_mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&store.pool)
+            .await
+            .unwrap();
+        assert_eq!(journal_mode.to_ascii_lowercase(), "wal");
+
+        let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&store.pool)
+            .await
+            .unwrap();
+        assert_eq!(foreign_keys, 1);
+
+        let orphan = Project {
+            project_id: "orphan".to_owned(),
+            cluster_id: "missing-cluster".to_owned(),
+            name: "orphan".to_owned(),
+            repo_root: "/tmp/orphan".to_owned(),
+            default_runtime: RuntimeKind::RUNTIME_KIND_HOST.into(),
+            ..Default::default()
+        };
+        assert!(
+            store.upsert_project(&orphan, None, 1).await.is_err(),
+            "foreign-key violation must be rejected"
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn migrations_apply_from_empty_and_reopen_is_idempotent() {
+        let dir = TempDir::new().unwrap();
+        {
+            let store = open_store(&dir).await;
+            seed_cluster(&store).await;
+            let migrations: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+            assert_eq!(migrations, 1);
+            store.close().await.unwrap();
+        }
+
+        let reopened = open_store(&dir).await;
+        let migrations: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
+            .fetch_one(&reopened.pool)
+            .await
+            .unwrap();
+        assert_eq!(migrations, 1);
+        assert_eq!(
+            reopened.get_cluster("local").await.unwrap(),
+            Some(sample_cluster())
+        );
+        reopened.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn cluster_and_peer_store_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        seed_cluster(&store).await;
+        assert_eq!(
+            store.get_cluster("local").await.unwrap(),
+            Some(sample_cluster())
+        );
+        assert_eq!(store.get_cluster("missing").await.unwrap(), None);
+
+        let mut updated = sample_cluster();
+        updated.cluster_ref.display_name = "Renamed".to_owned();
+        updated.updated_unix_ms = 3_000;
+        store.upsert_cluster(&updated).await.unwrap();
+        let stored = store.get_cluster("local").await.unwrap().unwrap();
+        assert_eq!(stored.cluster_ref.display_name, "Renamed");
+        assert_eq!(stored.created_unix_ms, sample_cluster().created_unix_ms);
+
+        let peer = PeerNode {
+            r#ref: ClusterRef {
+                cluster_id: "peer-1".to_owned(),
+                display_name: "peer one".to_owned(),
+                ..Default::default()
+            }
+            .into(),
+            endpoint_url: "https://peer.example".to_owned(),
+            ed25519_pubkey: "pubkey".to_owned(),
+            online: true,
+            last_seen_unix_ms: 1_234,
+            rtt_ms: 42,
+            ..Default::default()
+        };
+        store
+            .upsert_peer(&peer, Some("token"), 4_000)
+            .await
+            .unwrap();
+        let peers = store.list_peers().await.unwrap();
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].r#ref.cluster_id, "peer-1");
+        assert_eq!(peers[0].r#ref.display_name, "peer one");
+        assert_eq!(peers[0].endpoint_url, "https://peer.example");
+        assert_eq!(peers[0].rtt_ms, 42);
+
+        store
+            .update_peer_health("peer-1", false, 7, 5_000)
+            .await
+            .unwrap();
+        let peers = store.list_peers().await.unwrap();
+        assert!(!peers[0].online);
+        assert_eq!(peers[0].rtt_ms, 7);
+        assert_eq!(peers[0].last_seen_unix_ms, 5_000);
+
+        assert!(store.remove_peer("peer-1").await.unwrap());
+        assert!(!store.remove_peer("peer-1").await.unwrap());
+        assert!(store.list_peers().await.unwrap().is_empty());
+        assert!(matches!(
+            store.update_peer_health("peer-1", true, 1, 1).await,
+            Err(StorageError::NotFound { .. })
+        ));
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn project_store_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        seed_cluster(&store).await;
+
+        let project = sample_project();
+        store
+            .upsert_project(&project, Some("a"), 2_000)
+            .await
+            .unwrap();
+        assert_eq!(
+            store.get_project("project-1").await.unwrap(),
+            Some(project.clone())
+        );
+        assert_eq!(
+            store
+                .get_project_by_repo_root("local", "/tmp/soramux")
+                .await
+                .unwrap(),
+            Some(project.clone())
+        );
+        assert_eq!(
+            store
+                .get_project_by_repo_root("local", "/tmp/other")
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(store.list_projects("local").await.unwrap(), vec![project]);
+        assert!(store.list_projects("other").await.unwrap().is_empty());
+
+        let mut renamed = sample_project();
+        renamed.name = "renamed".to_owned();
+        store.upsert_project(&renamed, None, 3_000).await.unwrap();
+        assert_eq!(
+            store.get_project("project-1").await.unwrap().unwrap().name,
+            "renamed"
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn worktree_store_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+
+        let worktree = WorktreeRecord {
+            worktree_id: "worktree-1".to_owned(),
+            project_id: "project-1".to_owned(),
+            slug: "fix-storage".to_owned(),
+            path: "/tmp/soramux/.worktree/fix-storage".to_owned(),
+            branch: "feat/storage".to_owned(),
+            bound_session_id: Some(session.session_id.clone()),
+            locked: true,
+            lock_reason: Some("session-1".to_owned()),
+            created_unix_ms: 30_000,
+            last_analyzed_unix_ms: Some(31_000),
+            disk_bytes: 4_096,
+            is_dirty: true,
+            unmerged_commits: 2,
+        };
+        store.upsert_worktree(&worktree).await.unwrap();
+
+        assert_eq!(
+            store
+                .get_worktree_by_slug("project-1", "fix-storage")
+                .await
+                .unwrap(),
+            Some(worktree.clone())
+        );
+        assert_eq!(
+            store
+                .get_worktree_by_path("/tmp/soramux/.worktree/fix-storage")
+                .await
+                .unwrap(),
+            Some(worktree.clone())
+        );
+        assert_eq!(
+            store.list_worktrees("project-1").await.unwrap(),
+            vec![worktree.clone()]
+        );
+
+        let mut updated = worktree.clone();
+        updated.disk_bytes = 8_192;
+        updated.is_dirty = false;
+        updated.unmerged_commits = 0;
+        store.upsert_worktree(&updated).await.unwrap();
+        let stored = store
+            .get_worktree_by_slug("project-1", "fix-storage")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.disk_bytes, 8_192);
+        assert!(!stored.is_dirty);
+
+        assert!(
+            store
+                .delete_worktree_by_path("/tmp/soramux/.worktree/fix-storage")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .delete_worktree_by_path("/tmp/soramux/.worktree/fix-storage")
+                .await
+                .unwrap()
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn account_store_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        seed_cluster(&store).await;
+
+        let profile = sample_profile();
+        store.upsert_profile(&profile, 2_000).await.unwrap();
+        assert_eq!(
+            store.get_profile("profile-1").await.unwrap(),
+            Some(profile.clone())
+        );
+        assert_eq!(
+            store
+                .list_profiles(Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE))
+                .await
+                .unwrap(),
+            vec![profile.clone()]
+        );
+        assert!(
+            store
+                .list_profiles(Some(AgentProvider::AGENT_PROVIDER_CODEX))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            store.list_profiles(None).await.unwrap(),
+            vec![profile.clone()]
+        );
+
+        let mut updated = profile;
+        updated.auth_ready = false;
+        updated.extra_env.insert("EXTRA".to_owned(), "1".to_owned());
+        store.upsert_profile(&updated, 3_000).await.unwrap();
+        assert_eq!(store.get_profile("profile-1").await.unwrap(), Some(updated));
+
+        assert!(store.delete_profile("profile-1").await.unwrap());
+        assert!(!store.delete_profile("profile-1").await.unwrap());
+        assert_eq!(store.get_profile("profile-1").await.unwrap(), None);
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn session_store_round_trip_and_status_filtering() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+
+        assert_eq!(
+            store.get_session("session-1").await.unwrap(),
+            Some(session.clone())
+        );
+        assert_eq!(
+            store.list_sessions(false).await.unwrap(),
+            vec![session.clone()]
+        );
+        assert_eq!(
+            store.list_sessions(true).await.unwrap(),
+            vec![session.clone()]
+        );
+
+        store
+            .update_session_status(
+                "session-1",
+                SessionStatus::SESSION_STATUS_COMPLETED,
+                None,
+                40_000,
+                Some(40_000),
+            )
+            .await
+            .unwrap();
+        let stored = store.get_session("session-1").await.unwrap().unwrap();
+        assert_eq!(stored.status, SessionStatus::SESSION_STATUS_COMPLETED);
+        assert_eq!(stored.updated_unix_ms, 40_000);
+        assert!(store.list_sessions(false).await.unwrap().is_empty());
+        assert_eq!(store.list_sessions(true).await.unwrap().len(), 1);
+
+        store
+            .update_session_status(
+                "session-1",
+                SessionStatus::SESSION_STATUS_FAILED,
+                Some("agent crashed"),
+                41_000,
+                Some(41_000),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .get_session("session-1")
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            SessionStatus::SESSION_STATUS_FAILED
+        );
+
+        assert!(matches!(
+            store
+                .update_session_status(
+                    "missing",
+                    SessionStatus::SESSION_STATUS_STOPPED,
+                    None,
+                    1,
+                    Some(1),
+                )
+                .await,
+            Err(StorageError::NotFound { .. })
+        ));
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn transcript_store_paginates_in_index_order() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+
+        for index in 1u64..=5 {
+            store
+                .append_transcript(&AcpUpdate {
+                    session_id: session.session_id.clone(),
+                    index,
+                    kind: "agent_message_chunk".to_owned(),
+                    update_json: format!(r#"{{"n":{index}}}"#),
+                    acp_protocol_version: 1,
+                    unix_ms: i64::try_from(index).unwrap() * 1_000,
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+        }
+
+        let first = store
+            .list_transcript_after("session-1", 0, 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            first
+                .updates
+                .iter()
+                .map(|update| update.index)
+                .collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+        assert_eq!(first.updates[0].acp_protocol_version, 1);
+        assert_eq!(first.next_index, 2);
+        assert!(first.has_more);
+
+        let second = store
+            .list_transcript_after("session-1", first.next_index, 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            second
+                .updates
+                .iter()
+                .map(|update| update.index)
+                .collect::<Vec<_>>(),
+            vec![3, 4]
+        );
+        assert_eq!(second.next_index, 4);
+        assert!(second.has_more);
+
+        let third = store
+            .list_transcript_after("session-1", second.next_index, 2)
+            .await
+            .unwrap();
+        assert_eq!(third.updates.len(), 1);
+        assert_eq!(third.next_index, 5);
+        assert!(!third.has_more);
+
+        let empty = store
+            .list_transcript_after("session-1", 5, 10)
+            .await
+            .unwrap();
+        assert!(empty.updates.is_empty());
+        assert_eq!(empty.next_index, 5);
+        assert!(!empty.has_more);
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn ask_store_round_trip_and_resolution() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+
+        let ask = AskRequest {
+            ask_id: "ask-1".to_owned(),
+            cluster_id: "local".to_owned(),
+            session_id: session.session_id,
+            question: "Allow the edit?".to_owned(),
+            suggested_options: vec!["yes".to_owned(), "no".to_owned()],
+            created_unix_ms: 50_000,
+            resolved: false,
+            kind: AskKind::ASK_KIND_PERMISSION.into(),
+            options: vec![AskOption {
+                option_id: "allow-once".to_owned(),
+                label: "Allow once".to_owned(),
+                permission_kind: PermissionOptionKind::PERMISSION_OPTION_KIND_ALLOW_ONCE.into(),
+                ..Default::default()
+            }],
+            acp_tool_call_json: r#"{"toolCallId":"tool-1"}"#.to_owned(),
+            acp_schema_json: String::new(),
+            ..Default::default()
+        };
+        store.insert_ask(&ask, true).await.unwrap();
+
+        assert_eq!(store.list_pending_asks().await.unwrap(), vec![ask.clone()]);
+        assert_eq!(store.get_ask("ask-1").await.unwrap(), Some(ask));
+
+        let resolution = store
+            .resolve_ask("ask-1", "", "allow-once", false, "web", 51_000)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(resolution.ask_id, "ask-1");
+        assert_eq!(resolution.selected_option_id, "allow-once");
+        assert_eq!(resolution.resolved_unix_ms, 51_000);
+        assert!(!resolution.cancelled);
+        assert!(store.list_pending_asks().await.unwrap().is_empty());
+        assert!(store.get_ask("ask-1").await.unwrap().unwrap().resolved);
+
+        assert!(
+            store
+                .resolve_ask("missing", "", "", false, "web", 1)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn message_store_returns_recent_window_oldest_first() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+
+        for (id, from, to, timestamp) in [
+            ("message-1", "session-1", "session-2", 1_000),
+            ("message-2", "session-2", "session-1", 2_000),
+            ("message-3", "session-1", "session-3", 3_000),
+        ] {
+            store
+                .insert_message(&AgentMessage {
+                    message_id: id.to_owned(),
+                    from_cluster_id: "local".to_owned(),
+                    from_session_id: from.to_owned(),
+                    to_cluster_id: "local".to_owned(),
+                    to_session_id: to.to_owned(),
+                    body: format!("body {id}"),
+                    artifact_paths: vec![format!("/tmp/{id}")],
+                    unix_ms: timestamp,
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+        }
+        assert!(!session.session_id.is_empty());
+
+        let messages = store.list_messages("session-1", 2).await.unwrap();
+        assert_eq!(
+            messages
+                .iter()
+                .map(|message| message.message_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["message-2", "message-3"]
+        );
+        assert_eq!(messages[0].artifact_paths, vec!["/tmp/message-2"]);
+
+        assert!(
+            store
+                .list_messages("session-1", 0)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn task_report_store_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+
+        for (id, state, timestamp) in [("report-1", "progress", 1_000), ("report-2", "done", 2_000)]
+        {
+            store
+                .insert_task_report(&TaskReport {
+                    report_id: id.to_owned(),
+                    cluster_id: "local".to_owned(),
+                    session_id: session.session_id.clone(),
+                    state: state.to_owned(),
+                    summary: format!("summary {id}"),
+                    artifact_paths: vec![format!("/tmp/{id}")],
+                    unix_ms: timestamp,
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+        }
+
+        let reports = store.list_task_reports("session-1").await.unwrap();
+        assert_eq!(
+            reports
+                .iter()
+                .map(|report| report.report_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["report-1", "report-2"]
+        );
+        assert_eq!(reports[1].state, "done");
+        assert!(store.list_task_reports("other").await.unwrap().is_empty());
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn usage_store_rolls_up_tokens_costs_and_cache_ratio() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        let turns = [
+            usage_turn(
+                "turn-1",
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                "profile-a",
+                "m1",
+                10,
+                5,
+                30,
+                2,
+                0.5,
+                1_000,
+            ),
+            usage_turn(
+                "turn-2",
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                "profile-a",
+                "m1",
+                20,
+                10,
+                10,
+                0,
+                0.25,
+                2_000,
+            ),
+            usage_turn(
+                "turn-3",
+                AgentProvider::AGENT_PROVIDER_CODEX,
+                "profile-a",
+                "m2",
+                100,
+                50,
+                0,
+                0,
+                1.0,
+                3_000,
+            ),
+            usage_turn(
+                "turn-4",
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                "profile-b",
+                "m1",
+                7,
+                3,
+                0,
+                0,
+                0.0,
+                4_000,
+            ),
+            usage_turn(
+                "out-of-range",
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                "profile-a",
+                "m1",
+                999,
+                999,
+                999,
+                999,
+                9.0,
+                20_000,
+            ),
+        ];
+        for turn in &turns {
+            store.insert_usage_turn(turn).await.unwrap();
+        }
+        // Idempotent upsert must not duplicate the row.
+        store.insert_usage_turn(&turns[0]).await.unwrap();
+
+        let summary = store.summarize_usage(0, 10_000, None).await.unwrap();
+        assert_eq!(summary.rows.len(), 3);
+        assert_eq!(
+            summary.rows.iter().map(|row| row.input_tokens).sum::<u64>(),
+            137
+        );
+        assert!((summary.total_estimated_api_usd - 1.75).abs() < f64::EPSILON);
+        assert!((summary.avg_cache_hit_ratio - 40.0 / 177.0).abs() < 1e-12);
+
+        let filtered = store
+            .summarize_usage(0, 10_000, Some("profile-a"))
+            .await
+            .unwrap();
+        assert_eq!(filtered.rows.len(), 2);
+        assert_eq!(
+            filtered
+                .rows
+                .iter()
+                .map(|row| row.input_tokens)
+                .sum::<u64>(),
+            130
+        );
+        assert!((filtered.total_estimated_api_usd - 1.75).abs() < f64::EPSILON);
+        assert_eq!(filtered.rows[0].profile_id, "profile-a");
+
+        let empty = store.summarize_usage(100_000, 200_000, None).await.unwrap();
+        assert!(empty.rows.is_empty());
+        assert_eq!(empty.total_estimated_api_usd, 0.0);
+        assert_eq!(empty.avg_cache_hit_ratio, 0.0);
+
+        store.close().await.unwrap();
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "usage fixture mirrors the SQL columns"
+    )]
+    fn usage_turn(
+        usage_turn_id: &str,
+        provider: AgentProvider,
+        profile_id: &str,
+        model: &str,
+        input_tokens: u64,
+        output_tokens: u64,
+        cache_read_tokens: u64,
+        cache_write_tokens: u64,
+        estimated_api_usd: f64,
+        timestamp_unix_ms: i64,
+    ) -> UsageTurnRecord {
+        UsageTurnRecord {
+            usage_turn_id: usage_turn_id.to_owned(),
+            provider,
+            profile_id: profile_id.to_owned(),
+            model: model.to_owned(),
+            input_tokens,
+            output_tokens,
+            cache_read_tokens,
+            cache_write_tokens,
+            estimated_api_usd,
+            timestamp_unix_ms,
+            source_path: None,
+        }
+    }
+}

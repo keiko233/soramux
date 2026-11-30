@@ -10,8 +10,18 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+buffa.workspace = true
+redb.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 soramux-core.workspace = true
+sqlx.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "macros", "rt", "rt-multi-thread", "sync"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

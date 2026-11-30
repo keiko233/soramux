@@ -130,6 +130,7 @@ Indexes: `(cluster_id, status, updated_unix_ms)` and `(project_id, status)`.
 | `idx`         | `INTEGER NOT NULL` | Per-session monotonic ACP `AcpUpdate.index`                                         |
 | `kind`        | `TEXT NOT NULL`    | ACP `sessionUpdate` discriminator (e.g. `agent_message_chunk`, `tool_call`, `plan`) |
 | `update_json` | `TEXT NOT NULL`    | Verbatim ACP `params.update` object                                                 |
+| `acp_protocol_version` | `INTEGER NOT NULL DEFAULT 0` | Negotiated ACP protocol version relayed in `AcpUpdate`                    |
 | `unix_ms`     | `INTEGER NOT NULL` | Persist time                                                                        |
 
 Primary key `(session_id, idx)`. One row per stored ACP `session/update`; `update_json` is verbatim (soramux does not re-model the schema) and clients render it with the official ACP SDK types. Consecutive `*_chunk` updates of the same message are coalesced over an ≈50 ms window before insert; live `WatchEvents` subscribers still receive each chunk. `tool_call_update` items are stored as-is and folded by `toolCallId` client-side.

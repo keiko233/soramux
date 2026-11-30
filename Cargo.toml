@@ -35,6 +35,10 @@ connectrpc = { version = "0.9.1", default-features = false }
 # Async runtime
 tokio = { version = "1.54.1", default-features = false }
 
+# Storage
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+redb = "5.0.0"
+
 # Foundations
 thiserror = "2.0.21"
 anyhow = "1.0.105"
@@ -47,6 +51,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 # Tooling
 cargo_metadata = "0.23.1"
+tempfile = "3.27.0"
 
 # ---------------------------------------------------------------------------
 # Workspace lints (docs/standards/rust-style.md). Every crate opts in with
