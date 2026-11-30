@@ -118,7 +118,7 @@ fn ledger() -> anyhow::Result<Vec<String>> {
     let mut violations = Vec::new();
     check_layering(&meta, &mut violations);
     check_core_purity(&mut violations)?;
-    check_prohibited_crates(&meta, &mut violations);
+    check_prohibited_crates(&meta, &mut violations)?;
     check_npm(meta.workspace_root.as_std_path(), &mut violations)?;
     Ok(violations)
 }
@@ -159,29 +159,9 @@ fn check_layering(meta: &Metadata, out: &mut Vec<String>) {
 /// unifies features across the whole workspace (e.g. `soramux-proto/connect` enabled by the
 /// SDK), whereas `cargo tree -p` resolves exactly what building `soramux-core` alone pulls in.
 fn check_core_purity(out: &mut Vec<String>) -> anyhow::Result<()> {
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let output = std::process::Command::new(cargo)
-        .args([
-            "tree",
-            "-p",
-            "soramux-core",
-            "-e",
-            "normal",
-            "--prefix",
-            "none",
-            "--format",
-            "{p}",
-        ])
-        .output()
-        .context("running cargo tree")?;
-    anyhow::ensure!(
-        output.status.success(),
-        "cargo tree failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let names: BTreeSet<String> = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+    let names: BTreeSet<String> = cargo_tree(&["-p", "soramux-core", "-e", "normal"])?
+        .into_iter()
+        .map(|(name, _)| name)
         .collect();
     for name in names
         .iter()
@@ -194,14 +174,50 @@ fn check_core_purity(out: &mut Vec<String>) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn check_prohibited_crates(meta: &Metadata, out: &mut Vec<String>) {
-    for pkg in &meta.packages {
+/// Runs `cargo tree <args> --prefix none --format {p}` and returns `(name, version)` pairs.
+///
+/// Unlike `cargo metadata`, `cargo tree` follows feature activation precisely, so optional
+/// dependencies that only appear in `Cargo.lock` via weak `dep?/feature` edges (and are never
+/// compiled) are not reported.
+fn cargo_tree(args: &[&str]) -> anyhow::Result<BTreeSet<(String, String)>> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let output = std::process::Command::new(cargo)
+        .arg("tree")
+        .args(args)
+        .args(["--prefix", "none", "--format", "{p}"])
+        .output()
+        .context("running cargo tree")?;
+    anyhow::ensure!(
+        output.status.success(),
+        "cargo tree failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut parts = l.split_whitespace();
+            let name = parts.next()?;
+            let version = parts.next()?.trim_start_matches('v');
+            Some((name.to_owned(), version.to_owned()))
+        })
+        .collect())
+}
+
+fn check_prohibited_crates(meta: &Metadata, out: &mut Vec<String>) -> anyhow::Result<()> {
+    // Every crate that can actually be compiled: all workspace members, all features, every
+    // target platform, including build and dev dependencies.
+    let activated = cargo_tree(&[
+        "--workspace",
+        "--all-features",
+        "--target",
+        "all",
+        "-e",
+        "normal,build,dev",
+    ])?;
+    for (pkg, pkg_version) in &activated {
         for (name, version, reason) in PROHIBITED_CRATES {
-            if pkg.name.as_str() == *name && pkg.version.to_string().starts_with(version) {
-                out.push(format!(
-                    "prohibited crate {} {}: {reason}",
-                    pkg.name, pkg.version
-                ));
+            if pkg == name && pkg_version.starts_with(version) {
+                out.push(format!("prohibited crate {pkg} {pkg_version}: {reason}"));
             }
         }
     }
@@ -217,6 +233,7 @@ fn check_prohibited_crates(meta: &Metadata, out: &mut Vec<String>) {
             }
         }
     }
+    Ok(())
 }
 
 fn check_npm(root: &Path, out: &mut Vec<String>) -> anyhow::Result<()> {

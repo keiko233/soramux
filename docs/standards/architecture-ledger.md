@@ -73,8 +73,11 @@ features that other crates enable.
 | Rust      | `rspc`                                                                          | unmaintained                            |
 | npm       | `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc`, `@rspc/*` | unmaintained / superseded by ConnectRPC |
 
-The Rust checks scan the full `Cargo.lock` graph (including transitive deps); the npm check scans
-the root and `packages/*/package.json`.
+The Rust checks scan every crate that can actually be compiled — `cargo tree --workspace
+--all-features --target all -e normal,build,dev` (including transitive deps). `Cargo.lock` alone is
+not used because it also lists optional dependencies reachable only through weak `dep?/feature`
+edges that are never built (e.g. `serde_with`'s optional `chrono`, pulled into the lockfile by
+`agent-client-protocol`). The npm check scans the root and `packages/*/package.json`.
 
 ## 5. Frontend layering (review + lint)
 
