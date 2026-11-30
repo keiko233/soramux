@@ -1,0 +1,32 @@
+# Single codegen entrypoint for every language. Run via `pnpm proto:gen`.
+# Generated code is committed; CI regenerates and fails on any diff.
+# See docs/adr/0005-proto-codegen-pipeline.md.
+#
+# Rust plugins: cargo install --locked protoc-gen-buffa protoc-gen-buffa-packaging connectrpc-codegen
+# TS plugin:    protoc-gen-es from root devDependencies (on PATH inside `pnpm` scripts)
+version: v2
+clean: true
+inputs:
+  - directory: proto
+plugins:
+  # --- Rust: buffa message types -------------------------------------------
+  - local: protoc-gen-buffa
+    out: crates/soramux-proto/src/generated/buffa
+    opt: [views=true, json=true]
+  - local: protoc-gen-buffa-packaging
+    out: crates/soramux-proto/src/generated/buffa
+    strategy: all
+  # --- Rust: ConnectRPC service traits & clients ---------------------------
+  - local: protoc-gen-connect-rust
+    out: crates/soramux-proto/src/generated/connect
+    opt: [buffa_module=crate::proto]
+  - local: protoc-gen-buffa-packaging
+    out: crates/soramux-proto/src/generated/connect
+    strategy: all
+    opt: [filter=services]
+  # --- TypeScript: protobuf-es v2 (messages + GenService descriptors) -------
+  # @connectrpc/connect-query v2 consumes the service descriptors directly.
+  - local: protoc-gen-es
+    out: packages/proto-ts/src/gen
+    opt: [target=ts, import_extension=js]
+    include_imports: false

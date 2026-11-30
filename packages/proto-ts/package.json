@@ -1,0 +1,20 @@
+{
+  "name": "@soramux/proto-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "description": "Generated protobuf-es v2 types and ConnectRPC service descriptors for soramux.v1. Do not edit src/gen by hand; run `pnpm proto:gen` at the repo root.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}
