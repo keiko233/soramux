@@ -3,12 +3,14 @@
 > **Project Name**: `soramux` (Daemon: `soramuxd`, CLI/MCP: `soramux` / `smux`)  
 > **Positioning**: Distributed Multi-Agent Coding Orchestrator（多 Agent 编排工具）  
 > **License**: `AGPL-3.0-or-later`  
-> **Status**: Ready for Implementation (Coding-Agent Handoff Spec — 2026-11-30)  
+> **Status**: Ready for Implementation (Coding-Agent Handoff Spec — 2026-11-30; rev. 2026-12-01: ACP-native agent integration, see ADR 0006)  
+> **Repository**: <https://github.com/keiko233/soramux>  
 > **Core Principles**:
 > 1. **Community-First ("Buy Before Build")**: Always adopt mature community crates and frontend libraries unless they provably fail a hard requirement (requires an ADR before rolling custom code).
 > 2. **Minimalist Human UX, Power-User Agent API**: Keep the human-facing UI radically clean and fast to onboard; expose heavy operational tools (worktree analyzer, manual worktree surgery, cross-cluster topology routing) primarily as CLI/MCP capabilities for agents and under an optional Advanced drawer.
 > 3. **Single-Cluster Default → Seamless Multi-Cluster Federation**: Zero distributed overhead on one machine; `ClusterId`-native protocol scales cleanly across Linux, macOS, Windows, containers, and future Kubernetes clusters.
 > 4. **Zero-Port Local Security & UI-Agnostic Native First-Class Support**: Local mode opens zero TCP ports (UDS / Named Pipe); Pure WebUI ships first while keeping native desktop/mobile clients as first-class, framework-agnostic targets (never hard-locked to a single UI toolkit).
+> 5. **ACP-Native Agent Integration**: The [Agent Client Protocol](https://agentclientprotocol.com/) is the industry standard between agents and their clients, so `soramuxd` is a first-class **ACP client**: every agent with an ACP entrypoint (native or via an official adapter) is driven over ACP — structured transcripts, tool calls, plans, permission requests and modes — and the raw PTY/TUI channel is only the fallback. Northbound, `soramux acp` exposes soramux itself as an ACP agent so any ACP editor can drive managed sessions (§2.5, ADR 0006).
 
 ---
 
@@ -24,7 +26,7 @@ soramux/
 ├── Cargo.toml                       # Rust Edition 2024 workspace root + strict workspace lints
 ├── rust-toolchain.toml              # Pins stable Rust 1.100.1+
 ├── buf.yaml                         # Protobuf lint & breaking-change rules
-├── buf.gen.yaml                     # Generates Rust (connect-rust) & TS (connect-es / connect-query)
+├── buf.gen.yaml                     # Generates committed Rust (buffa + connect-rust) & TS (protobuf-es v2) code
 ├── pnpm-workspace.yaml              # Frontend & design-token workspace
 ├── docs/
 │   ├── SPEC.md                      # This master specification
@@ -40,16 +42,20 @@ soramux/
 │   │   ├── architecture-ledger.md   # Automated crate/package dependency boundary rules (CI-checked)
 │   │   └── agent-prompt-template.md # Injected prompt & MCP tool contract for managed agents
 │   ├── protocols/
-│   │   └── connectrpc-and-pty.md    # ConnectRPC, WatchEvents cursor semantics, /ws/pty framing
+│   │   ├── connectrpc-and-pty.md    # ConnectRPC, WatchEvents cursor semantics, /ws/pty framing
+│   │   └── acp-integration.md       # ACP client (southbound) & `soramux acp` agent (northbound) mapping
 │   └── adr/
 │       ├── 0001-connectrpc-over-tonic.md
 │       ├── 0002-ractor-actor-model.md
 │       ├── 0003-sqlite-redb-hybrid.md
-│       └── 0004-worktree-dotdir-standard.md
+│       ├── 0004-worktree-dotdir-standard.md
+│       ├── 0005-proto-codegen-pipeline.md
+│       └── 0006-acp-native-agent-integration.md
 ├── proto/
 │   └── soramux/
 │       └── v1/
-│           ├── common.proto         # ClusterRef, AgentProvider, RuntimeKind, SessionStatus
+│           ├── common.proto         # ClusterRef, AgentProvider, AgentTransport, RuntimeKind, SessionStatus
+│           ├── acp.proto            # AcpUpdate (verbatim ACP session/update), PromptTurnEnded
 │           ├── cluster.proto        # ClusterService: info, peers, pairing, health
 │           ├── account.proto        # AccountService: profiles, quota snapshots, token usage
 │           ├── session.proto        # SessionService: lifecycle, WatchEvents server stream
@@ -61,10 +67,10 @@ soramux/
 │   ├── soramux-core/                # Pure domain types, traits (Storage, PtyBackend, RuntimeDriver)
 │   ├── soramux-storage/             # SQLite (sqlx WAL) relational store + redb hot KV/event store
 │   ├── soramux-transport/           # UDS, Windows Named Pipe (SDDL), TokioIo, --web hardening, mTLS
-│   ├── soramux-runtime/             # RuntimeDriver impls (Host, Bollard/Podman, AppleContainer, WSL/Sandbox), PTY, ACP, WorktreeManager
+│   ├── soramux-runtime/             # RuntimeDriver impls (Host, Bollard/Podman, AppleContainer, WSL/Sandbox), ACP client, PTY fallback, WorktreeManager
 │   ├── soramux-daemon/              # Headless daemon (`soramuxd`): ractor supervision tree + axum + connectrpc
 │   ├── soramux-sdk/                 # UI-agnostic typed Rust client SDK (CLI, future native clients, peer RPC)
-│   └── soramux-cli/                 # Companion CLI (`soramux`) + stdio MCP server (`soramux mcp`)
+│   └── soramux-cli/                 # Companion CLI (`soramux`) + stdio MCP server (`soramux mcp`) + ACP agent bridge (`soramux acp`)
 └── packages/
     ├── tokens/                      # W3C DTCG 2025.10 `tokens.json` → CSS @theme + generic JSON theme export
     ├── proto-ts/                    # Generated TS (`@connectrpc/connect-es` + `@connectrpc/connect-query`)
@@ -85,7 +91,7 @@ Modeled after [`clash-nyanpasu`](https://github.com/libnyanpasu/clash-nyanpasu):
   - `src/api/`: Generated `@connectrpc/connect-query` hooks and `EventStreamManager` ONLY. UI components MUST NEVER call raw `fetch` or construct raw `WebSocket` URLs directly.
   - `src/components/ui/`: Pure headless primitives (Radix UI + Tailwind v4 tokens from `@soramux/tokens`), zero domain logic.
   - `src/features/`: Domain slices (`sessions/`, `asks/`, `accounts/`, `terminal/`, `workspace/`).
-- **Minimalist UX Constraint**: The primary workspace shows only **Active Sessions**, **Needs Attention (Ask/Approval Inbox)**, **Account Quota Bar**, and **Terminal/Diff**. Advanced worktree diagnostics, raw cluster peer debugging, and storage compaction live strictly behind an opt-in **Advanced / Inspector** drawer or agent CLI/MCP commands.
+- **Minimalist UX Constraint**: The primary workspace shows only **Active Sessions**, **Needs Attention (Ask/Approval Inbox — agent questions and ACP permission requests alike)**, **Account Quota Bar**, and **Transcript (ACP) / Terminal (PTY fallback) / Diff**. Advanced worktree diagnostics, raw cluster peer debugging, and storage compaction live strictly behind an opt-in **Advanced / Inspector** drawer or agent CLI/MCP commands.
 
 ---
 
@@ -104,11 +110,13 @@ RootSupervisor (OneForOne)
 └── SessionSupervisor (OneForOne)
     └── SessionActor [1 per session]
         ├── RuntimeDriver handle (Host process / Podman / Docker / Apple Container / WSL)
-        ├── PtyIoActor     # Owns PTY master, 256 KiB ring buffer, broadcasts frames to /ws/pty
-        └── AcpBridgeActor # Optional structured ACP channel (agent-client-protocol v5.6.1)
+        ├── AcpClientActor   # PRIMARY channel: ACP client over the agent's stdio (agent-client-protocol 5.6.x, protocol v1)
+        │   └── AcpTerminalActor [0..n]  # Backs ACP `terminal/*` requests via RuntimeDriver::exec_helper
+        └── PtyIoActor       # FALLBACK channel (non-ACP agents): PTY master, 256 KiB ring, /ws/pty frames
 ```
 
 - **Failure Isolation**: If an agent's PTY panics or its container OOM-kills, only that `SessionActor` receives `SupervisionEvent::ActorTerminated`, transitions the session to `SESSION_STATUS_FAILED`, emits a `DaemonEvent`, and leaves all other sessions and the daemon completely unaffected.
+- **Exactly one agent channel per session**: `Session.transport` is resolved at creation (`AGENT_TRANSPORT_UNSPECIFIED` → ACP when the provider has an ACP entrypoint, else PTY) and never changes for the lifetime of the session.
 - **RPC Bridge**: `axum` / `connectrpc` handlers are thin stateless translators that send typed messages (`ractor::call!` / `ractor::cast!`) to the corresponding `ActorRef`.
 
 ### 2.2 Storage Evaluation & Recommended Hybrid (`SQLite` + `redb`)
@@ -152,6 +160,37 @@ All execution environments implement a unified `RuntimeDriver` trait (`prepare_e
 
 **Container ↔ Daemon Socket Mounting**: When `OciDriver` runs an agent container on a host daemon, it bind-mounts a **per-session restricted UDS proxy** (or forwards `SORAMUX_SESSION_TOKEN` over a scoped socket) into the container at `/run/soramux/agent.sock` so the injected `soramux` CLI inside the container can call `CoordinationService` without ever accessing the host's admin socket!
 
+### 2.5 ACP-Native Agent Integration (Agent Client Protocol)
+Full mapping: `docs/protocols/acp-integration.md`; decision record: `docs/adr/0006-acp-native-agent-integration.md`.
+
+**Southbound — `soramuxd` as ACP client (default for every capable agent)**
+- **Library**: the official [`agent-client-protocol`](https://github.com/agentclientprotocol/rust-sdk) crate (`5.6.x`, stable protocol **v1**; v2 is Preview and stays opt-in behind a cargo feature until it stabilizes). Never hand-roll ACP JSON-RPC.
+- **Launch**: the `RuntimeDriver` spawns the provider's ACP entrypoint with piped stdio inside the session's isolation (host env isolation / container), then `AcpClientActor` runs `initialize` → `session/new` (cwd = worktree, `mcpServers` = the injected `soramux mcp` coordination server) or `session/load` when resuming and the agent advertises `loadSession`.
+- **Provider registry** (defaults in `soramux-core::agent`, all overridable in daemon config, detection reported via `ClusterInfoResponse.detected_agents`):
+
+| Provider | ACP entrypoint | PTY fallback |
+| :--- | :--- | :--- |
+| Claude Code | `claude-agent-acp` (npm `@agentclientprotocol/claude-agent-acp`) | `claude` |
+| Codex CLI | `codex-acp` (npm `@agentclientprotocol/codex-acp`) | `codex` |
+| Gemini CLI | `gemini --acp` (native) | `gemini` |
+| OpenCode | `opencode acp` (native) | `opencode` |
+| Cursor | unverified — configure explicitly | `cursor-agent` |
+| Custom | any user command speaking ACP | any TUI command |
+
+- **Client capabilities soramuxd implements** (always scoped to the session, §6.5):
+  - `fs/read_text_file`, `fs/write_text_file` → confined to `Session.working_dir`; writes are visible in the Diff view.
+  - `terminal/create|output|wait_for_exit|kill|release` → `AcpTerminalActor` executing via `RuntimeDriver::exec_helper` in the same container/host sandbox.
+  - `session/request_permission` → an `AskRequest{kind: ASK_KIND_PERMISSION, options}` in the Needs Attention inbox; `ResolveAsk(selected_option_id)` answers the ACP request. A per-project policy may auto-answer (e.g. allow reads; allow everything inside an OCI container).
+  - `elicitation/create` → `AskRequest{kind: ASK_KIND_ELICITATION}`.
+- **Transcript**: every `session/update` (message/thought chunks, tool calls, plans, modes, usage, …) is relayed **verbatim** as `AcpUpdate.update_json` — soramux does not re-model the ACP schema; clients render it with the official ACP SDK types (`@agentclientprotocol/sdk` in TS). Chunks are coalesced (≈50 ms window) before persistence; `GetTranscript` pages the stored transcript, `WatchEvents` streams live `acp_update` / `turn_ended` events.
+- **Controls**: `SendPrompt` → `session/prompt` (text + `resource_link` blocks or verbatim `content_json`), `CancelPrompt` → `session/cancel`, `SetSessionMode` → `session/set_mode`. Session status is derived from protocol state (`RUNNING` while a prompt turn is in flight, `IDLE` between turns, `WAITING_ASK` while a permission/elicitation is pending) — never from terminal screen-scraping.
+- **Usage & quota**: ACP `usage_update` notifications feed `UsageScannerActor` in addition to log scanning.
+
+**Northbound — soramux as an ACP agent (`soramux acp`)**
+- A stdio ACP agent bridge in `soramux-cli` that lets any ACP editor (Zed, JetBrains, Neovim, …) create/attach soramux-managed sessions — gaining worktree isolation, account switching, containers and multi-cluster placement — by translating ACP calls to `SessionService`/`CoordinationService` RPCs over the local socket. Phase 2.
+
+**PTY fallback**: agents without ACP (or custom TUI commands) keep the `/ws/pty` path unchanged; coordination for them relies on the injected `soramux` CLI / MCP server.
+
 ---
 
 ## 3. Native Project & Git Worktree Management (`.worktree/` Standard)
@@ -187,8 +226,8 @@ To prevent 5 parallel Rust agents from compiling 5 separate 10 GB `target/` dire
 ### 4.1 Verified 2026 Rust & Frontend Stack
 - **Rust**: Stable `1.100.1+` ([Rust 1.100.1](https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/)), `edition = "2024"`, `resolver = "2"`. Use stable 1.100 features (`async` closures, `let_chains`, `if let` guards, `!` never type, `core::mem::DropGuard`, `Allocator` API `Vec::new_in` per-frame WS arenas, Cargo `min-publish-age`). Dev-only local speedups: `rust-lld` / `wild` / `cranelift` / Polonius Alpha (`-Z polonius=next`).
 - **RPC & Transport**: [`connectrpc/connect-rust`](https://github.com/connectrpc/connect-rust/blob/main/README.md) (`0.9.x`, `buffa`), `axum = "0.8.9"`, `tower`, `hyper-util = "0.1.20"`, `tokio = "1.49+"`, `windows = "0.62"` (Windows SDDL Named Pipes).
-- **Actors, Storage & Runtimes**: `ractor = "0.16.5+"`, `sqlx` (SQLite WAL), `redb`, `bollard` (Podman/Docker), `agent-client-protocol = "5.6.1+"` ([`rust-sdk`](https://github.com/agentclientprotocol/rust-sdk)), `pty-process` + `conpty` (or `portable-pty-psmux` / `portable-pty = "0.8"`), `jiff`, `ahash`/`foldhash`, `mimalloc = "0.1.52"`, `thiserror = "2"`, `clap = "4"`, `tracing = "0.1"`.
-- **Pure WebUI (`packages/web-ui`)**: `pnpm >= 9`, `oxlint`, `knip`, `vitest`, Vite, React 19, TypeScript, `@tanstack/react-router`, `@tanstack/react-query` v5, `@connectrpc/connect-web`, [`@connectrpc/connect-query`](https://github.com/connectrpc/connect-query-es), Tailwind CSS v4, Radix UI, `xterm.js` (or evaluate `libghostty`/WebGPU in future), `react-hook-form` + `zod`.
+- **Actors, Storage & Runtimes**: `ractor = "0.16.5+"`, `sqlx` (SQLite WAL), `redb`, `bollard` (Podman/Docker), `agent-client-protocol = "5.6.1+"` ([`rust-sdk`](https://github.com/agentclientprotocol/rust-sdk), ACP protocol v1 — the primary agent channel), `rmcp` (stdio MCP server for `soramux mcp`), `pty-process` + `conpty` (or `portable-pty-psmux` / `portable-pty = "0.8"`), `jiff`, `ahash`/`foldhash`, `mimalloc = "0.1.52"`, `thiserror = "2"`, `clap = "4"`, `tracing = "0.1"`.
+- **Pure WebUI (`packages/web-ui`)**: `pnpm >= 9`, `oxlint`, `knip`, `vitest`, Vite, React 19, TypeScript, `@tanstack/react-router`, `@tanstack/react-query` v5, `@connectrpc/connect-web`, [`@connectrpc/connect-query`](https://github.com/connectrpc/connect-query-es), Tailwind CSS v4, Radix UI, `@agentclientprotocol/sdk` (types for rendering verbatim ACP transcript updates), `xterm.js` for the PTY fallback (or evaluate `libghostty`/WebGPU in future), `react-hook-form` + `zod`.
 - **Future Native Clients (Framework-Agnostic)**: Core SDK (`soramux-sdk`), Protobuf contracts, and W3C DTCG 2025.10 tokens (`packages/tokens/tokens.json`) are strictly decoupled from any specific UI toolkit—allowing future desktop/mobile clients to adopt whichever native framework is strongest (`gpui-kit`, `nsh`, `Tauri 2`, `SwiftUI`/`Kotlin`, `Flutter`, `Expo`, etc.) without backend changes.
 
 ### 4.2 Explicit Prohibited List
@@ -199,613 +238,29 @@ To prevent 5 parallel Rust agents from compiling 5 separate 10 GB `target/` dire
 5. **NO `chrono`** (use `jiff` uniformly).
 6. **NO unstable nightly language features (`gen_blocks`, `ergonomic_rc`)** in workspace crates.
 7. **NO 1-second JSON WebSocket polling** (causes `clash-nyanpasu#5819`-style heap fragmentation).
+8. **NO hand-rolled ACP JSON-RPC or forked ACP schema types** — use the official `agent-client-protocol` crate / `@agentclientprotocol/sdk`; relay ACP payloads verbatim instead of re-modelling them in protobuf.
+9. **NO PTY screen-scraping to infer agent state** when the agent is driven over ACP.
 
 ---
 
 ## 5. Canonical Protobuf Contract (`proto/soramux/v1/`)
 
-All RPCs accept `x-cluster-id` HTTP header (default `"local"`) for `ClusterRouterLayer` routing. All IDs are UUIDv7 strings.
-
-### 5.1 `common.proto`
-
-```protobuf
-syntax = "proto3";
-package soramux.v1;
-
-message Empty {}
-
-message ClusterRef {
-  string cluster_id = 1;       // "local" or Ed25519 fingerprint / alias
-  string display_name = 2;
-  string os = 3;               // "linux", "windows", "macos"
-  string arch = 4;             // "x86_64", "aarch64"
-}
-
-enum AgentProvider {
-  AGENT_PROVIDER_UNSPECIFIED = 0;
-  AGENT_PROVIDER_CLAUDE_CODE = 1;
-  AGENT_PROVIDER_CODEX = 2;
-  AGENT_PROVIDER_GEMINI_CLI = 3;
-  AGENT_PROVIDER_OPENCODE = 4;
-  AGENT_PROVIDER_CURSOR = 5;
-  AGENT_PROVIDER_CUSTOM = 99;
-}
-
-enum RuntimeKind {
-  RUNTIME_KIND_UNSPECIFIED = 0;
-  RUNTIME_KIND_HOST = 1;            // Bare-metal host process + env isolation
-  RUNTIME_KIND_PODMAN = 2;          // Rootless Podman via bollard
-  RUNTIME_KIND_DOCKER = 3;          // Docker Engine via bollard
-  RUNTIME_KIND_APPLE_CONTAINER = 4; // macOS 26+ native microVM container
-  RUNTIME_KIND_WSL = 5;             // Windows WSL2 / wslc
-  RUNTIME_KIND_WIN_SANDBOX = 6;     // Windows Sandbox
-  RUNTIME_KIND_KUBERNETES = 7;      // Reserved for future K8s PodDriver
-}
-
-enum SessionStatus {
-  SESSION_STATUS_UNSPECIFIED = 0;
-  SESSION_STATUS_STARTING = 1;
-  SESSION_STATUS_RUNNING = 2;
-  SESSION_STATUS_WAITING_ASK = 3;
-  SESSION_STATUS_RATE_LIMITED = 4;
-  SESSION_STATUS_PAUSED = 5;
-  SESSION_STATUS_COMPLETED = 6;
-  SESSION_STATUS_FAILED = 7;
-  SESSION_STATUS_STOPPED = 8;
-}
-```
-
-### 5.2 `cluster.proto`
-
-```protobuf
-syntax = "proto3";
-package soramux.v1;
-
-import "soramux/v1/common.proto";
-
-service ClusterService {
-  rpc GetClusterInfo(Empty) returns (ClusterInfoResponse);
-  rpc ListPeers(Empty) returns (ListPeersResponse);
-  rpc RegisterPeer(RegisterPeerRequest) returns (PeerNode);
-  rpc RemovePeer(RemovePeerRequest) returns (Empty);
-  rpc Ping(PingRequest) returns (PingResponse);
-}
-
-message ClusterInfoResponse {
-  ClusterRef self = 1;
-  string daemon_version = 2;
-  uint64 latest_event_seq = 3;
-  uint32 active_sessions = 4;
-  repeated AgentProvider detected_providers = 5;
-  repeated RuntimeKind available_runtimes = 6;
-}
-
-message PeerNode {
-  ClusterRef ref = 1;
-  string endpoint_url = 2;
-  string ed25519_pubkey = 3;
-  bool online = 4;
-  int64 last_seen_unix_ms = 5;
-  uint32 rtt_ms = 6;
-}
-
-message ListPeersResponse {
-  ClusterRef self = 1;
-  repeated PeerNode peers = 2;
-}
-
-message RegisterPeerRequest {
-  string alias = 1;
-  string endpoint_url = 2;
-  string ed25519_pubkey = 3;
-  string auth_token = 4;
-}
-
-message RemovePeerRequest {
-  string cluster_id = 1;
-}
-
-message PingRequest {
-  int64 client_unix_ms = 1;
-}
-
-message PingResponse {
-  int64 server_unix_ms = 1;
-  string cluster_id = 2;
-}
-```
-
-### 5.3 `account.proto`
-
-```protobuf
-syntax = "proto3";
-package soramux.v1;
-
-import "soramux/v1/common.proto";
-
-service AccountService {
-  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
-  rpc CreateAccountProfile(CreateAccountProfileRequest) returns (AccountProfile);
-  rpc DeleteAccountProfile(DeleteAccountProfileRequest) returns (Empty);
-  rpc GetQuotaSnapshots(GetQuotaSnapshotsRequest) returns (GetQuotaSnapshotsResponse);
-  rpc RefreshQuota(RefreshQuotaRequest) returns (QuotaSnapshot);
-  rpc GetUsageSummary(GetUsageSummaryRequest) returns (UsageSummaryResponse);
-}
-
-message AccountProfile {
-  string profile_id = 1;
-  string cluster_id = 2;
-  string name = 3;                 // e.g. "claude-work", "claude-personal"
-  AgentProvider provider = 4;
-  string isolated_config_dir = 5;  // Mounted as volume in container mode or env-injected on host
-  map<string, string> extra_env = 6;
-  bool auth_ready = 7;
-  int64 created_unix_ms = 8;
-}
-
-message ListAccountsRequest {
-  AgentProvider provider_filter = 1;
-}
-
-message ListAccountsResponse {
-  repeated AccountProfile accounts = 1;
-}
-
-message CreateAccountProfileRequest {
-  string name = 1;
-  AgentProvider provider = 2;
-  map<string, string> extra_env = 3;
-}
-
-message DeleteAccountProfileRequest {
-  string profile_id = 1;
-  bool wipe_config_dir = 2;
-}
-
-message QuotaWindow {
-  string window_name = 1;          // "5h_session", "weekly", "monthly"
-  double used_percent = 2;         // 0.0 .. 100.0
-  int64 resets_at_unix_ms = 3;
-}
-
-message QuotaSnapshot {
-  string profile_id = 1;
-  string cluster_id = 2;
-  AgentProvider provider = 3;
-  repeated QuotaWindow windows = 4;
-  int64 fetched_unix_ms = 5;
-  string source = 6;               // "statusline_hook", "oauth_cached", "cli_probe"
-  bool rate_limited = 7;
-  string error_message = 8;
-}
-
-message GetQuotaSnapshotsRequest {
-  repeated string profile_ids = 1;
-}
-
-message GetQuotaSnapshotsResponse {
-  repeated QuotaSnapshot snapshots = 1;
-}
-
-message RefreshQuotaRequest {
-  string profile_id = 1;
-  bool force = 2;                  // Hard floor >= 60s; default cache TTL 300s to avoid 429
-}
-
-message GetUsageSummaryRequest {
-  int64 from_unix_ms = 1;
-  int64 to_unix_ms = 2;
-  string profile_id = 3;
-}
-
-message ModelUsageRow {
-  AgentProvider provider = 1;
-  string profile_id = 2;
-  string model = 3;
-  uint64 input_tokens = 4;
-  uint64 output_tokens = 5;
-  uint64 cache_read_tokens = 6;
-  uint64 cache_write_tokens = 7;
-  double estimated_api_usd = 8;
-}
-
-message UsageSummaryResponse {
-  repeated ModelUsageRow rows = 1;
-  double total_estimated_api_usd = 2;
-  double avg_cache_hit_ratio = 3;
-}
-```
-
-### 5.4 `session.proto`
-
-```protobuf
-syntax = "proto3";
-package soramux.v1;
-
-import "soramux/v1/common.proto";
-import "soramux/v1/account.proto";
-import "soramux/v1/coordination.proto";
-
-service SessionService {
-  rpc CreateSession(CreateSessionRequest) returns (Session);
-  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
-  rpc GetSession(GetSessionRequest) returns (Session);
-  rpc StopSession(StopSessionRequest) returns (Empty);
-  rpc SendPrompt(SendPromptRequest) returns (Empty);
-  rpc SwitchSessionAccount(SwitchSessionAccountRequest) returns (Session);
-
-  // ConnectRPC Server Streaming: replaces SSE with cursor-resumable typed events
-  rpc WatchEvents(WatchEventsRequest) returns (stream DaemonEvent);
-}
-
-message Session {
-  string session_id = 1;
-  string cluster_id = 2;
-  string title = 3;
-  AgentProvider provider = 4;
-  string profile_id = 5;
-  RuntimeKind runtime_kind = 6;
-  string container_id = 7;         // Non-empty when running in Podman/Docker/AppleContainer
-  string project_id = 8;
-  string working_dir = 9;          // <repo_root>/.worktree/<slug> or <repo_root>
-  string git_branch = 10;
-  bool is_worktree = 11;
-  SessionStatus status = 12;
-  string parent_session_id = 13;
-  int64 created_unix_ms = 14;
-  int64 updated_unix_ms = 15;
-}
-
-message CreateSessionRequest {
-  string title = 1;
-  AgentProvider provider = 2;
-  string profile_id = 3;
-  RuntimeKind runtime_kind = 4;    // Defaults to project/daemon default (HOST or PODMAN)
-  string container_image = 5;      // Optional OCI image override
-  string project_id = 6;
-  bool create_worktree = 7;        // Creates under <repo_root>/.worktree/<slug>
-  string branch_name = 8;
-  string initial_prompt = 9;
-  string custom_command = 10;
-  string parent_session_id = 11;
-  bool inject_orchestrator_prompt = 12;
-}
-
-message ListSessionsRequest {
-  bool include_stopped = 1;
-}
-
-message ListSessionsResponse {
-  repeated Session sessions = 1;
-}
-
-message GetSessionRequest {
-  string session_id = 1;
-}
-
-message StopSessionRequest {
-  string session_id = 1;
-  bool force_kill = 2;
-  bool cleanup_worktree = 3;
-}
-
-message SendPromptRequest {
-  string session_id = 1;
-  string text = 2;
-}
-
-message SwitchSessionAccountRequest {
-  string session_id = 1;
-  string new_profile_id = 2;
-  bool auto_resume = 3;
-}
-
-message WatchEventsRequest {
-  uint64 after_seq = 1;            // 0 = live only; >0 = replay missed events from redb
-  repeated string session_ids = 2;
-}
-
-message DaemonEvent {
-  uint64 seq = 1;
-  string cluster_id = 2;
-  int64 unix_ms = 3;
-  oneof payload {
-    Session session_upserted = 10;
-    string session_removed_id = 11;
-    AskRequest ask_created = 12;
-    AskResolution ask_resolved = 13;
-    AgentMessage message_posted = 14;
-    QuotaSnapshot quota_updated = 15;
-    TaskReport task_reported = 16;
-  }
-}
-```
-
-### 5.5 `coordination.proto` (Called by Injected `soramux` CLI & `soramux mcp`)
-
-```protobuf
-syntax = "proto3";
-package soramux.v1;
-
-import "soramux/v1/common.proto";
-
-service CoordinationService {
-  rpc AskHuman(AskHumanRequest) returns (AskRequest);
-  rpc ResolveAsk(ResolveAskRequest) returns (AskResolution);
-  rpc ListPendingAsks(Empty) returns (ListPendingAsksResponse);
-
-  rpc SendMessage(SendMessageRequest) returns (AgentMessage);
-  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
-
-  rpc DelegateTask(DelegateTaskRequest) returns (DelegateTaskResponse);
-  rpc ReportTaskStatus(ReportTaskStatusRequest) returns (TaskReport);
-}
-
-message AskHumanRequest {
-  string session_id = 1;
-  string question = 2;
-  repeated string suggested_options = 3;
-  bool blocking = 4;
-}
-
-message AskRequest {
-  string ask_id = 1;
-  string cluster_id = 2;
-  string session_id = 3;
-  string question = 4;
-  repeated string suggested_options = 5;
-  int64 created_unix_ms = 6;
-  bool resolved = 7;
-}
-
-message ResolveAskRequest {
-  string ask_id = 1;
-  string answer = 2;
-  string resolved_by_client = 3;
-}
-
-message AskResolution {
-  string ask_id = 1;
-  string answer = 2;
-  int64 resolved_unix_ms = 3;
-}
-
-message ListPendingAsksResponse {
-  repeated AskRequest asks = 1;
-}
-
-message SendMessageRequest {
-  string from_session_id = 1;
-  string to_session_id = 2;
-  string to_cluster_id = 3;
-  string body = 4;
-  repeated string artifact_paths = 5;
-}
-
-message AgentMessage {
-  string message_id = 1;
-  string from_cluster_id = 2;
-  string from_session_id = 3;
-  string to_cluster_id = 4;
-  string to_session_id = 5;
-  string body = 6;
-  repeated string artifact_paths = 7;
-  int64 unix_ms = 8;
-}
-
-message ListMessagesRequest {
-  string session_id = 1;
-  uint32 limit = 2;
-}
-
-message ListMessagesResponse {
-  repeated AgentMessage messages = 1;
-}
-
-message DelegateTaskRequest {
-  string parent_session_id = 1;
-  string target_cluster_id = 2;
-  AgentProvider provider = 3;
-  string profile_id = 4;
-  RuntimeKind runtime_kind = 5;
-  string project_id = 6;
-  string prompt = 7;
-  bool create_worktree = 8;
-}
-
-message DelegateTaskResponse {
-  string child_session_id = 1;
-  string target_cluster_id = 2;
-}
-
-message ReportTaskStatusRequest {
-  string session_id = 1;
-  string state = 2;                // "progress", "done", "blocked", "failed"
-  string summary = 3;
-  repeated string artifact_paths = 4;
-}
-
-message TaskReport {
-  string report_id = 1;
-  string cluster_id = 2;
-  string session_id = 3;
-  string state = 4;
-  string summary = 5;
-  repeated string artifact_paths = 6;
-  int64 unix_ms = 7;
-}
-```
-
-### 5.6 `workspace.proto` & `pty.proto`
-
-```protobuf
-// workspace.proto — Project/Worktree management, File Explorer, Git Diff, gh PR/CI
-syntax = "proto3";
-package soramux.v1;
-
-import "soramux/v1/common.proto";
-
-service WorkspaceService {
-  // Project & Worktree Management (Analyzer & Prune are primarily Agent CLI/MCP tools)
-  rpc RegisterProject(RegisterProjectRequest) returns (Project);
-  rpc ListProjects(Empty) returns (ListProjectsResponse);
-  rpc AnalyzeWorktrees(AnalyzeWorktreesRequest) returns (AnalyzeWorktreesResponse);
-  rpc PruneWorktrees(PruneWorktreesRequest) returns (PruneWorktreesResponse);
-
-  // Read-Only File Explorer & Git/PR Inspection
-  rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
-  rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
-  rpc GetGitDiff(GetGitDiffRequest) returns (GetGitDiffResponse);
-  rpc GetPrStatus(GetPrStatusRequest) returns (GetPrStatusResponse);
-}
-
-message Project {
-  string project_id = 1;
-  string cluster_id = 2;
-  string name = 3;
-  string repo_root = 4;            // Canonical path; worktrees live in <repo_root>/.worktree/
-  RuntimeKind default_runtime = 5;
-  bool share_rust_build_cache = 6; // Enables sccache / shared target cache
-}
-
-message RegisterProjectRequest {
-  string name = 1;
-  string repo_root = 2;
-  RuntimeKind default_runtime = 3;
-  bool share_rust_build_cache = 4;
-}
-
-message ListProjectsResponse {
-  repeated Project projects = 1;
-}
-
-message WorktreeInfo {
-  string path = 1;                 // <repo_root>/.worktree/<slug>
-  string branch = 2;
-  string bound_session_id = 3;     // Empty if orphaned
-  uint64 disk_bytes = 4;
-  bool is_dirty = 5;
-  uint32 unmerged_commits = 6;
-}
-
-message AnalyzeWorktreesRequest {
-  string project_id = 1;
-}
-
-message AnalyzeWorktreesResponse {
-  repeated WorktreeInfo worktrees = 1;
-  uint64 total_disk_bytes = 2;
-  uint32 orphaned_count = 3;
-}
-
-message PruneWorktreesRequest {
-  string project_id = 1;
-  bool dry_run = 2;
-  bool include_dirty = 3;          // Default false for safety
-}
-
-message PruneWorktreesResponse {
-  repeated string removed_paths = 1;
-  uint64 reclaimed_bytes = 2;
-}
-
-message ListDirectoryRequest {
-  string session_id = 1;
-  string relative_path = 2;
-}
-
-message DirEntry {
-  string name = 1;
-  bool is_dir = 2;
-  uint64 size_bytes = 3;
-  int64 modified_unix_ms = 4;
-}
-
-message ListDirectoryResponse {
-  repeated DirEntry entries = 1;
-}
-
-message ReadFileRequest {
-  string session_id = 1;
-  string relative_path = 2;
-  uint32 max_bytes = 3;
-}
-
-message ReadFileResponse {
-  bytes content = 1;
-  bool truncated = 2;
-  bool is_binary = 3;
-}
-
-message GetGitDiffRequest {
-  string session_id = 1;
-  bool staged = 2;
-}
-
-message GetGitDiffResponse {
-  string unified_diff = 1;
-  uint32 files_changed = 2;
-  uint32 insertions = 3;
-  uint32 deletions = 4;
-}
-
-message GetPrStatusRequest {
-  string session_id = 1;
-}
-
-message GetPrStatusResponse {
-  bool has_pr = 1;
-  uint32 pr_number = 2;
-  string title = 3;
-  string url = 4;
-  string state = 5;
-  string ci_status = 6;
-}
-```
-
-```protobuf
-// pty.proto — Binary WebSocket frames on GET /ws/pty?session_id=<id>&cluster_id=<id>
-syntax = "proto3";
-package soramux.v1;
-
-message WsClientFrame {
-  oneof payload {
-    AuthHandshake auth = 1;
-    bytes stdin_data = 2;
-    PtyResize resize = 3;
-    uint64 ping_nonce = 4;
-  }
-}
-
-message WsServerFrame {
-  oneof payload {
-    AuthAck auth_ack = 1;
-    bytes stdout_data = 2;
-    PtyExit exited = 3;
-    uint64 pong_nonce = 4;
-    string error = 5;
-  }
-}
-
-message AuthHandshake {
-  string bearer_token = 1;
-  bool replay_scrollback = 2;
-}
-
-message AuthAck {
-  bool ok = 1;
-  string message = 2;
-}
-
-message PtyResize {
-  uint32 cols = 1;
-  uint32 rows = 2;
-}
-
-message PtyExit {
-  int32 exit_code = 1;
-}
-```
+The `.proto` files under [`proto/soramux/v1/`](../proto/soramux/v1/) are the **single source of truth** (they superseded the snippets embedded in earlier revisions of this spec). Every change goes through `buf lint`, `buf format`, `buf breaking` and regenerated, committed code (`pnpm proto:gen`, ADR 0005); contract changes after the first tagged release require an ADR.
+
+All RPCs accept the `x-cluster-id` HTTP header (default `"local"`) for `ClusterRouterLayer` routing. All entity IDs are UUIDv7 strings; timestamps are `*_unix_ms` (int64).
+
+| File | Contents |
+| :--- | :--- |
+| `common.proto` | `Empty`, `ClusterRef`, `AgentProvider`, `AgentTransport` (`ACP` / `PTY`), `RuntimeKind`, `SessionStatus` (incl. `IDLE`) |
+| `acp.proto` | `AcpUpdate` (verbatim ACP `session/update` JSON + per-session index), `PromptTurnEnded` / `PromptStopReason` |
+| `cluster.proto` | `ClusterService`: `GetClusterInfo` (incl. `detected_agents`), `ListPeers`, `RegisterPeer`, `RemovePeer`, `Ping` |
+| `account.proto` | `AccountService`: profiles, `GetQuotaSnapshots`, `RefreshQuota` (≥60 s floor, 300 s TTL), `GetUsageSummary` |
+| `session.proto` | `SessionService`: `CreateSession` (`transport`, `mode_id`), `ListSessions`, `GetSession`, `StopSession`, `SendPrompt`, `SwitchSessionAccount`, `CancelPrompt`, `SetSessionMode`, `GetTranscript`, `WatchEvents` (server stream of `DaemonEvent`, incl. `acp_update` / `turn_ended`) |
+| `coordination.proto` | `CoordinationService`: `AskHuman` / `ResolveAsk` / `ListPendingAsks` (`AskKind` = question / ACP permission / ACP elicitation, `AskOption`), `SendMessage`, `ListMessages`, `DelegateTask`, `ReportTaskStatus` |
+| `workspace.proto` | `WorkspaceService`: projects, `AnalyzeWorktrees`, `PruneWorktrees`, read-only `ListDirectory` / `ReadFile`, `GetGitDiff`, `GetPrStatus` |
+| `pty.proto` | Binary WebSocket frames on `GET /ws/pty?session_id=<id>&cluster_id=<id>` (`WsClientFrame` / `WsServerFrame`) — PTY-transport sessions only |
+
+Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/connectrpc-and-pty.md`; the ACP mapping lives in `docs/protocols/acp-integration.md`.
 
 ---
 
@@ -823,6 +278,10 @@ message PtyExit {
    - **Claude Code**: `CLAUDE_CONFIG_DIR=<profile_dir>`, unset `ANTHROPIC_API_KEY` unless explicitly configured, set `CLAUDE_SECURESTORAGE_CONFIG_DIR=""` on macOS (`claude-code#92252`), and verify `.credentials.json` isolation on Linux/WSL2 (`claude-code#47661`).
    - **Codex CLI**: `CODEX_HOME=<profile_dir>` + `cli_auth_credentials_store = "file"` in `config.toml`.
    - **Container Mode (`OciDriver`)**: Eliminates host credential leakage entirely by bind-mounting `<profile_dir>` directly into the container's standard config path.
+5. **ACP Client Capability Sandboxing**:
+   - `fs/*` paths are canonicalized and MUST resolve inside `Session.working_dir` (symlink escapes rejected); writes outside → JSON-RPC error, never silently redirected.
+   - `terminal/*` commands run only through the session's `RuntimeDriver` (same container / sanitized host env), never in the daemon's own environment.
+   - `session/request_permission` is never auto-approved unless an explicit project policy says so; the default is to surface an Ask.
 
 ---
 
@@ -834,6 +293,7 @@ message PtyExit {
   - `soramuxd` is the sole state machine.
   - WebUI uses generated `@connectrpc/connect-query` hooks (keyed by `[clusterId, ...]`) patched live by a single `EventStreamManager` running `for await (const ev of sessionClient.watchEvents({ afterSeq }))` with jittered exponential backoff.
   - Any future native client consumes either `soramux-sdk` (Rust) or `proto-ts` (TS) against the exact same `WatchEvents` stream and RPCs.
+  - ACP transcript items are rendered from `AcpUpdate.update_json` using the official ACP SDK types, so every client shows tool calls, plans and diffs identically.
 
 ---
 
@@ -843,13 +303,14 @@ message PtyExit {
 - Initialize `soramux` repo with `AGENTS.md`, `CLAUDE.md -> AGENTS.md`, `docs/standards/`, `Cargo.toml` (`edition = "2024"`, Rust `1.100.1+`, `AGPL-3.0-or-later`), `buf.yaml`, `buf.gen.yaml`, and all 7 `.proto` files.
 - Implement `soramux-storage` (SQLite WAL via `sqlx` + `redb` hot `events`/`pty_scrollback`/`quota_cache`).
 - Implement `soramux-transport` (UDS `0600`/`SO_PEERCRED` + Windows Named Pipe SDDL).
-- Implement `soramux-daemon` (`ractor` supervision tree, `connectrpc::Router` on `axum 0.8`, `/ws/pty`, `HostDriver`, `<repo>/.worktree/` manager + `.git/info/exclude`, multi-account env isolation) and `soramux-cli` (`soramux ask/msg/task/delegate/worktree/mcp`).
-- **Verification Gates**: `buf lint`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, zero open TCP ports in default mode, E2E `soramux ask` → `ResolveAsk` test, multi-account isolation test, and `.worktree/` auto-exclude test.
+- Implement `soramux-daemon` (`ractor` supervision tree, `connectrpc::Router` on `axum 0.8`, `HostDriver`, **ACP client (`AcpClientActor`, fs/terminal/permission capabilities)**, PTY fallback + `/ws/pty`, `<repo>/.worktree/` manager + `.git/info/exclude`, multi-account env isolation) and `soramux-cli` (`soramux ask/msg/task/delegate/worktree/mcp`).
+- **Verification Gates**: `buf lint`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo xtask ledger`, zero open TCP ports in default mode, E2E `soramux ask` → `ResolveAsk` test, **ACP E2E against a mock ACP agent (prompt → streamed `AcpUpdate`s → `session/request_permission` → Ask → `ResolveAsk` → agent receives the selected option; fs writes outside the worktree rejected)**, multi-account isolation test, and `.worktree/` auto-exclude test.
 
 ### Phase 2: Pure WebUI, Hardened `--web` Bridge, Podman/Docker Driver & Quota Engine
 - Implement `--web` loopback bridge with Host/Origin/Token negative security tests.
 - Implement `OciDriver` via `bollard` (rootless Podman/Docker) with scoped per-session socket mount, `<repo>/.worktree/<slug>:/workspace`, isolated account volume, and shared `sccache`/`PNPM_STORE_DIR` cache.
-- Build `packages/tokens` and minimalist `packages/web-ui` (Vite + TanStack Router/Query + `@connectrpc/connect-query` + Tailwind v4 + `xterm.js`): Sessions, Ask Inbox, Terminal, Read-Only File/Diff viewer, Quota/Token dashboard (with 5-min backoff cache against HTTP 429).
+- Implement the northbound `soramux acp` agent bridge (ACP editors drive soramux sessions).
+- Build `packages/tokens` and minimalist `packages/web-ui` (Vite + TanStack Router/Query + `@connectrpc/connect-query` + Tailwind v4 + `@agentclientprotocol/sdk` + `xterm.js`): Sessions, Ask Inbox (incl. ACP permission options), ACP Transcript, Terminal (PTY fallback), Read-Only File/Diff viewer, Quota/Token dashboard (with 5-min backoff cache against HTTP 429).
 - **Verification Gates**: Negative security tests (`Host: evil.com` → 403, cross-origin WS → 403, missing token → 401), `pnpm typecheck && oxlint && knip && vitest`, Playwright E2E session/PTY/Ask flow, and rootless Podman container-agent E2E test.
 
 ### Phase 3: Multi-Cluster Federation & Platform-Native Sandboxes

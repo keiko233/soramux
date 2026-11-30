@@ -1,0 +1,152 @@
+# ACP Integration (Agent Client Protocol)
+
+> Status: Draft (Phase 1 scaffolding) · Canonical source: docs/SPEC.md §2.5, §6.5 · Decision: [ADR 0006](../adr/0006-acp-native-agent-integration.md)
+
+soramux speaks ACP in two directions:
+
+```mermaid
+flowchart LR
+    subgraph Editors["ACP editors (Zed, JetBrains, Neovim)"]
+        ED[Editor]
+    end
+    subgraph SM["soramux"]
+        BR["soramux acp (northbound ACP agent)"]
+        D["soramuxd"]
+        AC["AcpClientActor (southbound ACP client)"]
+    end
+    subgraph Agents["ACP agents"]
+        A1["gemini --acp"]
+        A2["claude-agent-acp"]
+        A3["codex-acp / opencode acp"]
+    end
+    UI["Web UI / native clients"] -- "ConnectRPC + WatchEvents" --> D
+    ED -- "ACP over stdio" --> BR
+    BR -- "ConnectRPC over UDS" --> D
+    D --> AC
+    AC -- "ACP over stdio (via RuntimeDriver)" --> A1
+    AC --> A2
+    AC --> A3
+```
+
+## 1. Southbound: soramuxd as ACP client
+
+### 1.1 Library & versions
+
+- Rust: `agent-client-protocol = "5.6"` (official SDK). Protocol **v1** (stable). v2 is Preview and
+  will be enabled behind a cargo feature once stable.
+- We do **not** use `AcpAgent::from_args` process spawning: the agent process is spawned by the
+  session's `RuntimeDriver` (host or container) and the ACP connection runs over its stdio pipes.
+
+### 1.2 Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant UI as Client (Web UI / CLI)
+    participant D as soramuxd SessionActor
+    participant AC as AcpClientActor
+    participant AG as ACP agent process
+    UI->>D: CreateSession(provider, transport=UNSPECIFIED)
+    D->>D: resolve transport = ACP (provider registry)
+    D->>AG: RuntimeDriver.spawn_agent(argv, piped stdio, isolated env)
+    AC->>AG: initialize(protocolVersion=1, clientCapabilities{fs, terminal})
+    AG-->>AC: InitializeResponse(agentInfo, agentCapabilities, authMethods)
+    AC->>AG: session/new(cwd=worktree, mcpServers=[soramux mcp])
+    AG-->>AC: sessionId, modes
+    D-->>UI: Session{status=IDLE, acp_session_id}
+    UI->>D: SendPrompt(text)
+    AC->>AG: session/prompt
+    AG-->>AC: session/update (chunks, tool_call, plan...)
+    AC-->>UI: DaemonEvent.acp_update (via WatchEvents)
+    AG->>AC: session/request_permission(toolCall, options)
+    AC-->>UI: DaemonEvent.ask_created (kind=PERMISSION)
+    UI->>D: ResolveAsk(selected_option_id)
+    AC-->>AG: RequestPermissionResponse(selected optionId)
+    AG-->>AC: PromptResponse(stopReason=end_turn)
+    AC-->>UI: DaemonEvent.turn_ended, session_upserted(status=IDLE)
+```
+
+- **Resume**: on daemon restart or account switch, if `agentCapabilities.loadSession` is true the
+  actor calls `session/load` with the stored `acp_session_id`; otherwise a new ACP session is created
+  and the transcript continues with a notice entry.
+- **Auth**: if `initialize` returns `authMethods` and `session/new` fails with an auth error, the
+  session moves to `FAILED` with a message pointing to the account profile login flow
+  (`AccountProfile.auth_ready = false`). Interactive login stays outside ACP (Proposed).
+
+### 1.3 Method mapping
+
+| soramux | ACP | Notes |
+| :--- | :--- | :--- |
+| `CreateSession` | `initialize` → `session/new` | `cwd` = `Session.working_dir`; `mcpServers` includes `soramux mcp` |
+| `SendPrompt` | `session/prompt` | `text` → text block; `resource_paths` → `resource_link`; `content_json` verbatim |
+| `CancelPrompt` | `session/cancel` (notification) | Turn ends with `PROMPT_STOP_REASON_CANCELLED` |
+| `SetSessionMode` | `session/set_mode` | Valid ids come from the agent's advertised modes |
+| `StopSession` | `session/close` if supported, then `RuntimeDriver.teardown` | |
+| `GetTranscript` | — | Served from storage |
+| `DaemonEvent.acp_update` | `session/update` | Verbatim `params.update` JSON |
+| `DaemonEvent.turn_ended` | `session/prompt` response | `stopReason` → `PromptStopReason` |
+| `AskRequest{PERMISSION}` | `session/request_permission` (agent → client) | `options[]` ↔ `AskOption` |
+| `AskRequest{ELICITATION}` | `elicitation/create` (agent → client) | Schema in `acp_schema_json`; answer JSON in `ResolveAskRequest.answer` |
+| — | `fs/read_text_file`, `fs/write_text_file` | Implemented by soramuxd, worktree-confined |
+| — | `terminal/*` | `AcpTerminalActor` via `RuntimeDriver::exec_helper` |
+
+### 1.4 Session status derivation
+
+| ACP state | `SessionStatus` |
+| :--- | :--- |
+| process spawned, before `session/new` completes | `STARTING` |
+| no prompt in flight | `IDLE` |
+| `session/prompt` in flight | `RUNNING` |
+| pending `request_permission` / `elicitation` | `WAITING_ASK` |
+| agent reports rate limit (error / notice) | `RATE_LIMITED` |
+| process exited cleanly after `StopSession` | `STOPPED` |
+| process crashed / protocol error | `FAILED` |
+
+### 1.5 Transcript persistence
+
+- `AcpUpdate.index` is a per-session monotonic counter. Consecutive `*_chunk` updates of the same
+  message are coalesced (≈50 ms window, Proposed) into one stored item; live `WatchEvents` subscribers
+  still receive each chunk.
+- Stored in SQLite table `transcript_items(session_id, idx, kind, update_json, unix_ms)` (Proposed;
+  add to docs/architecture/storage-hybrid.md when implemented).
+- `tool_call_update` items are stored as-is; clients fold them onto their `tool_call` by `toolCallId`.
+
+### 1.6 Permission policy (Proposed)
+
+Per project: `ask` (default) · `allow_reads` (auto-select an `allow_once` option for `read`/`search`
+tool kinds) · `allow_all_in_container` (only when `RuntimeKind` is an OCI/microVM runtime). Auto
+decisions are still recorded as resolved Asks for auditability.
+
+### 1.7 Sandboxing rules (SPEC §6.5)
+
+- `fs/*`: canonicalize, reject anything outside `working_dir` (including symlink escapes) with a
+  JSON-RPC error. Never silently redirect.
+- `terminal/*`: always via the session's driver; output capped (e.g. 1 MiB ring per terminal).
+- The scoped `SORAMUX_SESSION_TOKEN` is passed to the injected `soramux mcp` server only.
+
+## 2. Northbound: `soramux acp` (Phase 2)
+
+A stdio ACP **agent** implemented with the same SDK in `soramux-cli`:
+
+| ACP (from editor) | soramux RPC |
+| :--- | :--- |
+| `initialize` | `ClusterService.GetClusterInfo` (advertise modes = detected providers) |
+| `session/new` | `SessionService.CreateSession` (cwd → project lookup, worktree optional) |
+| `session/load` | `GetSession` + `GetTranscript` replay as `session/update`s |
+| `session/prompt` | `SendPrompt`, then stream `WatchEvents` → `session/update` until `turn_ended` |
+| `session/cancel` | `CancelPrompt` |
+| `session/set_mode` | `SetSessionMode` |
+| agent→client `session/request_permission` | forwarded from `ask_created{PERMISSION}`; answer via `ResolveAsk` |
+
+Because transcript items are verbatim ACP, the bridge forwards them without translation.
+
+## 3. Testing
+
+- Unit: transport resolution (`soramux-core::agent`), fs path confinement, option mapping.
+- E2E (Phase 1 gate): mock ACP agent built from the SDK examples — prompt → updates → permission →
+  Ask → `ResolveAsk` → agent observes chosen option; fs write outside worktree is rejected.
+
+## Open Questions
+
+- Exact Cursor ACP entrypoint and Claude/Codex adapter auth flows under isolated `CLAUDE_CONFIG_DIR` / `CODEX_HOME`.
+- Whether to surface ACP `available_commands_update` (slash commands) in the Web UI prompt box.
+- Retention policy for transcripts of archived sessions.
