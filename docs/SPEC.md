@@ -172,7 +172,7 @@ Full mapping: `docs/protocols/acp-integration.md`; decision record: `docs/adr/00
 | :--- | :--- | :--- |
 | Claude Code | `claude-agent-acp` (npm `@agentclientprotocol/claude-agent-acp`) | `claude` |
 | Codex CLI | `codex-acp` (npm `@agentclientprotocol/codex-acp`) | `codex` |
-| Gemini CLI | `gemini --acp` (native) | `gemini` |
+| Antigravity (Google; supersedes Gemini CLI) | `agy acp` (native) | `agy` |
 | OpenCode | `opencode acp` (native) | `opencode` |
 | Cursor | unverified — configure explicitly | `cursor-agent` |
 | Custom | any user command speaking ACP | any TUI command |
@@ -277,6 +277,7 @@ Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/conn
 4. **Multi-Account Isolation Guardrails (Host Mode)**:
    - **Claude Code**: `CLAUDE_CONFIG_DIR=<profile_dir>`, unset `ANTHROPIC_API_KEY` unless explicitly configured, set `CLAUDE_SECURESTORAGE_CONFIG_DIR=""` on macOS (`claude-code#92252`), and verify `.credentials.json` isolation on Linux/WSL2 (`claude-code#47661`).
    - **Codex CLI**: `CODEX_HOME=<profile_dir>` + `cli_auth_credentials_store = "file"` in `config.toml`.
+   - **Antigravity (`agy`)**: per-profile `--gemini-dir <profile_dir>/.gemini` and `--app-data-dir <profile_dir>/antigravity-cli` (flags, not env vars; default is `~/.gemini/antigravity-cli`); login via `agy acp --login`. Never pass `--dangerously-skip-permissions` outside an explicit container policy.
    - **Container Mode (`OciDriver`)**: Eliminates host credential leakage entirely by bind-mounting `<profile_dir>` directly into the container's standard config path.
 5. **ACP Client Capability Sandboxing**:
    - `fs/*` paths are canonicalized and MUST resolve inside `Session.working_dir` (symlink escapes rejected); writes outside → JSON-RPC error, never silently redirected.

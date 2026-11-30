@@ -32,7 +32,7 @@ message DetectedAgent {
   AgentProvider provider = 1;
   bool acp_available = 2; // An ACP entrypoint was resolved (native flag or adapter)
   bool pty_available = 3; // The interactive TUI binary was found
-  string acp_command = 4; // e.g. "gemini --acp", "opencode acp", "claude-agent-acp"
+  string acp_command = 4; // e.g. "agy acp", "opencode acp", "claude-agent-acp"
   string version = 5;
 }
 

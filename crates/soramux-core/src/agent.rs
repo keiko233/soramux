@@ -41,10 +41,11 @@ pub const DEFAULT_AGENTS: &[AgentLaunchSpec] = &[
         tui_command: Some(&["codex"]),
     },
     AgentLaunchSpec {
-        provider: AgentProvider::AGENT_PROVIDER_GEMINI_CLI,
-        display_name: "Gemini CLI",
-        acp_command: Some(&["gemini", "--acp"]),
-        tui_command: Some(&["gemini"]),
+        provider: AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+        display_name: "Antigravity",
+        // Native ACP stdio server (`agy acp`); Google's agent CLI, superseding Gemini CLI.
+        acp_command: Some(&["agy", "acp"]),
+        tui_command: Some(&["agy"]),
     },
     AgentLaunchSpec {
         provider: AgentProvider::AGENT_PROVIDER_OPENCODE,
@@ -107,7 +108,7 @@ mod tests {
 
     #[test]
     fn unspecified_prefers_acp() {
-        let spec = default_spec(AgentProvider::AGENT_PROVIDER_GEMINI_CLI).unwrap();
+        let spec = default_spec(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY).unwrap();
         assert_eq!(
             spec.resolve_transport(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED),
             Ok(AgentTransport::AGENT_TRANSPORT_ACP)

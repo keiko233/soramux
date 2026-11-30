@@ -4,7 +4,7 @@ Canonical instructions for coding agents working **on** this repository (`CLAUDE
 to this file). Read this first, then the doc relevant to your change.
 
 soramux is a distributed multi-agent coding orchestrator: a Rust daemon (`soramuxd`) that runs and
-coordinates coding agents (Claude Code, Codex, Gemini CLI, OpenCode, …) in isolated git worktrees,
+coordinates coding agents (Claude Code, Codex, Antigravity, OpenCode, …) in isolated git worktrees,
 driving them **natively over ACP** (Agent Client Protocol) with a PTY fallback, plus a companion
 CLI/MCP server (`soramux`) and a minimal Web UI.
 

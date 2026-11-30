@@ -4,13 +4,13 @@
 
 ## Context
 
-soramux orchestrates many coding agents (Claude Code, Codex, Gemini CLI, OpenCode, …). The original
+soramux orchestrates many coding agents (Claude Code, Codex, Antigravity, OpenCode, …). The original
 spec drove every agent as an interactive TUI inside a PTY and treated the
 [Agent Client Protocol](https://agentclientprotocol.com/) (ACP) as an optional side channel.
 
 Since then ACP has become the industry standard between agents and their clients:
 
-- Gemini CLI (`gemini --acp`) and OpenCode (`opencode acp`) speak it natively; Claude Code and Codex
+- Antigravity (`agy acp`, Google's successor to Gemini CLI) and OpenCode (`opencode acp`) speak it natively; Claude Code and Codex
   ship official adapters (`@agentclientprotocol/claude-agent-acp`, `@agentclientprotocol/codex-acp`);
   dozens more agents are listed in the ACP registry.
 - Editors (Zed, JetBrains, Neovim, …) are ACP clients.

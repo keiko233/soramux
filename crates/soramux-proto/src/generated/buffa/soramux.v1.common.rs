@@ -8,7 +8,8 @@ pub enum AgentProvider {
     AGENT_PROVIDER_UNSPECIFIED = 0i32,
     AGENT_PROVIDER_CLAUDE_CODE = 1i32,
     AGENT_PROVIDER_CODEX = 2i32,
-    AGENT_PROVIDER_GEMINI_CLI = 3i32,
+    /// Google Antigravity CLI (`agy`); supersedes Gemini CLI
+    AGENT_PROVIDER_ANTIGRAVITY = 3i32,
     AGENT_PROVIDER_OPENCODE = 4i32,
     AGENT_PROVIDER_CURSOR = 5i32,
     /// User-defined command (ACP agent or plain TUI)
@@ -24,9 +25,9 @@ impl AgentProvider {
     ///Idiomatic alias for [`Self::AGENT_PROVIDER_CODEX`]; `Debug` prints the variant name.
     #[allow(non_upper_case_globals)]
     pub const Codex: Self = Self::AGENT_PROVIDER_CODEX;
-    ///Idiomatic alias for [`Self::AGENT_PROVIDER_GEMINI_CLI`]; `Debug` prints the variant name.
+    ///Idiomatic alias for [`Self::AGENT_PROVIDER_ANTIGRAVITY`]; `Debug` prints the variant name.
     #[allow(non_upper_case_globals)]
-    pub const GeminiCli: Self = Self::AGENT_PROVIDER_GEMINI_CLI;
+    pub const Antigravity: Self = Self::AGENT_PROVIDER_ANTIGRAVITY;
     ///Idiomatic alias for [`Self::AGENT_PROVIDER_OPENCODE`]; `Debug` prints the variant name.
     #[allow(non_upper_case_globals)]
     pub const Opencode: Self = Self::AGENT_PROVIDER_OPENCODE;
@@ -134,7 +135,7 @@ impl ::buffa::Enumeration for AgentProvider {
             0i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_UNSPECIFIED),
             1i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_CLAUDE_CODE),
             2i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_CODEX),
-            3i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_GEMINI_CLI),
+            3i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_ANTIGRAVITY),
             4i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_OPENCODE),
             5i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_CURSOR),
             99i32 => ::core::option::Option::Some(Self::AGENT_PROVIDER_CUSTOM),
@@ -149,7 +150,7 @@ impl ::buffa::Enumeration for AgentProvider {
             Self::AGENT_PROVIDER_UNSPECIFIED => "AGENT_PROVIDER_UNSPECIFIED",
             Self::AGENT_PROVIDER_CLAUDE_CODE => "AGENT_PROVIDER_CLAUDE_CODE",
             Self::AGENT_PROVIDER_CODEX => "AGENT_PROVIDER_CODEX",
-            Self::AGENT_PROVIDER_GEMINI_CLI => "AGENT_PROVIDER_GEMINI_CLI",
+            Self::AGENT_PROVIDER_ANTIGRAVITY => "AGENT_PROVIDER_ANTIGRAVITY",
             Self::AGENT_PROVIDER_OPENCODE => "AGENT_PROVIDER_OPENCODE",
             Self::AGENT_PROVIDER_CURSOR => "AGENT_PROVIDER_CURSOR",
             Self::AGENT_PROVIDER_CUSTOM => "AGENT_PROVIDER_CUSTOM",
@@ -166,8 +167,8 @@ impl ::buffa::Enumeration for AgentProvider {
             "AGENT_PROVIDER_CODEX" => {
                 ::core::option::Option::Some(Self::AGENT_PROVIDER_CODEX)
             }
-            "AGENT_PROVIDER_GEMINI_CLI" => {
-                ::core::option::Option::Some(Self::AGENT_PROVIDER_GEMINI_CLI)
+            "AGENT_PROVIDER_ANTIGRAVITY" => {
+                ::core::option::Option::Some(Self::AGENT_PROVIDER_ANTIGRAVITY)
             }
             "AGENT_PROVIDER_OPENCODE" => {
                 ::core::option::Option::Some(Self::AGENT_PROVIDER_OPENCODE)
@@ -186,7 +187,7 @@ impl ::buffa::Enumeration for AgentProvider {
             Self::AGENT_PROVIDER_UNSPECIFIED,
             Self::AGENT_PROVIDER_CLAUDE_CODE,
             Self::AGENT_PROVIDER_CODEX,
-            Self::AGENT_PROVIDER_GEMINI_CLI,
+            Self::AGENT_PROVIDER_ANTIGRAVITY,
             Self::AGENT_PROVIDER_OPENCODE,
             Self::AGENT_PROVIDER_CURSOR,
             Self::AGENT_PROVIDER_CUSTOM,

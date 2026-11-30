@@ -3,7 +3,7 @@
 > Status: Draft (Phase 1 scaffolding) · Canonical source: docs/SPEC.md §6.3, §5.5, §3.3
 
 This document defines the contract between `soramuxd` and a **managed agent**
-(the coding CLI it spawns: Claude Code, Codex, Gemini CLI, OpenCode, Cursor, or
+(the coding CLI it spawns: Claude Code, Codex, Antigravity, OpenCode, Cursor, or
 a custom command). It covers three things:
 
 1. the environment the daemon injects into the agent process,

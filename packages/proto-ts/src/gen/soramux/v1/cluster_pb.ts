@@ -93,7 +93,7 @@ export type DetectedAgent = Message<"soramux.v1.DetectedAgent"> & {
   ptyAvailable: boolean;
 
   /**
-   * e.g. "gemini --acp", "opencode acp", "claude-agent-acp"
+   * e.g. "agy acp", "opencode acp", "claude-agent-acp"
    *
    * @generated from field: string acp_command = 4;
    */

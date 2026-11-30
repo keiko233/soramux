@@ -419,7 +419,7 @@ pub struct DetectedAgent {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub pty_available: bool,
-    /// e.g. "gemini --acp", "opencode acp", "claude-agent-acp"
+    /// e.g. "agy acp", "opencode acp", "claude-agent-acp"
     ///
     /// Field 4: `acp_command`
     #[serde(

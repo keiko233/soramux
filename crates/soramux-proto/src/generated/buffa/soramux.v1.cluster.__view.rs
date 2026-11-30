@@ -587,7 +587,7 @@ pub struct DetectedAgentView<'a> {
     ///
     /// Field 3: `pty_available`
     pub pty_available: bool,
-    /// e.g. "gemini --acp", "opencode acp", "claude-agent-acp"
+    /// e.g. "agy acp", "opencode acp", "claude-agent-acp"
     ///
     /// Field 4: `acp_command`
     pub acp_command: &'a str,
@@ -893,7 +893,7 @@ impl DetectedAgentOwnedView {
     pub fn pty_available(&self) -> bool {
         self.0.reborrow().pty_available
     }
-    /// e.g. "gemini --acp", "opencode acp", "claude-agent-acp"
+    /// e.g. "agy acp", "opencode acp", "claude-agent-acp"
     ///
     /// Field 4: `acp_command`
     #[must_use]

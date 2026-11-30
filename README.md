@@ -1,7 +1,7 @@
 # soramux
 
 **Distributed multi-agent coding orchestrator.** soramux runs many coding agents — Claude Code,
-Codex, Gemini CLI, OpenCode and any [ACP](https://agentclientprotocol.com/) agent — in isolated git
+Codex, Antigravity, OpenCode and any [ACP](https://agentclientprotocol.com/) agent — in isolated git
 worktrees and accounts, on one machine or across a federation of machines, and gives you one calm
 place to watch them, answer their questions and approve their actions.
 

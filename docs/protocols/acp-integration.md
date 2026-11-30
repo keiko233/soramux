@@ -15,7 +15,7 @@ flowchart LR
         AC["AcpClientActor (southbound ACP client)"]
     end
     subgraph Agents["ACP agents"]
-        A1["gemini --acp"]
+        A1["agy acp"]
         A2["claude-agent-acp"]
         A3["codex-acp / opencode acp"]
     end
