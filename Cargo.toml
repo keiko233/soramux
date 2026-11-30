@@ -35,7 +35,6 @@ connectrpc = { version = "0.9.1", default-features = false }
 # Async runtime
 tokio = { version = "1.54.1", default-features = false }
 tokio-util = { version = "0.7.20", default-features = false }
-
 # Agents & PTY (docs/protocols/acp-integration.md, docs/architecture/runtime-isolation.md)
 agent-client-protocol = "5.6.1"
 pty-process = { version = "0.5.4", features = ["async"] }
@@ -56,10 +55,26 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 jiff = "1.0.3"
 
-# Testing
-tempfile = "3.27.0"
+# Local IPC (HTTP/1.1 + h2c over UDS / Named Pipe)
+hyper = { version = "1.11.1", default-features = false }
+hyper-util = { version = "0.1.21", default-features = false }
+tower = { version = "0.5.3", default-features = false }
+http = "1.5.0"
+http-body-util = "0.1.5"
 
-# Tooling
+# Session-token cryptography (HMAC-SHA256)
+hmac = "0.12.1"
+sha2 = "0.10.9"
+subtle = "2.6.1"
+base64 = "0.22.1"
+getrandom = { version = "0.4.3", features = ["std"] }
+
+# Platform helpers (Unix uid lookup, Windows security descriptors)
+rustix = { version = "1.1.6", default-features = false }
+windows = { version = "0.62.2" }
+
+# Testing & Tooling
+tempfile = "3.27.0"
 cargo_metadata = "0.23.1"
 
 # ---------------------------------------------------------------------------
