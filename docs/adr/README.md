@@ -1,0 +1,92 @@
+# Architecture Decision Records (ADRs)
+
+> Status: Draft (Phase 1 scaffolding) · Canonical source: docs/SPEC.md §1.1, §1.2
+
+An Architecture Decision Record (ADR) captures one architecturally significant
+decision: the forces at play, the choice made, and what the team accepts as a
+result. ADRs are immutable once accepted. To change a decision, write a new ADR
+that supersedes the old one; do not rewrite history. Every ADR lives in
+`docs/adr/` and follows the [Michael Nygard format](./0000-template.md).
+
+The `soramux` spec is the source of truth for _what_ the system does.
+ADRs record _why_ a specific path was chosen when more than one credible path
+existed. If an ADR and the spec disagree, the spec wins and the ADR must be
+amended by a new ADR.
+
+## When an ADR is required
+
+An ADR is **REQUIRED** before merge for any of the following:
+
+1. **Custom replacement of a community crate.** The Community-First Rule
+   (docs/SPEC.md §1.2) says agents must first check and prefer established
+   crates (`ractor`, `bollard`, `gix`/`git2`, `sqlx`, `redb`, `connectrpc`,
+   `agent-client-protocol`, ...). Any hand-rolled concurrency primitive,
+   container HTTP client, git parser, terminal emulator, or RPC stack requires a
+   documented ADR explaining why the community option provably fails a hard
+   requirement.
+2. **Any change to the protobuf contract.** Adding, removing, renaming, or
+   retyping a message, field, enum value, RPC, or method on
+   `proto/soramux/v1/*`. This includes changing the `x-cluster-id` or
+   `WatchEvents` cursor semantics. `buf breaking --against '.git#branch=main'`
+   gates the mechanics; the ADR records the intent and migration plan.
+3. **Any crate dependency-ledger exception.** The boundary rules in
+   docs/SPEC.md §1.2 (and docs/standards/architecture-ledger.md) forbid
+   `soramux-runtime` / `soramux-storage` / `soramux-transport` from depending on
+   one another, and forbid `soramux-core` from taking I/O/network dependencies.
+   A waiver requires an ADR.
+4. **Adding a prohibited dependency.** Anything on the docs/SPEC.md §4.2
+   explicit prohibited list (`portable-pty = "0.9"`, `gxhash +aes`, `mimalloc3`,
+   `openapi-typescript` / `openapi-fetch` / `openapi-react-query` / `rspc`,
+   `chrono`, unstable nightly features) needs an ADR that first amends the
+   prohibition. Practically: do not add these; if you believe you must, write
+   the ADR proposing the amendment and expect it to be rejected by default.
+
+Other changes (new tests, CI tweaks, internal refactors that keep contracts and
+crate boundaries intact) do **not** need an ADR.
+
+## Numbering
+
+- Files are named `NNNN-short-slug.md`, four digits, zero-padded, e.g.
+  `0006-openapi-gateway.md`.
+- `0000-template.md` is reserved for the template and never assigned a
+  decision.
+- Numbers are allocated monotonically and **never reused**, even if an ADR is
+  superseded, deprecated, or withdrawn. Deleted decision numbers leave a gap.
+- The reserved range `0001`–`0006` is already allocated (see index).
+- Use `git log`/`git status` to claim the next free number before opening a PR;
+  allocate numbers in the PR that adds the ADR, not on a shared branch.
+
+## Status lifecycle
+
+| Status         | Meaning                                                                                                                                   |
+| :------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Proposed**   | Written, open for review, not yet binding. May be referenced from code as a planned direction.                                            |
+| **Accepted**   | Reviewed and merged; binding on implementation and review. This is the only status that justifies deviating from the spec's default path. |
+| **Superseded** | A newer ADR replaced this decision. Keep the file; add `Superseded by: NNNN` near the status line. Do not edit the decision body.         |
+| **Deprecated** | No longer recommended but not yet replaced; existing code may still use it, new code must not.                                            |
+
+A status change is itself a one-line ADR amendment (Proposed → Accepted, etc.)
+or a new ADR when the decision itself changes. Proposed → Accepted changes are
+made by the ADR owner in the merging PR, with the required reviewer approvals.
+
+## Index
+
+| ADR                                            | Title                           | Status   | Supersedes |
+| :--------------------------------------------- | :------------------------------ | :------- | :--------- |
+| [0000](./0000-template.md)                     | Template                        | —        | —          |
+| [0001](./0001-connectrpc-over-tonic.md)        | ConnectRPC over tonic/gRPC      | Accepted | —          |
+| [0002](./0002-ractor-actor-model.md)           | `ractor` actor model            | Accepted | —          |
+| [0003](./0003-sqlite-redb-hybrid.md)           | SQLite + `redb` hybrid storage  | Accepted | —          |
+| [0004](./0004-worktree-dotdir-standard.md)     | `.worktree/` directory standard | Accepted | —          |
+| [0005](./0005-proto-codegen-pipeline.md)       | Proto codegen pipeline          | Accepted | —          |
+| [0006](./0006-acp-native-agent-integration.md) | ACP-native agent integration    | Accepted | —          |
+
+## Open Questions
+
+- Should ADRs carry a "Deciders" and "Consulted" field? The template here is
+  intentionally minimal (Nygard 2011) and uses `git blame`/PR history instead.
+  A future ADR README amendment can add those fields if the team wants them.
+- Where do ADRs live for the `packages/*` TS side? This README assumes all
+  architecture decisions, Rust or TS, are recorded here. That keeps a single
+  index and avoids two numbering schemes; if TS-only ADRs become numerous,
+  revisit with a new ADR.
