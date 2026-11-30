@@ -59,19 +59,19 @@ channel in PTY sessions; the token scope is identical in both.
 
 ### CLI → RPC mapping
 
-| Command                                                                                                                                   | RPC                                    | Notes                                                                                                                                                                                             |
-| :---------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `soramux ask --session <id> --question <text> [--option ...] [--blocking]`                                                                | `CoordinationService.AskHuman`         | Default behavior is non-blocking: prints `ask_id` and returns; the human answers in the Ask Inbox. `--blocking` waits for `ResolveAsk` and prints the answer.                                     |
-| `soramux msg send --to-session <id> [--to-cluster <id>] --body <text> [--artifact <path> ...]`                                            | `CoordinationService.SendMessage`      | `from_session_id` comes from `$SORAMUX_SESSION_ID`; the token scope prevents spoofing another sender.                                                                                             |
-| `soramux msg list [--session <id>] [--limit <n>]`                                                                                         | `CoordinationService.ListMessages`     | Defaults to the caller's session.                                                                                                                                                                 |
-| `soramux task report --state progress\|done\|blocked\|failed --summary <text> [--artifact <path> ...]`                                    | `CoordinationService.ReportTaskStatus` | Emits `DaemonEvent.task_reported` to the parent/orchestrator.                                                                                                                                     |
-| `soramux delegate --prompt <text> [--provider ...] [--profile ...] [--runtime ...] [--project <id>] [--target-cluster <id>] [--worktree]` | `CoordinationService.DelegateTask`     | `parent_session_id` comes from `$SORAMUX_SESSION_ID`. Returns the child `session_id`.                                                                                                             |
-| `soramux worktree list --project <id>`                                                                                                    | `WorkspaceService.AnalyzeWorktrees`    | v1 has no dedicated list-worktrees RPC; `AnalyzeWorktrees` returns `WorktreeInfo[]`. See Open Questions.                                                                                          |
-| `soramux worktree analyze --project <id>`                                                                                                 | `WorkspaceService.AnalyzeWorktrees`    | Same response; the CLI chooses which fields to render (disk, dirty, unmerged, orphans).                                                                                                           |
-| `soramux worktree prune --project <id> [--dry-run\|--apply] [--include-dirty]`                                                            | `WorkspaceService.PruneWorktrees`      | `--dry-run` is the default; `--apply` sets `dry_run = false`. Dirty worktrees are never removed unless `--include-dirty`.                                                                         |
-| `soramux worktree lock <path>`                                                                                                            | **No v1 RPC**                          | docs/SPEC.md §3.3 lists it, but the canonical contract has no lock/unlock RPC. The CLI may only use a local in-`<repo>/.worktree/` lock marker until the contract is amended. See Open Questions. |
-| `soramux worktree unlock <path>`                                                                                                          | **No v1 RPC**                          | Same as lock.                                                                                                                                                                                     |
-| `soramux mcp`                                                                                                                             | none (stdio server)                    | Speaks MCP over stdio and proxies the tools below to the daemon using the env-provided socket/token. It never opens a network listener.                                                           |
+| Command                                                                                                                                   | RPC                                    | Notes                                                                                                                                                         |
+| :---------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `soramux ask --session <id> --question <text> [--option ...] [--blocking]`                                                                | `CoordinationService.AskHuman`         | Default behavior is non-blocking: prints `ask_id` and returns; the human answers in the Ask Inbox. `--blocking` waits for `ResolveAsk` and prints the answer. |
+| `soramux msg send --to-session <id> [--to-cluster <id>] --body <text> [--artifact <path> ...]`                                            | `CoordinationService.SendMessage`      | `from_session_id` comes from `$SORAMUX_SESSION_ID`; the token scope prevents spoofing another sender.                                                         |
+| `soramux msg list [--session <id>] [--limit <n>]`                                                                                         | `CoordinationService.ListMessages`     | Defaults to the caller's session.                                                                                                                             |
+| `soramux task report --state progress\|done\|blocked\|failed --summary <text> [--artifact <path> ...]`                                    | `CoordinationService.ReportTaskStatus` | Emits `DaemonEvent.task_reported` to the parent/orchestrator.                                                                                                 |
+| `soramux delegate --prompt <text> [--provider ...] [--profile ...] [--runtime ...] [--project <id>] [--target-cluster <id>] [--worktree]` | `CoordinationService.DelegateTask`     | `parent_session_id` comes from `$SORAMUX_SESSION_ID`. Returns the child `session_id`.                                                                         |
+| `soramux worktree list --project <id>`                                                                                                    | `WorkspaceService.AnalyzeWorktrees`    | v1 has no dedicated list-worktrees RPC; `AnalyzeWorktrees` returns `WorktreeInfo[]`. See Open Questions.                                                      |
+| `soramux worktree analyze --project <id>`                                                                                                 | `WorkspaceService.AnalyzeWorktrees`    | Same response; the CLI chooses which fields to render (disk, dirty, unmerged, orphans).                                                                       |
+| `soramux worktree prune --project <id> [--dry-run\|--apply] [--include-dirty]`                                                            | `WorkspaceService.PruneWorktrees`      | `--dry-run` is the default; `--apply` sets `dry_run = false`. Dirty worktrees are never removed unless `--include-dirty`.                                     |
+| `soramux worktree lock <slug> [--reason <text>]`                                                                                          | `WorkspaceService.LockWorktree`        | Prevents prune/cleanup of the worktree.                                                                                                                       |
+| `soramux worktree unlock <slug>`                                                                                                          | `WorkspaceService.UnlockWorktree`      |                                                                                                                                                               |
+| `soramux mcp`                                                                                                                             | none (stdio server)                    | Speaks MCP over stdio and proxies the tools below to the daemon using the env-provided socket/token. It never opens a network listener.                       |
 
 Human-only commands (`soramux ask resolve`, session admin, account admin,
 project registration) exist for operators but are **out of scope** for the
@@ -82,18 +82,18 @@ scoped agent token; an agent invoking them gets `permission_denied`.
 `soramux mcp` exposes a small, stable tool set. Tool names are prefixed
 `soramux_` to avoid collisions with the agent's own tools.
 
-| MCP tool                     | RPC                                                |
-| :--------------------------- | :------------------------------------------------- |
-| `soramux_ask_human`          | `CoordinationService.AskHuman`                     |
-| `soramux_send_message`       | `CoordinationService.SendMessage`                  |
-| `soramux_list_messages`      | `CoordinationService.ListMessages`                 |
-| `soramux_report_task_status` | `CoordinationService.ReportTaskStatus`             |
-| `soramux_delegate_task`      | `CoordinationService.DelegateTask`                 |
-| `soramux_worktree_list`      | `WorkspaceService.AnalyzeWorktrees`                |
-| `soramux_worktree_analyze`   | `WorkspaceService.AnalyzeWorktrees`                |
-| `soramux_worktree_prune`     | `WorkspaceService.PruneWorktrees`                  |
-| `soramux_worktree_lock`      | No v1 RPC (unavailable until the contract adds it) |
-| `soramux_worktree_unlock`    | No v1 RPC (unavailable until the contract adds it) |
+| MCP tool                     | RPC                                    |
+| :--------------------------- | :------------------------------------- |
+| `soramux_ask_human`          | `CoordinationService.AskHuman`         |
+| `soramux_send_message`       | `CoordinationService.SendMessage`      |
+| `soramux_list_messages`      | `CoordinationService.ListMessages`     |
+| `soramux_report_task_status` | `CoordinationService.ReportTaskStatus` |
+| `soramux_delegate_task`      | `CoordinationService.DelegateTask`     |
+| `soramux_worktree_list`      | `WorkspaceService.AnalyzeWorktrees`    |
+| `soramux_worktree_analyze`   | `WorkspaceService.AnalyzeWorktrees`    |
+| `soramux_worktree_prune`     | `WorkspaceService.PruneWorktrees`      |
+| `soramux_worktree_lock`      | `WorkspaceService.LockWorktree`        |
+| `soramux_worktree_unlock`    | `WorkspaceService.UnlockWorktree`      |
 
 Deliberately **not** exposed as MCP tools: `ResolveAsk` and
 `ListPendingAsks` (human inbox actions; see Open Questions), any
@@ -204,12 +204,6 @@ Working rules
 
 ## Open Questions
 
-- **`soramux worktree lock` / `unlock` has no v1 RPC.** docs/SPEC.md §3.3
-  lists these commands, but `WorkspaceService` exposes no
-  lock/unlock method. Resolve by either (a) an ADR + contract change adding
-  lock/unlock RPCs, or (b) documenting lock/unlock as a purely local CLI
-  facility over a marker file with no daemon state. Until then they are
-  labeled unavailable in the tables above.
 - **`soramux worktree list` has no dedicated RPC.** v1 only has
   `AnalyzeWorktrees` (which returns `WorktreeInfo`). The CLI aliases `list`
   onto it; if the analyzer is expensive (disk scans), consider a cheap

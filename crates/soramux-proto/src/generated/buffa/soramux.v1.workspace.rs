@@ -650,6 +650,28 @@ pub struct WorktreeInfo {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
     )]
     pub unmerged_commits: u32,
+    /// Field 7: `slug`
+    #[serde(
+        rename = "slug",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub slug: ::buffa::alloc::string::String,
+    /// Field 8: `locked`
+    #[serde(
+        rename = "locked",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub locked: bool,
+    /// Field 9: `lock_reason`
+    #[serde(
+        rename = "lockReason",
+        alias = "lock_reason",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub lock_reason: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -663,6 +685,9 @@ impl ::core::fmt::Debug for WorktreeInfo {
             .field("disk_bytes", &self.disk_bytes)
             .field("is_dirty", &self.is_dirty)
             .field("unmerged_commits", &self.unmerged_commits)
+            .field("slug", &self.slug)
+            .field("locked", &self.locked)
+            .field("lock_reason", &self.lock_reason)
             .finish()
     }
 }
@@ -715,6 +740,15 @@ impl ::buffa::Message for WorktreeInfo {
                 += 1u64
                     + ::buffa::types::uint32_encoded_len(self.unmerged_commits) as u64;
         }
+        if !self.slug.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.slug) as u64;
+        }
+        if self.locked {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.lock_reason.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.lock_reason) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -742,6 +776,15 @@ impl ::buffa::Message for WorktreeInfo {
         }
         if self.unmerged_commits != 0u32 {
             ::buffa::types::put_uint32_field(6u32, self.unmerged_commits, buf);
+        }
+        if !self.slug.is_empty() {
+            ::buffa::types::put_string_field(7u32, &self.slug, buf);
+        }
+        if self.locked {
+            ::buffa::types::put_bool_field(8u32, self.locked, buf);
+        }
+        if !self.lock_reason.is_empty() {
+            ::buffa::types::put_string_field(9u32, &self.lock_reason, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -798,6 +841,27 @@ impl ::buffa::Message for WorktreeInfo {
                 )?;
                 self.unmerged_commits = ::buffa::types::decode_uint32(buf)?;
             }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.slug, buf)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.locked = ::buffa::types::decode_bool(buf)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.lock_reason, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -812,6 +876,9 @@ impl ::buffa::Message for WorktreeInfo {
         self.disk_bytes = 0u64;
         self.is_dirty = false;
         self.unmerged_commits = 0u32;
+        self.slug.clear();
+        self.locked = false;
+        self.lock_reason.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -842,6 +909,326 @@ pub const __WORKTREE_INFO_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buf
     type_url: "type.googleapis.com/soramux.v1.WorktreeInfo",
     to_json: ::buffa::type_registry::any_to_json::<WorktreeInfo>,
     from_json: ::buffa::type_registry::any_from_json::<WorktreeInfo>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct LockWorktreeRequest {
+    /// Field 1: `project_id`
+    #[serde(
+        rename = "projectId",
+        alias = "project_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub project_id: ::buffa::alloc::string::String,
+    /// Field 2: `slug`
+    #[serde(
+        rename = "slug",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub slug: ::buffa::alloc::string::String,
+    /// Field 3: `reason`
+    #[serde(
+        rename = "reason",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reason: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for LockWorktreeRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("LockWorktreeRequest")
+            .field("project_id", &self.project_id)
+            .field("slug", &self.slug)
+            .field("reason", &self.reason)
+            .finish()
+    }
+}
+impl LockWorktreeRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.LockWorktreeRequest";
+}
+::buffa::impl_default_instance!(LockWorktreeRequest);
+impl ::buffa::MessageName for LockWorktreeRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "LockWorktreeRequest";
+    const FULL_NAME: &'static str = "soramux.v1.LockWorktreeRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.LockWorktreeRequest";
+}
+impl ::buffa::Message for LockWorktreeRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.project_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.project_id) as u64;
+        }
+        if !self.slug.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.slug) as u64;
+        }
+        if !self.reason.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.reason) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.project_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.project_id, buf);
+        }
+        if !self.slug.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.slug, buf);
+        }
+        if !self.reason.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.reason, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.project_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.slug, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reason, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.project_id.clear();
+        self.slug.clear();
+        self.reason.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for LockWorktreeRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.LockWorktreeRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for LockWorktreeRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LOCK_WORKTREE_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.LockWorktreeRequest",
+    to_json: ::buffa::type_registry::any_to_json::<LockWorktreeRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<LockWorktreeRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UnlockWorktreeRequest {
+    /// Field 1: `project_id`
+    #[serde(
+        rename = "projectId",
+        alias = "project_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub project_id: ::buffa::alloc::string::String,
+    /// Field 2: `slug`
+    #[serde(
+        rename = "slug",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub slug: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for UnlockWorktreeRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("UnlockWorktreeRequest")
+            .field("project_id", &self.project_id)
+            .field("slug", &self.slug)
+            .finish()
+    }
+}
+impl UnlockWorktreeRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.UnlockWorktreeRequest";
+}
+::buffa::impl_default_instance!(UnlockWorktreeRequest);
+impl ::buffa::MessageName for UnlockWorktreeRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "UnlockWorktreeRequest";
+    const FULL_NAME: &'static str = "soramux.v1.UnlockWorktreeRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.UnlockWorktreeRequest";
+}
+impl ::buffa::Message for UnlockWorktreeRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.project_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.project_id) as u64;
+        }
+        if !self.slug.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.slug) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.project_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.project_id, buf);
+        }
+        if !self.slug.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.slug, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.project_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.slug, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.project_id.clear();
+        self.slug.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for UnlockWorktreeRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.UnlockWorktreeRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for UnlockWorktreeRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __UNLOCK_WORKTREE_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.UnlockWorktreeRequest",
+    to_json: ::buffa::type_registry::any_to_json::<UnlockWorktreeRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<UnlockWorktreeRequest>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]
@@ -1181,7 +1568,7 @@ pub struct PruneWorktreesRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub dry_run: bool,
-    /// Default false for safety
+    /// Default false for safety; locked worktrees are always skipped
     ///
     /// Field 3: `include_dirty`
     #[serde(

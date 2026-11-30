@@ -111,6 +111,8 @@ pub mod __buffa {
         reg.register_json_any(super::__REGISTER_PROJECT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_PROJECTS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__WORKTREE_INFO_JSON_ANY);
+        reg.register_json_any(super::__LOCK_WORKTREE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__UNLOCK_WORKTREE_REQUEST_JSON_ANY);
         reg.register_json_any(super::__ANALYZE_WORKTREES_REQUEST_JSON_ANY);
         reg.register_json_any(super::__ANALYZE_WORKTREES_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__PRUNE_WORKTREES_REQUEST_JSON_ANY);
@@ -378,6 +380,14 @@ pub use self::__buffa::view::ListProjectsResponseOwnedView;
 pub use self::__buffa::view::WorktreeInfoView;
 #[doc(inline)]
 pub use self::__buffa::view::WorktreeInfoOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::LockWorktreeRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::LockWorktreeRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UnlockWorktreeRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UnlockWorktreeRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::AnalyzeWorktreesRequestView;
 #[doc(inline)]

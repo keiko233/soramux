@@ -136,7 +136,7 @@ soramux worktree unlock --session <session_id>
 - `analyze` reports per-worktree disk usage, dirty files, unmerged commits, orphaned worktrees, `target/` bloat, and branch conflict risk.
 - `prune` defaults to dry-run; `--apply` is explicit.
 - `lock`/`unlock` control whether the worktree can be cleaned up.
-- The CLI maps these to `WorkspaceService.AnalyzeWorktrees`/`PruneWorktrees` where defined and to local maintenance commands otherwise. It must not invent new RPCs.
+- The CLI maps these to `WorkspaceService.AnalyzeWorktrees` / `PruneWorktrees` / `LockWorktree` / `UnlockWorktree`. Locks use native `git worktree lock --reason` and are mirrored in SQLite.
 
 ## Safety Rules
 

@@ -257,7 +257,7 @@ All RPCs accept the `x-cluster-id` HTTP header (default `"local"`) for `ClusterR
 | `account.proto` | `AccountService`: profiles, `GetQuotaSnapshots`, `RefreshQuota` (≥60 s floor, 300 s TTL), `GetUsageSummary` |
 | `session.proto` | `SessionService`: `CreateSession` (`transport`, `mode_id`), `ListSessions`, `GetSession`, `StopSession`, `SendPrompt`, `SwitchSessionAccount`, `CancelPrompt`, `SetSessionMode`, `GetTranscript`, `WatchEvents` (server stream of `DaemonEvent`, incl. `acp_update` / `turn_ended`) |
 | `coordination.proto` | `CoordinationService`: `AskHuman` / `ResolveAsk` / `ListPendingAsks` (`AskKind` = question / ACP permission / ACP elicitation, `AskOption`), `SendMessage`, `ListMessages`, `DelegateTask`, `ReportTaskStatus` |
-| `workspace.proto` | `WorkspaceService`: projects, `AnalyzeWorktrees`, `PruneWorktrees`, read-only `ListDirectory` / `ReadFile`, `GetGitDiff`, `GetPrStatus` |
+| `workspace.proto` | `WorkspaceService`: projects, `AnalyzeWorktrees`, `PruneWorktrees`, `LockWorktree` / `UnlockWorktree`, read-only `ListDirectory` / `ReadFile`, `GetGitDiff`, `GetPrStatus` |
 | `pty.proto` | Binary WebSocket frames on `GET /ws/pty?session_id=<id>&cluster_id=<id>` (`WsClientFrame` / `WsServerFrame`) — PTY-transport sessions only |
 
 Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/connectrpc-and-pty.md`; the ACP mapping lives in `docs/protocols/acp-integration.md`.

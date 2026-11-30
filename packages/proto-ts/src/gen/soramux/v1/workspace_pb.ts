@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/workspace.proto.
  */
 export const file_soramux_v1_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSKkAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCKGAQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIigKEkdldFByU3RhdHVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJInYKE0dldFByU3RhdHVzUmVzcG9uc2USDgoGaGFzX3ByGAEgASgIEhEKCXByX251bWJlchgCIAEoDRINCgV0aXRsZRgDIAEoCRILCgN1cmwYBCABKAkSDQoFc3RhdGUYBSABKAkSEQoJY2lfc3RhdHVzGAYgASgJMpUFChBXb3Jrc3BhY2VTZXJ2aWNlEkoKD1JlZ2lzdGVyUHJvamVjdBIiLnNvcmFtdXgudjEuUmVnaXN0ZXJQcm9qZWN0UmVxdWVzdBoTLnNvcmFtdXgudjEuUHJvamVjdBJDCgxMaXN0UHJvamVjdHMSES5zb3JhbXV4LnYxLkVtcHR5GiAuc29yYW11eC52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJdChBBbmFseXplV29ya3RyZWVzEiMuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVxdWVzdBokLnNvcmFtdXgudjEuQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlElcKDlBydW5lV29ya3RyZWVzEiEuc29yYW11eC52MS5QcnVuZVdvcmt0cmVlc1JlcXVlc3QaIi5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVzcG9uc2USVAoNTGlzdERpcmVjdG9yeRIgLnNvcmFtdXgudjEuTGlzdERpcmVjdG9yeVJlcXVlc3QaIS5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXNwb25zZRJFCghSZWFkRmlsZRIbLnNvcmFtdXgudjEuUmVhZEZpbGVSZXF1ZXN0Ghwuc29yYW11eC52MS5SZWFkRmlsZVJlc3BvbnNlEksKCkdldEdpdERpZmYSHS5zb3JhbXV4LnYxLkdldEdpdERpZmZSZXF1ZXN0Gh4uc29yYW11eC52MS5HZXRHaXREaWZmUmVzcG9uc2USTgoLR2V0UHJTdGF0dXMSHi5zb3JhbXV4LnYxLkdldFByU3RhdHVzUmVxdWVzdBofLnNvcmFtdXgudjEuR2V0UHJTdGF0dXNSZXNwb25zZWIGcHJvdG8z", [file_soramux_v1_common]);
+  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSKkAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCK5AQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNEgwKBHNsdWcYByABKAkSDgoGbG9ja2VkGAggASgIEhMKC2xvY2tfcmVhc29uGAkgASgJIkcKE0xvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI5ChVVbmxvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIigKEkdldFByU3RhdHVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJInYKE0dldFByU3RhdHVzUmVzcG9uc2USDgoGaGFzX3ByGAEgASgIEhEKCXByX251bWJlchgCIAEoDRINCgV0aXRsZRgDIAEoCRILCgN1cmwYBCABKAkSDQoFc3RhdGUYBSABKAkSEQoJY2lfc3RhdHVzGAYgASgJMq8GChBXb3Jrc3BhY2VTZXJ2aWNlEkoKD1JlZ2lzdGVyUHJvamVjdBIiLnNvcmFtdXgudjEuUmVnaXN0ZXJQcm9qZWN0UmVxdWVzdBoTLnNvcmFtdXgudjEuUHJvamVjdBJDCgxMaXN0UHJvamVjdHMSES5zb3JhbXV4LnYxLkVtcHR5GiAuc29yYW11eC52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJdChBBbmFseXplV29ya3RyZWVzEiMuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVxdWVzdBokLnNvcmFtdXgudjEuQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlElcKDlBydW5lV29ya3RyZWVzEiEuc29yYW11eC52MS5QcnVuZVdvcmt0cmVlc1JlcXVlc3QaIi5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVzcG9uc2USSQoMTG9ja1dvcmt0cmVlEh8uc29yYW11eC52MS5Mb2NrV29ya3RyZWVSZXF1ZXN0Ghguc29yYW11eC52MS5Xb3JrdHJlZUluZm8STQoOVW5sb2NrV29ya3RyZWUSIS5zb3JhbXV4LnYxLlVubG9ja1dvcmt0cmVlUmVxdWVzdBoYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvElQKDUxpc3REaXJlY3RvcnkSIC5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXF1ZXN0GiEuc29yYW11eC52MS5MaXN0RGlyZWN0b3J5UmVzcG9uc2USRQoIUmVhZEZpbGUSGy5zb3JhbXV4LnYxLlJlYWRGaWxlUmVxdWVzdBocLnNvcmFtdXgudjEuUmVhZEZpbGVSZXNwb25zZRJLCgpHZXRHaXREaWZmEh0uc29yYW11eC52MS5HZXRHaXREaWZmUmVxdWVzdBoeLnNvcmFtdXgudjEuR2V0R2l0RGlmZlJlc3BvbnNlEk4KC0dldFByU3RhdHVzEh4uc29yYW11eC52MS5HZXRQclN0YXR1c1JlcXVlc3QaHy5zb3JhbXV4LnYxLkdldFByU3RhdHVzUmVzcG9uc2ViBnByb3RvMw", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.Project
@@ -152,6 +152,21 @@ export type WorktreeInfo = Message<"soramux.v1.WorktreeInfo"> & {
    * @generated from field: uint32 unmerged_commits = 6;
    */
   unmergedCommits: number;
+
+  /**
+   * @generated from field: string slug = 7;
+   */
+  slug: string;
+
+  /**
+   * @generated from field: bool locked = 8;
+   */
+  locked: boolean;
+
+  /**
+   * @generated from field: string lock_reason = 9;
+   */
+  lockReason: string;
 };
 
 /**
@@ -160,6 +175,55 @@ export type WorktreeInfo = Message<"soramux.v1.WorktreeInfo"> & {
  */
 export const WorktreeInfoSchema: GenMessage<WorktreeInfo> = /*@__PURE__*/
   messageDesc(file_soramux_v1_workspace, 3);
+
+/**
+ * @generated from message soramux.v1.LockWorktreeRequest
+ */
+export type LockWorktreeRequest = Message<"soramux.v1.LockWorktreeRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string slug = 2;
+   */
+  slug: string;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message soramux.v1.LockWorktreeRequest.
+ * Use `create(LockWorktreeRequestSchema)` to create a new message.
+ */
+export const LockWorktreeRequestSchema: GenMessage<LockWorktreeRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 4);
+
+/**
+ * @generated from message soramux.v1.UnlockWorktreeRequest
+ */
+export type UnlockWorktreeRequest = Message<"soramux.v1.UnlockWorktreeRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string slug = 2;
+   */
+  slug: string;
+};
+
+/**
+ * Describes the message soramux.v1.UnlockWorktreeRequest.
+ * Use `create(UnlockWorktreeRequestSchema)` to create a new message.
+ */
+export const UnlockWorktreeRequestSchema: GenMessage<UnlockWorktreeRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 5);
 
 /**
  * @generated from message soramux.v1.AnalyzeWorktreesRequest
@@ -176,7 +240,7 @@ export type AnalyzeWorktreesRequest = Message<"soramux.v1.AnalyzeWorktreesReques
  * Use `create(AnalyzeWorktreesRequestSchema)` to create a new message.
  */
 export const AnalyzeWorktreesRequestSchema: GenMessage<AnalyzeWorktreesRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 4);
+  messageDesc(file_soramux_v1_workspace, 6);
 
 /**
  * @generated from message soramux.v1.AnalyzeWorktreesResponse
@@ -203,7 +267,7 @@ export type AnalyzeWorktreesResponse = Message<"soramux.v1.AnalyzeWorktreesRespo
  * Use `create(AnalyzeWorktreesResponseSchema)` to create a new message.
  */
 export const AnalyzeWorktreesResponseSchema: GenMessage<AnalyzeWorktreesResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 5);
+  messageDesc(file_soramux_v1_workspace, 7);
 
 /**
  * @generated from message soramux.v1.PruneWorktreesRequest
@@ -220,7 +284,7 @@ export type PruneWorktreesRequest = Message<"soramux.v1.PruneWorktreesRequest"> 
   dryRun: boolean;
 
   /**
-   * Default false for safety
+   * Default false for safety; locked worktrees are always skipped
    *
    * @generated from field: bool include_dirty = 3;
    */
@@ -232,7 +296,7 @@ export type PruneWorktreesRequest = Message<"soramux.v1.PruneWorktreesRequest"> 
  * Use `create(PruneWorktreesRequestSchema)` to create a new message.
  */
 export const PruneWorktreesRequestSchema: GenMessage<PruneWorktreesRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 6);
+  messageDesc(file_soramux_v1_workspace, 8);
 
 /**
  * @generated from message soramux.v1.PruneWorktreesResponse
@@ -254,7 +318,7 @@ export type PruneWorktreesResponse = Message<"soramux.v1.PruneWorktreesResponse"
  * Use `create(PruneWorktreesResponseSchema)` to create a new message.
  */
 export const PruneWorktreesResponseSchema: GenMessage<PruneWorktreesResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 7);
+  messageDesc(file_soramux_v1_workspace, 9);
 
 /**
  * @generated from message soramux.v1.ListDirectoryRequest
@@ -276,7 +340,7 @@ export type ListDirectoryRequest = Message<"soramux.v1.ListDirectoryRequest"> & 
  * Use `create(ListDirectoryRequestSchema)` to create a new message.
  */
 export const ListDirectoryRequestSchema: GenMessage<ListDirectoryRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 8);
+  messageDesc(file_soramux_v1_workspace, 10);
 
 /**
  * @generated from message soramux.v1.DirEntry
@@ -308,7 +372,7 @@ export type DirEntry = Message<"soramux.v1.DirEntry"> & {
  * Use `create(DirEntrySchema)` to create a new message.
  */
 export const DirEntrySchema: GenMessage<DirEntry> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 9);
+  messageDesc(file_soramux_v1_workspace, 11);
 
 /**
  * @generated from message soramux.v1.ListDirectoryResponse
@@ -325,7 +389,7 @@ export type ListDirectoryResponse = Message<"soramux.v1.ListDirectoryResponse"> 
  * Use `create(ListDirectoryResponseSchema)` to create a new message.
  */
 export const ListDirectoryResponseSchema: GenMessage<ListDirectoryResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 10);
+  messageDesc(file_soramux_v1_workspace, 12);
 
 /**
  * @generated from message soramux.v1.ReadFileRequest
@@ -352,7 +416,7 @@ export type ReadFileRequest = Message<"soramux.v1.ReadFileRequest"> & {
  * Use `create(ReadFileRequestSchema)` to create a new message.
  */
 export const ReadFileRequestSchema: GenMessage<ReadFileRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 11);
+  messageDesc(file_soramux_v1_workspace, 13);
 
 /**
  * @generated from message soramux.v1.ReadFileResponse
@@ -379,7 +443,7 @@ export type ReadFileResponse = Message<"soramux.v1.ReadFileResponse"> & {
  * Use `create(ReadFileResponseSchema)` to create a new message.
  */
 export const ReadFileResponseSchema: GenMessage<ReadFileResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 12);
+  messageDesc(file_soramux_v1_workspace, 14);
 
 /**
  * @generated from message soramux.v1.GetGitDiffRequest
@@ -401,7 +465,7 @@ export type GetGitDiffRequest = Message<"soramux.v1.GetGitDiffRequest"> & {
  * Use `create(GetGitDiffRequestSchema)` to create a new message.
  */
 export const GetGitDiffRequestSchema: GenMessage<GetGitDiffRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 13);
+  messageDesc(file_soramux_v1_workspace, 15);
 
 /**
  * @generated from message soramux.v1.GetGitDiffResponse
@@ -433,7 +497,7 @@ export type GetGitDiffResponse = Message<"soramux.v1.GetGitDiffResponse"> & {
  * Use `create(GetGitDiffResponseSchema)` to create a new message.
  */
 export const GetGitDiffResponseSchema: GenMessage<GetGitDiffResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 14);
+  messageDesc(file_soramux_v1_workspace, 16);
 
 /**
  * @generated from message soramux.v1.GetPrStatusRequest
@@ -450,7 +514,7 @@ export type GetPrStatusRequest = Message<"soramux.v1.GetPrStatusRequest"> & {
  * Use `create(GetPrStatusRequestSchema)` to create a new message.
  */
 export const GetPrStatusRequestSchema: GenMessage<GetPrStatusRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 15);
+  messageDesc(file_soramux_v1_workspace, 17);
 
 /**
  * @generated from message soramux.v1.GetPrStatusResponse
@@ -492,7 +556,7 @@ export type GetPrStatusResponse = Message<"soramux.v1.GetPrStatusResponse"> & {
  * Use `create(GetPrStatusResponseSchema)` to create a new message.
  */
 export const GetPrStatusResponseSchema: GenMessage<GetPrStatusResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 16);
+  messageDesc(file_soramux_v1_workspace, 18);
 
 /**
  * @generated from service soramux.v1.WorkspaceService
@@ -531,6 +595,24 @@ export const WorkspaceService: GenService<{
     methodKind: "unary";
     input: typeof PruneWorktreesRequestSchema;
     output: typeof PruneWorktreesResponseSchema;
+  },
+  /**
+   * Backed by `git worktree lock --reason` (+ SQLite mirror); locked worktrees are never pruned
+   *
+   * @generated from rpc soramux.v1.WorkspaceService.LockWorktree
+   */
+  lockWorktree: {
+    methodKind: "unary";
+    input: typeof LockWorktreeRequestSchema;
+    output: typeof WorktreeInfoSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.WorkspaceService.UnlockWorktree
+   */
+  unlockWorktree: {
+    methodKind: "unary";
+    input: typeof UnlockWorktreeRequestSchema;
+    output: typeof WorktreeInfoSchema;
   },
   /**
    * Read-Only File Explorer & Git/PR Inspection

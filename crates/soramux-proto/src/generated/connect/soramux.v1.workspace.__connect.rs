@@ -26,6 +26,18 @@ pub type OwnedPruneWorktreesRequestView = ::buffa::view::OwnedView<
 pub type OwnedPruneWorktreesResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::PruneWorktreesResponseView<'static>,
 >;
+///Shorthand for `OwnedView<LockWorktreeRequestView<'static>>`.
+pub type OwnedLockWorktreeRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::LockWorktreeRequestView<'static>,
+>;
+///Shorthand for `OwnedView<WorktreeInfoView<'static>>`.
+pub type OwnedWorktreeInfoView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::WorktreeInfoView<'static>,
+>;
+///Shorthand for `OwnedView<UnlockWorktreeRequestView<'static>>`.
+pub type OwnedUnlockWorktreeRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::UnlockWorktreeRequestView<'static>,
+>;
 ///Shorthand for `OwnedView<ListDirectoryRequestView<'static>>`.
 pub type OwnedListDirectoryRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::ListDirectoryRequestView<'static>,
@@ -172,6 +184,40 @@ for crate::proto::soramux::v1::__buffa::view::PruneWorktreesResponseView<'_> {
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::PruneWorktreesResponse>
 for ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::PruneWorktreesResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::WorktreeInfo>
+for crate::proto::soramux::v1::__buffa::view::WorktreeInfoView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::WorktreeInfo>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::WorktreeInfoView<'static>,
 > {
     fn encode(
         &self,
@@ -356,6 +402,18 @@ pub const WORKSPACE_SERVICE_PRUNE_WORKTREES_SPEC: ::connectrpc::Spec = ::connect
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `LockWorktree` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const WORKSPACE_SERVICE_LOCK_WORKTREE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.WorkspaceService/LockWorktree",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UnlockWorktree` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const WORKSPACE_SERVICE_UNLOCK_WORKTREE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.WorkspaceService/UnlockWorktree",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `ListDirectory` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const WORKSPACE_SERVICE_LIST_DIRECTORY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.WorkspaceService/ListDirectory",
@@ -517,6 +575,52 @@ pub trait WorkspaceService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::PruneWorktreesResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Backed by `git worktree lock --reason` (+ SQLite mirror); locked worktrees are never pruned
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn lock_worktree<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::LockWorktreeRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::WorktreeInfo,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the UnlockWorktree RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn unlock_worktree<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::UnlockWorktreeRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::WorktreeInfo,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -758,6 +862,60 @@ impl<S: WorkspaceService> WorkspaceServiceExt for S {
             .with_spec(WORKSPACE_SERVICE_PRUNE_WORKTREES_SPEC)
             .route_view(
                 WORKSPACE_SERVICE_SERVICE_NAME,
+                "LockWorktree",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::LockWorktreeRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::LockWorktreeRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.lock_worktree(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::WorktreeInfo>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(WORKSPACE_SERVICE_LOCK_WORKTREE_SPEC)
+            .route_view(
+                WORKSPACE_SERVICE_SERVICE_NAME,
+                "UnlockWorktree",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::UnlockWorktreeRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::UnlockWorktreeRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.unlock_worktree(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::WorktreeInfo>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(WORKSPACE_SERVICE_UNLOCK_WORKTREE_SPEC)
+            .route_view(
+                WORKSPACE_SERVICE_SERVICE_NAME,
                 "ListDirectory",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -950,6 +1108,18 @@ impl<T: WorkspaceService> ::connectrpc::Dispatcher for WorkspaceServiceServer<T>
                         .with_spec(WORKSPACE_SERVICE_PRUNE_WORKTREES_SPEC),
                 )
             }
+            "LockWorktree" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(WORKSPACE_SERVICE_LOCK_WORKTREE_SPEC),
+                )
+            }
+            "UnlockWorktree" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(WORKSPACE_SERVICE_UNLOCK_WORKTREE_SPEC),
+                )
+            }
             "ListDirectory" => {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -1071,6 +1241,46 @@ impl<T: WorkspaceService> ::connectrpc::Dispatcher for WorkspaceServiceServer<T>
                         .encode::<
                             crate::proto::soramux::v1::PruneWorktreesResponse,
                         >(format)
+                })
+            }
+            "LockWorktree" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::LockWorktreeRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::LockWorktreeRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::LockWorktreeRequest,
+                    >::from_parts(&req, &body);
+                    svc.lock_worktree(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::WorktreeInfo>(format)
+                })
+            }
+            "UnlockWorktree" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::UnlockWorktreeRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::UnlockWorktreeRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::UnlockWorktreeRequest,
+                    >::from_parts(&req, &body);
+                    svc.unlock_worktree(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::WorktreeInfo>(format)
                 })
             }
             "ListDirectory" => {
@@ -1453,6 +1663,88 @@ where
                 &self.transport,
                 &self.config,
                 WORKSPACE_SERVICE_PRUNE_WORKTREES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the LockWorktree RPC. Sends a request to /soramux.v1.WorkspaceService/LockWorktree.
+    pub async fn lock_worktree(
+        &self,
+        request: crate::proto::soramux::v1::LockWorktreeRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::WorktreeInfoView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.lock_worktree_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the LockWorktree RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn lock_worktree_with_options(
+        &self,
+        request: crate::proto::soramux::v1::LockWorktreeRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::WorktreeInfoView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                WORKSPACE_SERVICE_LOCK_WORKTREE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the UnlockWorktree RPC. Sends a request to /soramux.v1.WorkspaceService/UnlockWorktree.
+    pub async fn unlock_worktree(
+        &self,
+        request: crate::proto::soramux::v1::UnlockWorktreeRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::WorktreeInfoView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.unlock_worktree_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UnlockWorktree RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn unlock_worktree_with_options(
+        &self,
+        request: crate::proto::soramux::v1::UnlockWorktreeRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::WorktreeInfoView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                WORKSPACE_SERVICE_UNLOCK_WORKTREE_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

@@ -126,6 +126,8 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 | `ListProjects`     | List registered projects.                                                                                       |
 | `AnalyzeWorktrees` | Per-worktree disk usage, dirty state, unmerged commits, orphans (agent-scoped).                                 |
 | `PruneWorktrees`   | Remove orphaned/clean worktrees; `dry_run` by default unless explicitly applied (agent-scoped for own project). |
+| `LockWorktree`     | Lock a worktree (`git worktree lock --reason`) so cleanup/prune never removes it.                               |
+| `UnlockWorktree`   | Remove the lock.                                                                                                |
 | `ListDirectory`    | Read-only directory listing relative to a session's working dir.                                                |
 | `ReadFile`         | Read-only file read with `max_bytes`, `truncated`, `is_binary`.                                                 |
 | `GetGitDiff`       | Unified diff for a session (staged or unstaged).                                                                |

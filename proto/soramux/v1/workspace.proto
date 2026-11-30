@@ -15,6 +15,9 @@ service WorkspaceService {
   rpc ListProjects(Empty) returns (ListProjectsResponse);
   rpc AnalyzeWorktrees(AnalyzeWorktreesRequest) returns (AnalyzeWorktreesResponse);
   rpc PruneWorktrees(PruneWorktreesRequest) returns (PruneWorktreesResponse);
+  // Backed by `git worktree lock --reason` (+ SQLite mirror); locked worktrees are never pruned
+  rpc LockWorktree(LockWorktreeRequest) returns (WorktreeInfo);
+  rpc UnlockWorktree(UnlockWorktreeRequest) returns (WorktreeInfo);
 
   // Read-Only File Explorer & Git/PR Inspection
   rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
@@ -50,6 +53,20 @@ message WorktreeInfo {
   uint64 disk_bytes = 4;
   bool is_dirty = 5;
   uint32 unmerged_commits = 6;
+  string slug = 7;
+  bool locked = 8;
+  string lock_reason = 9;
+}
+
+message LockWorktreeRequest {
+  string project_id = 1;
+  string slug = 2;
+  string reason = 3;
+}
+
+message UnlockWorktreeRequest {
+  string project_id = 1;
+  string slug = 2;
 }
 
 message AnalyzeWorktreesRequest {
@@ -65,7 +82,7 @@ message AnalyzeWorktreesResponse {
 message PruneWorktreesRequest {
   string project_id = 1;
   bool dry_run = 2;
-  bool include_dirty = 3; // Default false for safety
+  bool include_dirty = 3; // Default false for safety; locked worktrees are always skipped
 }
 
 message PruneWorktreesResponse {
