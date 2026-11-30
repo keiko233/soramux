@@ -1,0 +1,32 @@
+{
+  "name": "soramux-workspace",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=9"
+  },
+  "scripts": {
+    "proto:lint": "buf lint && buf format --diff --exit-code",
+    "proto:format": "buf format -w",
+    "proto:breaking": "buf breaking --against '.git#branch=main'",
+    "proto:gen": "buf generate",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint --deny-warnings",
+    "knip": "knip",
+    "test": "pnpm -r --if-present test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.75.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
+    "knip": "6.49.0",
+    "oxlint": "1.96.0",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2"
+  }
+}

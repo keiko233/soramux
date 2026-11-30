@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    "packages/web-ui": {},
+    "packages/tokens": {},
+    "packages/proto-ts": {}
+  }
+}

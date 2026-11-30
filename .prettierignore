@@ -1,0 +1,8 @@
+packages/proto-ts/src/gen
+**/routeTree.gen.ts
+crates/
+target/
+pnpm-lock.yaml
+**/dist/
+docs/SPEC.md
+proto/
