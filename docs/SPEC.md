@@ -166,7 +166,7 @@ Full mapping: `docs/protocols/acp-integration.md`; decision record: `docs/adr/00
 **Southbound — `soramuxd` as ACP client (default for every capable agent)**
 - **Library**: the official [`agent-client-protocol`](https://github.com/agentclientprotocol/rust-sdk) crate (`5.6.x`, stable protocol **v1**; v2 is Preview and stays opt-in behind a cargo feature until it stabilizes). Never hand-roll ACP JSON-RPC.
 - **Launch**: the `RuntimeDriver` spawns the provider's ACP entrypoint with piped stdio inside the session's isolation (host env isolation / container), then `AcpClientActor` runs `initialize` → `session/new` (cwd = worktree, `mcpServers` = the injected `soramux mcp` coordination server) or `session/load` when resuming and the agent advertises `loadSession`.
-- **Provider registry** (defaults in `soramux-core::agent`, all overridable in daemon config, detection reported via `ClusterInfoResponse.detected_agents`):
+- **Provider registry** (defaults in `soramux-core::agent`, all overridable in daemon config, detection reported via `ClusterInfoResponse.detected_agents`). soramux never installs agents or ACP adapters itself: users install them (e.g. `pnpm add -g @agentclientprotocol/claude-agent-acp`); when an ACP entrypoint is not found the session falls back to PTY and the UI shows an install hint (`DetectedAgent.acp_available = false`):
 
 | Provider | ACP entrypoint | PTY fallback |
 | :--- | :--- | :--- |

@@ -37,7 +37,14 @@ flowchart LR
 - We do **not** use `AcpAgent::from_args` process spawning: the agent process is spawned by the
   session's `RuntimeDriver` (host or container) and the ACP connection runs over its stdio pipes.
 
-### 1.2 Lifecycle
+### 1.2 Agent & adapter installation
+
+soramux does not download or bundle agents or ACP adapters. Detection (`ClusterInfoResponse.detected_agents`)
+probes each registry entry on `PATH` (inside the target runtime for containers). If the ACP entrypoint
+is missing but the TUI exists, `AGENT_TRANSPORT_UNSPECIFIED` resolves to PTY and clients show an install
+hint; an explicit `AGENT_TRANSPORT_ACP` request fails with `failed_precondition`.
+
+### 1.3 Lifecycle
 
 ```mermaid
 sequenceDiagram
@@ -72,7 +79,7 @@ sequenceDiagram
   session moves to `FAILED` with a message pointing to the account profile login flow
   (`AccountProfile.auth_ready = false`). Interactive login stays outside ACP (Proposed).
 
-### 1.3 Method mapping
+### 1.4 Method mapping
 
 | soramux                   | ACP                                                         | Notes                                                                            |
 | :------------------------ | :---------------------------------------------------------- | :------------------------------------------------------------------------------- |
@@ -89,7 +96,7 @@ sequenceDiagram
 | —                         | `fs/read_text_file`, `fs/write_text_file`                   | Implemented by soramuxd, worktree-confined                                       |
 | —                         | `terminal/*`                                                | `AcpTerminalActor` via `RuntimeDriver::exec_helper`                              |
 
-### 1.4 Session status derivation
+### 1.5 Session status derivation
 
 | ACP state                                       | `SessionStatus` |
 | :---------------------------------------------- | :-------------- |
@@ -101,7 +108,7 @@ sequenceDiagram
 | process exited cleanly after `StopSession`      | `STOPPED`       |
 | process crashed / protocol error                | `FAILED`        |
 
-### 1.5 Transcript persistence
+### 1.6 Transcript persistence
 
 - `AcpUpdate.index` is a per-session monotonic counter. Consecutive `*_chunk` updates of the same
   message are coalesced (≈50 ms window, Proposed) into one stored item; live `WatchEvents` subscribers
@@ -110,13 +117,14 @@ sequenceDiagram
   add to docs/architecture/storage-hybrid.md when implemented).
 - `tool_call_update` items are stored as-is; clients fold them onto their `tool_call` by `toolCallId`.
 
-### 1.6 Permission policy (Proposed)
+### 1.7 Permission policy
 
-Per project: `ask` (default) · `allow_reads` (auto-select an `allow_once` option for `read`/`search`
+**Default: `ask`** — every permission request becomes an Ask in Needs Attention (decided 2026-12-01).
+Optional per-project overrides (Proposed): `allow_reads` (auto-select an `allow_once` option for `read`/`search`
 tool kinds) · `allow_all_in_container` (only when `RuntimeKind` is an OCI/microVM runtime). Auto
 decisions are still recorded as resolved Asks for auditability.
 
-### 1.7 Sandboxing rules (SPEC §6.5)
+### 1.8 Sandboxing rules (SPEC §6.5)
 
 - `fs/*`: canonicalize, reject anything outside `working_dir` (including symlink escapes) with a
   JSON-RPC error. Never silently redirect.
