@@ -1,0 +1,284 @@
+//! Shared, immutable daemon context and actor-lookup helpers.
+//!
+//! Mutable orchestration state lives in actors (docs/architecture/actor-supervision.md); this
+//! context only holds handles that are internally synchronized (the SQLite pool, the redb
+//! database, the token key) plus configuration. Actors are looked up by a per-daemon
+//! namespaced name in ractor's registry, so a child restarted by `RootSupervisor` is found
+//! again without anyone holding a stale `ActorRef`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ractor::rpc::CallResult;
+use ractor::{ActorRef, Message, RpcReplyPort};
+use soramux_core::auth::SessionTokenClaims;
+use soramux_core::proto::__buffa::oneof::daemon_event::Payload;
+use soramux_core::proto::ClusterRef;
+use soramux_runtime::host::HostDriver;
+use soramux_storage::{HotStore, SqliteStore};
+use soramux_transport::{LocalEndpoint, SessionTokenAuthority};
+use tokio_util::sync::CancellationToken;
+
+use crate::actors::account::AccountQuotaMsg;
+use crate::actors::coordination::CoordinationMsg;
+use crate::actors::event_bus::EventBusMsg;
+use crate::actors::peer::PeerRegistryMsg;
+use crate::actors::session_supervisor::SessionSupervisorMsg;
+use crate::actors::usage::UsageScannerMsg;
+use crate::actors::worktree::WorktreeMsg;
+use crate::error::{DaemonError, DaemonResult};
+
+/// Default timeout for request/reply calls into actors.
+pub const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Shared handle to the daemon context.
+pub type SharedCtx = Arc<Ctx>;
+
+/// Daemon tunables derived from [`crate::DaemonConfig`].
+#[derive(Debug, Clone)]
+pub struct Tunables {
+    /// Lifetime of scoped agent session tokens.
+    pub session_token_ttl: Duration,
+    /// Deadline for spawning an agent and completing the ACP handshake.
+    pub agent_start_timeout: Duration,
+    /// `soramux` binary injected as the `soramux mcp` server into ACP sessions.
+    pub mcp_command: Option<PathBuf>,
+    /// Grace period for each shutdown phase.
+    pub shutdown_grace: Duration,
+}
+
+/// Immutable, shared daemon context.
+pub struct Ctx {
+    /// Registry namespace unique to this daemon instance.
+    pub ns: String,
+    /// This cluster's identity.
+    pub cluster: ClusterRef,
+    /// Root data directory (`soramux.db`, `hot.redb`, `profiles/`, `scratch/`).
+    pub data_dir: PathBuf,
+    /// The local IPC endpoint the daemon serves.
+    pub endpoint: LocalEndpoint,
+    /// Relational store.
+    pub sqlite: SqliteStore,
+    /// Hot store (events ring, scrollback, quota cache).
+    pub hot: HotStore,
+    /// Scoped agent token authority.
+    pub tokens: SessionTokenAuthority,
+    /// Phase 1 runtime driver.
+    pub driver: HostDriver,
+    /// Cancelled when shutdown begins: ends `WatchEvents` streams, `/ws/pty` sockets and
+    /// blocking `AskHuman` waits so the listener can drain.
+    pub shutdown: CancellationToken,
+    /// Tunables.
+    pub tunables: Tunables,
+}
+
+impl std::fmt::Debug for Ctx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ctx")
+            .field("ns", &self.ns)
+            .field("cluster_id", &self.cluster.cluster_id)
+            .field("data_dir", &self.data_dir)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Root-level actors, addressable by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ActorKind {
+    /// `RootSupervisor`.
+    Root,
+    /// `EventBusActor`.
+    EventBus,
+    /// `PeerRegistryActor`.
+    PeerRegistry,
+    /// `AccountQuotaActor`.
+    AccountQuota,
+    /// `UsageScannerActor`.
+    UsageScanner,
+    /// `WorktreeManagerActor`.
+    Worktree,
+    /// `CoordinationActor`.
+    Coordination,
+    /// `SessionSupervisor`.
+    SessionSupervisor,
+}
+
+impl ActorKind {
+    /// Every root child, in start-up order.
+    pub const CHILDREN: [Self; 7] = [
+        Self::EventBus,
+        Self::PeerRegistry,
+        Self::AccountQuota,
+        Self::UsageScanner,
+        Self::Worktree,
+        Self::Coordination,
+        Self::SessionSupervisor,
+    ];
+
+    /// Stable suffix used in the registry name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Root => "root",
+            Self::EventBus => "event-bus",
+            Self::PeerRegistry => "peer-registry",
+            Self::AccountQuota => "account-quota",
+            Self::UsageScanner => "usage-scanner",
+            Self::Worktree => "worktree-manager",
+            Self::Coordination => "coordination",
+            Self::SessionSupervisor => "session-supervisor",
+        }
+    }
+}
+
+impl Ctx {
+    /// Registry name of `kind` within this daemon instance.
+    #[must_use]
+    pub fn actor_name(&self, kind: ActorKind) -> String {
+        format!("soramuxd/{}/{}", self.ns, kind.as_str())
+    }
+
+    /// Resolves a root-level actor, or `unavailable` while it is (re)starting or stopped.
+    fn lookup<M: Message>(&self, kind: ActorKind) -> DaemonResult<ActorRef<M>> {
+        ActorRef::<M>::where_is(self.actor_name(kind))
+            .ok_or_else(|| DaemonError::unavailable(format!("{} is not running", kind.as_str())))
+    }
+
+    /// `EventBusActor`.
+    pub fn event_bus(&self) -> DaemonResult<ActorRef<EventBusMsg>> {
+        self.lookup(ActorKind::EventBus)
+    }
+
+    /// `PeerRegistryActor`.
+    pub fn peers(&self) -> DaemonResult<ActorRef<PeerRegistryMsg>> {
+        self.lookup(ActorKind::PeerRegistry)
+    }
+
+    /// `AccountQuotaActor`.
+    pub fn accounts(&self) -> DaemonResult<ActorRef<AccountQuotaMsg>> {
+        self.lookup(ActorKind::AccountQuota)
+    }
+
+    /// `UsageScannerActor`.
+    pub fn usage(&self) -> DaemonResult<ActorRef<UsageScannerMsg>> {
+        self.lookup(ActorKind::UsageScanner)
+    }
+
+    /// `WorktreeManagerActor`.
+    pub fn worktrees(&self) -> DaemonResult<ActorRef<WorktreeMsg>> {
+        self.lookup(ActorKind::Worktree)
+    }
+
+    /// `CoordinationActor`.
+    pub fn coordination(&self) -> DaemonResult<ActorRef<CoordinationMsg>> {
+        self.lookup(ActorKind::Coordination)
+    }
+
+    /// `SessionSupervisor`.
+    pub fn sessions(&self) -> DaemonResult<ActorRef<SessionSupervisorMsg>> {
+        self.lookup(ActorKind::SessionSupervisor)
+    }
+
+    /// Fire-and-forget publication through `EventBusActor`. Messages from one sender keep
+    /// their order in the bus mailbox, so per-publisher ordering is preserved.
+    pub fn publish(&self, payload: Payload) {
+        match self.event_bus() {
+            Ok(bus) => {
+                if bus
+                    .send_message(EventBusMsg::Publish {
+                        payload,
+                        reply: None,
+                    })
+                    .is_err()
+                {
+                    tracing::warn!("event bus mailbox closed; event dropped");
+                }
+            }
+            Err(error) => tracing::warn!(%error, "event dropped"),
+        }
+    }
+
+    /// Mints a scoped agent token for `session_id` (never logged, never persisted).
+    #[must_use]
+    pub fn mint_token(&self, session_id: &str, project_id: Option<&str>) -> String {
+        let ttl_ms = i64::try_from(self.tunables.session_token_ttl.as_millis()).unwrap_or(i64::MAX);
+        self.tokens.mint(&SessionTokenClaims {
+            cluster_id: self.cluster.cluster_id.clone(),
+            session_id: session_id.to_owned(),
+            project_id: project_id.filter(|p| !p.is_empty()).map(str::to_owned),
+            expires_unix_ms: now_ms().saturating_add(ttl_ms),
+        })
+    }
+
+    /// Whether `cluster_id` (header / query value) addresses this daemon.
+    #[must_use]
+    pub fn is_local_cluster(&self, cluster_id: &str) -> bool {
+        cluster_id.is_empty()
+            || cluster_id == soramux_core::ids::ClusterId::LOCAL
+            || cluster_id == self.cluster.cluster_id
+    }
+}
+
+/// Current wall-clock time in Unix milliseconds (`jiff`; `SystemTime` is banned).
+#[must_use]
+pub fn now_ms() -> i64 {
+    jiff::Timestamp::now().as_millisecond()
+}
+
+/// Request/reply call into an actor whose reply is a [`DaemonResult`]. `None` uses
+/// [`CALL_TIMEOUT`].
+///
+/// # Errors
+/// The actor's own error, or `unavailable` if the mailbox is closed, the reply port was
+/// dropped, or `timeout` elapsed.
+pub async fn call<M, T, F>(
+    actor: &ActorRef<M>,
+    build: F,
+    timeout: Option<Duration>,
+) -> DaemonResult<T>
+where
+    M: Message,
+    T: Send + 'static,
+    F: FnOnce(RpcReplyPort<DaemonResult<T>>) -> M,
+{
+    match actor.call(build, timeout.or(Some(CALL_TIMEOUT))).await {
+        Ok(CallResult::Success(result)) => result,
+        Ok(CallResult::Timeout) => Err(DaemonError::unavailable("actor call timed out")),
+        Ok(CallResult::SenderError) => {
+            Err(DaemonError::unavailable("actor stopped before replying"))
+        }
+        Err(_) => Err(DaemonError::unavailable("actor mailbox is closed")),
+    }
+}
+
+/// Like [`call`] for replies that cannot fail. `None` uses [`CALL_TIMEOUT`].
+///
+/// # Errors
+/// `unavailable` if the actor is gone or `timeout` elapsed.
+pub async fn call_infallible<M, T, F>(
+    actor: &ActorRef<M>,
+    build: F,
+    timeout: Option<Duration>,
+) -> DaemonResult<T>
+where
+    M: Message,
+    T: Send + 'static,
+    F: FnOnce(RpcReplyPort<T>) -> M,
+{
+    match actor.call(build, timeout.or(Some(CALL_TIMEOUT))).await {
+        Ok(CallResult::Success(value)) => Ok(value),
+        Ok(CallResult::Timeout) => Err(DaemonError::unavailable("actor call timed out")),
+        Ok(CallResult::SenderError) => {
+            Err(DaemonError::unavailable("actor stopped before replying"))
+        }
+        Err(_) => Err(DaemonError::unavailable("actor mailbox is closed")),
+    }
+}
+
+/// Sends `value` on a reply port, logging (not failing) if the caller went away.
+pub fn reply<T>(port: RpcReplyPort<T>, value: T) {
+    if port.send(value).is_err() {
+        tracing::debug!("caller dropped before the actor replied");
+    }
+}

@@ -25,7 +25,7 @@ message AskHumanRequest {
   string session_id = 1;
   string question = 2;
   repeated string suggested_options = 3;
-  bool blocking = 4;
+  bool blocking = 4; // Hold the call open until ResolveAsk; the reply carries `resolution`
 }
 
 // Where an Ask came from. Every human-in-the-loop prompt (agent questions AND
@@ -64,6 +64,7 @@ message AskRequest {
   repeated AskOption options = 9; // Set for PERMISSION asks
   string acp_tool_call_json = 10; // Verbatim ACP ToolCallUpdate the permission refers to
   string acp_schema_json = 11; // Verbatim ACP elicitation schema for ELICITATION asks
+  AskResolution resolution = 12; // Set once resolved (e.g. the reply to a blocking AskHuman)
 }
 
 message ResolveAskRequest {

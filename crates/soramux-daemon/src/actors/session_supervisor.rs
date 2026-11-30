@@ -1,0 +1,635 @@
+//! `SessionSupervisor` (`OneForOne`): validates and prepares new sessions, owns the
+//! `session_id → SessionActor` map, and records `SESSION_STATUS_FAILED` when a session actor
+//! dies without having reached a terminal status (docs/architecture/actor-supervision.md#failure-isolation).
+//!
+//! Agents are never restarted automatically.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::future::join_all;
+use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
+use soramux_core::agent::default_spec;
+use soramux_core::ids::SessionId;
+use soramux_core::proto::{
+    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, RuntimeKind,
+    Session, SessionStatus,
+};
+use soramux_core::runtime::antigravity_isolation_args;
+use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
+
+use crate::actors::account::AccountQuotaMsg;
+use crate::actors::session::{SessionActor, SessionArgs, SessionMsg};
+use crate::actors::worktree::WorktreeMsg;
+use crate::actors::{is_terminal, status_of};
+use crate::context::{CALL_TIMEOUT, SharedCtx, call, now_ms, reply};
+use crate::error::{DaemonError, DaemonResult};
+
+/// Directory (under the data dir) for sessions without a project.
+pub const SCRATCH_DIR: &str = "scratch";
+
+/// Messages accepted by [`SessionSupervisor`].
+#[derive(Debug)]
+pub enum SessionSupervisorMsg {
+    /// Validate, persist and start a session; replies once it is usable.
+    Create {
+        /// The request (boxed: it dwarfs the other variants).
+        request: Box<CreateSessionRequest>,
+        /// Reply with the started session.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// Stop a session.
+    Stop {
+        /// Session id.
+        session_id: String,
+        /// Kill without a graceful close.
+        force_kill: bool,
+        /// Remove the worktree when clean.
+        cleanup_worktree: bool,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<()>>,
+    },
+    /// Resolve a live session actor.
+    Lookup {
+        /// Session id.
+        session_id: String,
+        /// Reply port.
+        reply: RpcReplyPort<Option<ActorRef<SessionMsg>>>,
+    },
+    /// Number of live session actors.
+    ActiveCount {
+        /// Reply port.
+        reply: RpcReplyPort<u32>,
+    },
+    /// Shutdown phase: reject new sessions, stop every session, wait for the actors.
+    ShutdownAll {
+        /// Reply port.
+        reply: RpcReplyPort<()>,
+    },
+}
+
+/// The session supervisor actor.
+#[derive(Debug)]
+pub struct SessionSupervisor;
+
+/// Actor state.
+#[derive(Debug)]
+pub struct SupervisorState {
+    ctx: SharedCtx,
+    sessions: HashMap<String, ActorRef<SessionMsg>>,
+    by_actor: HashMap<ActorId, String>,
+    accepting: bool,
+}
+
+/// Resolves `(transport, argv)` for a new session (docs/protocols/acp-integration.md §1.2).
+fn resolve_launch(
+    provider: AgentProvider,
+    requested: AgentTransport,
+    custom_command: &str,
+    profile_dir: &str,
+) -> DaemonResult<(AgentTransport, Vec<String>)> {
+    if !custom_command.trim().is_empty() {
+        // Custom commands are split on whitespace; quote-free paths/args only. Whether a custom
+        // command speaks ACP cannot be detected, so UNSPECIFIED means the PTY fallback.
+        let argv = custom_command
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let transport = match requested {
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => AgentTransport::AGENT_TRANSPORT_PTY,
+            other => other,
+        };
+        return Ok((transport, argv));
+    }
+    let spec = default_spec(provider).ok_or_else(|| {
+        DaemonError::invalid("provider has no built-in launch spec; set custom_command")
+    })?;
+    let detected = soramux_runtime::host::detect_agents()
+        .into_iter()
+        .find(|d| d.provider == provider);
+    let acp_ok = spec.acp_command.is_some() && detected.as_ref().is_some_and(|d| d.acp_available);
+    let pty_ok = spec.tui_command.is_some() && detected.as_ref().is_some_and(|d| d.pty_available);
+    let transport = match requested {
+        AgentTransport::AGENT_TRANSPORT_ACP | AgentTransport::AGENT_TRANSPORT_UNSPECIFIED
+            if acp_ok =>
+        {
+            AgentTransport::AGENT_TRANSPORT_ACP
+        }
+        AgentTransport::AGENT_TRANSPORT_ACP => {
+            return Err(DaemonError::precondition(format!(
+                "{}: ACP entrypoint `{}` is not installed",
+                spec.display_name,
+                spec.acp_command.map_or_default(|c| c.join(" "))
+            )));
+        }
+        AgentTransport::AGENT_TRANSPORT_PTY if pty_ok => AgentTransport::AGENT_TRANSPORT_PTY,
+        AgentTransport::AGENT_TRANSPORT_PTY => {
+            return Err(DaemonError::precondition(format!(
+                "{}: TUI `{}` is not installed",
+                spec.display_name,
+                spec.tui_command.map_or_default(|c| c.join(" "))
+            )));
+        }
+        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED if pty_ok => {
+            AgentTransport::AGENT_TRANSPORT_PTY
+        }
+        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => {
+            return Err(DaemonError::precondition(format!(
+                "{} is not installed (neither its ACP entrypoint nor its TUI is on PATH)",
+                spec.display_name
+            )));
+        }
+    };
+    let command = if transport == AgentTransport::AGENT_TRANSPORT_ACP {
+        spec.acp_command
+    } else {
+        spec.tui_command
+    };
+    let mut argv: Vec<String> = command
+        .unwrap_or_default()
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    if provider == AgentProvider::AGENT_PROVIDER_ANTIGRAVITY {
+        argv.extend(antigravity_isolation_args(std::path::Path::new(
+            profile_dir,
+        )));
+    }
+    Ok((transport, argv))
+}
+
+async fn resolve_profile(
+    ctx: &SharedCtx,
+    provider: AgentProvider,
+    profile_id: &str,
+) -> DaemonResult<AccountProfile> {
+    if profile_id.is_empty() {
+        let accounts = ctx.accounts()?;
+        return call(
+            &accounts,
+            |r| AccountQuotaMsg::DefaultProfile { provider, reply: r },
+            Some(CALL_TIMEOUT),
+        )
+        .await;
+    }
+    let profile = ctx
+        .sqlite
+        .get_profile(profile_id)
+        .await?
+        .ok_or_else(|| DaemonError::not_found(format!("profile `{profile_id}` not found")))?;
+    if profile.provider != provider && profile.provider != AgentProvider::AGENT_PROVIDER_CUSTOM {
+        return Err(DaemonError::invalid(format!(
+            "profile `{profile_id}` belongs to provider {}, not {provider:?}",
+            profile.provider
+        )));
+    }
+    Ok(profile)
+}
+
+/// Validates the request, creates the worktree if asked, and persists the `STARTING` session.
+#[expect(
+    clippy::too_many_lines,
+    reason = "linear validation pipeline; splitting it hides the order of checks"
+)]
+async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult<SessionArgs> {
+    let custom = request.custom_command.trim().to_owned();
+    let provider = match request.provider.as_known() {
+        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) if !custom.is_empty() => {
+            AgentProvider::AGENT_PROVIDER_CUSTOM
+        }
+        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) => {
+            return Err(DaemonError::invalid(
+                "provider (or custom_command) is required",
+            ));
+        }
+        Some(AgentProvider::AGENT_PROVIDER_CUSTOM) if custom.is_empty() => {
+            return Err(DaemonError::invalid(
+                "custom provider requires custom_command",
+            ));
+        }
+        Some(p) => p,
+    };
+    let requested_transport = request
+        .transport
+        .as_known()
+        .unwrap_or(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED);
+
+    let project: Option<Project> = if request.project_id.is_empty() {
+        None
+    } else {
+        Some(
+            ctx.sqlite
+                .get_project(&request.project_id)
+                .await?
+                .ok_or_else(|| {
+                    DaemonError::not_found(format!("project `{}` not found", request.project_id))
+                })?,
+        )
+    };
+    let runtime = match request.runtime_kind.as_known() {
+        None | Some(RuntimeKind::RUNTIME_KIND_UNSPECIFIED) => project
+            .as_ref()
+            .and_then(|p| p.default_runtime.as_known())
+            .filter(|k| *k != RuntimeKind::RUNTIME_KIND_UNSPECIFIED)
+            .unwrap_or(RuntimeKind::RUNTIME_KIND_HOST),
+        Some(kind) => kind,
+    };
+    if runtime != RuntimeKind::RUNTIME_KIND_HOST {
+        return Err(DaemonError::precondition(format!(
+            "runtime {runtime:?} is not available yet (Phase 1 supports RUNTIME_KIND_HOST)"
+        )));
+    }
+    if request.create_worktree && project.is_none() {
+        return Err(DaemonError::invalid("create_worktree requires project_id"));
+    }
+    if !request.parent_session_id.is_empty()
+        && ctx
+            .sqlite
+            .get_session(&request.parent_session_id)
+            .await?
+            .is_none()
+    {
+        return Err(DaemonError::not_found(format!(
+            "parent session `{}` not found",
+            request.parent_session_id
+        )));
+    }
+
+    let profile = resolve_profile(ctx, provider, &request.profile_id).await?;
+    let (transport, argv) = resolve_launch(
+        provider,
+        requested_transport,
+        &custom,
+        &profile.isolated_config_dir,
+    )?;
+
+    let session_id = SessionId::new().to_string();
+    let title = if request.title.trim().is_empty() {
+        format!("{provider:?} session")
+            .trim_start_matches("AGENT_PROVIDER_")
+            .to_lowercase()
+    } else {
+        request.title.trim().to_owned()
+    };
+
+    let (working_dir, git_branch, worktree_path) = if request.create_worktree {
+        let worktrees = ctx.worktrees()?;
+        let record = call(
+            &worktrees,
+            |r| WorktreeMsg::Create {
+                project_id: request.project_id.clone(),
+                session_id: session_id.clone(),
+                title: title.clone(),
+                branch_name: Some(request.branch_name.clone()).filter(|b| !b.is_empty()),
+                reply: r,
+            },
+            Some(CALL_TIMEOUT),
+        )
+        .await?;
+        (record.path.clone(), record.branch, Some(record.path))
+    } else if let Some(project) = &project {
+        (project.repo_root.clone(), String::new(), None)
+    } else {
+        let dir: PathBuf = ctx.data_dir.join(SCRATCH_DIR).join(&session_id);
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| DaemonError::Internal(format!("create scratch dir: {e}")))?;
+        (dir.to_string_lossy().into_owned(), String::new(), None)
+    };
+
+    let now = now_ms();
+    let session = Session {
+        session_id: session_id.clone(),
+        cluster_id: ctx.cluster.cluster_id.clone(),
+        title,
+        provider: provider.into(),
+        profile_id: profile.profile_id.clone(),
+        runtime_kind: runtime.into(),
+        project_id: request.project_id.clone(),
+        working_dir,
+        git_branch,
+        is_worktree: worktree_path.is_some(),
+        status: SessionStatus::SESSION_STATUS_STARTING.into(),
+        parent_session_id: request.parent_session_id.clone(),
+        created_unix_ms: now,
+        updated_unix_ms: now,
+        transport: transport.into(),
+        ..Default::default()
+    };
+    ctx.sqlite.upsert_session(&session, None, None).await?;
+    if let Some(path) = worktree_path {
+        let worktrees = ctx.worktrees()?;
+        call(
+            &worktrees,
+            |r| WorktreeMsg::Bind {
+                path,
+                session_id: session_id.clone(),
+                reply: r,
+            },
+            Some(CALL_TIMEOUT),
+        )
+        .await?;
+    }
+    ctx.publish(session.clone().into());
+
+    Ok(SessionArgs {
+        ctx: Arc::clone(ctx),
+        session,
+        argv,
+        profile,
+        project,
+        initial_prompt: request.initial_prompt,
+        inject_orchestrator_prompt: request.inject_orchestrator_prompt,
+        mode_id: request.mode_id,
+    })
+}
+
+/// Marks a session that has no live actor as terminal (persist + publish).
+async fn mark_terminal(ctx: &SharedCtx, mut session: Session, status: SessionStatus, reason: &str) {
+    let now = now_ms();
+    session.status = status.into();
+    session.updated_unix_ms = now;
+    if let Err(error) = ctx
+        .sqlite
+        .upsert_session(&session, Some(reason), Some(now))
+        .await
+    {
+        tracing::error!(session_id = %session.session_id, %error, "failed to persist terminal session status");
+    }
+    ctx.publish(session.into());
+}
+
+impl SupervisorState {
+    async fn create(
+        &mut self,
+        myself: &ActorRef<SessionSupervisorMsg>,
+        request: CreateSessionRequest,
+        port: RpcReplyPort<DaemonResult<Session>>,
+    ) {
+        if !self.accepting {
+            reply(
+                port,
+                Err(DaemonError::unavailable("daemon is shutting down")),
+            );
+            return;
+        }
+        let args = match prepare(&self.ctx, request).await {
+            Ok(args) => args,
+            Err(error) => {
+                reply(port, Err(error));
+                return;
+            }
+        };
+        let session = args.session.clone();
+        let spawned = Actor::spawn_linked(None, SessionActor, args, myself.get_cell()).await;
+        let actor = match spawned {
+            Ok((actor, _join)) => actor,
+            Err(error) => {
+                mark_terminal(
+                    &self.ctx,
+                    session,
+                    SessionStatus::SESSION_STATUS_FAILED,
+                    "session actor failed to spawn",
+                )
+                .await;
+                reply(
+                    port,
+                    Err(DaemonError::Internal(format!(
+                        "spawn SessionActor: {error}"
+                    ))),
+                );
+                return;
+            }
+        };
+        self.by_actor
+            .insert(actor.get_id(), session.session_id.clone());
+        self.sessions
+            .insert(session.session_id.clone(), actor.clone());
+        tracing::info!(session_id = %session.session_id, transport = %session.transport, "session created");
+
+        // Agent start-up (spawn + ACP handshake) must not block the supervisor's mailbox.
+        let timeout = self.ctx.tunables.agent_start_timeout + Duration::from_secs(15);
+        tokio::spawn(async move {
+            let started = call(&actor, |r| SessionMsg::Start { reply: r }, Some(timeout)).await;
+            reply(port, started);
+        });
+    }
+
+    async fn stop(
+        &mut self,
+        session_id: String,
+        force_kill: bool,
+        cleanup_worktree: bool,
+        port: RpcReplyPort<DaemonResult<()>>,
+    ) {
+        if let Some(actor) = self.sessions.get(&session_id).cloned() {
+            let timeout = self.ctx.tunables.shutdown_grace + Duration::from_secs(15);
+            tokio::spawn(async move {
+                let stopped = call(
+                    &actor,
+                    |r| SessionMsg::Stop {
+                        force_kill,
+                        cleanup_worktree,
+                        reason: None,
+                        reply: r,
+                    },
+                    Some(timeout),
+                )
+                .await;
+                reply(port, stopped);
+            });
+            return;
+        }
+        let result = match self.ctx.sqlite.get_session(&session_id).await {
+            Ok(None) => Err(DaemonError::not_found(format!(
+                "session `{session_id}` not found"
+            ))),
+            Ok(Some(session)) if is_terminal(&session) => Ok(()),
+            Ok(Some(session)) => {
+                mark_terminal(
+                    &self.ctx,
+                    session,
+                    SessionStatus::SESSION_STATUS_STOPPED,
+                    "stopped without a running agent",
+                )
+                .await;
+                Ok(())
+            }
+            Err(e) => Err(e.into()),
+        };
+        reply(port, result);
+    }
+
+    async fn shutdown_all(&mut self) {
+        self.accepting = false;
+        let grace = self.ctx.tunables.shutdown_grace;
+        let actors: Vec<_> = self.sessions.values().cloned().collect();
+        let stops = actors.iter().map(|actor| {
+            call(
+                actor,
+                |r| SessionMsg::Stop {
+                    force_kill: true,
+                    cleanup_worktree: false,
+                    reason: Some("daemon shutdown".to_owned()),
+                    reply: r,
+                },
+                Some(grace),
+            )
+        });
+        for result in join_all(stops).await {
+            if let Err(error) = result {
+                tracing::warn!(%error, "session did not stop cleanly");
+            }
+        }
+        for actor in actors {
+            if let Err(error) = actor.stop_and_wait(None, Some(grace)).await {
+                tracing::warn!(%error, "session actor did not terminate in time");
+            }
+        }
+    }
+
+    async fn on_session_exit(&mut self, id: ActorId, reason: String) {
+        let Some(session_id) = self.by_actor.remove(&id) else {
+            return;
+        };
+        self.sessions.remove(&session_id);
+        match self.ctx.sqlite.get_session(&session_id).await {
+            Ok(Some(session)) if !is_terminal(&session) => {
+                let (status, why) = if self.accepting {
+                    tracing::error!(%session_id, %reason, "session actor terminated unexpectedly");
+                    (
+                        SessionStatus::SESSION_STATUS_FAILED,
+                        format!("session actor terminated unexpectedly: {reason}"),
+                    )
+                } else {
+                    (
+                        SessionStatus::SESSION_STATUS_STOPPED,
+                        "daemon shutdown".to_owned(),
+                    )
+                };
+                mark_terminal(&self.ctx, session, status, &why).await;
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::error!(%session_id, %error, "cannot read session after actor exit");
+            }
+        }
+    }
+}
+
+impl Actor for SessionSupervisor {
+    type Msg = SessionSupervisorMsg;
+    type State = SupervisorState;
+    type Arguments = SharedCtx;
+
+    fn pre_start(
+        &self,
+        _myself: ActorRef<Self::Msg>,
+        ctx: SharedCtx,
+    ) -> impl Future<Output = Result<Self::State, ActorProcessingErr>> + Send {
+        std::future::ready(Ok(SupervisorState {
+            ctx,
+            sessions: HashMap::new(),
+            by_actor: HashMap::new(),
+            accepting: true,
+        }))
+    }
+
+    async fn handle(
+        &self,
+        myself: ActorRef<Self::Msg>,
+        message: Self::Msg,
+        state: &mut Self::State,
+    ) -> Result<(), ActorProcessingErr> {
+        match message {
+            SessionSupervisorMsg::Create {
+                request,
+                reply: port,
+            } => {
+                state.create(&myself, *request, port).await;
+            }
+            SessionSupervisorMsg::Stop {
+                session_id,
+                force_kill,
+                cleanup_worktree,
+                reply: port,
+            } => {
+                state
+                    .stop(session_id, force_kill, cleanup_worktree, port)
+                    .await;
+            }
+            SessionSupervisorMsg::Lookup {
+                session_id,
+                reply: port,
+            } => {
+                reply(port, state.sessions.get(&session_id).cloned());
+            }
+            SessionSupervisorMsg::ActiveCount { reply: port } => {
+                reply(
+                    port,
+                    u32::try_from(state.sessions.len()).unwrap_or(u32::MAX),
+                );
+            }
+            SessionSupervisorMsg::ShutdownAll { reply: port } => {
+                state.shutdown_all().await;
+                reply(port, ());
+            }
+        }
+        Ok(())
+    }
+
+    async fn handle_supervisor_evt(
+        &self,
+        _myself: ActorRef<Self::Msg>,
+        event: SupervisionEvent,
+        state: &mut Self::State,
+    ) -> Result<(), ActorProcessingErr> {
+        // OneForOne: a dead session never affects its siblings or this supervisor.
+        match event {
+            SupervisionEvent::ActorTerminated(cell, _, reason) => {
+                state
+                    .on_session_exit(
+                        cell.get_id(),
+                        reason.unwrap_or_else(|| "stopped".to_owned()),
+                    )
+                    .await;
+            }
+            SupervisionEvent::ActorFailed(cell, error) => {
+                state
+                    .on_session_exit(cell.get_id(), error.to_string())
+                    .await;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// Startup recovery: sessions left non-terminal by a previous daemon run lost their agents
+/// (processes are killed with the daemon), so they are recorded as stopped.
+///
+/// # Errors
+/// Storage failures.
+pub async fn recover_stale_sessions(ctx: &SharedCtx) -> DaemonResult<usize> {
+    let stale: Vec<Session> = ctx
+        .sqlite
+        .list_sessions(false)
+        .await?
+        .into_iter()
+        .filter(|s| !is_terminal(s))
+        .collect();
+    let count = stale.len();
+    for session in stale {
+        tracing::info!(session_id = %session.session_id, status = ?status_of(&session), "recovering stale session");
+        let now = now_ms();
+        let mut session = session;
+        session.status = SessionStatus::SESSION_STATUS_STOPPED.into();
+        session.updated_unix_ms = now;
+        ctx.sqlite
+            .upsert_session(&session, Some("daemon restarted"), Some(now))
+            .await?;
+    }
+    Ok(count)
+}

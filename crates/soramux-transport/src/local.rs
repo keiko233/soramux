@@ -741,7 +741,10 @@ where
 {
     let builder = AutoBuilder::new(TokioExecutor::new());
     let hyper_service = TowerToHyperService::new(service);
-    let connection = builder.serve_connection(TokioIo::new(io), hyper_service);
+    // Upgrades must stay enabled: `/ws/pty` is an HTTP/1.1 WebSocket upgrade over this
+    // same socket (docs/protocols/connectrpc-and-pty.md). Upgraded connections leave the
+    // hyper connection future and are owned (and shut down) by their handler.
+    let connection = builder.serve_connection_with_upgrades(TokioIo::new(io), hyper_service);
     tokio::pin!(connection);
 
     tokio::select! {

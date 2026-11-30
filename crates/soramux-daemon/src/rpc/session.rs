@@ -1,0 +1,375 @@
+//! `SessionService` (operator only; agent tokens are rejected by the middleware).
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use connectrpc::{
+    ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
+};
+use futures::StreamExt as _;
+use ractor::ActorRef;
+use soramux_core::proto::{
+    CancelPromptRequest, CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest,
+    GetTranscriptRequest, GetTranscriptResponse, ListSessionsRequest, ListSessionsResponse,
+    SendPromptRequest, Session, SetSessionModeRequest, StopSessionRequest,
+    SwitchSessionAccountRequest, WatchEventsRequest,
+};
+use soramux_core::storage::{AccountStore as _, SessionStore as _, TranscriptStore as _};
+use soramux_proto::connect::soramux::v1::SessionService;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::actors::event_bus::EventBusMsg;
+use crate::actors::session::SessionMsg;
+use crate::actors::session_supervisor::SessionSupervisorMsg;
+use crate::context::{SharedCtx, call, call_infallible};
+use crate::error::{DaemonError, DaemonResult};
+use crate::rpc::rpc;
+
+/// Live `WatchEvents` buffer per subscriber before it is considered lagging.
+const EVENT_SINK_CAPACITY: usize = 4_096;
+/// Default / maximum `GetTranscript` page size.
+const TRANSCRIPT_DEFAULT_LIMIT: u32 = 200;
+const TRANSCRIPT_MAX_LIMIT: u32 = 1_000;
+
+/// `SessionService` implementation.
+#[derive(Debug)]
+pub struct SessionRpc {
+    ctx: SharedCtx,
+}
+
+/// Resolves the live actor of `session_id`, distinguishing "stopped" from "unknown".
+pub(crate) async fn live_session(
+    ctx: &SharedCtx,
+    session_id: &str,
+) -> DaemonResult<ActorRef<SessionMsg>> {
+    if session_id.is_empty() {
+        return Err(DaemonError::invalid("session_id is required"));
+    }
+    let supervisor = ctx.sessions()?;
+    let found = call_infallible(
+        &supervisor,
+        |r| SessionSupervisorMsg::Lookup {
+            session_id: session_id.to_owned(),
+            reply: r,
+        },
+        None,
+    )
+    .await?;
+    if let Some(actor) = found {
+        return Ok(actor);
+    }
+    match ctx.sqlite.get_session(session_id).await? {
+        Some(_) => Err(DaemonError::precondition(format!(
+            "session `{session_id}` is not running"
+        ))),
+        None => Err(DaemonError::not_found(format!(
+            "session `{session_id}` not found"
+        ))),
+    }
+}
+
+/// The live tail of a `WatchEvents` stream. It always ends with an `unavailable` error so
+/// clients know to resume from their last `seq` (never a silent clean end).
+fn live_tail(
+    rx: mpsc::Receiver<DaemonEvent>,
+    lagged: Arc<AtomicBool>,
+    shutdown: CancellationToken,
+) -> impl futures::Stream<Item = Result<DaemonEvent, ConnectError>> + Send {
+    futures::stream::unfold(Some((rx, lagged, shutdown)), |state| async move {
+        let (mut rx, lagged, shutdown) = state?;
+        tokio::select! {
+            biased;
+            () = shutdown.cancelled() => Some((
+                Err(ConnectError::unavailable("daemon is shutting down; resume with after_seq")),
+                None,
+            )),
+            event = rx.recv() => if let Some(event) = event {
+                Some((Ok(event), Some((rx, lagged, shutdown))))
+            } else {
+                let msg = if lagged.load(Ordering::Acquire) {
+                    "event stream fell behind; resume with after_seq"
+                } else {
+                    "event stream closed; resume with after_seq"
+                };
+                Some((Err(ConnectError::unavailable(msg)), None))
+            },
+        }
+    })
+}
+
+impl SessionRpc {
+    pub(crate) fn new(ctx: &SharedCtx) -> Self {
+        Self { ctx: ctx.clone() }
+    }
+
+    async fn create(&self, request: CreateSessionRequest) -> DaemonResult<Session> {
+        let supervisor = self.ctx.sessions()?;
+        let timeout = self.ctx.tunables.agent_start_timeout + Duration::from_secs(30);
+        call(
+            &supervisor,
+            |r| SessionSupervisorMsg::Create {
+                request: Box::new(request),
+                reply: r,
+            },
+            Some(timeout),
+        )
+        .await
+    }
+
+    async fn transcript(
+        &self,
+        request: GetTranscriptRequest,
+    ) -> DaemonResult<GetTranscriptResponse> {
+        if self
+            .ctx
+            .sqlite
+            .get_session(&request.session_id)
+            .await?
+            .is_none()
+        {
+            return Err(DaemonError::not_found(format!(
+                "session `{}` not found",
+                request.session_id
+            )));
+        }
+        let limit = match request.limit {
+            0 => TRANSCRIPT_DEFAULT_LIMIT,
+            n => n.min(TRANSCRIPT_MAX_LIMIT),
+        };
+        let page = self
+            .ctx
+            .sqlite
+            .list_transcript_after(&request.session_id, request.after_index, limit)
+            .await?;
+        Ok(GetTranscriptResponse {
+            updates: page.updates,
+            next_index: page.next_index,
+            has_more: page.has_more,
+            ..Default::default()
+        })
+    }
+
+    async fn subscribe(
+        &self,
+        request: WatchEventsRequest,
+    ) -> DaemonResult<impl futures::Stream<Item = Result<DaemonEvent, ConnectError>> + Send + use<>>
+    {
+        let (sink, rx) = mpsc::channel(EVENT_SINK_CAPACITY);
+        let lagged = Arc::new(AtomicBool::new(false));
+        let bus = self.ctx.event_bus()?;
+        let replay = call(
+            &bus,
+            |r| EventBusMsg::Subscribe {
+                after_seq: request.after_seq,
+                session_ids: request.session_ids,
+                sink,
+                lagged: Arc::clone(&lagged),
+                reply: r,
+            },
+            None,
+        )
+        .await?;
+        let replay = futures::stream::iter(replay.into_iter().map(Ok));
+        Ok(replay.chain(live_tail(rx, lagged, self.ctx.shutdown.clone())))
+    }
+}
+
+#[allow(
+    refining_impl_trait,
+    reason = "handlers return owned response messages, which implement Encodable"
+)]
+impl SessionService for SessionRpc {
+    async fn create_session(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, CreateSessionRequest>,
+    ) -> ServiceResult<Session> {
+        rpc(self.create(request.to_owned_message()).await)
+    }
+
+    async fn list_sessions(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, ListSessionsRequest>,
+    ) -> ServiceResult<ListSessionsResponse> {
+        let include_stopped = request.to_owned_message().include_stopped;
+        let result = self
+            .ctx
+            .sqlite
+            .list_sessions(include_stopped)
+            .await
+            .map(|sessions| ListSessionsResponse {
+                sessions,
+                ..Default::default()
+            })
+            .map_err(DaemonError::from);
+        rpc(result)
+    }
+
+    async fn get_session(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, GetSessionRequest>,
+    ) -> ServiceResult<Session> {
+        let session_id = request.to_owned_message().session_id;
+        let result = async {
+            self.ctx
+                .sqlite
+                .get_session(&session_id)
+                .await?
+                .ok_or_else(|| DaemonError::not_found(format!("session `{session_id}` not found")))
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn stop_session(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, StopSessionRequest>,
+    ) -> ServiceResult<Empty> {
+        let request = request.to_owned_message();
+        let result = async {
+            if request.session_id.is_empty() {
+                return Err(DaemonError::invalid("session_id is required"));
+            }
+            let supervisor = self.ctx.sessions()?;
+            let timeout = self.ctx.tunables.shutdown_grace + Duration::from_secs(30);
+            call(
+                &supervisor,
+                |r| SessionSupervisorMsg::Stop {
+                    session_id: request.session_id,
+                    force_kill: request.force_kill,
+                    cleanup_worktree: request.cleanup_worktree,
+                    reply: r,
+                },
+                Some(timeout),
+            )
+            .await
+            .map(|()| Empty::default())
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn send_prompt(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, SendPromptRequest>,
+    ) -> ServiceResult<Empty> {
+        let request = request.to_owned_message();
+        let result = async {
+            let session = live_session(&self.ctx, &request.session_id).await?;
+            call(
+                &session,
+                |r| SessionMsg::SendPrompt { request, reply: r },
+                None,
+            )
+            .await
+            .map(|()| Empty::default())
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn switch_session_account(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, SwitchSessionAccountRequest>,
+    ) -> ServiceResult<Session> {
+        let request = request.to_owned_message();
+        let result = async {
+            let session = live_session(&self.ctx, &request.session_id).await?;
+            let profile = self
+                .ctx
+                .sqlite
+                .get_profile(&request.new_profile_id)
+                .await?
+                .ok_or_else(|| {
+                    DaemonError::not_found(format!(
+                        "profile `{}` not found",
+                        request.new_profile_id
+                    ))
+                })?;
+            let snapshot =
+                call_infallible(&session, |r| SessionMsg::Snapshot { reply: r }, None).await?;
+            if profile.provider != snapshot.provider {
+                return Err(DaemonError::invalid(
+                    "the new profile belongs to a different provider",
+                ));
+            }
+            let timeout = self.ctx.tunables.agent_start_timeout + Duration::from_secs(30);
+            call(
+                &session,
+                |r| SessionMsg::SwitchAccount {
+                    profile,
+                    auto_resume: request.auto_resume,
+                    reply: r,
+                },
+                Some(timeout),
+            )
+            .await
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn cancel_prompt(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, CancelPromptRequest>,
+    ) -> ServiceResult<Empty> {
+        let session_id = request.to_owned_message().session_id;
+        let result = async {
+            let session = live_session(&self.ctx, &session_id).await?;
+            call(&session, |r| SessionMsg::CancelPrompt { reply: r }, None)
+                .await
+                .map(|()| Empty::default())
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn set_session_mode(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, SetSessionModeRequest>,
+    ) -> ServiceResult<Session> {
+        let request = request.to_owned_message();
+        let result = async {
+            let session = live_session(&self.ctx, &request.session_id).await?;
+            call(
+                &session,
+                |r| SessionMsg::SetMode {
+                    mode_id: request.mode_id,
+                    reply: r,
+                },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn get_transcript(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, GetTranscriptRequest>,
+    ) -> ServiceResult<GetTranscriptResponse> {
+        rpc(self.transcript(request.to_owned_message()).await)
+    }
+
+    async fn watch_events(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, WatchEventsRequest>,
+    ) -> ServiceResult<ServiceStream<DaemonEvent>> {
+        match self.subscribe(request.to_owned_message()).await {
+            Ok(stream) => Ok(Response::stream(stream)),
+            Err(error) => Err(error.into()),
+        }
+    }
+}

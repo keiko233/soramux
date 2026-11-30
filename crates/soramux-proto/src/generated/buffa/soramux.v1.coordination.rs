@@ -385,6 +385,8 @@ pub struct AskHumanRequest {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub suggested_options: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Hold the call open until ResolveAsk; the reply carries `resolution`
+    ///
     /// Field 4: `blocking`
     #[serde(
         rename = "blocking",
@@ -832,6 +834,14 @@ pub struct AskRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub acp_schema_json: ::buffa::alloc::string::String,
+    /// Set once resolved (e.g. the reply to a blocking AskHuman)
+    ///
+    /// Field 12: `resolution`
+    #[serde(
+        rename = "resolution",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
+    )]
+    pub resolution: ::buffa::MessageField<AskResolution, ::buffa::Inline<AskResolution>>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -850,6 +860,7 @@ impl ::core::fmt::Debug for AskRequest {
             .field("options", &self.options)
             .field("acp_tool_call_json", &self.acp_tool_call_json)
             .field("acp_schema_json", &self.acp_schema_json)
+            .field("resolution", &self.resolution)
             .finish()
     }
 }
@@ -927,6 +938,14 @@ impl ::buffa::Message for AskRequest {
                 += 1u64
                     + ::buffa::types::string_encoded_len(&self.acp_schema_json) as u64;
         }
+        if self.resolution.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.resolution.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -977,6 +996,14 @@ impl ::buffa::Message for AskRequest {
         }
         if !self.acp_schema_json.is_empty() {
             ::buffa::types::put_string_field(11u32, &self.acp_schema_json, buf);
+        }
+        if self.resolution.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                12u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.resolution.write_to(__cache, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1077,6 +1104,17 @@ impl ::buffa::Message for AskRequest {
                 )?;
                 ::buffa::types::merge_string(&mut self.acp_schema_json, buf)?;
             }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::Message::merge_length_delimited(
+                    self.resolution.get_or_insert_default(),
+                    buf,
+                    ctx,
+                )?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1096,6 +1134,7 @@ impl ::buffa::Message for AskRequest {
         self.options.clear();
         self.acp_tool_call_json.clear();
         self.acp_schema_json.clear();
+        self.resolution = ::buffa::MessageField::none();
         self.__buffa_unknown_fields.clear();
     }
 }

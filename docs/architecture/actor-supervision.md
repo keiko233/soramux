@@ -221,6 +221,29 @@ Shutdown is the reverse of startup, bounded by a grace period:
 
 Forced shutdown may terminate containers or child processes, but must not skip SQLite WAL checkpointing or redb commit completion.
 
+## Implementation Notes (Phase 1)
+
+- **`CoordinationActor`** is a root child alongside the actors above. It owns the ask inbox
+  (including the `oneshot` waiters of blocking `AskHuman` calls), messages, task reports and
+  delegation (which calls `SessionSupervisor` from a spawned task, never blocking the inbox).
+- **`AcpClientActor`** is realized as a managed ACP pump task owned by `SessionActor` (the
+  handle is `Send + Sync`); its failures surface to the session as `Disconnected` and fail
+  the session. ACP terminals are owned by the runtime's terminal manager inside the ACP
+  connection rather than separate `AcpTerminalActor`s.
+- **Names and restarts**: root children are registered in ractor's registry under
+  `soramuxd/<instance-uuid>/<actor>`; handlers resolve them per call, so a child restarted by
+  `RootSupervisor` (`OneForOne`, unbounded for now) is picked up transparently and calls
+  during the gap fail `unavailable`.
+- **No call cycles**: `SessionActor → CoordinationActor` (`RegisterAsk`, `MarkResolved`) and
+  `CoordinationActor → SessionActor` (`ResolvePermission`) are casts; long work (agent
+  start-up, `session/set_mode`, session stop) runs in spawned tasks that reply on the
+  original port.
+- **Shutdown**: `DaemonHandle::shutdown` cancels the listener and a shared shutdown token
+  (ending `WatchEvents`, `/ws/pty` and blocking asks so connections drain), runs
+  `SessionSupervisor::ShutdownAll`, then `RootSupervisor` stops its children in the order
+  above and finally the SQLite WAL is checkpointed (`PRAGMA wal_checkpoint(TRUNCATE)`).
+  Sessions left non-terminal by a crash are recorded `STOPPED` on the next start.
+
 ## Open Questions
 
 - **Proposed:** `SessionSupervisor` re-adoption of live child handles after its own restart depends on ractor's supervision support and is not specified.

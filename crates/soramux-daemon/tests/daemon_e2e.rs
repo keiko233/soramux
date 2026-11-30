@@ -1,0 +1,1045 @@
+//! Phase 1 daemon E2E (docs/SPEC.md §8): a real `soramuxd` in a temp dir, driven only through
+//! generated ConnectRPC clients over the zero-port UDS (and `/ws/pty` over the same socket).
+#![cfg(unix)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration tests panic on unexpected failures"
+)]
+#![allow(
+    clippy::too_many_lines,
+    clippy::assert_is_empty,
+    reason = "each test is one end-to-end scenario asserted step by step"
+)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::time::Duration;
+
+use buffa::Message as _;
+use common::{TestDaemon, assert_code, git_repo, git_status, next_event, wait_for};
+use connectrpc::ErrorCode;
+use futures::{SinkExt as _, StreamExt as _};
+use soramux_proto::v1::__buffa::oneof::daemon_event::Payload;
+use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
+use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
+use soramux_proto::v1::{
+    AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
+    CancelPromptRequest, CreateAccountProfileRequest, CreateSessionRequest,
+    DeleteAccountProfileRequest, Empty, GetQuotaSnapshotsRequest, GetSessionRequest,
+    ListAccountsRequest, ListMessagesRequest, ListSessionsRequest, PingRequest, PtyResize,
+    RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest, ReportTaskStatusRequest,
+    ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest, Session, SessionStatus,
+    SetSessionModeRequest, StopSessionRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
+};
+use tokio_tungstenite::tungstenite::Message as WsMessage;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+
+/// Creates a PTY session running `cat` (no ACP), optionally inside a project.
+async fn pty_session(daemon: &TestDaemon, project_id: &str, create_worktree: bool) -> Session {
+    daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            title: "pty cat".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+            custom_command: "cat".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+            project_id: project_id.to_owned(),
+            create_worktree,
+            ..Default::default()
+        })
+        .await
+        .expect("CreateSession (PTY)")
+        .into_owned()
+}
+
+/// Socket inodes owned by this process that are listening TCP sockets (Linux).
+#[cfg(target_os = "linux")]
+fn listening_tcp_sockets_of_this_process() -> Vec<String> {
+    let mut ours = std::collections::HashSet::new();
+    for entry in std::fs::read_dir("/proc/self/fd").unwrap().flatten() {
+        if let Ok(target) = std::fs::read_link(entry.path()) {
+            let target = target.to_string_lossy().into_owned();
+            if let Some(inode) = target
+                .strip_prefix("socket:[")
+                .and_then(|s| s.strip_suffix(']'))
+            {
+                ours.insert(inode.to_owned());
+            }
+        }
+    }
+    let mut listening = Vec::new();
+    for table in ["/proc/self/net/tcp", "/proc/self/net/tcp6"] {
+        let Ok(text) = std::fs::read_to_string(table) else {
+            continue;
+        };
+        for line in text.lines().skip(1) {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            // cols[3] = state (0A = LISTEN), cols[9] = inode.
+            if cols.len() > 9 && cols[3] == "0A" && ours.contains(cols[9]) {
+                listening.push(line.to_owned());
+            }
+        }
+    }
+    listening
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cluster_info_and_ping_over_uds_with_zero_tcp_ports() {
+    let daemon = TestDaemon::start().await;
+
+    let info = daemon
+        .cluster(None)
+        .get_cluster_info(Empty::default())
+        .await
+        .expect("GetClusterInfo")
+        .into_owned();
+    assert_eq!(info.self_.as_option().unwrap().cluster_id, "local");
+    assert!(!info.daemon_version.is_empty());
+    assert_eq!(info.active_sessions, 0);
+    assert_eq!(info.latest_event_seq, 0);
+    assert!(
+        info.available_runtimes
+            .iter()
+            .any(|r| *r == RuntimeKind::RUNTIME_KIND_HOST)
+    );
+    // One detection row per built-in provider, whether or not it is installed.
+    assert!(info.detected_agents.len() >= 5);
+
+    let pong = daemon
+        .cluster(None)
+        .ping(PingRequest {
+            client_unix_ms: 1,
+            ..Default::default()
+        })
+        .await
+        .expect("Ping")
+        .into_owned();
+    assert_eq!(pong.cluster_id, "local");
+    assert!(pong.server_unix_ms > 1_700_000_000_000);
+
+    // Unknown routing hint: never silently served locally.
+    let routed = daemon
+        .cluster(None)
+        .ping_with_options(
+            PingRequest::default(),
+            connectrpc::client::CallOptions::default().with_header("x-cluster-id", "mars"),
+        )
+        .await;
+    assert_code(routed, ErrorCode::NotFound);
+
+    #[cfg(target_os = "linux")]
+    assert_eq!(
+        listening_tcp_sockets_of_this_process(),
+        Vec::<String>::new(),
+        "default mode must not open TCP ports"
+    );
+
+    let socket = match &daemon.endpoint {
+        soramux_daemon::LocalEndpoint::Unix(path) => path.clone(),
+        soramux_daemon::LocalEndpoint::NamedPipe(_) => unreachable!(),
+    };
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&socket).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "socket must be owner-only");
+    }
+    daemon.stop().await;
+    assert!(!socket.exists(), "socket is removed on shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn project_account_profile_and_worktree_auto_exclude() {
+    let daemon = TestDaemon::start().await;
+    let repo = git_repo(daemon.dir.path(), "repo");
+
+    // Register project: installs `/.worktree/` in .git/info/exclude (never .gitignore).
+    let project = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            name: "demo".to_owned(),
+            repo_root: repo.to_string_lossy().into_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("RegisterProject")
+        .into_owned();
+    assert_eq!(project.repo_root, repo.to_string_lossy());
+    assert_eq!(project.default_runtime, RuntimeKind::RUNTIME_KIND_HOST);
+    let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+    assert!(
+        exclude.lines().any(|l| l.trim() == "/.worktree/"),
+        "{exclude}"
+    );
+    assert!(!repo.join(".gitignore").exists());
+    // Re-registering is idempotent.
+    let again = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: repo.to_string_lossy().into_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(again.project_id, project.project_id);
+    let not_git = daemon.dir.path().join("plain");
+    std::fs::create_dir_all(&not_git).unwrap();
+    assert_code(
+        daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: not_git.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    // Account profile with an isolated config dir under <data_dir>/profiles/<id>.
+    let profile = daemon
+        .account(None)
+        .create_account_profile(CreateAccountProfileRequest {
+            name: "work".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            extra_env: HashMap::from([("FOO".to_owned(), "bar".to_owned())])
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateAccountProfile")
+        .into_owned();
+    let profile_dir = Path::new(&profile.isolated_config_dir);
+    assert!(profile_dir.is_dir());
+    assert_eq!(
+        profile_dir,
+        daemon.data_dir().join("profiles").join(&profile.profile_id)
+    );
+    assert_code(
+        daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "work".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::AlreadyExists,
+    );
+    let listed = daemon
+        .account(None)
+        .list_accounts(ListAccountsRequest {
+            provider_filter: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    assert!(listed.accounts.is_empty());
+
+    // Quota: first refresh probes, a forced refresh inside 60 s hits the hard floor, an
+    // unforced one is served from the 300 s cache.
+    let refresh = |force| RefreshQuotaRequest {
+        profile_id: profile.profile_id.clone(),
+        force,
+        ..Default::default()
+    };
+    let first = daemon
+        .account(None)
+        .refresh_quota(refresh(false))
+        .await
+        .expect("RefreshQuota")
+        .into_owned();
+    assert_eq!(first.profile_id, profile.profile_id);
+    assert_code(
+        daemon.account(None).refresh_quota(refresh(true)).await,
+        ErrorCode::ResourceExhausted,
+    );
+    let cached = daemon
+        .account(None)
+        .refresh_quota(refresh(false))
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(cached.fetched_unix_ms, first.fetched_unix_ms);
+    let snapshots = daemon
+        .account(None)
+        .get_quota_snapshots(GetQuotaSnapshotsRequest::default())
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(snapshots.snapshots.len(), 1);
+
+    // A worktree session: `<repo>/.worktree/<slug>` exists and never dirties the main tree.
+    let session = pty_session(&daemon, &project.project_id, true).await;
+    assert!(session.is_worktree);
+    let worktree = Path::new(&session.working_dir);
+    assert_eq!(worktree.parent().unwrap(), repo.join(".worktree"));
+    assert!(worktree.join("README.md").is_file());
+    assert!(
+        session.git_branch.starts_with("soramux/"),
+        "{}",
+        session.git_branch
+    );
+    assert_eq!(git_status(&repo), "", "the main checkout stays clean");
+    let analysis = daemon
+        .workspace(None)
+        .analyze_worktrees(AnalyzeWorktreesRequest {
+            project_id: project.project_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("AnalyzeWorktrees")
+        .into_owned();
+    assert_eq!(analysis.worktrees.len(), 1);
+    assert_eq!(analysis.worktrees[0].bound_session_id, session.session_id);
+    assert_eq!(analysis.orphaned_count, 0);
+
+    // A profile in use cannot be deleted; an unused one can, wiping its dir.
+    assert_code(
+        daemon
+            .account(None)
+            .delete_account_profile(DeleteAccountProfileRequest {
+                profile_id: session.profile_id.clone(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+    daemon
+        .account(None)
+        .delete_account_profile(DeleteAccountProfileRequest {
+            profile_id: profile.profile_id.clone(),
+            wipe_config_dir: true,
+            ..Default::default()
+        })
+        .await
+        .expect("DeleteAccountProfile");
+    assert!(!profile_dir.exists());
+
+    daemon
+        .session(None)
+        .stop_session(StopSessionRequest {
+            session_id: session.session_id.clone(),
+            cleanup_worktree: true,
+            ..Default::default()
+        })
+        .await
+        .expect("StopSession");
+    assert!(!worktree.exists(), "clean worktree removed on cleanup");
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ask_human_blocking_and_non_blocking_with_watch_events() {
+    let daemon = TestDaemon::start().await;
+    let session = pty_session(&daemon, "", false).await;
+
+    let mut events = daemon
+        .session(None)
+        .watch_events(WatchEventsRequest::default())
+        .await
+        .expect("WatchEvents");
+
+    let ask = daemon
+        .coordination(None)
+        .ask_human(AskHumanRequest {
+            session_id: session.session_id.clone(),
+            question: "non-blocking?".to_owned(),
+            suggested_options: vec!["yes".to_owned(), "no".to_owned()],
+            ..Default::default()
+        })
+        .await
+        .expect("AskHuman")
+        .into_owned();
+    assert!(!ask.resolved);
+
+    let blocking_client = daemon.coordination(None);
+    let blocking_session = session.session_id.clone();
+    let blocking = tokio::spawn(async move {
+        blocking_client
+            .ask_human(AskHumanRequest {
+                session_id: blocking_session,
+                question: "blocking?".to_owned(),
+                blocking: true,
+                ..Default::default()
+            })
+            .await
+            .map(connectrpc::client::UnaryResponse::into_owned)
+    });
+
+    let mut seqs = Vec::new();
+    let (created, _) = wait_for(
+        &mut events,
+        |e| matches!(&e.payload, Some(Payload::AskCreated(a)) if a.question == "non-blocking?"),
+    )
+    .await;
+    seqs.push(created.seq);
+    let (created_blocking, _) = wait_for(
+        &mut events,
+        |e| matches!(&e.payload, Some(Payload::AskCreated(a)) if a.question == "blocking?"),
+    )
+    .await;
+    seqs.push(created_blocking.seq);
+    let Some(Payload::AskCreated(blocking_ask)) = created_blocking.payload else {
+        unreachable!()
+    };
+
+    let pending = daemon
+        .coordination(None)
+        .list_pending_asks(Empty::default())
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(pending.asks.len(), 2);
+    assert!(
+        !blocking.is_finished(),
+        "blocking AskHuman waits for the human"
+    );
+
+    let resolution = daemon
+        .coordination(None)
+        .resolve_ask(ResolveAskRequest {
+            ask_id: blocking_ask.ask_id.clone(),
+            answer: "ship it".to_owned(),
+            resolved_by_client: "e2e".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("ResolveAsk")
+        .into_owned();
+    assert_eq!(resolution.answer, "ship it");
+    let answered = tokio::time::timeout(Duration::from_secs(10), blocking)
+        .await
+        .expect("blocking AskHuman returns after ResolveAsk")
+        .unwrap()
+        .expect("blocking AskHuman");
+    assert!(answered.resolved);
+    assert_eq!(answered.resolution.as_option().unwrap().answer, "ship it");
+
+    daemon
+        .coordination(None)
+        .resolve_ask(ResolveAskRequest {
+            ask_id: ask.ask_id.clone(),
+            answer: "no".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_code(
+        daemon
+            .coordination(None)
+            .resolve_ask(ResolveAskRequest {
+                ask_id: ask.ask_id.clone(),
+                answer: "again".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+
+    for expected in [&blocking_ask.ask_id, &ask.ask_id] {
+        let (resolved, _) = wait_for(
+            &mut events,
+            |e| matches!(&e.payload, Some(Payload::AskResolved(r)) if &r.ask_id == expected),
+        )
+        .await;
+        seqs.push(resolved.seq);
+    }
+    assert!(
+        seqs.windows(2).all(|w| w[0] < w[1]),
+        "seq is strictly monotonic: {seqs:?}"
+    );
+    assert!(
+        daemon
+            .coordination(None)
+            .list_pending_asks(Empty::default())
+            .await
+            .unwrap()
+            .into_owned()
+            .asks
+            .is_empty()
+    );
+
+    // Messages and task reports are persisted and published.
+    daemon
+        .coordination(None)
+        .send_message(SendMessageRequest {
+            to_session_id: session.session_id.clone(),
+            body: "hello".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("SendMessage");
+    let messages = daemon
+        .coordination(None)
+        .list_messages(ListMessagesRequest {
+            session_id: session.session_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(messages.messages.len(), 1);
+    daemon
+        .coordination(None)
+        .report_task_status(ReportTaskStatusRequest {
+            session_id: session.session_id.clone(),
+            state: "done".to_owned(),
+            summary: "all good".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("ReportTaskStatus");
+    wait_for(&mut events, |e| {
+        matches!(&e.payload, Some(Payload::TaskReported(_)))
+    })
+    .await;
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn scoped_agent_token_is_confined_to_coordination_and_own_project() {
+    let daemon = TestDaemon::start().await;
+    let repo = git_repo(daemon.dir.path(), "repo");
+    let project = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: repo.to_string_lossy().into_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    let session = pty_session(&daemon, &project.project_id, false).await;
+    let other = pty_session(&daemon, "", false).await;
+    let token = daemon
+        .handle()
+        .mint_session_token(&session.session_id, Some(&project.project_id));
+    let agent = Some(token.as_str());
+
+    // Allowed: coordination for its own session and worktree tools for its own project.
+    let ask = daemon
+        .coordination(agent)
+        .ask_human(AskHumanRequest {
+            question: "may I?".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("agent AskHuman")
+        .into_owned();
+    assert_eq!(
+        ask.session_id, session.session_id,
+        "session is taken from the token"
+    );
+    daemon
+        .coordination(agent)
+        .report_task_status(ReportTaskStatusRequest {
+            state: "progress".to_owned(),
+            summary: "working".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("agent ReportTaskStatus");
+    daemon
+        .workspace(agent)
+        .analyze_worktrees(AnalyzeWorktreesRequest {
+            project_id: project.project_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("agent AnalyzeWorktrees");
+
+    // Denied: human inbox, admin and session-control RPCs.
+    assert_code(
+        daemon
+            .coordination(agent)
+            .resolve_ask(ResolveAskRequest {
+                ask_id: ask.ask_id.clone(),
+                answer: "self-approve".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        daemon
+            .coordination(agent)
+            .list_pending_asks(Empty::default())
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        daemon
+            .workspace(agent)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        daemon
+            .cluster(agent)
+            .register_peer(RegisterPeerRequest {
+                alias: "evil".to_owned(),
+                endpoint_url: "https://evil.invalid".to_owned(),
+                ed25519_pubkey: "AAAA".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        daemon
+            .session(agent)
+            .stop_session(StopSessionRequest {
+                session_id: other.session_id.clone(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    // Allowed RPCs are still pinned to the token's session and project.
+    assert_code(
+        daemon
+            .coordination(agent)
+            .ask_human(AskHumanRequest {
+                session_id: other.session_id.clone(),
+                question: "spoof".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    let foreign = daemon.handle().mint_session_token(&other.session_id, None);
+    assert_code(
+        daemon
+            .workspace(Some(&foreign))
+            .analyze_worktrees(AnalyzeWorktreesRequest {
+                project_id: project.project_id.clone(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    // Forged / malformed tokens are unauthenticated.
+    let forged = format!("{token}x");
+    assert_code(
+        daemon
+            .coordination(Some(&forged))
+            .ask_human(AskHumanRequest {
+                question: "forged".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::Unauthenticated,
+    );
+    assert_code(
+        daemon
+            .cluster(Some("garbage"))
+            .ping(PingRequest::default())
+            .await,
+        ErrorCode::Unauthenticated,
+    );
+    // The operator can still do everything, and the agent's session is untouched.
+    let still = daemon
+        .session(None)
+        .get_session(GetSessionRequest {
+            session_id: other.session_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(still.status, SessionStatus::SESSION_STATUS_RUNNING);
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn watch_events_replays_cursor_without_gap_and_reports_cursor_loss() {
+    let daemon = TestDaemon::start_with(|config| config.event_ring_capacity = 8).await;
+    let session = pty_session(&daemon, "", false).await;
+    let report = |summary: &str| ReportTaskStatusRequest {
+        session_id: session.session_id.clone(),
+        state: "progress".to_owned(),
+        summary: summary.to_owned(),
+        ..Default::default()
+    };
+    let cursor = daemon.latest_seq().await;
+    for i in 0..3 {
+        daemon
+            .coordination(None)
+            .report_task_status(report(&format!("r{i}")))
+            .await
+            .unwrap();
+    }
+    // Let the fire-and-forget publications land before replaying.
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while daemon.latest_seq().await < cursor + 3 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("events persisted");
+
+    let mut replay = daemon
+        .session(None)
+        .watch_events(WatchEventsRequest {
+            after_seq: cursor,
+            session_ids: vec![session.session_id.clone()],
+            ..Default::default()
+        })
+        .await
+        .expect("WatchEvents replay");
+    for i in 0..3 {
+        let event = next_event(&mut replay).await;
+        assert_eq!(event.seq, cursor + 1 + i);
+        assert!(
+            matches!(&event.payload, Some(Payload::TaskReported(t)) if t.summary == format!("r{i}"))
+        );
+    }
+    // Seamless live tail: the next event follows with no gap and no duplicate.
+    daemon
+        .coordination(None)
+        .report_task_status(report("live"))
+        .await
+        .unwrap();
+    let live = next_event(&mut replay).await;
+    assert_eq!(live.seq, cursor + 4);
+    assert!(matches!(&live.payload, Some(Payload::TaskReported(t)) if t.summary == "live"));
+
+    // Push the cursor out of the 8-entry ring: replaying from it is `out_of_range`.
+    for i in 0..10 {
+        daemon
+            .coordination(None)
+            .report_task_status(report(&format!("flood{i}")))
+            .await
+            .unwrap();
+    }
+    for _ in 0..10 {
+        next_event(&mut replay).await;
+    }
+    let gap = match daemon
+        .session(None)
+        .watch_events(WatchEventsRequest {
+            after_seq: cursor,
+            ..Default::default()
+        })
+        .await
+    {
+        Err(error) => Err(error),
+        Ok(mut stream) => stream
+            .message::<soramux_proto::v1::DaemonEvent>()
+            .await
+            .map(|_| ()),
+    };
+    assert_code(gap, ErrorCode::OutOfRange);
+    let latest = daemon.latest_seq().await;
+    let ahead = match daemon
+        .session(None)
+        .watch_events(WatchEventsRequest {
+            after_seq: latest + 100,
+            ..Default::default()
+        })
+        .await
+    {
+        Err(error) => Err(error),
+        Ok(mut stream) => stream
+            .message::<soramux_proto::v1::DaemonEvent>()
+            .await
+            .map(|_| ()),
+    };
+    assert_code(ahead, ErrorCode::OutOfRange);
+    // Resuming from latest_event_seq works.
+    daemon
+        .session(None)
+        .watch_events(WatchEventsRequest {
+            after_seq: latest,
+            ..Default::default()
+        })
+        .await
+        .expect("resume from latest");
+    daemon.stop().await;
+}
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio::net::UnixStream>;
+
+async fn ws_connect(daemon: &TestDaemon, session_id: &str) -> Ws {
+    let soramux_daemon::LocalEndpoint::Unix(path) = &daemon.endpoint else {
+        unreachable!()
+    };
+    let stream = tokio::net::UnixStream::connect(path).await.unwrap();
+    let url = format!("ws://localhost/ws/pty?session_id={session_id}&cluster_id=local");
+    let (ws, _) = tokio_tungstenite::client_async(url, stream)
+        .await
+        .expect("WebSocket upgrade over UDS");
+    ws
+}
+
+async fn ws_send(ws: &mut Ws, payload: ClientPayload) {
+    let frame = WsClientFrame {
+        payload: Some(payload),
+        ..Default::default()
+    };
+    ws.send(WsMessage::Binary(frame.encode_to_vec().into()))
+        .await
+        .unwrap();
+}
+
+/// Next server frame; `Err(code)` when the server closed.
+async fn ws_next(ws: &mut Ws) -> Result<WsServerFrame, Option<CloseCode>> {
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(15), ws.next())
+            .await
+            .expect("ws frame timed out");
+        match message {
+            Some(Ok(WsMessage::Binary(bytes))) => {
+                return Ok(WsServerFrame::decode_from_slice(&bytes).unwrap());
+            }
+            Some(Ok(WsMessage::Close(frame))) => return Err(frame.map(|f| f.code)),
+            Some(Ok(_)) => {}
+            Some(Err(_)) | None => return Err(None),
+        }
+    }
+}
+
+/// Reads frames until the accumulated `stdout_data` contains `needle`.
+async fn ws_read_until(ws: &mut Ws, needle: &str) -> String {
+    let mut out = String::new();
+    while !out.contains(needle) {
+        match ws_next(ws).await {
+            Ok(WsServerFrame {
+                payload: Some(ServerPayload::StdoutData(bytes)),
+                ..
+            }) => out.push_str(&String::from_utf8_lossy(&bytes)),
+            Ok(_) => {}
+            Err(code) => panic!("socket closed ({code:?}) before `{needle}`; got {out:?}"),
+        }
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pty_session_over_ws_pty_binary_frames() {
+    let daemon = TestDaemon::start().await;
+    let session = pty_session(&daemon, "", false).await;
+    assert_eq!(session.transport, AgentTransport::AGENT_TRANSPORT_PTY);
+    assert_eq!(session.status, SessionStatus::SESSION_STATUS_RUNNING);
+    let sid = session.session_id.clone();
+
+    // ACP-only controls are rejected for PTY sessions.
+    assert_code(
+        daemon
+            .session(None)
+            .cancel_prompt(CancelPromptRequest {
+                session_id: sid.clone(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+    assert_code(
+        daemon
+            .session(None)
+            .set_session_mode(SetSessionModeRequest {
+                session_id: sid.clone(),
+                mode_id: "code".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+
+    // Text frames are rejected with 1003.
+    let mut ws = ws_connect(&daemon, &sid).await;
+    ws.send(WsMessage::Text("hi".into())).await.unwrap();
+    assert_eq!(
+        ws_next(&mut ws).await.unwrap_err(),
+        Some(CloseCode::Unsupported)
+    );
+
+    // A wrong token is refused with auth_ack{ok=false} and 1008.
+    let mut ws = ws_connect(&daemon, &sid).await;
+    ws_send(
+        &mut ws,
+        ClientPayload::Auth(Box::new(AuthHandshake {
+            bearer_token: "bogus".to_owned(),
+            ..Default::default()
+        })),
+    )
+    .await;
+    match ws_next(&mut ws).await.unwrap().payload {
+        Some(ServerPayload::AuthAck(ack)) => assert!(!ack.ok),
+        other => panic!("expected auth_ack, got {other:?}"),
+    }
+    assert_eq!(ws_next(&mut ws).await.unwrap_err(), Some(CloseCode::Policy));
+
+    // Authenticated with the session's own scoped token.
+    let token = daemon.handle().mint_session_token(&sid, None);
+    let mut ws = ws_connect(&daemon, &sid).await;
+    ws_send(
+        &mut ws,
+        ClientPayload::Auth(Box::new(AuthHandshake {
+            bearer_token: token,
+            ..Default::default()
+        })),
+    )
+    .await;
+    match ws_next(&mut ws).await.unwrap().payload {
+        Some(ServerPayload::AuthAck(ack)) => assert!(ack.ok, "{}", ack.message),
+        other => panic!("expected auth_ack, got {other:?}"),
+    }
+    ws_send(&mut ws, ClientPayload::StdinData(b"hello-pty\n".to_vec())).await;
+    ws_read_until(&mut ws, "hello-pty").await;
+    ws_send(&mut ws, ClientPayload::PingNonce(42)).await;
+    loop {
+        match ws_next(&mut ws).await.unwrap().payload {
+            Some(ServerPayload::PongNonce(n)) => {
+                assert_eq!(n, 42);
+                break;
+            }
+            Some(ServerPayload::StdoutData(_)) => {}
+            other => panic!("expected pong, got {other:?}"),
+        }
+    }
+    ws_send(
+        &mut ws,
+        ClientPayload::Resize(Box::new(PtyResize {
+            cols: 0,
+            rows: 10,
+            ..Default::default()
+        })),
+    )
+    .await;
+    loop {
+        match ws_next(&mut ws).await.unwrap().payload {
+            Some(ServerPayload::Error(message)) => {
+                assert!(message.contains("non-zero"), "{message}");
+                break;
+            }
+            Some(ServerPayload::StdoutData(_)) => {}
+            other => panic!("expected error frame, got {other:?}"),
+        }
+    }
+    // SendPrompt on a PTY session writes to stdin.
+    daemon
+        .session(None)
+        .send_prompt(SendPromptRequest {
+            session_id: sid.clone(),
+            text: "via-rpc\n".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("SendPrompt (PTY)");
+    ws_read_until(&mut ws, "via-rpc").await;
+
+    // A second socket with replay gets the scrollback first (operator: empty token).
+    let mut replay = ws_connect(&daemon, &sid).await;
+    ws_send(
+        &mut replay,
+        ClientPayload::Auth(Box::new(AuthHandshake {
+            replay_scrollback: true,
+            ..Default::default()
+        })),
+    )
+    .await;
+    assert!(matches!(
+        ws_next(&mut replay).await.unwrap().payload,
+        Some(ServerPayload::AuthAck(_))
+    ));
+    let history = ws_read_until(&mut replay, "via-rpc").await;
+    assert!(history.contains("hello-pty"), "{history:?}");
+
+    // EOF ends `cat`: `exited{0}` then close 1000 on every attached socket.
+    ws_send(&mut ws, ClientPayload::StdinData(vec![0x04])).await;
+    for socket in [&mut ws, &mut replay] {
+        loop {
+            match ws_next(socket).await {
+                Ok(WsServerFrame {
+                    payload: Some(ServerPayload::Exited(exit)),
+                    ..
+                }) => {
+                    assert_eq!(exit.exit_code, 0);
+                    break;
+                }
+                Ok(_) => {}
+                Err(code) => panic!("closed ({code:?}) before `exited`"),
+            }
+        }
+        assert_eq!(ws_next(socket).await.unwrap_err(), Some(CloseCode::Normal));
+    }
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let s = daemon
+                .session(None)
+                .get_session(GetSessionRequest {
+                    session_id: sid.clone(),
+                    ..Default::default()
+                })
+                .await
+                .unwrap()
+                .into_owned();
+            if s.status == SessionStatus::SESSION_STATUS_STOPPED {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("session becomes STOPPED after the PTY exits");
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ws_pty_requires_auth_within_five_seconds() {
+    let daemon = TestDaemon::start().await;
+    let session = pty_session(&daemon, "", false).await;
+    let mut ws = ws_connect(&daemon, &session.session_id).await;
+    let started = std::time::Instant::now();
+    assert_eq!(ws_next(&mut ws).await.unwrap_err(), Some(CloseCode::Policy));
+    assert!(started.elapsed() >= Duration::from_secs(4));
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn shutdown_stops_sessions_and_restart_recovers_state() {
+    let daemon = TestDaemon::start().await;
+    let session = pty_session(&daemon, "", false).await;
+    let dir = daemon.stop().await;
+
+    // Same data dir: the session was stopped by the graceful shutdown and stays stopped.
+    let daemon = TestDaemon::start_in(dir, |_| {}).await;
+    let sessions = daemon
+        .session(None)
+        .list_sessions(ListSessionsRequest {
+            include_stopped: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    let found = sessions
+        .sessions
+        .iter()
+        .find(|s| s.session_id == session.session_id)
+        .expect("session persisted");
+    assert_eq!(found.status, SessionStatus::SESSION_STATUS_STOPPED);
+    assert!(
+        daemon
+            .session(None)
+            .list_sessions(ListSessionsRequest::default())
+            .await
+            .unwrap()
+            .into_owned()
+            .sessions
+            .is_empty()
+    );
+    // The event log survived: seq keeps increasing across restarts.
+    assert!(daemon.latest_seq().await > 0);
+    daemon.stop().await;
+}

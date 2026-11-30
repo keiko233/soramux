@@ -116,12 +116,30 @@ sequenceDiagram
 
 ### 1.6 Transcript persistence
 
-- `AcpUpdate.index` is a per-session monotonic counter. Consecutive `*_chunk` updates of the same
-  message are coalesced (≈50 ms window, Proposed) into one stored item; live `WatchEvents` subscribers
-  still receive each chunk.
+- `AcpUpdate.index` is a per-session monotonic counter starting at 1 (so `GetTranscript` with
+  `after_index = 0` reads everything). Phase 1 stores every update as its own item; coalescing
+  consecutive `*_chunk` updates (≈50 ms window) is Proposed. Live `WatchEvents` subscribers
+  always receive each chunk.
 - Stored in SQLite table `transcript_items(session_id, idx, kind, update_json, unix_ms)` (Proposed;
   add to docs/architecture/storage-hybrid.md when implemented).
 - `tool_call_update` items are stored as-is; clients fold them onto their `tool_call` by `toolCallId`.
+
+### 1.6.1 Daemon implementation (Phase 1)
+
+- `SessionActor` owns the `AcpSessionHandle` plus a managed **ACP pump task** (the
+  `AcpClientActor` role): it forwards `session/update` / permission events into the actor's
+  mailbox and runs `session/prompt` turns, draining already-queued updates before reporting
+  `turn_ended`.
+- A permission request becomes an `AskRequest{PERMISSION}` registered with `CoordinationActor`
+  (persist → `ask_created`); `ResolveAsk` persists and announces `ask_resolved`, **then**
+  forwards the decision to the session, which answers the pending ACP request. Only offered
+  `option_id`s are accepted (`invalid_argument` otherwise). `CancelPrompt` answers pending
+  requests `cancelled` and records their asks as resolved/cancelled.
+- `current_mode_update` notifications update `Session.current_mode_id`; `usage_update`
+  notifications feed `UsageScannerActor` (USD cost deltas into `usage_turns`).
+- Custom commands (`CreateSessionRequest.custom_command`) are split on whitespace;
+  `AGENT_TRANSPORT_UNSPECIFIED` resolves to PTY for them because ACP support cannot be
+  detected.
 
 ### 1.7 Permission policy
 

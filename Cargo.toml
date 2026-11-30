@@ -41,9 +41,11 @@ rmcp = { version = "3.12.0", default-features = false, features = [
 ] }
 schemars = { version = "1.2.3", features = ["derive"] }
 
-# Async runtime
+# Async runtime & actors
 tokio = { version = "1.54.1", default-features = false }
 tokio-util = { version = "0.7.20", default-features = false }
+futures = { version = "0.3.34", default-features = false, features = ["std"] }
+ractor = "0.16.6"
 # Agents & PTY (docs/protocols/acp-integration.md, docs/architecture/runtime-isolation.md)
 agent-client-protocol = "5.6.1"
 pty-process = { version = "0.5.4", features = ["async"] }
@@ -64,6 +66,10 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 jiff = "1.0.3"
 
+# HTTP router (ConnectRPC + `/ws/pty`, served over the local IPC listener)
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio", "query", "ws"] }
+tokio-tungstenite = "0.29.0"
+
 # Local IPC (HTTP/1.1 + h2c over UDS / Named Pipe)
 hyper = { version = "1.11.1", default-features = false }
 hyper-util = { version = "0.1.21", default-features = false }
@@ -78,7 +84,10 @@ subtle = "2.6.1"
 base64 = "0.22.1"
 getrandom = { version = "0.4.3", features = ["std"] }
 
-# Platform helpers (Unix uid lookup, Windows security descriptors)
+# Platform helpers (data dirs, allocator, Unix uid lookup, Windows security descriptors)
+directories = "6.0.0"
+# Never enable the `v3` feature (docs/SPEC.md §4.2; enforced by `cargo xtask ledger`).
+mimalloc = { version = "0.1.52", default-features = false }
 rustix = { version = "1.1.6", default-features = false }
 windows = { version = "0.62.2" }
 

@@ -1,0 +1,247 @@
+//! `WorkspaceService`: projects, worktree tools (mutations via `WorktreeManagerActor`) and the
+//! read-only explorer (`ListDirectory`, `ReadFile`, `GetGitDiff`) confined to a session's
+//! working directory. Agent tokens are pinned to their own project / session.
+
+use std::path::PathBuf;
+
+use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use soramux_core::proto::{
+    AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, Empty, GetGitDiffRequest,
+    GetGitDiffResponse, GetPrStatusRequest, GetPrStatusResponse, ListDirectoryRequest,
+    ListDirectoryResponse, ListProjectsResponse, LockWorktreeRequest, Project,
+    PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest, ReadFileResponse,
+    RegisterProjectRequest, UnlockWorktreeRequest, WorktreeInfo,
+};
+use soramux_core::storage::{ProjectStore as _, SessionStore as _};
+use soramux_proto::connect::soramux::v1::WorkspaceService;
+use soramux_runtime::workspace;
+
+use crate::actors::worktree::WorktreeMsg;
+use crate::context::{SharedCtx, call};
+use crate::error::{DaemonError, DaemonResult};
+use crate::rpc::{Caller, rpc};
+
+/// `WorkspaceService` implementation.
+#[derive(Debug)]
+pub struct WorkspaceRpc {
+    ctx: SharedCtx,
+}
+
+impl WorkspaceRpc {
+    pub(crate) fn new(ctx: &SharedCtx) -> Self {
+        Self { ctx: ctx.clone() }
+    }
+
+    /// The session's working dir after scoping the caller to it.
+    async fn session_dir(&self, caller: &Caller, session_id: &str) -> DaemonResult<PathBuf> {
+        let session_id = caller.scope_session(session_id)?;
+        if session_id.is_empty() {
+            return Err(DaemonError::invalid("session_id is required"));
+        }
+        let session = self
+            .ctx
+            .sqlite
+            .get_session(&session_id)
+            .await?
+            .ok_or_else(|| DaemonError::not_found(format!("session `{session_id}` not found")))?;
+        Ok(PathBuf::from(session.working_dir))
+    }
+
+    fn require_project(caller: &Caller, project_id: &str) -> DaemonResult<()> {
+        if project_id.is_empty() {
+            return Err(DaemonError::invalid("project_id is required"));
+        }
+        caller.scope_project(project_id)
+    }
+
+    async fn worktree_call<T: Send + 'static>(
+        &self,
+        build: impl FnOnce(ractor::RpcReplyPort<DaemonResult<T>>) -> WorktreeMsg,
+    ) -> DaemonResult<T> {
+        let worktrees = self.ctx.worktrees()?;
+        call(&worktrees, build, None).await
+    }
+}
+
+#[allow(
+    refining_impl_trait,
+    reason = "handlers return owned response messages, which implement Encodable"
+)]
+impl WorkspaceService for WorkspaceRpc {
+    async fn register_project(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, RegisterProjectRequest>,
+    ) -> ServiceResult<Project> {
+        let request = request.to_owned_message();
+        rpc(self
+            .worktree_call(|r| WorktreeMsg::RegisterProject { request, reply: r })
+            .await)
+    }
+
+    async fn list_projects(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<ListProjectsResponse> {
+        let result = self
+            .ctx
+            .sqlite
+            .list_projects(&self.ctx.cluster.cluster_id)
+            .await
+            .map(|projects| ListProjectsResponse {
+                projects,
+                ..Default::default()
+            })
+            .map_err(DaemonError::from);
+        rpc(result)
+    }
+
+    async fn analyze_worktrees(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, AnalyzeWorktreesRequest>,
+    ) -> ServiceResult<AnalyzeWorktreesResponse> {
+        let project_id = request.to_owned_message().project_id;
+        let result = async {
+            Self::require_project(&Caller::of(&ctx), &project_id)?;
+            self.worktree_call(|r| WorktreeMsg::Analyze {
+                project_id,
+                reply: r,
+            })
+            .await
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn prune_worktrees(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, PruneWorktreesRequest>,
+    ) -> ServiceResult<PruneWorktreesResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            Self::require_project(&Caller::of(&ctx), &request.project_id)?;
+            self.worktree_call(|r| WorktreeMsg::Prune {
+                project_id: request.project_id,
+                dry_run: request.dry_run,
+                include_dirty: request.include_dirty,
+                reply: r,
+            })
+            .await
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn lock_worktree(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, LockWorktreeRequest>,
+    ) -> ServiceResult<WorktreeInfo> {
+        let request = request.to_owned_message();
+        let result = async {
+            Self::require_project(&Caller::of(&ctx), &request.project_id)?;
+            self.worktree_call(|r| WorktreeMsg::Lock {
+                project_id: request.project_id,
+                slug: request.slug,
+                reason: request.reason,
+                reply: r,
+            })
+            .await
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn unlock_worktree(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, UnlockWorktreeRequest>,
+    ) -> ServiceResult<WorktreeInfo> {
+        let request = request.to_owned_message();
+        let result = async {
+            Self::require_project(&Caller::of(&ctx), &request.project_id)?;
+            self.worktree_call(|r| WorktreeMsg::Unlock {
+                project_id: request.project_id,
+                slug: request.slug,
+                reply: r,
+            })
+            .await
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn list_directory(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListDirectoryRequest>,
+    ) -> ServiceResult<ListDirectoryResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            let dir = self
+                .session_dir(&Caller::of(&ctx), &request.session_id)
+                .await?;
+            let entries = workspace::list_directory(&dir, &request.relative_path).await?;
+            Ok(ListDirectoryResponse {
+                entries,
+                ..Default::default()
+            })
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn read_file(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ReadFileRequest>,
+    ) -> ServiceResult<ReadFileResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            let dir = self
+                .session_dir(&Caller::of(&ctx), &request.session_id)
+                .await?;
+            Ok(
+                workspace::read_file_bounded(&dir, &request.relative_path, request.max_bytes)
+                    .await?,
+            )
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn get_git_diff(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetGitDiffRequest>,
+    ) -> ServiceResult<GetGitDiffResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            let dir = self
+                .session_dir(&Caller::of(&ctx), &request.session_id)
+                .await?;
+            Ok(workspace::get_git_diff(&dir, request.staged).await?)
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn get_pr_status(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetPrStatusRequest>,
+    ) -> ServiceResult<GetPrStatusResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            self.session_dir(&Caller::of(&ctx), &request.session_id)
+                .await?;
+            // Phase 3 wires the `gh` CLI; until then no session has a PR.
+            Ok(GetPrStatusResponse::default())
+        }
+        .await;
+        rpc(result)
+    }
+}

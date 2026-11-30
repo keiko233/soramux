@@ -6,6 +6,7 @@ use std::fmt;
 use std::path::Path;
 
 use buffa::Enumeration as _;
+use buffa::MessageField;
 use soramux_core::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AskKind, AskRequest,
     AskResolution, ClusterRef, ModelUsageRow, PeerNode, Project, RuntimeKind, Session,
@@ -308,6 +309,19 @@ fn ask_from_row(row: &SqliteRow) -> Result<AskRequest, StorageError> {
     let suggested_options: Vec<String> =
         serde_json::from_str(&required_text(row, "suggested_options_json")?)?;
     let options = serde_json::from_str(&required_text(row, "options_json")?)?;
+    let resolved = required_bool(row, "resolved")?;
+    let resolution = if resolved {
+        MessageField::some(AskResolution {
+            ask_id: required_text(row, "ask_id")?,
+            answer: optional_text(row, "answer")?.unwrap_or_default(),
+            resolved_unix_ms: optional_integer(row, "resolved_unix_ms")?.unwrap_or_default(),
+            selected_option_id: optional_text(row, "selected_option_id")?.unwrap_or_default(),
+            cancelled: required_bool(row, "cancelled")?,
+            ..Default::default()
+        })
+    } else {
+        MessageField::none()
+    };
     Ok(AskRequest {
         ask_id: required_text(row, "ask_id")?,
         cluster_id: required_text(row, "cluster_id")?,
@@ -315,11 +329,12 @@ fn ask_from_row(row: &SqliteRow) -> Result<AskRequest, StorageError> {
         question: required_text(row, "question")?,
         suggested_options,
         created_unix_ms: required_integer(row, "created_unix_ms")?,
-        resolved: required_bool(row, "resolved")?,
+        resolved,
         kind: parse_ask_kind(&required_text(row, "kind")?)?.into(),
         options,
         acp_tool_call_json: optional_text(row, "acp_tool_call_json")?.unwrap_or_default(),
         acp_schema_json: optional_text(row, "acp_schema_json")?.unwrap_or_default(),
+        resolution,
         ..Default::default()
     })
 }

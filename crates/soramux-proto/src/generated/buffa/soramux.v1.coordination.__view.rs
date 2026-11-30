@@ -9,6 +9,8 @@ pub struct AskHumanRequestView<'a> {
     pub question: &'a str,
     /// Field 3: `suggested_options`
     pub suggested_options: ::buffa::RepeatedView<'a, &'a str>,
+    /// Hold the call open until ResolveAsk; the reply carries `resolution`
+    ///
     /// Field 4: `blocking`
     pub blocking: bool,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
@@ -292,6 +294,8 @@ impl AskHumanRequestOwnedView {
     pub fn suggested_options(&self) -> &::buffa::RepeatedView<'_, &'_ str> {
         &self.0.reborrow().suggested_options
     }
+    /// Hold the call open until ResolveAsk; the reply carries `resolution`
+    ///
     /// Field 4: `blocking`
     #[must_use]
     pub fn blocking(&self) -> bool {
@@ -670,6 +674,12 @@ pub struct AskRequestView<'a> {
     ///
     /// Field 11: `acp_schema_json`
     pub acp_schema_json: &'a str,
+    /// Set once resolved (e.g. the reply to a blocking AskHuman)
+    ///
+    /// Field 12: `resolution`
+    pub resolution: ::buffa::MessageFieldView<
+        super::super::__buffa::view::AskResolutionView<'a>,
+    >,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for AskRequestView<'a> {
@@ -767,6 +777,27 @@ impl<'a> ::buffa::MessageView<'a> for AskRequestView<'a> {
                 )?;
                 view.acp_schema_json = ::buffa::types::borrow_str(&mut cur)?;
             }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                match view.resolution.as_mut() {
+                    Some(existing) => {
+                        ::buffa::MessageView::merge_into_view(existing, sub, __sub_ctx)?
+                    }
+                    None => {
+                        view.resolution = ::buffa::MessageFieldView::set(
+                            <super::super::__buffa::view::AskResolutionView as ::buffa::MessageView>::decode_view_ctx(
+                                sub,
+                                __sub_ctx,
+                            )?,
+                        );
+                    }
+                }
+            }
             5u32 => {
                 ::buffa::encoding::check_wire_type(
                     tag,
@@ -837,6 +868,15 @@ impl<'a> ::buffa::MessageView<'a> for AskRequestView<'a> {
                 .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
             acp_tool_call_json: self.acp_tool_call_json.to_string(),
             acp_schema_json: self.acp_schema_json.to_string(),
+            resolution: match self.resolution.as_option() {
+                Some(v) => {
+                    ::buffa::MessageField::<
+                        super::super::AskResolution,
+                        ::buffa::Inline<super::super::AskResolution>,
+                    >::some(v.to_owned_from_source(__buffa_src)?)
+                }
+                None => ::buffa::MessageField::none(),
+            },
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -895,6 +935,14 @@ impl<'a> ::buffa::ViewEncode<'a> for AskRequestView<'a> {
                 += 1u64
                     + ::buffa::types::string_encoded_len(&self.acp_schema_json) as u64;
         }
+        if self.resolution.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.resolution.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -946,6 +994,14 @@ impl<'a> ::buffa::ViewEncode<'a> for AskRequestView<'a> {
         }
         if !self.acp_schema_json.is_empty() {
             ::buffa::types::put_string_field(11u32, &self.acp_schema_json, buf);
+        }
+        if self.resolution.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                12u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.resolution.write_to(__cache, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1004,6 +1060,11 @@ impl<'__a> ::serde::Serialize for AskRequestView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.acp_schema_json) {
             __map.serialize_entry("acpSchemaJson", self.acp_schema_json)?;
+        }
+        {
+            if let ::core::option::Option::Some(__v) = self.resolution.as_option() {
+                __map.serialize_entry("resolution", __v)?;
+            }
         }
         __map.end()
     }
@@ -1158,6 +1219,15 @@ impl AskRequestOwnedView {
     #[must_use]
     pub fn acp_schema_json(&self) -> &'_ str {
         self.0.reborrow().acp_schema_json
+    }
+    /// Set once resolved (e.g. the reply to a blocking AskHuman)
+    ///
+    /// Field 12: `resolution`
+    #[must_use]
+    pub fn resolution(
+        &self,
+    ) -> &::buffa::MessageFieldView<super::super::__buffa::view::AskResolutionView<'_>> {
+        &self.0.reborrow().resolution
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<AskRequestView<'static>>>

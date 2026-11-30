@@ -108,15 +108,15 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 
 ### CoordinationService (agent + human surface)
 
-| RPC                | Purpose                                                                         |
-| :----------------- | :------------------------------------------------------------------------------ |
-| `AskHuman`         | Post a question (with optional suggested options) to the human inbox.           |
-| `ResolveAsk`       | Answer an ask (human client side).                                              |
-| `ListPendingAsks`  | List unanswered asks.                                                           |
-| `SendMessage`      | Send an inter-session message, optionally cross-cluster, with artifact paths.   |
-| `ListMessages`     | Read recent messages for a session, with a limit.                               |
-| `DelegateTask`     | Spawn a child session (same or remote cluster) with a prompt.                   |
-| `ReportTaskStatus` | Report `progress` / `done` / `blocked` / `failed` with a summary and artifacts. |
+| RPC                | Purpose                                                                                                               |
+| :----------------- | :-------------------------------------------------------------------------------------------------------------------- |
+| `AskHuman`         | Post a question to the human inbox; `blocking` holds the call until `ResolveAsk` and returns `AskRequest.resolution`. |
+| `ResolveAsk`       | Answer an ask (human client side).                                                                                    |
+| `ListPendingAsks`  | List unanswered asks.                                                                                                 |
+| `SendMessage`      | Send an inter-session message, optionally cross-cluster, with artifact paths.                                         |
+| `ListMessages`     | Read recent messages for a session, with a limit.                                                                     |
+| `DelegateTask`     | Spawn a child session (same or remote cluster) with a prompt.                                                         |
+| `ReportTaskStatus` | Report `progress` / `done` / `blocked` / `failed` with a summary and artifacts.                                       |
 
 ### WorkspaceService
 
@@ -187,6 +187,14 @@ HTTP 200 with an error payload.
   at least as new as `latest_event_seq`; any event emitted after that snapshot
   arrives live.
 
+- A cursor **ahead** of `latest_event_seq` (e.g. from another daemon's data dir) is also
+  `out_of_range`.
+- The stream never ends silently: daemon shutdown, an `EventBusActor` restart or a lagging
+  subscriber (more than 4,096 undelivered events) ends it with **`unavailable`**; the client
+  resumes from the highest `seq` it received.
+- Events from different actors are not causally ordered with each other (e.g. a session's
+  `session_upserted{WAITING_ASK}` may precede the matching `ask_created`); each publisher's
+  own events are in order, and a turn's `acp_update`s always precede its `turn_ended`.
 - **Clients dedupe by `seq`.** Reconnect races can deliver an already-seen
   event; apply events idempotently (upsert by ID).
 - `session_ids` filters the stream server-side: empty means all sessions in
@@ -268,21 +276,25 @@ this socket is only a view.
 - **Errors during the session**: `WsServerFrame.error` carries a human-readable
   string; the server then closes (proposed `1011`) unless a more specific
   code applies.
-- **Slow consumers** _(Proposed)_: each connection has a bounded send queue;
+- **Slow consumers**: each connection has a bounded send queue of 1,024 frames;
   if it overflows, the server closes with **`1013`** ("try again later") and
-  the client reconnects with `replay_scrollback = true`. The exact queue
-  depth is not in the spec and must be settled in
-  docs/architecture/actor-supervision.md.
+  the client reconnects with `replay_scrollback = true`.
+- **Token**: an empty `bearer_token` is the OS-authenticated local operator; a scoped
+  agent token must cover exactly this `session_id`. Failures get `auth_ack{ok=false}` then
+  `1008`. ACP sessions are refused the same way (they stream through `WatchEvents`).
+- **Invalid resize** (`cols` or `rows` = 0) is answered with an `error` frame; the socket
+  stays open.
 
 ### Close codes
 
-| Code   | Meaning                                                           |
-| :----- | :---------------------------------------------------------------- |
-| `1000` | Normal: PTY exited and `exited` frame was sent.                   |
-| `1003` | Received a text frame (binary framing is mandatory). _(Proposed)_ |
-| `1008` | Auth missing/late/invalid, or policy violation.                   |
-| `1011` | Server-side failure (PTY backend gone, actor error). _(Proposed)_ |
-| `1013` | Slow consumer / queue overflow (Proposed).                        |
+| Code   | Meaning                                                 |
+| :----- | :------------------------------------------------------ |
+| `1000` | Normal: PTY exited and `exited` frame was sent.         |
+| `1001` | Daemon shutting down, or 30 s without any client frame. |
+| `1003` | Received a text frame (binary framing is mandatory).    |
+| `1008` | Auth missing/late/invalid, or policy violation.         |
+| `1011` | Server-side failure (PTY backend gone, actor error).    |
+| `1013` | Slow consumer / queue overflow.                         |
 
 ### Attach sequence
 
@@ -340,5 +352,3 @@ needs an ADR and is rejected by default.
   terminal-reset sequence so the client grid is coherent? The spec says
   "bounded raw terminal bytes"; a reset marker would be a contract-adjacent
   addition and needs review.
-- Slow-consumer queue depth and the `1013` behavior are Proposed until
-  `PtyIoActor` fan-out is implemented.

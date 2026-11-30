@@ -1,0 +1,1131 @@
+//! `SessionActor`: one agent session's state machine and its **single** agent channel
+//! (docs/architecture/actor-supervision.md, docs/protocols/acp-integration.md).
+//!
+//! - **ACP (primary):** the actor owns an [`AcpSessionHandle`] and a managed ACP pump task
+//!   (the `AcpClientActor` role). The pump forwards `session/update`s and permission requests
+//!   and runs `session/prompt` turns; after a turn returns it drains already-queued updates
+//!   before reporting `turn_ended`, so `WatchEvents` subscribers always see a turn's last
+//!   update before its end. Status is derived from protocol state only:
+//!   `STARTING → IDLE ⇄ RUNNING ⇄ WAITING_ASK`, then `STOPPED` / `FAILED`.
+//! - **PTY (fallback):** a linked [`PtyIoActor`] owns the PTY; status is
+//!   `STARTING → RUNNING → STOPPED / FAILED` driven by its exit code.
+//!
+//! Every status change is persisted to SQLite and published as `session_upserted`; every ACP
+//! update is persisted to `transcript_items` and published as `acp_update`.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use agent_client_protocol::v1::schema::{EnvVariable, McpServer, McpServerStdio};
+use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
+use soramux_core::ids::AskId;
+use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
+use soramux_core::proto::{
+    AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
+    PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded, SendPromptRequest, Session,
+    SessionStatus,
+};
+use soramux_core::runtime::{
+    AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
+};
+use soramux_core::storage::{SessionStore as _, TranscriptStore as _};
+use soramux_runtime::RuntimeError;
+use soramux_runtime::acp::{
+    AcpClientEvent, AcpInitInfo, AcpPermissionDecision, AcpPermissionPrompt, AcpSessionConfig,
+    AcpSessionHandle, forward_stderr,
+};
+use soramux_runtime::host::HostProcess;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+use crate::actors::coordination::CoordinationMsg;
+use crate::actors::pty_io::{PtyIoActor, PtyIoArgs, PtyIoMsg};
+use crate::actors::usage::{AcpUsageSample, UsageScannerMsg};
+use crate::actors::worktree::WorktreeMsg;
+use crate::actors::{is_terminal_status, status_of};
+use crate::context::{SharedCtx, call, call_infallible, now_ms, reply};
+use crate::error::{DaemonError, DaemonResult};
+
+/// Initial PTY size `(cols, rows)`.
+const DEFAULT_PTY_SIZE: (u16, u16) = (120, 40);
+/// Bounded wait for a PTY child to be killed during teardown.
+const PTY_KILL_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Messages accepted by [`SessionActor`].
+#[derive(Debug)]
+pub enum SessionMsg {
+    /// Spawn the agent and open its channel; replies once the session is usable.
+    Start {
+        /// Reply with the session snapshot.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// ACP: start a prompt turn. PTY: write `text` to the terminal.
+    SendPrompt {
+        /// The request.
+        request: SendPromptRequest,
+        /// Accepted (the turn's end arrives as `turn_ended`).
+        reply: RpcReplyPort<DaemonResult<()>>,
+    },
+    /// ACP `session/cancel`.
+    CancelPrompt {
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<()>>,
+    },
+    /// ACP `session/set_mode`.
+    SetMode {
+        /// Mode id.
+        mode_id: String,
+        /// Reply with the updated session.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// Internal: the agent accepted a mode change.
+    ModeApplied {
+        /// Mode id.
+        mode_id: String,
+        /// Original `SetMode` reply port.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// Rebind the session to another account profile and restart its agent.
+    SwitchAccount {
+        /// The new profile.
+        profile: AccountProfile,
+        /// Resume the ACP session (`session/load`) when the agent supports it.
+        auto_resume: bool,
+        /// Reply with the updated session.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// Stop the agent and the session.
+    Stop {
+        /// Kill without a graceful close.
+        force_kill: bool,
+        /// Remove the session's worktree when it is clean.
+        cleanup_worktree: bool,
+        /// Recorded as the stop reason.
+        reason: Option<String>,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<()>>,
+    },
+    /// Current snapshot.
+    Snapshot {
+        /// Reply port.
+        reply: RpcReplyPort<Session>,
+    },
+    /// The session's `PtyIoActor`, if it is a PTY session.
+    PtyChannel {
+        /// Reply port.
+        reply: RpcReplyPort<Option<ActorRef<PtyIoMsg>>>,
+    },
+    /// Answer a pending ACP permission request (routed by `CoordinationActor`).
+    ResolvePermission {
+        /// Ask id.
+        ask_id: String,
+        /// Decision.
+        decision: AcpPermissionDecision,
+    },
+    /// Internal: one event from the ACP connection.
+    Acp {
+        /// Channel generation the event belongs to.
+        generation: u64,
+        /// The event.
+        event: AcpClientEvent,
+    },
+    /// Internal: a prompt turn finished.
+    TurnEnded {
+        /// Channel generation the turn belongs to.
+        generation: u64,
+        /// Turn result.
+        result: Result<PromptTurnEnded, RuntimeError>,
+    },
+    /// Internal: the PTY child exited.
+    PtyExited {
+        /// Exit code (`-1` when killed by a signal).
+        exit_code: i32,
+    },
+}
+
+/// Start-up arguments (prepared and validated by `SessionSupervisor`).
+#[derive(Debug)]
+pub struct SessionArgs {
+    /// Daemon context.
+    pub ctx: SharedCtx,
+    /// Persisted `STARTING` snapshot.
+    pub session: Session,
+    /// Resolved agent argv.
+    pub argv: Vec<String>,
+    /// Account profile.
+    pub profile: AccountProfile,
+    /// Project, if any.
+    pub project: Option<Project>,
+    /// First task text.
+    pub initial_prompt: String,
+    /// Inject the orchestrator prompt template.
+    pub inject_orchestrator_prompt: bool,
+    /// Initial ACP mode.
+    pub mode_id: String,
+}
+
+/// The session actor.
+#[derive(Debug)]
+pub struct SessionActor;
+
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one Channel per session, replaced only on (re)start"
+)]
+enum Channel {
+    None,
+    Acp {
+        handle: Arc<AcpSessionHandle>,
+        prompts: mpsc::UnboundedSender<SendPromptRequest>,
+        process: Option<HostProcess>,
+        _pump: JoinHandle<()>,
+    },
+    Pty {
+        io: ActorRef<PtyIoMsg>,
+    },
+}
+
+/// Actor state.
+pub struct SessionState {
+    ctx: SharedCtx,
+    session: Session,
+    argv: Vec<String>,
+    profile: AccountProfile,
+    project: Option<Project>,
+    initial_prompt: String,
+    inject_orchestrator_prompt: bool,
+    mode_id: String,
+    channel: Channel,
+    /// Bumped whenever the channel is replaced; events from older channels are ignored.
+    generation: u64,
+    pending: HashMap<String, AcpPermissionPrompt>,
+    turn_in_flight: bool,
+    stopping: bool,
+    failure_reason: Option<String>,
+    /// Next ACP transcript index (indices start at 1; `GetTranscript(after_index = 0)` reads all).
+    next_index: u64,
+}
+
+impl std::fmt::Debug for SessionState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionState")
+            .field("session_id", &self.session.session_id)
+            .field("status", &self.session.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One in-flight `session/prompt` turn.
+type Turn = std::pin::Pin<Box<dyn Future<Output = Result<PromptTurnEnded, RuntimeError>> + Send>>;
+
+/// What woke the ACP pump.
+enum Step {
+    Event(Option<AcpClientEvent>),
+    Prompt(Option<SendPromptRequest>),
+    TurnDone(Result<PromptTurnEnded, RuntimeError>),
+}
+
+/// Runs prompt turns and forwards ACP events to the session actor, in order.
+async fn acp_pump(
+    handle: Arc<AcpSessionHandle>,
+    mut events: mpsc::UnboundedReceiver<AcpClientEvent>,
+    mut prompts: mpsc::UnboundedReceiver<SendPromptRequest>,
+    session: ActorRef<SessionMsg>,
+    generation: u64,
+) {
+    let forward = |event| {
+        session
+            .send_message(SessionMsg::Acp { generation, event })
+            .is_ok()
+    };
+    let mut turn: Option<Turn> = None;
+    let mut prompts_open = true;
+    loop {
+        let idle = turn.is_none();
+        let step = {
+            let turn_done = async {
+                match turn.as_mut() {
+                    Some(fut) => fut.await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                event = events.recv() => Step::Event(event),
+                request = prompts.recv(), if prompts_open && idle => Step::Prompt(request),
+                result = turn_done => Step::TurnDone(result),
+            }
+        };
+        match step {
+            Step::Event(Some(event)) => {
+                if !forward(event) {
+                    return;
+                }
+            }
+            Step::Event(None) => return,
+            Step::Prompt(Some(request)) => {
+                let handle = Arc::clone(&handle);
+                turn = Some(Box::pin(async move { handle.prompt(&request).await }));
+            }
+            Step::Prompt(None) => prompts_open = false,
+            Step::TurnDone(result) => {
+                turn = None;
+                // Updates sent before the prompt response are already queued: deliver them first.
+                while let Ok(event) = events.try_recv() {
+                    if !forward(event) {
+                        return;
+                    }
+                }
+                if session
+                    .send_message(SessionMsg::TurnEnded { generation, result })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn permission_kind(kind: &str) -> PermissionOptionKind {
+    match kind {
+        "allow_once" => PermissionOptionKind::PERMISSION_OPTION_KIND_ALLOW_ONCE,
+        "allow_always" => PermissionOptionKind::PERMISSION_OPTION_KIND_ALLOW_ALWAYS,
+        "reject_once" => PermissionOptionKind::PERMISSION_OPTION_KIND_REJECT_ONCE,
+        "reject_always" => PermissionOptionKind::PERMISSION_OPTION_KIND_REJECT_ALWAYS,
+        _ => PermissionOptionKind::PERMISSION_OPTION_KIND_UNSPECIFIED,
+    }
+}
+
+fn permission_question(tool_call_json: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(tool_call_json)
+        .ok()
+        .and_then(|v| v.get("title").and_then(|t| t.as_str()).map(str::to_owned))
+        .map_or_else(
+            || "The agent requests permission to run a tool".to_owned(),
+            |title| format!("Allow the agent to: {title}?"),
+        )
+}
+
+fn init_json(info: &AcpInitInfo) -> String {
+    let parse = |raw: &str| serde_json::from_str::<serde_json::Value>(raw).unwrap_or_default();
+    serde_json::json!({
+        "protocolVersion": info.protocol_version,
+        "agentInfo": {
+            "name": info.agent_name,
+            "version": info.agent_version,
+        },
+        "agentCapabilities": { "loadSession": info.load_session_supported },
+        "authMethods": parse(&info.auth_methods_json),
+        "modes": info.modes_json.as_deref().map(parse),
+        "resumed": info.resumed,
+    })
+    .to_string()
+}
+
+impl SessionState {
+    fn transport(&self) -> AgentTransport {
+        self.session
+            .transport
+            .as_known()
+            .unwrap_or(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
+    }
+
+    fn working_dir(&self) -> PathBuf {
+        PathBuf::from(&self.session.working_dir)
+    }
+
+    /// Updates, persists and publishes the session status.
+    async fn set_status(&mut self, status: SessionStatus) {
+        let now = now_ms();
+        self.session.status = status.into();
+        self.session.updated_unix_ms = now;
+        self.persist_and_publish(is_terminal_status(status).then_some(now))
+            .await;
+    }
+
+    async fn persist_and_publish(&mut self, stopped_unix_ms: Option<i64>) {
+        if let Err(error) = self
+            .ctx
+            .sqlite
+            .upsert_session(
+                &self.session,
+                self.failure_reason.as_deref(),
+                stopped_unix_ms,
+            )
+            .await
+        {
+            tracing::error!(session_id = %self.session.session_id, %error, "failed to persist session");
+        }
+        self.ctx.publish(self.session.clone().into());
+    }
+
+    fn agent_env(&self) -> BTreeMap<String, String> {
+        let provider = self
+            .profile
+            .provider
+            .as_known()
+            .unwrap_or(AgentProvider::AGENT_PROVIDER_CUSTOM);
+        let extra_env: BTreeMap<String, String> = self
+            .profile
+            .extra_env
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let injected = InjectedSessionEnv {
+            socket_path: self.ctx.endpoint.display(),
+            session_token: self.ctx.mint_token(
+                &self.session.session_id,
+                Some(self.session.project_id.as_str()),
+            ),
+            session_id: self.session.session_id.clone(),
+            cluster_id: self.ctx.cluster.cluster_id.clone(),
+        };
+        build_sanitized_env(
+            &AccountEnvSpec {
+                provider,
+                isolated_config_dir: Path::new(&self.profile.isolated_config_dir),
+                extra_env: &extra_env,
+                soramux_env: Some(&injected),
+                is_macos: cfg!(target_os = "macos"),
+            },
+            |key| std::env::var(key).ok(),
+        )
+    }
+
+    /// `soramux mcp` as an ACP stdio MCP server carrying the scoped session env.
+    fn mcp_servers(&self, env: &BTreeMap<String, String>) -> Vec<McpServer> {
+        let Some(command) = &self.ctx.tunables.mcp_command else {
+            return Vec::new();
+        };
+        let vars = [
+            "SORAMUX_SOCKET",
+            "SORAMUX_SESSION_TOKEN",
+            "SORAMUX_SESSION_ID",
+            "SORAMUX_CLUSTER_ID",
+        ]
+        .into_iter()
+        .filter_map(|k| env.get(k).map(|v| EnvVariable::new(k, v.clone())))
+        .collect();
+        vec![McpServer::Stdio(
+            McpServerStdio::new("soramux", command.clone())
+                .args(vec!["mcp".to_owned()])
+                .env(vars),
+        )]
+    }
+
+    /// Spawns the agent and opens its channel. `resume` is a stored ACP session id.
+    async fn start_channel(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        resume: Option<String>,
+    ) -> DaemonResult<()> {
+        let env = self.agent_env();
+        let transport = self.transport();
+        let spec = SpawnSpec {
+            argv: self.argv.clone(),
+            cwd: self.working_dir(),
+            env: env.clone(),
+            transport,
+            pty_size: DEFAULT_PTY_SIZE,
+        };
+        let process = self.ctx.driver.spawn_agent(spec).await?;
+        self.generation += 1;
+        match process {
+            HostProcess::Acp(piped) => self.start_acp(myself, piped, env, resume).await?,
+            HostProcess::Pty(pty) => {
+                let (io, _join) = Actor::spawn_linked(
+                    None,
+                    PtyIoActor,
+                    PtyIoArgs {
+                        ctx: Arc::clone(&self.ctx),
+                        session_id: self.session.session_id.clone(),
+                        pty,
+                        parent: myself.clone(),
+                    },
+                    myself.get_cell(),
+                )
+                .await
+                .map_err(|e| DaemonError::Internal(format!("spawn PtyIoActor: {e}")))?;
+                self.channel = Channel::Pty { io };
+                self.set_status(SessionStatus::SESSION_STATUS_RUNNING).await;
+            }
+            HostProcess::Helper(p) => {
+                self.teardown_process(HostProcess::Helper(p)).await;
+                return Err(DaemonError::Internal(
+                    "driver returned a helper process for an agent".to_owned(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Opens the ACP channel over a freshly spawned agent (`initialize` → `session/new|load`).
+    async fn start_acp(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        mut piped: soramux_runtime::host::PipedProcess,
+        env: BTreeMap<String, String>,
+        resume: Option<String>,
+    ) -> DaemonResult<()> {
+        let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
+            return Err(DaemonError::Internal("agent stdio is not piped".to_owned()));
+        };
+        if let Some(stderr) = piped.stderr.take() {
+            drop(forward_stderr(stderr, self.session.session_id.clone()));
+        }
+        let mut config = AcpSessionConfig::new(
+            self.session.session_id.clone(),
+            self.working_dir(),
+            env.clone(),
+        );
+        config.first_index = self.next_index;
+        config.resume_acp_session_id = resume;
+        config.mcp_servers = self.mcp_servers(&env);
+        env!("CARGO_PKG_VERSION").clone_into(&mut config.client_version);
+        let connected = tokio::time::timeout(
+            self.ctx.tunables.agent_start_timeout,
+            AcpSessionHandle::connect(stdin, stdout, config),
+        )
+        .await;
+        let (handle, info, events) = match connected {
+            Ok(Ok(connected)) => connected,
+            Ok(Err(error)) => {
+                self.teardown_process(HostProcess::Acp(piped)).await;
+                return Err(match error {
+                    RuntimeError::AcpAuthRequired(msg) => DaemonError::precondition(format!(
+                        "the agent requires a login for profile `{}` ({msg}); authenticate in that profile's config dir first",
+                        self.profile.profile_id
+                    )),
+                    other => other.into(),
+                });
+            }
+            Err(_) => {
+                self.teardown_process(HostProcess::Acp(piped)).await;
+                return Err(DaemonError::unavailable(format!(
+                    "ACP handshake did not complete within {:?}",
+                    self.ctx.tunables.agent_start_timeout
+                )));
+            }
+        };
+        self.session.acp_session_id.clone_from(&info.acp_session_id);
+        self.session.current_mode_id = info.current_mode_id.clone().unwrap_or_default();
+        self.session.acp_init_json = init_json(&info);
+        let handle = Arc::new(handle);
+        let (prompts, prompt_rx) = mpsc::unbounded_channel();
+        let pump = tokio::spawn(acp_pump(
+            Arc::clone(&handle),
+            events,
+            prompt_rx,
+            myself.clone(),
+            self.generation,
+        ));
+        self.channel = Channel::Acp {
+            handle: Arc::clone(&handle),
+            prompts,
+            process: Some(HostProcess::Acp(piped)),
+            _pump: pump,
+        };
+        if !self.mode_id.is_empty() && self.mode_id != self.session.current_mode_id {
+            handle.set_mode(&self.mode_id).await?;
+            self.session.current_mode_id.clone_from(&self.mode_id);
+        }
+        self.set_status(SessionStatus::SESSION_STATUS_IDLE).await;
+        Ok(())
+    }
+
+    async fn teardown_process(&self, process: HostProcess) {
+        if let Err(error) = self.ctx.driver.teardown(process).await {
+            tracing::warn!(session_id = %self.session.session_id, %error, "agent teardown failed");
+        }
+    }
+
+    /// Kills the agent process immediately, before the ACP connection is closed.
+    async fn kill_agent(&mut self) {
+        if let Channel::Acp { process, .. } = &mut self.channel
+            && let Some(process) = process.take()
+        {
+            self.teardown_process(process).await;
+        }
+    }
+
+    /// Closes the channel and kills the agent. Pending permission asks are cancelled.
+    async fn teardown_channel(&mut self) {
+        self.generation += 1;
+        self.turn_in_flight = false;
+        self.cancel_pending("session stopped");
+        match std::mem::replace(&mut self.channel, Channel::None) {
+            Channel::None => {}
+            Channel::Acp {
+                handle,
+                prompts,
+                process,
+                ..
+            } => {
+                drop(prompts);
+                handle.shutdown().await;
+                if let Some(process) = process {
+                    self.teardown_process(process).await;
+                }
+            }
+            Channel::Pty { io } => {
+                if let Err(error) =
+                    call_infallible(&io, |r| PtyIoMsg::Kill { reply: r }, Some(PTY_KILL_TIMEOUT))
+                        .await
+                {
+                    tracing::warn!(session_id = %self.session.session_id, %error, "PTY kill failed");
+                }
+                io.stop(None);
+            }
+        }
+    }
+
+    /// Drops pending permission prompts (the agent receives `cancelled`) and records the asks
+    /// as cancelled.
+    fn cancel_pending(&mut self, why: &str) {
+        if self.pending.is_empty() {
+            return;
+        }
+        let coordination = self.ctx.coordination().ok();
+        for (ask_id, prompt) in self.pending.drain() {
+            if let Err(error) = prompt.resolve(AcpPermissionDecision::Cancelled) {
+                tracing::debug!(%ask_id, %error, "permission prompt already gone");
+            }
+            if let Some(coordination) = &coordination {
+                let _ = coordination.send_message(CoordinationMsg::MarkResolved {
+                    ask_id,
+                    cancelled: true,
+                    resolved_by: format!("soramuxd ({why})"),
+                });
+            }
+        }
+    }
+
+    async fn fail(&mut self, reason: String) {
+        tracing::warn!(session_id = %self.session.session_id, %reason, "session failed");
+        self.stopping = true;
+        self.failure_reason = Some(reason);
+        self.teardown_channel().await;
+        self.set_status(SessionStatus::SESSION_STATUS_FAILED).await;
+    }
+
+    fn initial_text(&self) -> Option<String> {
+        let task = self.initial_prompt.trim();
+        if self.inject_orchestrator_prompt {
+            let project_name = self.project.as_ref().map_or("(none)", |p| p.name.as_str());
+            let repo_root = self
+                .project
+                .as_ref()
+                .map_or(self.session.working_dir.as_str(), |p| p.repo_root.as_str());
+            let branch = if self.session.git_branch.is_empty() {
+                "(none)"
+            } else {
+                self.session.git_branch.as_str()
+            };
+            return Some(render_orchestrator_prompt(&OrchestratorPromptContext {
+                session_id: &self.session.session_id,
+                cluster_id: &self.ctx.cluster.cluster_id,
+                project_name,
+                repo_root,
+                worktree_path: &self.session.working_dir,
+                git_branch: branch,
+                parent_session_id: Some(self.session.parent_session_id.as_str())
+                    .filter(|p| !p.is_empty()),
+                task_prompt: if task.is_empty() {
+                    "(await instructions)"
+                } else {
+                    task
+                },
+            }));
+        }
+        (!task.is_empty()).then(|| task.to_owned())
+    }
+
+    async fn send_prompt(&mut self, request: SendPromptRequest) -> DaemonResult<()> {
+        match &self.channel {
+            Channel::None => Err(DaemonError::precondition("session is not running")),
+            Channel::Pty { io } => {
+                if request.text.is_empty() {
+                    return Err(DaemonError::invalid("text is required for PTY sessions"));
+                }
+                io.send_message(PtyIoMsg::Input(request.text.into_bytes()))
+                    .map_err(|_| DaemonError::unavailable("PTY channel is gone"))
+            }
+            Channel::Acp { prompts, .. } => {
+                if self.turn_in_flight {
+                    return Err(DaemonError::precondition(
+                        "a prompt turn is already in progress; cancel it or wait for turn_ended",
+                    ));
+                }
+                if request.text.is_empty()
+                    && request.resource_paths.is_empty()
+                    && request.content_json.is_empty()
+                {
+                    return Err(DaemonError::invalid(
+                        "one of text, resource_paths or content_json is required",
+                    ));
+                }
+                prompts
+                    .send(request)
+                    .map_err(|_| DaemonError::unavailable("ACP channel is gone"))?;
+                self.turn_in_flight = true;
+                self.set_status(SessionStatus::SESSION_STATUS_RUNNING).await;
+                Ok(())
+            }
+        }
+    }
+
+    async fn on_update(&mut self, update: soramux_core::proto::AcpUpdate) {
+        self.next_index = self.next_index.max(update.index.saturating_add(1));
+        if let Err(error) = self.ctx.sqlite.append_transcript(&update).await {
+            tracing::error!(session_id = %self.session.session_id, %error, "failed to persist transcript item");
+        }
+        match update.kind.as_str() {
+            "current_mode_update" => {
+                if let Some(mode) = serde_json::from_str::<serde_json::Value>(&update.update_json)
+                    .ok()
+                    .and_then(|v| {
+                        v.get("currentModeId")
+                            .and_then(|m| m.as_str())
+                            .map(str::to_owned)
+                    })
+                {
+                    self.session.current_mode_id = mode;
+                    self.session.updated_unix_ms = now_ms();
+                    self.persist_and_publish(None).await;
+                }
+            }
+            "usage_update" => self.forward_usage(&update),
+            _ => {}
+        }
+        self.ctx.publish(update.into());
+    }
+
+    fn forward_usage(&self, update: &soramux_core::proto::AcpUpdate) {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&update.update_json) else {
+            return;
+        };
+        let cost = value.get("cost");
+        let usd = cost
+            .filter(|c| {
+                c.get("currency")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|cur| cur.eq_ignore_ascii_case("USD"))
+            })
+            .and_then(|c| c.get("amount").and_then(serde_json::Value::as_f64));
+        let sample = AcpUsageSample {
+            session_id: self.session.session_id.clone(),
+            profile_id: self.session.profile_id.clone(),
+            provider: self
+                .session
+                .provider
+                .as_known()
+                .unwrap_or(AgentProvider::AGENT_PROVIDER_CUSTOM),
+            used_tokens: value
+                .get("used")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0),
+            cumulative_usd: usd,
+            unix_ms: update.unix_ms,
+        };
+        if let Ok(usage) = self.ctx.usage() {
+            let _ = usage.send_message(UsageScannerMsg::AcpUsage(sample));
+        }
+    }
+
+    async fn on_permission(&mut self, prompt: AcpPermissionPrompt) {
+        let ask = AskRequest {
+            ask_id: AskId::new().to_string(),
+            cluster_id: self.ctx.cluster.cluster_id.clone(),
+            session_id: self.session.session_id.clone(),
+            question: permission_question(&prompt.tool_call_json),
+            created_unix_ms: now_ms(),
+            kind: AskKind::ASK_KIND_PERMISSION.into(),
+            options: prompt
+                .options
+                .iter()
+                .map(|o| AskOption {
+                    option_id: o.option_id.clone(),
+                    label: o.name.clone(),
+                    permission_kind: permission_kind(&o.kind).into(),
+                    ..Default::default()
+                })
+                .collect(),
+            acp_tool_call_json: prompt.tool_call_json.clone(),
+            ..Default::default()
+        };
+        match self.ctx.coordination() {
+            Ok(coordination) => {
+                let ask_id = ask.ask_id.clone();
+                if coordination
+                    .send_message(CoordinationMsg::RegisterAsk { ask })
+                    .is_err()
+                {
+                    tracing::warn!("coordination mailbox closed; cancelling permission request");
+                    return;
+                }
+                self.pending.insert(ask_id, prompt);
+                self.set_status(SessionStatus::SESSION_STATUS_WAITING_ASK)
+                    .await;
+            }
+            Err(error) => {
+                // Dropping the prompt answers `cancelled`; never auto-approve (SPEC §6.5).
+                tracing::warn!(%error, "cannot surface permission request; cancelling it");
+            }
+        }
+    }
+
+    fn resolve_permission(&mut self, ask_id: &str, decision: AcpPermissionDecision) -> bool {
+        let Some(prompt) = self.pending.remove(ask_id) else {
+            tracing::debug!(%ask_id, "no pending permission request for ask");
+            return false;
+        };
+        if let Err(error) = prompt.resolve(decision) {
+            tracing::warn!(%ask_id, %error, "agent no longer awaits this permission");
+        }
+        true
+    }
+
+    /// Status after a permission decision or turn end, unless the session is terminal.
+    fn settled_status(&self) -> Option<SessionStatus> {
+        if self.stopping || is_terminal_status(status_of(&self.session)) {
+            return None;
+        }
+        Some(if !self.pending.is_empty() {
+            SessionStatus::SESSION_STATUS_WAITING_ASK
+        } else if self.turn_in_flight {
+            SessionStatus::SESSION_STATUS_RUNNING
+        } else {
+            SessionStatus::SESSION_STATUS_IDLE
+        })
+    }
+
+    async fn on_turn_ended(&mut self, result: Result<PromptTurnEnded, RuntimeError>) {
+        self.turn_in_flight = false;
+        let ended = match result {
+            Ok(ended) => ended,
+            Err(RuntimeError::ConnectionClosed) => PromptTurnEnded {
+                session_id: self.session.session_id.clone(),
+                stop_reason: PromptStopReason::PROMPT_STOP_REASON_ERROR.into(),
+                error_message: "the ACP connection closed during the turn".to_owned(),
+                unix_ms: now_ms(),
+                ..Default::default()
+            },
+            Err(error) => PromptTurnEnded {
+                session_id: self.session.session_id.clone(),
+                stop_reason: PromptStopReason::PROMPT_STOP_REASON_ERROR.into(),
+                error_message: error.to_string(),
+                unix_ms: now_ms(),
+                ..Default::default()
+            },
+        };
+        self.cancel_pending("turn ended");
+        self.ctx.publish(ended.into());
+        if let Some(status) = self.settled_status()
+            && status != status_of(&self.session)
+        {
+            self.set_status(status).await;
+        }
+    }
+
+    async fn stop(
+        &mut self,
+        force_kill: bool,
+        cleanup_worktree: bool,
+        reason: Option<String>,
+    ) -> DaemonResult<()> {
+        self.stopping = true;
+        if force_kill {
+            self.kill_agent().await;
+        }
+        self.teardown_channel().await;
+        if is_terminal_status(status_of(&self.session)) {
+            return Ok(());
+        }
+        if let Some(reason) = reason {
+            self.failure_reason = Some(reason);
+        }
+        self.set_status(SessionStatus::SESSION_STATUS_STOPPED).await;
+        if cleanup_worktree && self.session.is_worktree {
+            let result = match self.ctx.worktrees() {
+                Ok(worktrees) => {
+                    call(
+                        &worktrees,
+                        |r| WorktreeMsg::Remove {
+                            project_id: self.session.project_id.clone(),
+                            path: self.session.working_dir.clone(),
+                            reply: r,
+                        },
+                        None,
+                    )
+                    .await
+                }
+                Err(e) => Err(e),
+            };
+            if let Err(error) = result {
+                tracing::warn!(session_id = %self.session.session_id, %error, "worktree kept after stop");
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Actor for SessionActor {
+    type Msg = SessionMsg;
+    type State = SessionState;
+    type Arguments = SessionArgs;
+
+    fn pre_start(
+        &self,
+        _myself: ActorRef<Self::Msg>,
+        args: SessionArgs,
+    ) -> impl Future<Output = Result<Self::State, ActorProcessingErr>> + Send {
+        std::future::ready(Ok(SessionState {
+            ctx: args.ctx,
+            session: args.session,
+            argv: args.argv,
+            profile: args.profile,
+            project: args.project,
+            initial_prompt: args.initial_prompt,
+            inject_orchestrator_prompt: args.inject_orchestrator_prompt,
+            mode_id: args.mode_id,
+            channel: Channel::None,
+            generation: 0,
+            pending: HashMap::new(),
+            turn_in_flight: false,
+            stopping: false,
+            failure_reason: None,
+            next_index: 1,
+        }))
+    }
+
+    async fn post_stop(
+        &self,
+        _myself: ActorRef<Self::Msg>,
+        state: &mut Self::State,
+    ) -> Result<(), ActorProcessingErr> {
+        // Stopped without `Stop` (e.g. daemon shutdown): never leave an agent running.
+        if !matches!(state.channel, Channel::None) {
+            state.teardown_channel().await;
+        }
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per session message keeps the state machine in one place"
+    )]
+    async fn handle(
+        &self,
+        myself: ActorRef<Self::Msg>,
+        message: Self::Msg,
+        state: &mut Self::State,
+    ) -> Result<(), ActorProcessingErr> {
+        match message {
+            SessionMsg::Start { reply: port } => match state.start_channel(&myself, None).await {
+                Ok(()) => {
+                    if let Some(text) = state.initial_text() {
+                        let request = SendPromptRequest {
+                            session_id: state.session.session_id.clone(),
+                            text: if state.transport() == AgentTransport::AGENT_TRANSPORT_PTY {
+                                format!("{text}\r")
+                            } else {
+                                text
+                            },
+                            ..Default::default()
+                        };
+                        if let Err(error) = state.send_prompt(request).await {
+                            tracing::warn!(session_id = %state.session.session_id, %error, "initial prompt not delivered");
+                        }
+                    }
+                    reply(port, Ok(state.session.clone()));
+                }
+                Err(error) => {
+                    state.fail(format!("agent failed to start: {error}")).await;
+                    reply(port, Err(error));
+                    myself.stop(None);
+                }
+            },
+            SessionMsg::SendPrompt {
+                request,
+                reply: port,
+            } => {
+                let result = state.send_prompt(request).await;
+                reply(port, result);
+            }
+            SessionMsg::CancelPrompt { reply: port } => {
+                let result = match &state.channel {
+                    Channel::Acp { handle, .. } => {
+                        if state.turn_in_flight {
+                            let cancelled = handle.cancel().map_err(DaemonError::from);
+                            state.cancel_pending("turn cancelled");
+                            if cancelled.is_ok()
+                                && status_of(&state.session)
+                                    == SessionStatus::SESSION_STATUS_WAITING_ASK
+                            {
+                                state
+                                    .set_status(SessionStatus::SESSION_STATUS_RUNNING)
+                                    .await;
+                            }
+                            cancelled
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    Channel::Pty { .. } => Err(DaemonError::precondition(
+                        "CancelPrompt is only supported for ACP sessions",
+                    )),
+                    Channel::None => Err(DaemonError::precondition("session is not running")),
+                };
+                reply(port, result);
+            }
+            SessionMsg::SetMode {
+                mode_id,
+                reply: port,
+            } => match &state.channel {
+                Channel::Acp { handle, .. } if !mode_id.is_empty() => {
+                    let handle = Arc::clone(handle);
+                    let me = myself.clone();
+                    tokio::spawn(async move {
+                        match handle.set_mode(&mode_id).await {
+                            Ok(()) => {
+                                if let Err(e) = me.send_message(SessionMsg::ModeApplied {
+                                    mode_id,
+                                    reply: port,
+                                }) {
+                                    tracing::debug!(error = %e, "session stopped during set_mode");
+                                }
+                            }
+                            Err(error) => reply(port, Err(error.into())),
+                        }
+                    });
+                }
+                Channel::Acp { .. } => {
+                    reply(port, Err(DaemonError::invalid("mode_id is required")));
+                }
+                Channel::Pty { .. } => reply(
+                    port,
+                    Err(DaemonError::precondition(
+                        "SetSessionMode is only supported for ACP sessions",
+                    )),
+                ),
+                Channel::None => reply(
+                    port,
+                    Err(DaemonError::precondition("session is not running")),
+                ),
+            },
+            SessionMsg::ModeApplied {
+                mode_id,
+                reply: port,
+            } => {
+                state.session.current_mode_id.clone_from(&mode_id);
+                state.mode_id = mode_id;
+                state.session.updated_unix_ms = now_ms();
+                state.persist_and_publish(None).await;
+                reply(port, Ok(state.session.clone()));
+            }
+            SessionMsg::SwitchAccount {
+                profile,
+                auto_resume,
+                reply: port,
+            } => {
+                if state.turn_in_flight {
+                    reply(
+                        port,
+                        Err(DaemonError::precondition(
+                            "cannot switch accounts while a prompt turn is in progress",
+                        )),
+                    );
+                    return Ok(());
+                }
+                let resume = (auto_resume && !state.session.acp_session_id.is_empty())
+                    .then(|| state.session.acp_session_id.clone());
+                state.teardown_channel().await;
+                state.session.profile_id.clone_from(&profile.profile_id);
+                state.profile = profile;
+                state
+                    .set_status(SessionStatus::SESSION_STATUS_STARTING)
+                    .await;
+                match state.start_channel(&myself, resume).await {
+                    Ok(()) => reply(port, Ok(state.session.clone())),
+                    Err(error) => {
+                        state
+                            .fail(format!("agent failed to restart: {error}"))
+                            .await;
+                        reply(port, Err(error));
+                        myself.stop(None);
+                    }
+                }
+            }
+            SessionMsg::Stop {
+                force_kill,
+                cleanup_worktree,
+                reason,
+                reply: port,
+            } => {
+                let result = state.stop(force_kill, cleanup_worktree, reason).await;
+                reply(port, result);
+                myself.stop(None);
+            }
+            SessionMsg::Snapshot { reply: port } => reply(port, state.session.clone()),
+            SessionMsg::PtyChannel { reply: port } => {
+                let io = match &state.channel {
+                    Channel::Pty { io } => Some(io.clone()),
+                    _ => None,
+                };
+                reply(port, io);
+            }
+            SessionMsg::ResolvePermission { ask_id, decision } => {
+                if state.resolve_permission(&ask_id, decision)
+                    && let Some(status) = state.settled_status()
+                    && status != status_of(&state.session)
+                {
+                    state.set_status(status).await;
+                }
+            }
+            SessionMsg::Acp { generation, event } => {
+                if generation != state.generation {
+                    return Ok(());
+                }
+                match event {
+                    AcpClientEvent::Update(update) => state.on_update(update).await,
+                    AcpClientEvent::PermissionRequested(prompt) => {
+                        state.on_permission(prompt).await;
+                    }
+                    AcpClientEvent::Disconnected { error } => {
+                        if !state.stopping {
+                            let reason = error.map_or_else(
+                                || "the agent exited".to_owned(),
+                                |e| format!("ACP connection failed: {e}"),
+                            );
+                            state.fail(reason).await;
+                            myself.stop(None);
+                        }
+                    }
+                }
+            }
+            SessionMsg::TurnEnded { generation, result } => {
+                if generation == state.generation {
+                    state.on_turn_ended(result).await;
+                }
+            }
+            SessionMsg::PtyExited { exit_code } => {
+                if !state.stopping {
+                    state.stopping = true;
+                    state.channel = Channel::None;
+                    if exit_code == 0 {
+                        state
+                            .set_status(SessionStatus::SESSION_STATUS_STOPPED)
+                            .await;
+                    } else {
+                        state.failure_reason = Some(format!("agent exited with code {exit_code}"));
+                        state.set_status(SessionStatus::SESSION_STATUS_FAILED).await;
+                    }
+                    myself.stop(None);
+                }
+            }
+        }
+        Ok(())
+    }
+}

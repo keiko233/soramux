@@ -1,0 +1,365 @@
+//! `soramuxd` — the headless soramux daemon, as a library so it can be embedded and tested.
+//!
+//! The only crate allowed to wire storage, transport and runtime together
+//! (docs/standards/architecture-ledger.md). It brings up the `ractor` supervision tree
+//! (docs/architecture/actor-supervision.md) and serves the ConnectRPC services plus
+//! `GET /ws/pty` (docs/protocols/connectrpc-and-pty.md) on `axum`, exclusively over the
+//! zero-port local IPC endpoint (UDS / named pipe, docs/SPEC.md §6.1).
+//!
+//! ```rust,no_run
+//! # async fn demo() -> anyhow::Result<()> {
+//! let config = soramux_daemon::DaemonConfig::from_env(None, None)?;
+//! let daemon = soramux_daemon::DaemonHandle::spawn(config).await?;
+//! // ... serve until a signal arrives ...
+//! daemon.shutdown().await?;
+//! # Ok(()) }
+//! ```
+
+mod actors;
+mod context;
+pub mod error;
+mod rpc;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Context as _;
+use ractor::{Actor, ActorRef};
+use soramux_core::ids::ClusterId;
+use soramux_core::proto::ClusterRef;
+use soramux_core::storage::{ClusterRecord, ClusterStore as _};
+use soramux_runtime::host::HostDriver;
+use soramux_storage::{EVENT_RING_CAPACITY, HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
+use soramux_transport::{LocalListener, SessionTokenAuthority, TransportError};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+
+pub use soramux_transport::LocalEndpoint;
+
+use crate::actors::root::{RootMsg, RootSupervisor};
+use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
+use crate::context::{ActorKind, Ctx, SharedCtx, Tunables, call_infallible, now_ms};
+
+/// Daemon configuration.
+#[derive(Debug, Clone)]
+pub struct DaemonConfig {
+    /// Data directory (`soramux.db`, `hot.redb`, `profiles/`, `scratch/`).
+    pub data_dir: PathBuf,
+    /// Local IPC endpoint (UDS path or named pipe name).
+    pub endpoint: LocalEndpoint,
+    /// This cluster's id (`"local"` unless federated).
+    pub cluster_id: String,
+    /// Human-readable cluster name.
+    pub display_name: String,
+    /// Retained events for `WatchEvents(after_seq)` replay.
+    pub event_ring_capacity: u64,
+    /// Lifetime of scoped agent tokens.
+    pub session_token_ttl: Duration,
+    /// Deadline for spawning an agent and completing its ACP handshake.
+    pub agent_start_timeout: Duration,
+    /// `soramux` binary to inject as the `soramux mcp` server into ACP sessions.
+    pub mcp_command: Option<PathBuf>,
+    /// Grace period for each shutdown phase.
+    pub shutdown_grace: Duration,
+}
+
+impl DaemonConfig {
+    /// A configuration with Phase 1 defaults for `data_dir` / `endpoint`.
+    #[must_use]
+    pub fn new(data_dir: impl Into<PathBuf>, endpoint: LocalEndpoint) -> Self {
+        Self {
+            data_dir: data_dir.into(),
+            endpoint,
+            cluster_id: ClusterId::LOCAL.to_owned(),
+            display_name: hostname(),
+            event_ring_capacity: EVENT_RING_CAPACITY,
+            session_token_ttl: Duration::from_hours(12),
+            agent_start_timeout: Duration::from_secs(60),
+            mcp_command: None,
+            shutdown_grace: Duration::from_secs(10),
+        }
+    }
+
+    /// Defaults from the platform: `~/.local/share/soramux` (or the platform equivalent) and
+    /// `$XDG_RUNTIME_DIR/soramux.sock` / `\\.\pipe\soramux-<user>`, unless overridden.
+    ///
+    /// # Errors
+    /// If no home directory or IPC endpoint can be determined.
+    pub fn from_env(
+        data_dir: Option<PathBuf>,
+        endpoint: Option<LocalEndpoint>,
+    ) -> anyhow::Result<Self> {
+        let data_dir = match data_dir {
+            Some(dir) => dir,
+            None => default_data_dir()?,
+        };
+        let endpoint = match endpoint {
+            Some(endpoint) => endpoint,
+            None => soramux_transport::default_endpoint(|k| std::env::var(k).ok())
+                .context("resolving the local IPC endpoint")?,
+        };
+        let mut config = Self::new(data_dir, endpoint);
+        config.mcp_command = sibling_cli();
+        Ok(config)
+    }
+}
+
+/// `~/.local/share/soramux` on Linux (platform data dir elsewhere).
+///
+/// # Errors
+/// If the platform has no home directory.
+pub fn default_data_dir() -> anyhow::Result<PathBuf> {
+    directories::ProjectDirs::from("", "", "soramux")
+        .map(|dirs| dirs.data_dir().to_path_buf())
+        .context("cannot determine the platform data directory (no home directory?)")
+}
+
+/// The `soramux` CLI installed next to this binary, if any (injected as `soramux mcp`).
+fn sibling_cli() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let name = if cfg!(windows) {
+        "soramux.exe"
+    } else {
+        "soramux"
+    };
+    let candidate = exe.parent()?.join(name);
+    candidate.is_file().then_some(candidate)
+}
+
+fn hostname() -> String {
+    ["HOSTNAME", "COMPUTERNAME"]
+        .into_iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_else(|| "localhost".to_owned())
+}
+
+async fn create_private_dir(path: &Path) -> anyhow::Result<()> {
+    tokio::fs::create_dir_all(path)
+        .await
+        .with_context(|| format!("creating data dir `{}`", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+            .await
+            .with_context(|| format!("restricting data dir `{}`", path.display()))?;
+    }
+    Ok(())
+}
+
+/// A running daemon. Drop does not stop it; call [`DaemonHandle::shutdown`].
+#[derive(Debug)]
+pub struct DaemonHandle {
+    ctx: SharedCtx,
+    root: ActorRef<RootMsg>,
+    root_task: JoinHandle<()>,
+    server: JoinHandle<Result<(), TransportError>>,
+    listener_shutdown: CancellationToken,
+}
+
+impl DaemonHandle {
+    /// Opens storage, starts the supervision tree and serves the local IPC endpoint.
+    /// Opens **zero** TCP ports.
+    ///
+    /// # Errors
+    /// If the endpoint is in use, storage cannot be opened, or an actor fails to start.
+    pub async fn spawn(config: DaemonConfig) -> anyhow::Result<Self> {
+        // Bind first: a second daemon must fail before touching shared state.
+        let listener = LocalListener::bind(config.endpoint.clone())
+            .await
+            .with_context(|| format!("binding {}", config.endpoint.display()))?;
+
+        create_private_dir(&config.data_dir).await?;
+        let sqlite = SqliteStore::open(&config.data_dir.join(SQLITE_FILE))
+            .await
+            .context("opening soramux.db")?;
+        let hot_path = config.data_dir.join(HOT_FILE);
+        let capacity = config.event_ring_capacity;
+        let hot =
+            tokio::task::spawn_blocking(move || HotStore::open_with_capacity(&hot_path, capacity))
+                .await
+                .context("opening hot.redb")?
+                .context("opening hot.redb")?;
+
+        let cluster = ClusterRef {
+            cluster_id: ClusterId::parse(&config.cluster_id)?.as_str().to_owned(),
+            display_name: config.display_name.clone(),
+            os: std::env::consts::OS.to_owned(),
+            arch: std::env::consts::ARCH.to_owned(),
+            ..Default::default()
+        };
+        let now = now_ms();
+        let created = sqlite
+            .get_cluster(&cluster.cluster_id)
+            .await?
+            .map_or(now, |c| c.created_unix_ms);
+        sqlite
+            .upsert_cluster(&ClusterRecord {
+                cluster_ref: cluster.clone(),
+                daemon_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+                created_unix_ms: created,
+                updated_unix_ms: now,
+            })
+            .await?;
+
+        let ctx: SharedCtx = Arc::new(Ctx {
+            ns: soramux_core::ids::SessionId::new().to_string(),
+            cluster,
+            data_dir: config.data_dir.clone(),
+            endpoint: config.endpoint.clone(),
+            sqlite,
+            hot,
+            tokens: SessionTokenAuthority::new()?,
+            driver: HostDriver::new(),
+            shutdown: CancellationToken::new(),
+            tunables: Tunables {
+                session_token_ttl: config.session_token_ttl,
+                agent_start_timeout: config.agent_start_timeout,
+                mcp_command: config.mcp_command.clone(),
+                shutdown_grace: config.shutdown_grace,
+            },
+        });
+
+        let recovered = recover_stale_sessions(&ctx).await?;
+        if recovered > 0 {
+            tracing::info!(recovered, "marked sessions from a previous run as stopped");
+        }
+
+        let (root, root_task) = Actor::spawn(
+            Some(ctx.actor_name(ActorKind::Root)),
+            RootSupervisor,
+            Arc::clone(&ctx),
+        )
+        .await
+        .context("starting the supervision tree")?;
+
+        let app = rpc::router(&ctx);
+        let listener_shutdown = CancellationToken::new();
+        let server = tokio::spawn(listener.serve(app, listener_shutdown.clone()));
+        tracing::info!(
+            endpoint = %ctx.endpoint.display(),
+            data_dir = %ctx.data_dir.display(),
+            cluster_id = %ctx.cluster.cluster_id,
+            "soramuxd is serving (zero TCP ports)"
+        );
+        Ok(Self {
+            ctx,
+            root,
+            root_task,
+            server,
+            listener_shutdown,
+        })
+    }
+
+    /// The served local IPC endpoint.
+    #[must_use]
+    pub fn endpoint(&self) -> &LocalEndpoint {
+        &self.ctx.endpoint
+    }
+
+    /// The data directory.
+    #[must_use]
+    pub fn data_dir(&self) -> &Path {
+        &self.ctx.data_dir
+    }
+
+    /// Mints a scoped agent token (`SORAMUX_SESSION_TOKEN`) for `session_id`, as the daemon
+    /// does for every agent it spawns. For operators and tests; never logged.
+    #[must_use]
+    pub fn mint_session_token(&self, session_id: &str, project_id: Option<&str>) -> String {
+        self.ctx.mint_token(session_id, project_id)
+    }
+
+    /// Graceful shutdown (docs/architecture/actor-supervision.md#shutdown-ordering):
+    /// stop the listener and live streams, stop every session (agents are killed), stop the
+    /// root actors in order, then checkpoint the SQLite WAL and close the stores.
+    ///
+    /// # Errors
+    /// If the listener failed or the SQLite checkpoint failed.
+    pub async fn shutdown(self) -> anyhow::Result<()> {
+        let grace = self.ctx.tunables.shutdown_grace;
+        tracing::info!("soramuxd shutting down");
+
+        // 1. Stop accepting RPCs; end WatchEvents / /ws/pty / blocking asks so connections drain.
+        self.listener_shutdown.cancel();
+        self.ctx.shutdown.cancel();
+        let served = match tokio::time::timeout(grace * 2, self.server).await {
+            Ok(Ok(result)) => result.context("local IPC listener"),
+            Ok(Err(join)) => Err(anyhow::anyhow!("listener task failed: {join}")),
+            Err(_) => Err(anyhow::anyhow!(
+                "listener did not drain within {:?}",
+                grace * 2
+            )),
+        };
+
+        // 2–3. Reject new sessions and stop every session with its agent channel.
+        if let Ok(sessions) = self.ctx.sessions()
+            && let Err(error) = call_infallible(
+                &sessions,
+                |r| SessionSupervisorMsg::ShutdownAll { reply: r },
+                Some(grace * 3),
+            )
+            .await
+        {
+            tracing::warn!(%error, "sessions did not stop cleanly");
+        }
+
+        // 4–8. Stop the root children in order, then the root.
+        if let Err(error) = call_infallible(
+            &self.root,
+            |r| RootMsg::Shutdown { reply: r },
+            Some(grace * 8),
+        )
+        .await
+        {
+            tracing::warn!(%error, "root supervisor did not stop cleanly");
+            self.root.stop(None);
+        }
+        if tokio::time::timeout(grace, self.root_task).await.is_err() {
+            tracing::warn!("root supervisor task did not finish in time");
+        }
+
+        // Never skip the WAL checkpoint; redb commits are already durable per write.
+        self.ctx
+            .sqlite
+            .close()
+            .await
+            .context("checkpointing soramux.db")?;
+        tracing::info!("soramuxd stopped");
+        served
+    }
+}
+
+/// Runs the daemon until Ctrl-C / SIGTERM, then shuts down gracefully.
+///
+/// # Errors
+/// Start-up or shutdown failures.
+pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
+    let daemon = DaemonHandle::spawn(config).await?;
+    wait_for_signal().await;
+    daemon.shutdown().await
+}
+
+async fn wait_for_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "cannot install SIGTERM handler; waiting for Ctrl-C only");
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}

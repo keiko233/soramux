@@ -9,20 +9,51 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[lib]
+name = "soramux_daemon"
+path = "src/lib.rs"
+
 [[bin]]
 name = "soramuxd"
 path = "src/main.rs"
 
 [dependencies]
 soramux-core.workspace = true
-soramux-transport.workspace = true
+soramux-proto = { workspace = true, features = ["connect"] }
 soramux-storage.workspace = true
+soramux-transport.workspace = true
 soramux-runtime.workspace = true
+agent-client-protocol.workspace = true
 anyhow.workspace = true
+axum.workspace = true
+buffa.workspace = true
 clap.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal"] }
+connectrpc = { workspace = true, features = ["axum", "json"] }
+directories.workspace = true
+futures.workspace = true
+http.workspace = true
+jiff.workspace = true
+mimalloc.workspace = true
+ractor.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs"] }
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-std", "net"] }
+tokio-tungstenite.workspace = true
+tokio-util = { workspace = true, features = ["compat"] }
+
+[[test]]
+# Re-executes its own binary as a mock ACP agent, so it needs a custom `main`.
+name = "acp_daemon_e2e"
+path = "tests/acp_daemon_e2e.rs"
+harness = false
 
 [lints]
 workspace = true
