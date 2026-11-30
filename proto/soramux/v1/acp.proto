@@ -1,0 +1,41 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// ACP passthrough envelopes. soramux deliberately does NOT re-model the Agent
+// Client Protocol schema: transcript items carry the verbatim ACP JSON so every
+// client renders them with the official ACP SDK types
+// (`agent-client-protocol` crate, `@agentclientprotocol/sdk`).
+// See docs/protocols/acp-integration.md and docs/adr/0006-acp-native-agent-integration.md.
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+// One ACP `session/update` notification relayed by soramuxd.
+message AcpUpdate {
+  string session_id = 1; // soramux session id
+  uint64 index = 2; // Per-session monotonic transcript index
+  string kind = 3; // ACP `sessionUpdate` discriminator, e.g. "agent_message_chunk", "tool_call", "plan"
+  string update_json = 4; // Verbatim ACP `params.update` object
+  uint32 acp_protocol_version = 5; // Negotiated ACP protocol version (currently 1)
+  int64 unix_ms = 6;
+}
+
+// Mirrors ACP `StopReason`, plus ERROR for transport/agent failures.
+enum PromptStopReason {
+  PROMPT_STOP_REASON_UNSPECIFIED = 0;
+  PROMPT_STOP_REASON_END_TURN = 1;
+  PROMPT_STOP_REASON_MAX_TOKENS = 2;
+  PROMPT_STOP_REASON_MAX_TURN_REQUESTS = 3;
+  PROMPT_STOP_REASON_REFUSAL = 4;
+  PROMPT_STOP_REASON_CANCELLED = 5;
+  PROMPT_STOP_REASON_ERROR = 6;
+}
+
+// Emitted when an ACP `session/prompt` request completes.
+message PromptTurnEnded {
+  string session_id = 1;
+  PromptStopReason stop_reason = 2;
+  string error_message = 3;
+  int64 unix_ms = 4;
+}

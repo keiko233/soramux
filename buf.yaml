@@ -1,0 +1,18 @@
+# Protobuf lint & breaking-change rules. Run via `pnpm proto:lint` / `pnpm proto:breaking`.
+# See docs/protocols/connectrpc-and-pty.md and docs/adr/0005-proto-codegen-pipeline.md.
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  except:
+    # The canonical v1 contract (docs/SPEC.md §5) deliberately shares `Empty`
+    # and domain messages (e.g. `Session`, `AskRequest`, `QuotaSnapshot`) as
+    # RPC inputs/outputs. Changing that is a contract change and needs an ADR.
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+    - RPC_REQUEST_RESPONSE_UNIQUE
+breaking:
+  use:
+    - FILE

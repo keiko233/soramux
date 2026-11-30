@@ -1,0 +1,143 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// SessionService: session lifecycle and the WatchEvents server stream.
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+import "soramux/v1/account.proto";
+import "soramux/v1/acp.proto";
+import "soramux/v1/common.proto";
+import "soramux/v1/coordination.proto";
+
+service SessionService {
+  rpc CreateSession(CreateSessionRequest) returns (Session);
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  rpc GetSession(GetSessionRequest) returns (Session);
+  rpc StopSession(StopSessionRequest) returns (Empty);
+  rpc SendPrompt(SendPromptRequest) returns (Empty);
+  rpc SwitchSessionAccount(SwitchSessionAccountRequest) returns (Session);
+
+  // ACP-backed controls (FAILED_PRECONDITION for PTY sessions)
+  rpc CancelPrompt(CancelPromptRequest) returns (Empty); // ACP `session/cancel`
+  rpc SetSessionMode(SetSessionModeRequest) returns (Session); // ACP `session/set_mode`
+  rpc GetTranscript(GetTranscriptRequest) returns (GetTranscriptResponse);
+
+  // ConnectRPC Server Streaming: replaces SSE with cursor-resumable typed events
+  rpc WatchEvents(WatchEventsRequest) returns (stream DaemonEvent);
+}
+
+message Session {
+  string session_id = 1;
+  string cluster_id = 2;
+  string title = 3;
+  AgentProvider provider = 4;
+  string profile_id = 5;
+  RuntimeKind runtime_kind = 6;
+  string container_id = 7; // Non-empty when running in Podman/Docker/AppleContainer
+  string project_id = 8;
+  string working_dir = 9; // <repo_root>/.worktree/<slug> or <repo_root>
+  string git_branch = 10;
+  bool is_worktree = 11;
+  SessionStatus status = 12;
+  string parent_session_id = 13;
+  int64 created_unix_ms = 14;
+  int64 updated_unix_ms = 15;
+  AgentTransport transport = 16; // Resolved transport (never UNSPECIFIED once created)
+  string acp_session_id = 17; // ACP `sessionId` assigned by the agent; empty for PTY
+  string current_mode_id = 18; // ACP current mode id (e.g. "default", "plan")
+  string acp_init_json = 19; // Verbatim ACP InitializeResponse (agentInfo, agentCapabilities, modes)
+}
+
+message CreateSessionRequest {
+  string title = 1;
+  AgentProvider provider = 2;
+  string profile_id = 3;
+  RuntimeKind runtime_kind = 4; // Defaults to project/daemon default (HOST or PODMAN)
+  string container_image = 5; // Optional OCI image override
+  string project_id = 6;
+  bool create_worktree = 7; // Creates under <repo_root>/.worktree/<slug>
+  string branch_name = 8;
+  string initial_prompt = 9;
+  string custom_command = 10;
+  string parent_session_id = 11;
+  bool inject_orchestrator_prompt = 12;
+  AgentTransport transport = 13; // UNSPECIFIED = ACP when available, else PTY
+  string mode_id = 14; // Optional initial ACP mode
+}
+
+message ListSessionsRequest {
+  bool include_stopped = 1;
+}
+
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+}
+
+message GetSessionRequest {
+  string session_id = 1;
+}
+
+message StopSessionRequest {
+  string session_id = 1;
+  bool force_kill = 2;
+  bool cleanup_worktree = 3;
+}
+
+message SendPromptRequest {
+  string session_id = 1;
+  string text = 2; // ACP: text content block; PTY: written to stdin
+  repeated string resource_paths = 3; // ACP only: resource_link blocks, relative to working_dir
+  string content_json = 4; // ACP only: verbatim ContentBlock[] JSON; overrides text/resource_paths
+}
+
+message CancelPromptRequest {
+  string session_id = 1;
+}
+
+message SetSessionModeRequest {
+  string session_id = 1;
+  string mode_id = 2;
+}
+
+message GetTranscriptRequest {
+  string session_id = 1;
+  uint64 after_index = 2; // 0 = from the beginning
+  uint32 limit = 3; // Server caps at 1000
+}
+
+message GetTranscriptResponse {
+  repeated AcpUpdate updates = 1;
+  uint64 next_index = 2;
+  bool has_more = 3;
+}
+
+message SwitchSessionAccountRequest {
+  string session_id = 1;
+  string new_profile_id = 2;
+  bool auto_resume = 3;
+}
+
+message WatchEventsRequest {
+  uint64 after_seq = 1; // 0 = live only; >0 = replay missed events from redb
+  repeated string session_ids = 2;
+}
+
+message DaemonEvent {
+  uint64 seq = 1;
+  string cluster_id = 2;
+  int64 unix_ms = 3;
+  oneof payload {
+    Session session_upserted = 10;
+    string session_removed_id = 11;
+    AskRequest ask_created = 12;
+    AskResolution ask_resolved = 13;
+    AgentMessage message_posted = 14;
+    QuotaSnapshot quota_updated = 15;
+    TaskReport task_reported = 16;
+    AcpUpdate acp_update = 17;
+    PromptTurnEnded turn_ended = 18;
+  }
+}

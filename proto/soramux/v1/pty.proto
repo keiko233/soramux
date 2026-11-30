@@ -1,0 +1,47 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Binary WebSocket PTY frames on GET /ws/pty?session_id=<id>&cluster_id=<id>.
+// These messages are NOT a ConnectRPC service; see docs/protocols/connectrpc-and-pty.md.
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+message WsClientFrame {
+  oneof payload {
+    AuthHandshake auth = 1;
+    bytes stdin_data = 2;
+    PtyResize resize = 3;
+    uint64 ping_nonce = 4;
+  }
+}
+
+message WsServerFrame {
+  oneof payload {
+    AuthAck auth_ack = 1;
+    bytes stdout_data = 2;
+    PtyExit exited = 3;
+    uint64 pong_nonce = 4;
+    string error = 5;
+  }
+}
+
+message AuthHandshake {
+  string bearer_token = 1;
+  bool replay_scrollback = 2;
+}
+
+message AuthAck {
+  bool ok = 1;
+  string message = 2;
+}
+
+message PtyResize {
+  uint32 cols = 1;
+  uint32 rows = 2;
+}
+
+message PtyExit {
+  int32 exit_code = 1;
+}

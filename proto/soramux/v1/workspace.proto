@@ -1,0 +1,127 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// WorkspaceService: project/worktree management, file explorer, git diff, gh PR/CI.
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+import "soramux/v1/common.proto";
+
+service WorkspaceService {
+  // Project & Worktree Management (Analyzer & Prune are primarily Agent CLI/MCP tools)
+  rpc RegisterProject(RegisterProjectRequest) returns (Project);
+  rpc ListProjects(Empty) returns (ListProjectsResponse);
+  rpc AnalyzeWorktrees(AnalyzeWorktreesRequest) returns (AnalyzeWorktreesResponse);
+  rpc PruneWorktrees(PruneWorktreesRequest) returns (PruneWorktreesResponse);
+
+  // Read-Only File Explorer & Git/PR Inspection
+  rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
+  rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
+  rpc GetGitDiff(GetGitDiffRequest) returns (GetGitDiffResponse);
+  rpc GetPrStatus(GetPrStatusRequest) returns (GetPrStatusResponse);
+}
+
+message Project {
+  string project_id = 1;
+  string cluster_id = 2;
+  string name = 3;
+  string repo_root = 4; // Canonical path; worktrees live in <repo_root>/.worktree/
+  RuntimeKind default_runtime = 5;
+  bool share_rust_build_cache = 6; // Enables sccache / shared target cache
+}
+
+message RegisterProjectRequest {
+  string name = 1;
+  string repo_root = 2;
+  RuntimeKind default_runtime = 3;
+  bool share_rust_build_cache = 4;
+}
+
+message ListProjectsResponse {
+  repeated Project projects = 1;
+}
+
+message WorktreeInfo {
+  string path = 1; // <repo_root>/.worktree/<slug>
+  string branch = 2;
+  string bound_session_id = 3; // Empty if orphaned
+  uint64 disk_bytes = 4;
+  bool is_dirty = 5;
+  uint32 unmerged_commits = 6;
+}
+
+message AnalyzeWorktreesRequest {
+  string project_id = 1;
+}
+
+message AnalyzeWorktreesResponse {
+  repeated WorktreeInfo worktrees = 1;
+  uint64 total_disk_bytes = 2;
+  uint32 orphaned_count = 3;
+}
+
+message PruneWorktreesRequest {
+  string project_id = 1;
+  bool dry_run = 2;
+  bool include_dirty = 3; // Default false for safety
+}
+
+message PruneWorktreesResponse {
+  repeated string removed_paths = 1;
+  uint64 reclaimed_bytes = 2;
+}
+
+message ListDirectoryRequest {
+  string session_id = 1;
+  string relative_path = 2;
+}
+
+message DirEntry {
+  string name = 1;
+  bool is_dir = 2;
+  uint64 size_bytes = 3;
+  int64 modified_unix_ms = 4;
+}
+
+message ListDirectoryResponse {
+  repeated DirEntry entries = 1;
+}
+
+message ReadFileRequest {
+  string session_id = 1;
+  string relative_path = 2;
+  uint32 max_bytes = 3;
+}
+
+message ReadFileResponse {
+  bytes content = 1;
+  bool truncated = 2;
+  bool is_binary = 3;
+}
+
+message GetGitDiffRequest {
+  string session_id = 1;
+  bool staged = 2;
+}
+
+message GetGitDiffResponse {
+  string unified_diff = 1;
+  uint32 files_changed = 2;
+  uint32 insertions = 3;
+  uint32 deletions = 4;
+}
+
+message GetPrStatusRequest {
+  string session_id = 1;
+}
+
+message GetPrStatusResponse {
+  bool has_pr = 1;
+  uint32 pr_number = 2;
+  string title = 3;
+  string url = 4;
+  string state = 5;
+  string ci_status = 6;
+}

@@ -1,0 +1,71 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// ClusterService: daemon info, peers, pairing, health.
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+import "soramux/v1/common.proto";
+
+service ClusterService {
+  rpc GetClusterInfo(Empty) returns (ClusterInfoResponse);
+  rpc ListPeers(Empty) returns (ListPeersResponse);
+  rpc RegisterPeer(RegisterPeerRequest) returns (PeerNode);
+  rpc RemovePeer(RemovePeerRequest) returns (Empty);
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message ClusterInfoResponse {
+  ClusterRef self = 1;
+  string daemon_version = 2;
+  uint64 latest_event_seq = 3;
+  uint32 active_sessions = 4;
+  repeated AgentProvider detected_providers = 5;
+  repeated RuntimeKind available_runtimes = 6;
+  repeated DetectedAgent detected_agents = 7;
+}
+
+// An agent CLI found on this cluster and how it can be driven.
+message DetectedAgent {
+  AgentProvider provider = 1;
+  bool acp_available = 2; // An ACP entrypoint was resolved (native flag or adapter)
+  bool pty_available = 3; // The interactive TUI binary was found
+  string acp_command = 4; // e.g. "gemini --acp", "opencode acp", "claude-agent-acp"
+  string version = 5;
+}
+
+message PeerNode {
+  ClusterRef ref = 1;
+  string endpoint_url = 2;
+  string ed25519_pubkey = 3;
+  bool online = 4;
+  int64 last_seen_unix_ms = 5;
+  uint32 rtt_ms = 6;
+}
+
+message ListPeersResponse {
+  ClusterRef self = 1;
+  repeated PeerNode peers = 2;
+}
+
+message RegisterPeerRequest {
+  string alias = 1;
+  string endpoint_url = 2;
+  string ed25519_pubkey = 3;
+  string auth_token = 4;
+}
+
+message RemovePeerRequest {
+  string cluster_id = 1;
+}
+
+message PingRequest {
+  int64 client_unix_ms = 1;
+}
+
+message PingResponse {
+  int64 server_unix_ms = 1;
+  string cluster_id = 2;
+}

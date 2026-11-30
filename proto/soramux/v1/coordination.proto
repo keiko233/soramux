@@ -1,0 +1,148 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// CoordinationService: AskHuman, SendMessage, DelegateTask (called by the injected `soramux` CLI and `soramux mcp`).
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+import "soramux/v1/common.proto";
+
+service CoordinationService {
+  rpc AskHuman(AskHumanRequest) returns (AskRequest);
+  rpc ResolveAsk(ResolveAskRequest) returns (AskResolution);
+  rpc ListPendingAsks(Empty) returns (ListPendingAsksResponse);
+
+  rpc SendMessage(SendMessageRequest) returns (AgentMessage);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+
+  rpc DelegateTask(DelegateTaskRequest) returns (DelegateTaskResponse);
+  rpc ReportTaskStatus(ReportTaskStatusRequest) returns (TaskReport);
+}
+
+message AskHumanRequest {
+  string session_id = 1;
+  string question = 2;
+  repeated string suggested_options = 3;
+  bool blocking = 4;
+}
+
+// Where an Ask came from. Every human-in-the-loop prompt (agent questions AND
+// ACP permission / elicitation requests) lands in the same "Needs Attention" inbox.
+enum AskKind {
+  ASK_KIND_UNSPECIFIED = 0;
+  ASK_KIND_QUESTION = 1; // Free-form question via `soramux ask` / MCP `soramux_ask_human`
+  ASK_KIND_PERMISSION = 2; // ACP `session/request_permission`
+  ASK_KIND_ELICITATION = 3; // ACP `elicitation/create` (structured form input)
+}
+
+// Mirrors ACP `PermissionOptionKind`.
+enum PermissionOptionKind {
+  PERMISSION_OPTION_KIND_UNSPECIFIED = 0;
+  PERMISSION_OPTION_KIND_ALLOW_ONCE = 1;
+  PERMISSION_OPTION_KIND_ALLOW_ALWAYS = 2;
+  PERMISSION_OPTION_KIND_REJECT_ONCE = 3;
+  PERMISSION_OPTION_KIND_REJECT_ALWAYS = 4;
+}
+
+message AskOption {
+  string option_id = 1; // ACP `optionId` for permission asks
+  string label = 2;
+  PermissionOptionKind permission_kind = 3;
+}
+
+message AskRequest {
+  string ask_id = 1;
+  string cluster_id = 2;
+  string session_id = 3;
+  string question = 4;
+  repeated string suggested_options = 5;
+  int64 created_unix_ms = 6;
+  bool resolved = 7;
+  AskKind kind = 8;
+  repeated AskOption options = 9; // Set for PERMISSION asks
+  string acp_tool_call_json = 10; // Verbatim ACP ToolCallUpdate the permission refers to
+  string acp_schema_json = 11; // Verbatim ACP elicitation schema for ELICITATION asks
+}
+
+message ResolveAskRequest {
+  string ask_id = 1;
+  string answer = 2; // Free text, or JSON object for ELICITATION asks
+  string resolved_by_client = 3;
+  string selected_option_id = 4; // Required for PERMISSION asks
+  bool cancelled = 5; // Dismiss; ACP receives `cancelled` outcome
+}
+
+message AskResolution {
+  string ask_id = 1;
+  string answer = 2;
+  int64 resolved_unix_ms = 3;
+  string selected_option_id = 4;
+  bool cancelled = 5;
+}
+
+message ListPendingAsksResponse {
+  repeated AskRequest asks = 1;
+}
+
+message SendMessageRequest {
+  string from_session_id = 1;
+  string to_session_id = 2;
+  string to_cluster_id = 3;
+  string body = 4;
+  repeated string artifact_paths = 5;
+}
+
+message AgentMessage {
+  string message_id = 1;
+  string from_cluster_id = 2;
+  string from_session_id = 3;
+  string to_cluster_id = 4;
+  string to_session_id = 5;
+  string body = 6;
+  repeated string artifact_paths = 7;
+  int64 unix_ms = 8;
+}
+
+message ListMessagesRequest {
+  string session_id = 1;
+  uint32 limit = 2;
+}
+
+message ListMessagesResponse {
+  repeated AgentMessage messages = 1;
+}
+
+message DelegateTaskRequest {
+  string parent_session_id = 1;
+  string target_cluster_id = 2;
+  AgentProvider provider = 3;
+  string profile_id = 4;
+  RuntimeKind runtime_kind = 5;
+  string project_id = 6;
+  string prompt = 7;
+  bool create_worktree = 8;
+}
+
+message DelegateTaskResponse {
+  string child_session_id = 1;
+  string target_cluster_id = 2;
+}
+
+message ReportTaskStatusRequest {
+  string session_id = 1;
+  string state = 2; // "progress", "done", "blocked", "failed"
+  string summary = 3;
+  repeated string artifact_paths = 4;
+}
+
+message TaskReport {
+  string report_id = 1;
+  string cluster_id = 2;
+  string session_id = 3;
+  string state = 4;
+  string summary = 5;
+  repeated string artifact_paths = 6;
+  int64 unix_ms = 7;
+}

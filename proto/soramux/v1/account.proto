@@ -1,0 +1,102 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// AccountService: account profiles, quota snapshots, token usage.
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+import "soramux/v1/common.proto";
+
+service AccountService {
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  rpc CreateAccountProfile(CreateAccountProfileRequest) returns (AccountProfile);
+  rpc DeleteAccountProfile(DeleteAccountProfileRequest) returns (Empty);
+  rpc GetQuotaSnapshots(GetQuotaSnapshotsRequest) returns (GetQuotaSnapshotsResponse);
+  rpc RefreshQuota(RefreshQuotaRequest) returns (QuotaSnapshot);
+  rpc GetUsageSummary(GetUsageSummaryRequest) returns (UsageSummaryResponse);
+}
+
+message AccountProfile {
+  string profile_id = 1;
+  string cluster_id = 2;
+  string name = 3; // e.g. "claude-work", "claude-personal"
+  AgentProvider provider = 4;
+  string isolated_config_dir = 5; // Mounted as volume in container mode or env-injected on host
+  map<string, string> extra_env = 6;
+  bool auth_ready = 7;
+  int64 created_unix_ms = 8;
+}
+
+message ListAccountsRequest {
+  AgentProvider provider_filter = 1;
+}
+
+message ListAccountsResponse {
+  repeated AccountProfile accounts = 1;
+}
+
+message CreateAccountProfileRequest {
+  string name = 1;
+  AgentProvider provider = 2;
+  map<string, string> extra_env = 3;
+}
+
+message DeleteAccountProfileRequest {
+  string profile_id = 1;
+  bool wipe_config_dir = 2;
+}
+
+message QuotaWindow {
+  string window_name = 1; // "5h_session", "weekly", "monthly"
+  double used_percent = 2; // 0.0 .. 100.0
+  int64 resets_at_unix_ms = 3;
+}
+
+message QuotaSnapshot {
+  string profile_id = 1;
+  string cluster_id = 2;
+  AgentProvider provider = 3;
+  repeated QuotaWindow windows = 4;
+  int64 fetched_unix_ms = 5;
+  string source = 6; // "statusline_hook", "oauth_cached", "cli_probe"
+  bool rate_limited = 7;
+  string error_message = 8;
+}
+
+message GetQuotaSnapshotsRequest {
+  repeated string profile_ids = 1;
+}
+
+message GetQuotaSnapshotsResponse {
+  repeated QuotaSnapshot snapshots = 1;
+}
+
+message RefreshQuotaRequest {
+  string profile_id = 1;
+  bool force = 2; // Hard floor >= 60s; default cache TTL 300s to avoid 429
+}
+
+message GetUsageSummaryRequest {
+  int64 from_unix_ms = 1;
+  int64 to_unix_ms = 2;
+  string profile_id = 3;
+}
+
+message ModelUsageRow {
+  AgentProvider provider = 1;
+  string profile_id = 2;
+  string model = 3;
+  uint64 input_tokens = 4;
+  uint64 output_tokens = 5;
+  uint64 cache_read_tokens = 6;
+  uint64 cache_write_tokens = 7;
+  double estimated_api_usd = 8;
+}
+
+message UsageSummaryResponse {
+  repeated ModelUsageRow rows = 1;
+  double total_estimated_api_usd = 2;
+  double avg_cache_hit_ratio = 3;
+}

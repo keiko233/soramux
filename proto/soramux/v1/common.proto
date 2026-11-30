@@ -1,0 +1,59 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Shared primitives: ClusterRef, AgentProvider, AgentTransport, RuntimeKind, SessionStatus.
+// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+
+syntax = "proto3";
+package soramux.v1;
+
+message Empty {}
+
+message ClusterRef {
+  string cluster_id = 1; // "local" or Ed25519 fingerprint / alias
+  string display_name = 2;
+  string os = 3; // "linux", "windows", "macos"
+  string arch = 4; // "x86_64", "aarch64"
+}
+
+enum AgentProvider {
+  AGENT_PROVIDER_UNSPECIFIED = 0;
+  AGENT_PROVIDER_CLAUDE_CODE = 1;
+  AGENT_PROVIDER_CODEX = 2;
+  AGENT_PROVIDER_GEMINI_CLI = 3;
+  AGENT_PROVIDER_OPENCODE = 4;
+  AGENT_PROVIDER_CURSOR = 5;
+  AGENT_PROVIDER_CUSTOM = 99; // User-defined command (ACP agent or plain TUI)
+}
+
+// How soramuxd drives an agent process. ACP is the default whenever the provider
+// has an ACP entrypoint. See docs/protocols/acp-integration.md and ADR 0006.
+enum AgentTransport {
+  AGENT_TRANSPORT_UNSPECIFIED = 0; // Resolve from the provider registry: ACP if available, else PTY
+  AGENT_TRANSPORT_ACP = 1; // Agent Client Protocol (JSON-RPC 2.0 over stdio); soramuxd is the ACP client
+  AGENT_TRANSPORT_PTY = 2; // Raw interactive TUI inside a PTY (fallback for non-ACP agents)
+}
+
+enum RuntimeKind {
+  RUNTIME_KIND_UNSPECIFIED = 0;
+  RUNTIME_KIND_HOST = 1; // Bare-metal host process + env isolation
+  RUNTIME_KIND_PODMAN = 2; // Rootless Podman via bollard
+  RUNTIME_KIND_DOCKER = 3; // Docker Engine via bollard
+  RUNTIME_KIND_APPLE_CONTAINER = 4; // macOS 26+ native microVM container
+  RUNTIME_KIND_WSL = 5; // Windows WSL2 / wslc
+  RUNTIME_KIND_WIN_SANDBOX = 6; // Windows Sandbox
+  RUNTIME_KIND_KUBERNETES = 7; // Reserved for future K8s PodDriver
+}
+
+enum SessionStatus {
+  SESSION_STATUS_UNSPECIFIED = 0;
+  SESSION_STATUS_STARTING = 1;
+  SESSION_STATUS_RUNNING = 2;
+  SESSION_STATUS_WAITING_ASK = 3;
+  SESSION_STATUS_RATE_LIMITED = 4;
+  SESSION_STATUS_PAUSED = 5;
+  SESSION_STATUS_COMPLETED = 6;
+  SESSION_STATUS_FAILED = 7;
+  SESSION_STATUS_STOPPED = 8;
+  SESSION_STATUS_IDLE = 9; // ACP: agent connected, no prompt turn in flight
+}
