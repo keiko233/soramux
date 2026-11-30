@@ -30,17 +30,17 @@ flowchart TD
     cli --> sdk
 ```
 
-| Crate | May depend on (internal) |
-| :--- | :--- |
-| `soramux-proto` | — |
-| `soramux-core` | `soramux-proto` (default features **off**: messages only, no ConnectRPC) |
-| `soramux-storage` | `soramux-core`, `soramux-proto` |
-| `soramux-transport` | `soramux-core`, `soramux-proto` |
-| `soramux-runtime` | `soramux-core`, `soramux-proto` |
-| `soramux-sdk` | `soramux-core`, `soramux-proto`, `soramux-transport` (client-side connectors) |
-| `soramux-daemon` | `soramux-core`, `soramux-proto`, `soramux-storage`, `soramux-transport`, `soramux-runtime` |
-| `soramux-cli` | `soramux-core`, `soramux-proto`, `soramux-sdk` |
-| `xtask` | — |
+| Crate               | May depend on (internal)                                                                   |
+| :------------------ | :----------------------------------------------------------------------------------------- |
+| `soramux-proto`     | —                                                                                          |
+| `soramux-core`      | `soramux-proto` (default features **off**: messages only, no ConnectRPC)                   |
+| `soramux-storage`   | `soramux-core`, `soramux-proto`                                                            |
+| `soramux-transport` | `soramux-core`, `soramux-proto`                                                            |
+| `soramux-runtime`   | `soramux-core`, `soramux-proto`                                                            |
+| `soramux-sdk`       | `soramux-core`, `soramux-proto`, `soramux-transport` (client-side connectors)              |
+| `soramux-daemon`    | `soramux-core`, `soramux-proto`, `soramux-storage`, `soramux-transport`, `soramux-runtime` |
+| `soramux-cli`       | `soramux-core`, `soramux-proto`, `soramux-sdk`                                             |
+| `xtask`             | —                                                                                          |
 
 Storage, transport and runtime never depend on each other; only the daemon wires them. The CLI
 never links the daemon — it talks to it over the socket via the SDK. A new workspace crate fails the
@@ -64,14 +64,14 @@ features that other crates enable.
 
 ## 4. Prohibited dependencies (SPEC §4.2)
 
-| Ecosystem | Banned | Reason |
-| :--- | :--- | :--- |
-| Rust | `chrono` | use `jiff` |
-| Rust | `gxhash` | needs `+aes`; breaks non-AES ARM |
-| Rust | `portable-pty` 0.9.x | Windows ConPTY DSR hang |
-| Rust | `mimalloc` / `libmimalloc-sys` with feature `v3` | >4 GiB upstream memory bug |
-| Rust | `rspc` | unmaintained |
-| npm | `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc`, `@rspc/*` | unmaintained / superseded by ConnectRPC |
+| Ecosystem | Banned                                                                          | Reason                                  |
+| :-------- | :------------------------------------------------------------------------------ | :-------------------------------------- |
+| Rust      | `chrono`                                                                        | use `jiff`                              |
+| Rust      | `gxhash`                                                                        | needs `+aes`; breaks non-AES ARM        |
+| Rust      | `portable-pty` 0.9.x                                                            | Windows ConPTY DSR hang                 |
+| Rust      | `mimalloc` / `libmimalloc-sys` with feature `v3`                                | >4 GiB upstream memory bug              |
+| Rust      | `rspc`                                                                          | unmaintained                            |
+| npm       | `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc`, `@rspc/*` | unmaintained / superseded by ConnectRPC |
 
 The Rust checks scan the full `Cargo.lock` graph (including transitive deps); the npm check scans
 the root and `packages/*/package.json`.

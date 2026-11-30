@@ -93,18 +93,18 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 
 ### SessionService
 
-| RPC                    | Purpose                                                                                        |
-| :--------------------- | :--------------------------------------------------------------------------------------------- |
-| `CreateSession`        | Start an agent session (provider, profile, runtime, optional worktree/branch, initial prompt). |
-| `ListSessions`         | List sessions, optionally including stopped ones.                                              |
-| `GetSession`           | Read one session by `session_id`.                                                              |
-| `StopSession`          | Stop a session; optional `force_kill` and `cleanup_worktree`.                                  |
-| `SendPrompt`           | Send text to a running session's agent.                                                        |
-| `SwitchSessionAccount` | Rebind a session to a different profile, optionally auto-resume.                               |
+| RPC                    | Purpose                                                                                             |
+| :--------------------- | :-------------------------------------------------------------------------------------------------- |
+| `CreateSession`        | Start an agent session (provider, profile, runtime, optional worktree/branch, initial prompt).      |
+| `ListSessions`         | List sessions, optionally including stopped ones.                                                   |
+| `GetSession`           | Read one session by `session_id`.                                                                   |
+| `StopSession`          | Stop a session; optional `force_kill` and `cleanup_worktree`.                                       |
+| `SendPrompt`           | Send text to a running session's agent.                                                             |
+| `SwitchSessionAccount` | Rebind a session to a different profile, optionally auto-resume.                                    |
 | `CancelPrompt`         | ACP sessions: cancel the in-flight turn (`session/cancel`); `failed_precondition` for PTY sessions. |
-| `SetSessionMode`       | ACP sessions: switch agent mode (`session/set_mode`).                                          |
-| `GetTranscript`        | Page the stored ACP transcript (`AcpUpdate`, verbatim ACP JSON) by `after_index`.              |
-| `WatchEvents`          | Server-streaming, cursor-resumable `DaemonEvent` feed (see below).                             |
+| `SetSessionMode`       | ACP sessions: switch agent mode (`session/set_mode`).                                               |
+| `GetTranscript`        | Page the stored ACP transcript (`AcpUpdate`, verbatim ACP JSON) by `after_index`.                   |
+| `WatchEvents`          | Server-streaming, cursor-resumable `DaemonEvent` feed (see below).                                  |
 
 ### CoordinationService (agent + human surface)
 

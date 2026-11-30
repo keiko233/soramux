@@ -93,15 +93,15 @@ pub trait PtyBackend: Send + Sync {
 
 ## Driver and Topology Matrix
 
-| Driver | Topology / target | Implementation | Isolation model | Phase |
-| --- | --- | --- | --- | --- |
-| `HostDriver` | Bare-metal Linux, macOS, Windows | Local process plus sanitized environment (ACP over piped stdio, or PTY) | Per-profile env/config directories; no container | 1 |
-| `OciDriver` | Rootless Podman first; Docker and macOS/Windows engines | `bollard` over UDS or Named Pipe | One worktree at `/workspace`; one profile volume at the standard agent config path | 2 |
-| `SelfContained` | Linux or cloud VPS | Daemon and agents in one container or Pod | Single deployment boundary; still profile-scoped inside | 2 |
-| `AppleContainerDriver` | macOS 26+ Apple Silicon | Apple `container` CLI / Containerization framework | Dedicated lightweight microVM per agent | 3+ |
-| `WslDriver` | Windows 11 with WSL2 | `wslc` or WSL launch adapter | Linux namespace inside WSL; Windows host remains outside | 3+ |
-| `WinSandboxDriver` | Windows 11 | Windows Sandbox | Disposable sandbox per agent | 3+ |
-| `KubeDriver` | Kubernetes | `kube-rs` | Pod-level isolation; reserved | Reserved |
+| Driver                 | Topology / target                                       | Implementation                                                          | Isolation model                                                                    | Phase    |
+| ---------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------- |
+| `HostDriver`           | Bare-metal Linux, macOS, Windows                        | Local process plus sanitized environment (ACP over piped stdio, or PTY) | Per-profile env/config directories; no container                                   | 1        |
+| `OciDriver`            | Rootless Podman first; Docker and macOS/Windows engines | `bollard` over UDS or Named Pipe                                        | One worktree at `/workspace`; one profile volume at the standard agent config path | 2        |
+| `SelfContained`        | Linux or cloud VPS                                      | Daemon and agents in one container or Pod                               | Single deployment boundary; still profile-scoped inside                            | 2        |
+| `AppleContainerDriver` | macOS 26+ Apple Silicon                                 | Apple `container` CLI / Containerization framework                      | Dedicated lightweight microVM per agent                                            | 3+       |
+| `WslDriver`            | Windows 11 with WSL2                                    | `wslc` or WSL launch adapter                                            | Linux namespace inside WSL; Windows host remains outside                           | 3+       |
+| `WinSandboxDriver`     | Windows 11                                              | Windows Sandbox                                                         | Disposable sandbox per agent                                                       | 3+       |
+| `KubeDriver`           | Kubernetes                                              | `kube-rs`                                                               | Pod-level isolation; reserved                                                      | Reserved |
 
 ## Lifecycle Phases
 
@@ -164,15 +164,15 @@ flowchart LR
 
 ## Failure Semantics
 
-| Failure | Result |
-| --- | --- |
-| Runtime unavailable during prepare | Session creation fails before persistence; no handle is created |
-| Agent exits non-zero | Session transitions to `SESSION_STATUS_FAILED` |
+| Failure                                             | Result                                                                                           |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Runtime unavailable during prepare                  | Session creation fails before persistence; no handle is created                                  |
+| Agent exits non-zero                                | Session transitions to `SESSION_STATUS_FAILED`                                                   |
 | ACP `initialize`/`session/new` fails (auth/adaptor) | Session transitions to `SESSION_STATUS_FAILED` with a message pointing at the account login flow |
-| PTY backend fails | `PtyIoActor` reports termination; session fails |
-| Container OOM kill | `SessionActor` observes exit and emits a failed session event |
-| Mount or socket proxy setup fails | Spawn is aborted and teardown removes partial resources |
-| Profile validation fails | Session creation is rejected with an auth/profile error |
+| PTY backend fails                                   | `PtyIoActor` reports termination; session fails                                                  |
+| Container OOM kill                                  | `SessionActor` observes exit and emits a failed session event                                    |
+| Mount or socket proxy setup fails                   | Spawn is aborted and teardown removes partial resources                                          |
+| Profile validation fails                            | Session creation is rejected with an auth/profile error                                          |
 
 ## Testing Rules
 

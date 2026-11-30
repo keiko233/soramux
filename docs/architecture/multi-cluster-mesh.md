@@ -18,14 +18,14 @@
 
 ### Header Rules
 
-| Case | Behavior |
-| --- | --- |
-| Header absent | Use `"local"` |
-| Header `"local"` | Dispatch to the local cluster |
-| Header equals self alias/fingerprint | Dispatch locally |
-| Header matches a registered peer | Forward through the peer pool |
-| Unknown or offline peer | Error; no silent local fallback |
-| Header on `/ws/pty` | Route the PTY stream to the owning peer (PTY-transport sessions only) |
+| Case                                 | Behavior                                                              |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| Header absent                        | Use `"local"`                                                         |
+| Header `"local"`                     | Dispatch to the local cluster                                         |
+| Header equals self alias/fingerprint | Dispatch locally                                                      |
+| Header matches a registered peer     | Forward through the peer pool                                         |
+| Unknown or offline peer              | Error; no silent local fallback                                       |
+| Header on `/ws/pty`                  | Route the PTY stream to the owning peer (PTY-transport sessions only) |
 
 ## `ClusterRouterLayer`
 

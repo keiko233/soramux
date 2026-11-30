@@ -39,18 +39,18 @@ Because these are session children, a terminal, ACP, or container failure affect
 
 ## Actor Ownership and Boundaries
 
-| Actor | Responsibility and owned state | Mailbox boundary | Talks to | Restart |
-| --- | --- | --- | --- | --- |
-| `EventBusActor` | Assigns global monotonic `seq`, persists `DaemonEvent` bytes to redb, fans out `WatchEvents`; owns `latest_seq`, ring config, subscribers and filters | Only event publication and stream subscribe/unsubscribe | redb event table; returns events to subscribers | `OneForOne`; reload redb and `latest_seq`; dropped streams resume from client cursor |
-| `PeerRegistryActor` | Peer identity, Ed25519 keys, health, RTT, HTTP/2 pools; owns `HashMap<ClusterId, PeerRecord>` and probes | Pairing, peer administration, endpoint resolution | SQLite peer store; remote peers and `ClusterRouterLayer` | `OneForOne`; reload peers; in-flight forwards fail unavailable |
-| `AccountQuotaActor` | Profiles, 5-minute quota cache, 429 backoff; owns profile handles, cache entries, probe schedules | Account/quota RPCs and internal probe timers | redb quota cache, SQLite profiles, provider probes, `EventBusActor` | `OneForOne`; cache survives; probes are rescheduled |
-| `UsageScannerActor` | Incremental JSONL/SQLite log scans into `usage_turns`; owns offsets, cursors, scan cadence | Background timers and admin controls; summary reads do not trigger scans | SQLite usage store | `OneForOne`; persisted offsets make scans idempotent |
-| `WorktreeManagerActor` | Serialized worktree create/analyze/lock/unlock/prune; owns per-project queue, locks, cache mode | All project worktree mutations; read-only file access stays outside | Git adapter, SQLite `worktrees`, `SessionActor` | `OneForOne`; interrupted operation fails; next mutation re-analyzes first |
-| `SessionSupervisor` | Creates/stops one `SessionActor` per session; owns `HashMap<SessionId, ActorRef<SessionMsg>>` | Session lifecycle RPCs and supervision events | `WorktreeManagerActor`, `AccountQuotaActor`, `EventBusActor` | `OneForOne`; child sessions are not killed by supervisor restart |
-| `SessionActor` | One session state machine and runtime lifecycle; owns `Session`, status, driver handle, child refs, generations | Session commands and child notifications only | Driver, `AcpClientActor` **or** `PtyIoActor` (exactly one), `WorktreeManagerActor`, `EventBusActor` | `OneForOne`; fatal runtime/channel becomes `SESSION_STATUS_FAILED`; no automatic agent restart |
-| `AcpClientActor` | Primary ACP client (ACP-transport sessions); owns the `agent-client-protocol` connection over the agent's stdio, request IDs, negotiated protocol version, capability and mode state | ACP `session/update` fan-in, prompt/cancel/set_mode, permission and `fs/*`/`terminal/*` callbacks | Agent stdio (via driver), child `AcpTerminalActor`s, parent `SessionActor`, `EventBusActor` | Controlled by session; connection/protocol failure escalates to session failure |
-| `AcpTerminalActor` | One per ACP `terminal/*` terminal; owns terminal id, capped output ring, exit status | ACP terminal create/output/wait_for_exit/kill/release | `RuntimeDriver::exec_helper`, parent `AcpClientActor` | Controlled by `AcpClientActor`; a single terminal failure does not fail the session |
-| `PtyIoActor` | PTY fallback only: PTY master, 256 KiB ring, ordered `/ws/pty` frames; owns PTY handles, sequence, subscribers | PTY input, resize, attach/detach, output | PTY backend, redb scrollback, parent `SessionActor` | Controlled by parent; failure escalates to session failure |
+| Actor                  | Responsibility and owned state                                                                                                                                                       | Mailbox boundary                                                                                  | Talks to                                                                                            | Restart                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `EventBusActor`        | Assigns global monotonic `seq`, persists `DaemonEvent` bytes to redb, fans out `WatchEvents`; owns `latest_seq`, ring config, subscribers and filters                                | Only event publication and stream subscribe/unsubscribe                                           | redb event table; returns events to subscribers                                                     | `OneForOne`; reload redb and `latest_seq`; dropped streams resume from client cursor           |
+| `PeerRegistryActor`    | Peer identity, Ed25519 keys, health, RTT, HTTP/2 pools; owns `HashMap<ClusterId, PeerRecord>` and probes                                                                             | Pairing, peer administration, endpoint resolution                                                 | SQLite peer store; remote peers and `ClusterRouterLayer`                                            | `OneForOne`; reload peers; in-flight forwards fail unavailable                                 |
+| `AccountQuotaActor`    | Profiles, 5-minute quota cache, 429 backoff; owns profile handles, cache entries, probe schedules                                                                                    | Account/quota RPCs and internal probe timers                                                      | redb quota cache, SQLite profiles, provider probes, `EventBusActor`                                 | `OneForOne`; cache survives; probes are rescheduled                                            |
+| `UsageScannerActor`    | Incremental JSONL/SQLite log scans into `usage_turns`; owns offsets, cursors, scan cadence                                                                                           | Background timers and admin controls; summary reads do not trigger scans                          | SQLite usage store                                                                                  | `OneForOne`; persisted offsets make scans idempotent                                           |
+| `WorktreeManagerActor` | Serialized worktree create/analyze/lock/unlock/prune; owns per-project queue, locks, cache mode                                                                                      | All project worktree mutations; read-only file access stays outside                               | Git adapter, SQLite `worktrees`, `SessionActor`                                                     | `OneForOne`; interrupted operation fails; next mutation re-analyzes first                      |
+| `SessionSupervisor`    | Creates/stops one `SessionActor` per session; owns `HashMap<SessionId, ActorRef<SessionMsg>>`                                                                                        | Session lifecycle RPCs and supervision events                                                     | `WorktreeManagerActor`, `AccountQuotaActor`, `EventBusActor`                                        | `OneForOne`; child sessions are not killed by supervisor restart                               |
+| `SessionActor`         | One session state machine and runtime lifecycle; owns `Session`, status, driver handle, child refs, generations                                                                      | Session commands and child notifications only                                                     | Driver, `AcpClientActor` **or** `PtyIoActor` (exactly one), `WorktreeManagerActor`, `EventBusActor` | `OneForOne`; fatal runtime/channel becomes `SESSION_STATUS_FAILED`; no automatic agent restart |
+| `AcpClientActor`       | Primary ACP client (ACP-transport sessions); owns the `agent-client-protocol` connection over the agent's stdio, request IDs, negotiated protocol version, capability and mode state | ACP `session/update` fan-in, prompt/cancel/set_mode, permission and `fs/*`/`terminal/*` callbacks | Agent stdio (via driver), child `AcpTerminalActor`s, parent `SessionActor`, `EventBusActor`         | Controlled by session; connection/protocol failure escalates to session failure                |
+| `AcpTerminalActor`     | One per ACP `terminal/*` terminal; owns terminal id, capped output ring, exit status                                                                                                 | ACP terminal create/output/wait_for_exit/kill/release                                             | `RuntimeDriver::exec_helper`, parent `AcpClientActor`                                               | Controlled by `AcpClientActor`; a single terminal failure does not fail the session            |
+| `PtyIoActor`           | PTY fallback only: PTY master, 256 KiB ring, ordered `/ws/pty` frames; owns PTY handles, sequence, subscribers                                                                       | PTY input, resize, attach/detach, output                                                          | PTY backend, redb scrollback, parent `SessionActor`                                                 | Controlled by parent; failure escalates to session failure                                     |
 
 ## Accepted Message Types
 
@@ -142,15 +142,15 @@ Messages are intentionally narrow. `SessionSupervisor` accepts lifecycle and sup
 
 For ACP sessions, `SessionStatus` is derived from protocol state only — never from terminal screen-scraping:
 
-| ACP protocol state | `SessionStatus` |
-| --- | --- |
-| process spawned, before `initialize`/`session/new` completes | `SESSION_STATUS_STARTING` |
-| connected, no prompt turn in flight | `SESSION_STATUS_IDLE` |
-| `session/prompt` request in flight | `SESSION_STATUS_RUNNING` |
-| pending `session/request_permission` or `elicitation/create` | `SESSION_STATUS_WAITING_ASK` |
-| agent reports a rate limit (error or notice) | `SESSION_STATUS_RATE_LIMITED` |
-| process exited cleanly after `StopSession`/`session/close` | `SESSION_STATUS_STOPPED` |
-| process crashed or protocol error | `SESSION_STATUS_FAILED` |
+| ACP protocol state                                           | `SessionStatus`               |
+| ------------------------------------------------------------ | ----------------------------- |
+| process spawned, before `initialize`/`session/new` completes | `SESSION_STATUS_STARTING`     |
+| connected, no prompt turn in flight                          | `SESSION_STATUS_IDLE`         |
+| `session/prompt` request in flight                           | `SESSION_STATUS_RUNNING`      |
+| pending `session/request_permission` or `elicitation/create` | `SESSION_STATUS_WAITING_ASK`  |
+| agent reports a rate limit (error or notice)                 | `SESSION_STATUS_RATE_LIMITED` |
+| process exited cleanly after `StopSession`/`session/close`   | `SESSION_STATUS_STOPPED`      |
+| process crashed or protocol error                            | `SESSION_STATUS_FAILED`       |
 
 PTY sessions keep the legacy `STARTING`/`RUNNING`/`STOPPED`/`FAILED` transitions driven by `PtyIoActor`.
 
@@ -160,21 +160,21 @@ ACP `session/request_permission` and `elicitation/create` arrive on the `AcpClie
 
 ## Message Edges
 
-| From | To | Kind | Purpose |
-| --- | --- | --- | --- |
-| RPC handler | Target actor | `call!` / `cast!` | Request/reply translation |
-| `SessionSupervisor` | `SessionActor` | `call!` / `cast!` | Session lifecycle |
-| `SessionActor` | `AcpClientActor` | `call!` / `cast!` | Prompt, cancel, set mode, resolve permission |
-| `AcpClientActor` | `AcpTerminalActor` | `call!` | ACP `terminal/*` |
-| `AcpClientActor` | `EventBusActor` | `call!` | Publish `acp_update`, `turn_ended`, `ask_created` |
-| `AcpClientActor` | `SessionActor` | `cast!` | Updates, turn ended, status transition |
-| `SessionActor` | `PtyIoActor` | `call!` / `cast!` | Attach, input, resize |
-| `SessionActor` | `WorktreeManagerActor` | `call!` | Create/cleanup worktree |
-| `SessionActor` | `EventBusActor` | `call!` | Session upsert/terminal status |
-| `PtyIoActor` | `SessionActor` | `cast!` | Exit and fatal terminal signal |
-| `AccountQuotaActor` | `EventBusActor` | `call!` | Quota snapshot publication |
-| `UsageScannerActor` | SQLite | storage trait | Usage ledger writes |
-| `PeerRegistryActor` | Remote peer | HTTP/2 | Health and proxied RPCs |
+| From                | To                     | Kind              | Purpose                                           |
+| ------------------- | ---------------------- | ----------------- | ------------------------------------------------- |
+| RPC handler         | Target actor           | `call!` / `cast!` | Request/reply translation                         |
+| `SessionSupervisor` | `SessionActor`         | `call!` / `cast!` | Session lifecycle                                 |
+| `SessionActor`      | `AcpClientActor`       | `call!` / `cast!` | Prompt, cancel, set mode, resolve permission      |
+| `AcpClientActor`    | `AcpTerminalActor`     | `call!`           | ACP `terminal/*`                                  |
+| `AcpClientActor`    | `EventBusActor`        | `call!`           | Publish `acp_update`, `turn_ended`, `ask_created` |
+| `AcpClientActor`    | `SessionActor`         | `cast!`           | Updates, turn ended, status transition            |
+| `SessionActor`      | `PtyIoActor`           | `call!` / `cast!` | Attach, input, resize                             |
+| `SessionActor`      | `WorktreeManagerActor` | `call!`           | Create/cleanup worktree                           |
+| `SessionActor`      | `EventBusActor`        | `call!`           | Session upsert/terminal status                    |
+| `PtyIoActor`        | `SessionActor`         | `cast!`           | Exit and fatal terminal signal                    |
+| `AccountQuotaActor` | `EventBusActor`        | `call!`           | Quota snapshot publication                        |
+| `UsageScannerActor` | SQLite                 | storage trait     | Usage ledger writes                               |
+| `PeerRegistryActor` | Remote peer            | HTTP/2            | Health and proxied RPCs                           |
 
 ## Failure Isolation
 

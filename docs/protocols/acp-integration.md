@@ -74,32 +74,32 @@ sequenceDiagram
 
 ### 1.3 Method mapping
 
-| soramux | ACP | Notes |
-| :--- | :--- | :--- |
-| `CreateSession` | `initialize` → `session/new` | `cwd` = `Session.working_dir`; `mcpServers` includes `soramux mcp` |
-| `SendPrompt` | `session/prompt` | `text` → text block; `resource_paths` → `resource_link`; `content_json` verbatim |
-| `CancelPrompt` | `session/cancel` (notification) | Turn ends with `PROMPT_STOP_REASON_CANCELLED` |
-| `SetSessionMode` | `session/set_mode` | Valid ids come from the agent's advertised modes |
-| `StopSession` | `session/close` if supported, then `RuntimeDriver.teardown` | |
-| `GetTranscript` | — | Served from storage |
-| `DaemonEvent.acp_update` | `session/update` | Verbatim `params.update` JSON |
-| `DaemonEvent.turn_ended` | `session/prompt` response | `stopReason` → `PromptStopReason` |
-| `AskRequest{PERMISSION}` | `session/request_permission` (agent → client) | `options[]` ↔ `AskOption` |
-| `AskRequest{ELICITATION}` | `elicitation/create` (agent → client) | Schema in `acp_schema_json`; answer JSON in `ResolveAskRequest.answer` |
-| — | `fs/read_text_file`, `fs/write_text_file` | Implemented by soramuxd, worktree-confined |
-| — | `terminal/*` | `AcpTerminalActor` via `RuntimeDriver::exec_helper` |
+| soramux                   | ACP                                                         | Notes                                                                            |
+| :------------------------ | :---------------------------------------------------------- | :------------------------------------------------------------------------------- |
+| `CreateSession`           | `initialize` → `session/new`                                | `cwd` = `Session.working_dir`; `mcpServers` includes `soramux mcp`               |
+| `SendPrompt`              | `session/prompt`                                            | `text` → text block; `resource_paths` → `resource_link`; `content_json` verbatim |
+| `CancelPrompt`            | `session/cancel` (notification)                             | Turn ends with `PROMPT_STOP_REASON_CANCELLED`                                    |
+| `SetSessionMode`          | `session/set_mode`                                          | Valid ids come from the agent's advertised modes                                 |
+| `StopSession`             | `session/close` if supported, then `RuntimeDriver.teardown` |                                                                                  |
+| `GetTranscript`           | —                                                           | Served from storage                                                              |
+| `DaemonEvent.acp_update`  | `session/update`                                            | Verbatim `params.update` JSON                                                    |
+| `DaemonEvent.turn_ended`  | `session/prompt` response                                   | `stopReason` → `PromptStopReason`                                                |
+| `AskRequest{PERMISSION}`  | `session/request_permission` (agent → client)               | `options[]` ↔ `AskOption`                                                        |
+| `AskRequest{ELICITATION}` | `elicitation/create` (agent → client)                       | Schema in `acp_schema_json`; answer JSON in `ResolveAskRequest.answer`           |
+| —                         | `fs/read_text_file`, `fs/write_text_file`                   | Implemented by soramuxd, worktree-confined                                       |
+| —                         | `terminal/*`                                                | `AcpTerminalActor` via `RuntimeDriver::exec_helper`                              |
 
 ### 1.4 Session status derivation
 
-| ACP state | `SessionStatus` |
-| :--- | :--- |
-| process spawned, before `session/new` completes | `STARTING` |
-| no prompt in flight | `IDLE` |
-| `session/prompt` in flight | `RUNNING` |
-| pending `request_permission` / `elicitation` | `WAITING_ASK` |
-| agent reports rate limit (error / notice) | `RATE_LIMITED` |
-| process exited cleanly after `StopSession` | `STOPPED` |
-| process crashed / protocol error | `FAILED` |
+| ACP state                                       | `SessionStatus` |
+| :---------------------------------------------- | :-------------- |
+| process spawned, before `session/new` completes | `STARTING`      |
+| no prompt in flight                             | `IDLE`          |
+| `session/prompt` in flight                      | `RUNNING`       |
+| pending `request_permission` / `elicitation`    | `WAITING_ASK`   |
+| agent reports rate limit (error / notice)       | `RATE_LIMITED`  |
+| process exited cleanly after `StopSession`      | `STOPPED`       |
+| process crashed / protocol error                | `FAILED`        |
 
 ### 1.5 Transcript persistence
 
@@ -127,15 +127,15 @@ decisions are still recorded as resolved Asks for auditability.
 
 A stdio ACP **agent** implemented with the same SDK in `soramux-cli`:
 
-| ACP (from editor) | soramux RPC |
-| :--- | :--- |
-| `initialize` | `ClusterService.GetClusterInfo` (advertise modes = detected providers) |
-| `session/new` | `SessionService.CreateSession` (cwd → project lookup, worktree optional) |
-| `session/load` | `GetSession` + `GetTranscript` replay as `session/update`s |
-| `session/prompt` | `SendPrompt`, then stream `WatchEvents` → `session/update` until `turn_ended` |
-| `session/cancel` | `CancelPrompt` |
-| `session/set_mode` | `SetSessionMode` |
-| agent→client `session/request_permission` | forwarded from `ask_created{PERMISSION}`; answer via `ResolveAsk` |
+| ACP (from editor)                         | soramux RPC                                                                   |
+| :---------------------------------------- | :---------------------------------------------------------------------------- |
+| `initialize`                              | `ClusterService.GetClusterInfo` (advertise modes = detected providers)        |
+| `session/new`                             | `SessionService.CreateSession` (cwd → project lookup, worktree optional)      |
+| `session/load`                            | `GetSession` + `GetTranscript` replay as `session/update`s                    |
+| `session/prompt`                          | `SendPrompt`, then stream `WatchEvents` → `session/update` until `turn_ended` |
+| `session/cancel`                          | `CancelPrompt`                                                                |
+| `session/set_mode`                        | `SetSessionMode`                                                              |
+| agent→client `session/request_permission` | forwarded from `ask_created{PERMISSION}`; answer via `ResolveAsk`             |
 
 Because transcript items are verbatim ACP, the bridge forwards them without translation.
 

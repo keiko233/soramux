@@ -13,18 +13,18 @@ CLI/MCP server (`soramux`) and a minimal Web UI.
 
 ## Map
 
-| Path | What |
-| :--- | :--- |
-| `proto/soramux/v1/` | Canonical RPC contract (ConnectRPC). Single source of truth. |
-| `crates/soramux-proto` | Generated Rust code (buffa + connect-rust). **Never hand-edit `src/generated/`.** |
-| `crates/soramux-core` | Pure domain types & traits. No I/O, no async runtime, no network deps. |
-| `crates/soramux-{storage,transport,runtime}` | SQLite+redb / UDS+Named Pipe / ACP client, PTY, drivers, worktrees |
-| `crates/soramux-daemon` | `soramuxd` binary — the only crate wiring the layers together |
-| `crates/soramux-sdk`, `crates/soramux-cli` | Typed client SDK; `soramux` CLI, `soramux mcp`, `soramux acp` |
-| `xtask/` | `cargo xtask ledger` — architecture & prohibited-dependency checks |
-| `packages/proto-ts` | Generated TS (protobuf-es v2). **Never hand-edit `src/gen/`.** |
-| `packages/tokens`, `packages/web-ui` | DTCG design tokens; Phase 2 Web UI |
-| `docs/architecture/`, `docs/protocols/`, `docs/standards/`, `docs/adr/` | Design docs, wire protocols, coding standards, decisions |
+| Path                                                                    | What                                                                              |
+| :---------------------------------------------------------------------- | :-------------------------------------------------------------------------------- |
+| `proto/soramux/v1/`                                                     | Canonical RPC contract (ConnectRPC). Single source of truth.                      |
+| `crates/soramux-proto`                                                  | Generated Rust code (buffa + connect-rust). **Never hand-edit `src/generated/`.** |
+| `crates/soramux-core`                                                   | Pure domain types & traits. No I/O, no async runtime, no network deps.            |
+| `crates/soramux-{storage,transport,runtime}`                            | SQLite+redb / UDS+Named Pipe / ACP client, PTY, drivers, worktrees                |
+| `crates/soramux-daemon`                                                 | `soramuxd` binary — the only crate wiring the layers together                     |
+| `crates/soramux-sdk`, `crates/soramux-cli`                              | Typed client SDK; `soramux` CLI, `soramux mcp`, `soramux acp`                     |
+| `xtask/`                                                                | `cargo xtask ledger` — architecture & prohibited-dependency checks                |
+| `packages/proto-ts`                                                     | Generated TS (protobuf-es v2). **Never hand-edit `src/gen/`.**                    |
+| `packages/tokens`, `packages/web-ui`                                    | DTCG design tokens; Phase 2 Web UI                                                |
+| `docs/architecture/`, `docs/protocols/`, `docs/standards/`, `docs/adr/` | Design docs, wire protocols, coding standards, decisions                          |
 
 ## Commands (all must pass before you hand work back)
 

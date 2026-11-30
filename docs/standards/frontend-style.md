@@ -36,12 +36,12 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Layering (`packages/web-ui/src`)
 
-| Folder | Allowed contents |
-| :--- | :--- |
-| `api/` | Connect transport, connect-query usage, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere. |
-| `components/ui/` | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports. |
-| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`. May use `api/` and `components/ui/`, not other slices' internals. |
-| `routes/` | TanStack Router route files: composition only. |
+| Folder              | Allowed contents                                                                                                                                                     |
+| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`              | Connect transport, connect-query usage, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere. |
+| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                    |
+| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`. May use `api/` and `components/ui/`, not other slices' internals.        |
+| `routes/`           | TanStack Router route files: composition only.                                                                                                                       |
 
 ## Data flow
 

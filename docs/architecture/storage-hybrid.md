@@ -6,10 +6,10 @@
 
 ## File Layout
 
-| Store | Path | Purpose |
-| --- | --- | --- |
+| Store  | Path                                | Purpose                                                                                                    |
+| ------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | SQLite | `~/.local/share/soramux/soramux.db` | Clusters, peers, projects, worktrees, accounts, sessions, transcript items, asks, messages, reports, usage |
-| redb | `~/.local/share/soramux/hot.redb` | Event ring, PTY scrollback snapshots, quota cache |
+| redb   | `~/.local/share/soramux/hot.redb`   | Event ring, PTY scrollback snapshots, quota cache                                                          |
 
 Paths follow the platform data directory convention used by the daemon. Tests and CI use a per-test temporary directory and never a shared global database. SQLite is opened with `journal_mode = WAL` and `foreign_keys = ON` on every connection that can write.
 
@@ -19,189 +19,189 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 
 ### `clusters`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `cluster_id` | `TEXT PRIMARY KEY` | `"local"` or peer fingerprint/alias |
-| `display_name` | `TEXT NOT NULL` | Human-readable label |
-| `os` | `TEXT NOT NULL` | `linux`, `windows`, `macos` |
-| `arch` | `TEXT NOT NULL` | `x86_64`, `aarch64` |
-| `daemon_version` | `TEXT` | Last reported version |
-| `created_unix_ms` | `INTEGER NOT NULL` | Creation time |
-| `updated_unix_ms` | `INTEGER NOT NULL` | Last refresh |
+| Column            | Type               | Notes                               |
+| ----------------- | ------------------ | ----------------------------------- |
+| `cluster_id`      | `TEXT PRIMARY KEY` | `"local"` or peer fingerprint/alias |
+| `display_name`    | `TEXT NOT NULL`    | Human-readable label                |
+| `os`              | `TEXT NOT NULL`    | `linux`, `windows`, `macos`         |
+| `arch`            | `TEXT NOT NULL`    | `x86_64`, `aarch64`                 |
+| `daemon_version`  | `TEXT`             | Last reported version               |
+| `created_unix_ms` | `INTEGER NOT NULL` | Creation time                       |
+| `updated_unix_ms` | `INTEGER NOT NULL` | Last refresh                        |
 
 ### `peers`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `cluster_id` | `TEXT PRIMARY KEY` | Remote cluster ID |
-| `endpoint_url` | `TEXT NOT NULL` | HTTPS or mTLS endpoint |
-| `ed25519_pubkey` | `TEXT NOT NULL` | Base64 or hex public key |
-| `alias` | `TEXT` | Optional local alias |
-| `online` | `INTEGER NOT NULL DEFAULT 0` | Boolean |
-| `last_seen_unix_ms` | `INTEGER` | Last successful health check |
-| `rtt_ms` | `INTEGER` | Last round-trip time |
-| `auth_token` | `TEXT` | Paired token; at-rest protection is an open question |
-| `created_unix_ms` | `INTEGER NOT NULL` | Pairing time |
+| Column              | Type                         | Notes                                                |
+| ------------------- | ---------------------------- | ---------------------------------------------------- |
+| `cluster_id`        | `TEXT PRIMARY KEY`           | Remote cluster ID                                    |
+| `endpoint_url`      | `TEXT NOT NULL`              | HTTPS or mTLS endpoint                               |
+| `ed25519_pubkey`    | `TEXT NOT NULL`              | Base64 or hex public key                             |
+| `alias`             | `TEXT`                       | Optional local alias                                 |
+| `online`            | `INTEGER NOT NULL DEFAULT 0` | Boolean                                              |
+| `last_seen_unix_ms` | `INTEGER`                    | Last successful health check                         |
+| `rtt_ms`            | `INTEGER`                    | Last round-trip time                                 |
+| `auth_token`        | `TEXT`                       | Paired token; at-rest protection is an open question |
+| `created_unix_ms`   | `INTEGER NOT NULL`           | Pairing time                                         |
 
 ### `projects`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `project_id` | `TEXT PRIMARY KEY` | UUIDv7 |
-| `cluster_id` | `TEXT NOT NULL` | FK to `clusters.cluster_id` |
-| `name` | `TEXT NOT NULL` | Display name |
-| `repo_root` | `TEXT NOT NULL` | Canonical repository path |
-| `default_runtime` | `TEXT NOT NULL` | `RuntimeKind` name |
-| `share_rust_build_cache` | `INTEGER NOT NULL DEFAULT 0` | Enables cache modes |
-| `build_cache_mode` | `TEXT` | `"a"`, `"b"`, or `NULL` |
-| `created_unix_ms` | `INTEGER NOT NULL` | Creation time |
-| `updated_unix_ms` | `INTEGER NOT NULL` | Last update |
+| Column                   | Type                         | Notes                       |
+| ------------------------ | ---------------------------- | --------------------------- |
+| `project_id`             | `TEXT PRIMARY KEY`           | UUIDv7                      |
+| `cluster_id`             | `TEXT NOT NULL`              | FK to `clusters.cluster_id` |
+| `name`                   | `TEXT NOT NULL`              | Display name                |
+| `repo_root`              | `TEXT NOT NULL`              | Canonical repository path   |
+| `default_runtime`        | `TEXT NOT NULL`              | `RuntimeKind` name          |
+| `share_rust_build_cache` | `INTEGER NOT NULL DEFAULT 0` | Enables cache modes         |
+| `build_cache_mode`       | `TEXT`                       | `"a"`, `"b"`, or `NULL`     |
+| `created_unix_ms`        | `INTEGER NOT NULL`           | Creation time               |
+| `updated_unix_ms`        | `INTEGER NOT NULL`           | Last update                 |
 
 `repo_root` should be unique per cluster.
 
 ### `worktrees`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `worktree_id` | `TEXT PRIMARY KEY` | UUIDv7 |
-| `project_id` | `TEXT NOT NULL` | FK to `projects.project_id` |
-| `path` | `TEXT NOT NULL` | `<repo_root>/.worktree/<slug>` |
-| `branch` | `TEXT NOT NULL` | Git branch |
-| `bound_session_id` | `TEXT` | FK to `sessions.session_id`, nullable |
-| `locked` | `INTEGER NOT NULL DEFAULT 0` | Lock state |
-| `lock_owner` | `TEXT` | Session or operator ID |
-| `created_unix_ms` | `INTEGER NOT NULL` | Creation time |
-| `last_analyzed_unix_ms` | `INTEGER` | Last analyzer run |
-| `disk_bytes` | `INTEGER` | Last observed usage |
-| `is_dirty` | `INTEGER` | Last observed dirty state |
-| `unmerged_commits` | `INTEGER` | Last observed commit count |
+| Column                  | Type                         | Notes                                 |
+| ----------------------- | ---------------------------- | ------------------------------------- |
+| `worktree_id`           | `TEXT PRIMARY KEY`           | UUIDv7                                |
+| `project_id`            | `TEXT NOT NULL`              | FK to `projects.project_id`           |
+| `path`                  | `TEXT NOT NULL`              | `<repo_root>/.worktree/<slug>`        |
+| `branch`                | `TEXT NOT NULL`              | Git branch                            |
+| `bound_session_id`      | `TEXT`                       | FK to `sessions.session_id`, nullable |
+| `locked`                | `INTEGER NOT NULL DEFAULT 0` | Lock state                            |
+| `lock_owner`            | `TEXT`                       | Session or operator ID                |
+| `created_unix_ms`       | `INTEGER NOT NULL`           | Creation time                         |
+| `last_analyzed_unix_ms` | `INTEGER`                    | Last analyzer run                     |
+| `disk_bytes`            | `INTEGER`                    | Last observed usage                   |
+| `is_dirty`              | `INTEGER`                    | Last observed dirty state             |
+| `unmerged_commits`      | `INTEGER`                    | Last observed commit count            |
 
 `path` should be unique; a worktree binds to at most one active session.
 
 ### `account_profiles`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `profile_id` | `TEXT PRIMARY KEY` | UUIDv7 |
-| `cluster_id` | `TEXT NOT NULL` | FK to `clusters.cluster_id` |
-| `name` | `TEXT NOT NULL` | e.g. `claude-work` |
-| `provider` | `TEXT NOT NULL` | `AgentProvider` name |
-| `isolated_config_dir` | `TEXT NOT NULL` | Host or container config path |
-| `extra_env_json` | `TEXT NOT NULL DEFAULT '{}'` | Serialized `extra_env` map |
-| `auth_ready` | `INTEGER NOT NULL DEFAULT 0` | Boolean |
-| `created_unix_ms` | `INTEGER NOT NULL` | Creation time |
-| `updated_unix_ms` | `INTEGER NOT NULL` | Last update |
+| Column                | Type                         | Notes                         |
+| --------------------- | ---------------------------- | ----------------------------- |
+| `profile_id`          | `TEXT PRIMARY KEY`           | UUIDv7                        |
+| `cluster_id`          | `TEXT NOT NULL`              | FK to `clusters.cluster_id`   |
+| `name`                | `TEXT NOT NULL`              | e.g. `claude-work`            |
+| `provider`            | `TEXT NOT NULL`              | `AgentProvider` name          |
+| `isolated_config_dir` | `TEXT NOT NULL`              | Host or container config path |
+| `extra_env_json`      | `TEXT NOT NULL DEFAULT '{}'` | Serialized `extra_env` map    |
+| `auth_ready`          | `INTEGER NOT NULL DEFAULT 0` | Boolean                       |
+| `created_unix_ms`     | `INTEGER NOT NULL`           | Creation time                 |
+| `updated_unix_ms`     | `INTEGER NOT NULL`           | Last update                   |
 
 `(cluster_id, provider, name)` should be unique.
 
 ### `sessions`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `session_id` | `TEXT PRIMARY KEY` | UUIDv7 |
-| `cluster_id` | `TEXT NOT NULL` | FK to `clusters.cluster_id` |
-| `title` | `TEXT NOT NULL` | Display title |
-| `provider` | `TEXT NOT NULL` | `AgentProvider` name |
-| `profile_id` | `TEXT NOT NULL` | FK to `account_profiles.profile_id` |
-| `runtime_kind` | `TEXT NOT NULL` | `RuntimeKind` name |
-| `container_id` | `TEXT` | Empty if host runtime |
-| `project_id` | `TEXT` | FK to `projects.project_id` |
-| `working_dir` | `TEXT NOT NULL` | Worktree or repo root |
-| `git_branch` | `TEXT` | Current branch |
-| `is_worktree` | `INTEGER NOT NULL DEFAULT 0` | Boolean |
-| `status` | `TEXT NOT NULL` | `SessionStatus` name |
-| `parent_session_id` | `TEXT` | Self FK for delegated sessions |
-| `failure_reason` | `TEXT` | Diagnostic on failed sessions |
-| `transport` | `TEXT NOT NULL` | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created |
-| `acp_session_id` | `TEXT` | ACP `sessionId` assigned by the agent; `NULL` for PTY |
-| `current_mode_id` | `TEXT` | ACP current mode id (e.g. `default`, `plan`) |
-| `acp_init_json` | `TEXT` | Verbatim ACP `InitializeResponse` (agentInfo, agentCapabilities, modes) |
-| `created_unix_ms` | `INTEGER NOT NULL` | Creation time |
-| `updated_unix_ms` | `INTEGER NOT NULL` | Last transition |
-| `stopped_unix_ms` | `INTEGER` | Terminal time |
+| Column              | Type                         | Notes                                                                   |
+| ------------------- | ---------------------------- | ----------------------------------------------------------------------- |
+| `session_id`        | `TEXT PRIMARY KEY`           | UUIDv7                                                                  |
+| `cluster_id`        | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                             |
+| `title`             | `TEXT NOT NULL`              | Display title                                                           |
+| `provider`          | `TEXT NOT NULL`              | `AgentProvider` name                                                    |
+| `profile_id`        | `TEXT NOT NULL`              | FK to `account_profiles.profile_id`                                     |
+| `runtime_kind`      | `TEXT NOT NULL`              | `RuntimeKind` name                                                      |
+| `container_id`      | `TEXT`                       | Empty if host runtime                                                   |
+| `project_id`        | `TEXT`                       | FK to `projects.project_id`                                             |
+| `working_dir`       | `TEXT NOT NULL`              | Worktree or repo root                                                   |
+| `git_branch`        | `TEXT`                       | Current branch                                                          |
+| `is_worktree`       | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                                 |
+| `status`            | `TEXT NOT NULL`              | `SessionStatus` name                                                    |
+| `parent_session_id` | `TEXT`                       | Self FK for delegated sessions                                          |
+| `failure_reason`    | `TEXT`                       | Diagnostic on failed sessions                                           |
+| `transport`         | `TEXT NOT NULL`              | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created |
+| `acp_session_id`    | `TEXT`                       | ACP `sessionId` assigned by the agent; `NULL` for PTY                   |
+| `current_mode_id`   | `TEXT`                       | ACP current mode id (e.g. `default`, `plan`)                            |
+| `acp_init_json`     | `TEXT`                       | Verbatim ACP `InitializeResponse` (agentInfo, agentCapabilities, modes) |
+| `created_unix_ms`   | `INTEGER NOT NULL`           | Creation time                                                           |
+| `updated_unix_ms`   | `INTEGER NOT NULL`           | Last transition                                                         |
+| `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                           |
 
 Indexes: `(cluster_id, status, updated_unix_ms)` and `(project_id, status)`.
 
 ### `transcript_items` (Proposed)
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `session_id` | `TEXT NOT NULL` | FK to `sessions.session_id` |
-| `idx` | `INTEGER NOT NULL` | Per-session monotonic ACP `AcpUpdate.index` |
-| `kind` | `TEXT NOT NULL` | ACP `sessionUpdate` discriminator (e.g. `agent_message_chunk`, `tool_call`, `plan`) |
-| `update_json` | `TEXT NOT NULL` | Verbatim ACP `params.update` object |
-| `unix_ms` | `INTEGER NOT NULL` | Persist time |
+| Column        | Type               | Notes                                                                               |
+| ------------- | ------------------ | ----------------------------------------------------------------------------------- |
+| `session_id`  | `TEXT NOT NULL`    | FK to `sessions.session_id`                                                         |
+| `idx`         | `INTEGER NOT NULL` | Per-session monotonic ACP `AcpUpdate.index`                                         |
+| `kind`        | `TEXT NOT NULL`    | ACP `sessionUpdate` discriminator (e.g. `agent_message_chunk`, `tool_call`, `plan`) |
+| `update_json` | `TEXT NOT NULL`    | Verbatim ACP `params.update` object                                                 |
+| `unix_ms`     | `INTEGER NOT NULL` | Persist time                                                                        |
 
 Primary key `(session_id, idx)`. One row per stored ACP `session/update`; `update_json` is verbatim (soramux does not re-model the schema) and clients render it with the official ACP SDK types. Consecutive `*_chunk` updates of the same message are coalesced over an ≈50 ms window before insert; live `WatchEvents` subscribers still receive each chunk. `tool_call_update` items are stored as-is and folded by `toolCallId` client-side.
 
 ### `asks`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `ask_id` | `TEXT PRIMARY KEY` | UUIDv7 |
-| `cluster_id` | `TEXT NOT NULL` | FK to `clusters.cluster_id` |
-| `session_id` | `TEXT NOT NULL` | FK to `sessions.session_id` |
-| `question` | `TEXT NOT NULL` | Human question |
-| `suggested_options_json` | `TEXT NOT NULL DEFAULT '[]'` | Serialized option list |
-| `blocking` | `INTEGER NOT NULL DEFAULT 0` | Whether the agent waits |
-| `kind` | `TEXT NOT NULL DEFAULT 'QUESTION'` | `AskKind`: `QUESTION`, `PERMISSION`, `ELICITATION` |
-| `options_json` | `TEXT NOT NULL DEFAULT '[]'` | Serialized `AskOption[]` (permission asks) |
-| `selected_option_id` | `TEXT` | Chosen ACP `optionId` for permission asks |
-| `acp_tool_call_json` | `TEXT` | Verbatim ACP `ToolCallUpdate` the permission refers to |
-| `acp_schema_json` | `TEXT` | Verbatim ACP elicitation schema (elicitation asks) |
-| `cancelled` | `INTEGER NOT NULL DEFAULT 0` | Dismissed; ACP receives the `cancelled` outcome |
-| `resolved` | `INTEGER NOT NULL DEFAULT 0` | Boolean |
-| `answer` | `TEXT` | Resolution text |
-| `resolved_by_client` | `TEXT` | Client identity |
-| `created_unix_ms` | `INTEGER NOT NULL` | Creation time |
-| `resolved_unix_ms` | `INTEGER` | Resolution time |
+| Column                   | Type                               | Notes                                                  |
+| ------------------------ | ---------------------------------- | ------------------------------------------------------ |
+| `ask_id`                 | `TEXT PRIMARY KEY`                 | UUIDv7                                                 |
+| `cluster_id`             | `TEXT NOT NULL`                    | FK to `clusters.cluster_id`                            |
+| `session_id`             | `TEXT NOT NULL`                    | FK to `sessions.session_id`                            |
+| `question`               | `TEXT NOT NULL`                    | Human question                                         |
+| `suggested_options_json` | `TEXT NOT NULL DEFAULT '[]'`       | Serialized option list                                 |
+| `blocking`               | `INTEGER NOT NULL DEFAULT 0`       | Whether the agent waits                                |
+| `kind`                   | `TEXT NOT NULL DEFAULT 'QUESTION'` | `AskKind`: `QUESTION`, `PERMISSION`, `ELICITATION`     |
+| `options_json`           | `TEXT NOT NULL DEFAULT '[]'`       | Serialized `AskOption[]` (permission asks)             |
+| `selected_option_id`     | `TEXT`                             | Chosen ACP `optionId` for permission asks              |
+| `acp_tool_call_json`     | `TEXT`                             | Verbatim ACP `ToolCallUpdate` the permission refers to |
+| `acp_schema_json`        | `TEXT`                             | Verbatim ACP elicitation schema (elicitation asks)     |
+| `cancelled`              | `INTEGER NOT NULL DEFAULT 0`       | Dismissed; ACP receives the `cancelled` outcome        |
+| `resolved`               | `INTEGER NOT NULL DEFAULT 0`       | Boolean                                                |
+| `answer`                 | `TEXT`                             | Resolution text                                        |
+| `resolved_by_client`     | `TEXT`                             | Client identity                                        |
+| `created_unix_ms`        | `INTEGER NOT NULL`                 | Creation time                                          |
+| `resolved_unix_ms`       | `INTEGER`                          | Resolution time                                        |
 
 Index: `(session_id, resolved, created_unix_ms)`.
 
 ### `messages`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `message_id` | `TEXT PRIMARY KEY` | UUIDv7 |
-| `from_cluster_id` | `TEXT NOT NULL` | Source cluster |
-| `from_session_id` | `TEXT NOT NULL` | Source session |
-| `to_cluster_id` | `TEXT NOT NULL` | Destination cluster |
-| `to_session_id` | `TEXT NOT NULL` | Destination session |
-| `body` | `TEXT NOT NULL` | Message body |
-| `artifact_paths_json` | `TEXT NOT NULL DEFAULT '[]'` | Serialized paths |
-| `created_unix_ms` | `INTEGER NOT NULL` | Send time |
+| Column                | Type                         | Notes               |
+| --------------------- | ---------------------------- | ------------------- |
+| `message_id`          | `TEXT PRIMARY KEY`           | UUIDv7              |
+| `from_cluster_id`     | `TEXT NOT NULL`              | Source cluster      |
+| `from_session_id`     | `TEXT NOT NULL`              | Source session      |
+| `to_cluster_id`       | `TEXT NOT NULL`              | Destination cluster |
+| `to_session_id`       | `TEXT NOT NULL`              | Destination session |
+| `body`                | `TEXT NOT NULL`              | Message body        |
+| `artifact_paths_json` | `TEXT NOT NULL DEFAULT '[]'` | Serialized paths    |
+| `created_unix_ms`     | `INTEGER NOT NULL`           | Send time           |
 
 Index: `(to_session_id, created_unix_ms)` and `(from_session_id, created_unix_ms)`.
 
 ### `task_reports`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `report_id` | `TEXT PRIMARY KEY` | UUIDv7 |
-| `cluster_id` | `TEXT NOT NULL` | Reporting cluster |
-| `session_id` | `TEXT NOT NULL` | FK to `sessions.session_id` |
-| `state` | `TEXT NOT NULL` | `progress`, `done`, `blocked`, `failed` |
-| `summary` | `TEXT NOT NULL` | Human summary |
-| `artifact_paths_json` | `TEXT NOT NULL DEFAULT '[]'` | Serialized paths |
-| `created_unix_ms` | `INTEGER NOT NULL` | Report time |
+| Column                | Type                         | Notes                                   |
+| --------------------- | ---------------------------- | --------------------------------------- |
+| `report_id`           | `TEXT PRIMARY KEY`           | UUIDv7                                  |
+| `cluster_id`          | `TEXT NOT NULL`              | Reporting cluster                       |
+| `session_id`          | `TEXT NOT NULL`              | FK to `sessions.session_id`             |
+| `state`               | `TEXT NOT NULL`              | `progress`, `done`, `blocked`, `failed` |
+| `summary`             | `TEXT NOT NULL`              | Human summary                           |
+| `artifact_paths_json` | `TEXT NOT NULL DEFAULT '[]'` | Serialized paths                        |
+| `created_unix_ms`     | `INTEGER NOT NULL`           | Report time                             |
 
 Index: `(session_id, created_unix_ms)`.
 
 ### `usage_turns`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `usage_turn_id` | `TEXT PRIMARY KEY` | Provider turn identifier |
-| `provider` | `TEXT NOT NULL` | `AgentProvider` name |
-| `profile_id` | `TEXT NOT NULL` | Account profile |
-| `model` | `TEXT NOT NULL` | Model identifier |
-| `input_tokens` | `INTEGER NOT NULL DEFAULT 0` | Uncached input |
-| `output_tokens` | `INTEGER NOT NULL DEFAULT 0` | Output |
-| `cache_read_tokens` | `INTEGER NOT NULL DEFAULT 0` | Cache reads |
-| `cache_write_tokens` | `INTEGER NOT NULL DEFAULT 0` | Cache writes |
-| `estimated_api_usd` | `REAL` | Estimated cost |
-| `timestamp_unix_ms` | `INTEGER NOT NULL` | Turn timestamp |
-| `source_path` | `TEXT` | Origin log path |
+| Column               | Type                         | Notes                    |
+| -------------------- | ---------------------------- | ------------------------ |
+| `usage_turn_id`      | `TEXT PRIMARY KEY`           | Provider turn identifier |
+| `provider`           | `TEXT NOT NULL`              | `AgentProvider` name     |
+| `profile_id`         | `TEXT NOT NULL`              | Account profile          |
+| `model`              | `TEXT NOT NULL`              | Model identifier         |
+| `input_tokens`       | `INTEGER NOT NULL DEFAULT 0` | Uncached input           |
+| `output_tokens`      | `INTEGER NOT NULL DEFAULT 0` | Output                   |
+| `cache_read_tokens`  | `INTEGER NOT NULL DEFAULT 0` | Cache reads              |
+| `cache_write_tokens` | `INTEGER NOT NULL DEFAULT 0` | Cache writes             |
+| `estimated_api_usd`  | `REAL`                       | Estimated cost           |
+| `timestamp_unix_ms`  | `INTEGER NOT NULL`           | Turn timestamp           |
+| `source_path`        | `TEXT`                       | Origin log path          |
 
 Index: `(provider, profile_id, model, timestamp_unix_ms)` for 24h/7d/30d/90d rollups. History is retained beyond provider-side pruning.
 
@@ -209,11 +209,11 @@ Index: `(provider, profile_id, model, timestamp_unix_ms)` for 24h/7d/30d/90d rol
 
 redb tables are versioned by name suffix. The current tables are:
 
-| Table | Key | Value | Bound |
-| --- | --- | --- | --- |
-| `events_v1` | `u64` monotonic `seq` | `DaemonEvent` protobuf bytes | Latest 50,000 events |
-| `pty_scrollback_v1` | `&str` session ID | Raw terminal bytes | 256 KiB per session |
-| `quota_cache_v1` | `&str` profile ID | `QuotaSnapshot` protobuf plus backoff metadata | One entry per profile |
+| Table               | Key                   | Value                                          | Bound                 |
+| ------------------- | --------------------- | ---------------------------------------------- | --------------------- |
+| `events_v1`         | `u64` monotonic `seq` | `DaemonEvent` protobuf bytes                   | Latest 50,000 events  |
+| `pty_scrollback_v1` | `&str` session ID     | Raw terminal bytes                             | 256 KiB per session   |
+| `quota_cache_v1`    | `&str` profile ID     | `QuotaSnapshot` protobuf plus backoff metadata | One entry per profile |
 
 The event table is a capped ring: after insertion, prune the smallest keys until the count is at most 50,000. `WatchEvents(after_seq)` replays from the smallest available key and reports a gap if the requested cursor is older than the retained window. Scrollback writes replace the previous snapshot atomically, truncating from the front when over 256 KiB. Quota cache values should carry `fetched_unix_ms`, failure count, and next-allowed-probe time alongside the protobuf payload as a small versioned envelope.
 

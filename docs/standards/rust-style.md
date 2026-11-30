@@ -45,7 +45,7 @@ carries a `// SAFETY:` comment (`undocumented_unsafe_blocks = deny`). Prefer saf
 - Library crates (`core`, `storage`, `transport`, `runtime`, `sdk`, `proto`): typed `thiserror`
   enums, one per crate (or per module when large). Wrap lower layers with `#[from]`.
 - Binaries (`soramux-daemon`, `soramux-cli`) and `xtask`: `anyhow` with `.context(...)`.
-- Never swallow errors: log with `tracing` *and* propagate, or handle explicitly.
+- Never swallow errors: log with `tracing` _and_ propagate, or handle explicitly.
 - RPC handlers map domain errors to Connect codes in one place per service (see
   docs/protocols/connectrpc-and-pty.md).
 
@@ -81,22 +81,22 @@ carries a `// SAFETY:` comment (`undocumented_unsafe_blocks = deny`). Prefer saf
 
 Verified versions for upcoming work (add to the workspace catalogue when first used):
 
-| Area | Crate | Version |
-| :--- | :--- | :--- |
-| HTTP / RPC | `axum` | 0.8.9 |
-| | `tower` | 0.5.3 |
-| | `hyper-util` | 0.1.21 |
-| | `connectrpc` (+ `buffa`) | 0.9.x |
-| Actors | `ractor` | 0.16.6 |
-| Storage | `sqlx` (sqlite, WAL) | 0.9.1 |
-| | `redb` | 5.0.0 |
-| Containers | `bollard` | 0.22.0 |
-| Agents | `agent-client-protocol` | 5.6.1 (protocol v1) |
-| MCP | `rmcp` | 3.12.0 |
-| PTY | `pty-process` (Unix) / `conpty` (Windows) | 0.5.4 / 0.7.0 |
-| Windows | `windows` | 0.62.2 |
-| Time | `jiff` | 1.0.3 |
-| Misc | `foldhash` 0.2.0, `mimalloc` 0.1.52, `directories` 6.0.0, `toml` 1.2.3, `tempfile` 3.27.0 | |
+| Area       | Crate                                                                                     | Version             |
+| :--------- | :---------------------------------------------------------------------------------------- | :------------------ |
+| HTTP / RPC | `axum`                                                                                    | 0.8.9               |
+|            | `tower`                                                                                   | 0.5.3               |
+|            | `hyper-util`                                                                              | 0.1.21              |
+|            | `connectrpc` (+ `buffa`)                                                                  | 0.9.x               |
+| Actors     | `ractor`                                                                                  | 0.16.6              |
+| Storage    | `sqlx` (sqlite, WAL)                                                                      | 0.9.1               |
+|            | `redb`                                                                                    | 5.0.0               |
+| Containers | `bollard`                                                                                 | 0.22.0              |
+| Agents     | `agent-client-protocol`                                                                   | 5.6.1 (protocol v1) |
+| MCP        | `rmcp`                                                                                    | 3.12.0              |
+| PTY        | `pty-process` (Unix) / `conpty` (Windows)                                                 | 0.5.4 / 0.7.0       |
+| Windows    | `windows`                                                                                 | 0.62.2              |
+| Time       | `jiff`                                                                                    | 1.0.3               |
+| Misc       | `foldhash` 0.2.0, `mimalloc` 0.1.52, `directories` 6.0.0, `toml` 1.2.3, `tempfile` 3.27.0 |                     |
 
 ## Documentation
 
