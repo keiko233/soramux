@@ -1,0 +1,229 @@
+# Actor Supervision
+
+> Status: Draft (Phase 1 scaffolding) · Canonical source: docs/SPEC.md §2.1
+
+`soramuxd` keeps mutable orchestration state inside `ractor` actors. axum/connectrpc handlers are thin stateless translators: they resolve an `ActorRef`, send a typed message with `ractor::call!` or `ractor::cast!`, and await a reply. No handler owns domain state or mutates a repository directly.
+
+## Design Rules
+
+- Actor state is private and changed only through its own `&mut State` handler.
+- Integration points are `ActorRef<Msg>`, typed message enums, and reply ports.
+- `call!` is used when a result is required; `cast!` is used for fire-and-forget notifications.
+- Cross-actor calls follow only the edges in this document. No hidden globals or `Arc<RwLock<...>>` stores.
+- `OneForOne` is the restart strategy at every supervision level: a failed actor is restarted without restarting siblings.
+
+## Supervision Tree
+
+```mermaid
+flowchart TD
+    Root["RootSupervisor (OneForOne)"]
+    Root --> Bus["EventBusActor"]
+    Root --> Peer["PeerRegistryActor"]
+    Root --> Quota["AccountQuotaActor"]
+    Root --> Usage["UsageScannerActor"]
+    Root --> WT["WorktreeManagerActor"]
+    Root --> SessionSup["SessionSupervisor (OneForOne)"]
+    SessionSup --> Session["SessionActor (1 per session)"]
+    Session --> Driver["RuntimeDriver handle"]
+    Session --> ACP["AcpClientActor (PRIMARY, ACP transport)"]
+    ACP --> Term["AcpTerminalActor [0..n]"]
+    Session --> PTY["PtyIoActor (FALLBACK, PTY transport)"]
+```
+
+`SessionActor` owns its runtime driver handle; the driver is a service object, not a supervised actor. Exactly one agent channel exists per session: `Session.transport` is resolved at creation (`AGENT_TRANSPORT_UNSPECIFIED` → ACP when the provider has an ACP entrypoint, else PTY) and never changes.
+
+- **ACP (primary):** `AcpClientActor` is the session's child. It owns the ACP connection (official `agent-client-protocol` 5.6.x crate, stable protocol v1) over the agent process's stdio, negotiated capabilities/modes, and request IDs. It spawns `AcpTerminalActor [0..n]` children to back ACP `terminal/*` requests.
+- **PTY (fallback):** `PtyIoActor` owns the PTY master, the 256 KiB scrollback ring, and `/ws/pty` frames for agents without an ACP entrypoint.
+
+Because these are session children, a terminal, ACP, or container failure affects only that session.
+
+## Actor Ownership and Boundaries
+
+| Actor | Responsibility and owned state | Mailbox boundary | Talks to | Restart |
+| --- | --- | --- | --- | --- |
+| `EventBusActor` | Assigns global monotonic `seq`, persists `DaemonEvent` bytes to redb, fans out `WatchEvents`; owns `latest_seq`, ring config, subscribers and filters | Only event publication and stream subscribe/unsubscribe | redb event table; returns events to subscribers | `OneForOne`; reload redb and `latest_seq`; dropped streams resume from client cursor |
+| `PeerRegistryActor` | Peer identity, Ed25519 keys, health, RTT, HTTP/2 pools; owns `HashMap<ClusterId, PeerRecord>` and probes | Pairing, peer administration, endpoint resolution | SQLite peer store; remote peers and `ClusterRouterLayer` | `OneForOne`; reload peers; in-flight forwards fail unavailable |
+| `AccountQuotaActor` | Profiles, 5-minute quota cache, 429 backoff; owns profile handles, cache entries, probe schedules | Account/quota RPCs and internal probe timers | redb quota cache, SQLite profiles, provider probes, `EventBusActor` | `OneForOne`; cache survives; probes are rescheduled |
+| `UsageScannerActor` | Incremental JSONL/SQLite log scans into `usage_turns`; owns offsets, cursors, scan cadence | Background timers and admin controls; summary reads do not trigger scans | SQLite usage store | `OneForOne`; persisted offsets make scans idempotent |
+| `WorktreeManagerActor` | Serialized worktree create/analyze/lock/unlock/prune; owns per-project queue, locks, cache mode | All project worktree mutations; read-only file access stays outside | Git adapter, SQLite `worktrees`, `SessionActor` | `OneForOne`; interrupted operation fails; next mutation re-analyzes first |
+| `SessionSupervisor` | Creates/stops one `SessionActor` per session; owns `HashMap<SessionId, ActorRef<SessionMsg>>` | Session lifecycle RPCs and supervision events | `WorktreeManagerActor`, `AccountQuotaActor`, `EventBusActor` | `OneForOne`; child sessions are not killed by supervisor restart |
+| `SessionActor` | One session state machine and runtime lifecycle; owns `Session`, status, driver handle, child refs, generations | Session commands and child notifications only | Driver, `AcpClientActor` **or** `PtyIoActor` (exactly one), `WorktreeManagerActor`, `EventBusActor` | `OneForOne`; fatal runtime/channel becomes `SESSION_STATUS_FAILED`; no automatic agent restart |
+| `AcpClientActor` | Primary ACP client (ACP-transport sessions); owns the `agent-client-protocol` connection over the agent's stdio, request IDs, negotiated protocol version, capability and mode state | ACP `session/update` fan-in, prompt/cancel/set_mode, permission and `fs/*`/`terminal/*` callbacks | Agent stdio (via driver), child `AcpTerminalActor`s, parent `SessionActor`, `EventBusActor` | Controlled by session; connection/protocol failure escalates to session failure |
+| `AcpTerminalActor` | One per ACP `terminal/*` terminal; owns terminal id, capped output ring, exit status | ACP terminal create/output/wait_for_exit/kill/release | `RuntimeDriver::exec_helper`, parent `AcpClientActor` | Controlled by `AcpClientActor`; a single terminal failure does not fail the session |
+| `PtyIoActor` | PTY fallback only: PTY master, 256 KiB ring, ordered `/ws/pty` frames; owns PTY handles, sequence, subscribers | PTY input, resize, attach/detach, output | PTY backend, redb scrollback, parent `SessionActor` | Controlled by parent; failure escalates to session failure |
+
+## Accepted Message Types
+
+```rust
+enum EventBusMsg {
+    Publish { event: DaemonEvent, reply: RpcReplyPort<u64> },
+    Subscribe { after_seq: u64, session_ids: Vec<String>, sink: mpsc::Sender<Result<DaemonEvent, Status>> },
+    Unsubscribe { subscriber_id: SubscriberId },
+    LatestSeq { reply: RpcReplyPort<u64> },
+}
+
+enum PeerRegistryMsg {
+    Register { request: RegisterPeerRequest, reply: RpcReplyPort<PeerNode> },
+    Remove { cluster_id: String, reply: RpcReplyPort<()> },
+    List { reply: RpcReplyPort<Vec<PeerNode>> },
+    RecordHealth { cluster_id: String, rtt_ms: u32, online: bool },
+}
+
+enum AccountQuotaMsg {
+    CreateProfile { request: CreateAccountProfileRequest, reply: RpcReplyPort<AccountProfile> },
+    DeleteProfile { request: DeleteAccountProfileRequest, reply: RpcReplyPort<()> },
+    ListProfiles { provider_filter: Option<AgentProvider>, reply: RpcReplyPort<Vec<AccountProfile>> },
+    Refresh { profile_id: String, force: bool, reply: RpcReplyPort<QuotaSnapshot> },
+    Snapshots { profile_ids: Vec<String>, reply: RpcReplyPort<Vec<QuotaSnapshot>> },
+}
+
+enum UsageScannerMsg {
+    ScanNow { reply: RpcReplyPort<ScanSummary> },
+    SetPaused { paused: bool },
+    Status { reply: RpcReplyPort<ScannerStatus> },
+}
+
+enum WorktreeMsg {
+    Create { project_id: String, session_id: String, branch_name: Option<String>, reply: RpcReplyPort<WorktreeInfo> },
+    Analyze { project_id: String, reply: RpcReplyPort<AnalyzeWorktreesResponse> },
+    Prune { project_id: String, dry_run: bool, include_dirty: bool, reply: RpcReplyPort<PruneWorktreesResponse> },
+    Lock { path: String, session_id: String, reply: RpcReplyPort<()> },
+    Unlock { path: String, reply: RpcReplyPort<()> },
+}
+
+enum SessionSupervisorMsg {
+    CreateSession { request: CreateSessionRequest, reply: RpcReplyPort<Session> },
+    StopSession { request: StopSessionRequest, reply: RpcReplyPort<()> },
+    Lookup { session_id: String, reply: RpcReplyPort<Option<ActorRef<SessionMsg>>> },
+    SessionStarted { session_id: String },
+    SessionTerminated { session_id: String, reason: String },
+}
+
+enum SessionMsg {
+    SendPrompt { text: String, reply: RpcReplyPort<()> },
+    SwitchAccount { new_profile_id: String, auto_resume: bool, reply: RpcReplyPort<Session> },
+    Stop { force_kill: bool, cleanup_worktree: bool, reply: RpcReplyPort<()> },
+    GetSnapshot { reply: RpcReplyPort<Session> },
+    PtyOutput { bytes: Vec<u8> },
+    PtyExit { exit_code: i32 },
+    AcpUpdate { update: AcpUpdate },
+    TurnEnded { ended: PromptTurnEnded },
+    RuntimeTerminated { reason: String },
+}
+
+enum PtyIoMsg {
+    Attach { bearer_token: String, replay_scrollback: bool, sink: mpsc::Sender<WsServerFrame> },
+    ClientFrame { frame: WsClientFrame },
+    Detach { subscriber_id: SubscriberId },
+    WriteScrollbackSnapshot { session_id: String },
+}
+
+enum AcpClientMsg {
+    Prompt { request: SendPromptRequest, reply: RpcReplyPort<()> },
+    Cancel { reply: RpcReplyPort<()> },
+    SetMode { mode_id: String, reply: RpcReplyPort<Session> },
+    ResolvePermission { ask_id: String, option_id: String },
+    GetSnapshot { reply: RpcReplyPort<Session> },
+    Shutdown,
+}
+
+enum AcpTerminalMsg {
+    Create { command: String, args: Vec<String>, reply: RpcReplyPort<TerminalId> },
+    Output { terminal_id: TerminalId, reply: RpcReplyPort<TerminalOutput> },
+    WaitForExit { terminal_id: TerminalId, reply: RpcReplyPort<ExitStatus> },
+    Kill { terminal_id: TerminalId },
+    Release { terminal_id: TerminalId },
+}
+```
+
+Messages are intentionally narrow. `SessionSupervisor` accepts lifecycle and supervision traffic; prompts go directly to `SessionActor` after lookup. `EventBusActor` never receives session commands. `WorktreeManagerActor` is the only actor that mutates git worktrees for a project.
+
+## Session Status Derivation (ACP)
+
+For ACP sessions, `SessionStatus` is derived from protocol state only — never from terminal screen-scraping:
+
+| ACP protocol state | `SessionStatus` |
+| --- | --- |
+| process spawned, before `initialize`/`session/new` completes | `SESSION_STATUS_STARTING` |
+| connected, no prompt turn in flight | `SESSION_STATUS_IDLE` |
+| `session/prompt` request in flight | `SESSION_STATUS_RUNNING` |
+| pending `session/request_permission` or `elicitation/create` | `SESSION_STATUS_WAITING_ASK` |
+| agent reports a rate limit (error or notice) | `SESSION_STATUS_RATE_LIMITED` |
+| process exited cleanly after `StopSession`/`session/close` | `SESSION_STATUS_STOPPED` |
+| process crashed or protocol error | `SESSION_STATUS_FAILED` |
+
+PTY sessions keep the legacy `STARTING`/`RUNNING`/`STOPPED`/`FAILED` transitions driven by `PtyIoActor`.
+
+## ACP Permission and Elicitation Flow
+
+ACP `session/request_permission` and `elicitation/create` arrive on the `AcpClientActor` connection, not from a PTY. The actor maps each to an `AskRequest`—`kind = ASK_KIND_PERMISSION` with `options` mirroring ACP `PermissionOptionKind`, or `kind = ASK_KIND_ELICITATION` with `acp_schema_json`—persists it, and publishes `DaemonEvent.ask_created` through `EventBusActor`; the session moves to `WAITING_ASK`. When a client calls `ResolveAsk` (`selected_option_id` for permissions, `answer` for elicitations, or `cancelled`), the handler routes `AcpClientMsg::ResolvePermission { ask_id, option_id }` to the same `AcpClientActor`, which answers the pending ACP request and returns the session to `RUNNING`/`IDLE`. Mapping details: `docs/protocols/acp-integration.md` §1.3.
+
+## Message Edges
+
+| From | To | Kind | Purpose |
+| --- | --- | --- | --- |
+| RPC handler | Target actor | `call!` / `cast!` | Request/reply translation |
+| `SessionSupervisor` | `SessionActor` | `call!` / `cast!` | Session lifecycle |
+| `SessionActor` | `AcpClientActor` | `call!` / `cast!` | Prompt, cancel, set mode, resolve permission |
+| `AcpClientActor` | `AcpTerminalActor` | `call!` | ACP `terminal/*` |
+| `AcpClientActor` | `EventBusActor` | `call!` | Publish `acp_update`, `turn_ended`, `ask_created` |
+| `AcpClientActor` | `SessionActor` | `cast!` | Updates, turn ended, status transition |
+| `SessionActor` | `PtyIoActor` | `call!` / `cast!` | Attach, input, resize |
+| `SessionActor` | `WorktreeManagerActor` | `call!` | Create/cleanup worktree |
+| `SessionActor` | `EventBusActor` | `call!` | Session upsert/terminal status |
+| `PtyIoActor` | `SessionActor` | `cast!` | Exit and fatal terminal signal |
+| `AccountQuotaActor` | `EventBusActor` | `call!` | Quota snapshot publication |
+| `UsageScannerActor` | SQLite | storage trait | Usage ledger writes |
+| `PeerRegistryActor` | Remote peer | HTTP/2 | Health and proxied RPCs |
+
+## Failure Isolation
+
+When a PTY panic, agent crash, or container OOM reaches `SessionActor`:
+
+1. Stop accepting new prompts and record the failure reason.
+2. Set `SessionStatus::Failed` (`SESSION_STATUS_FAILED`) in SQLite.
+3. Publish a `DaemonEvent` with the failed `Session` through `EventBusActor`.
+4. Stop `AcpClientActor` (and its `AcpTerminalActor` children) or `PtyIoActor`, tear down the runtime, and release session resources.
+5. `SessionSupervisor` observes `SupervisionEvent::ActorTerminated` and removes the handle without touching other sessions.
+6. Do not restart the agent automatically; a human or orchestrator may create a new session or retry explicitly.
+
+If `SessionActor` itself terminates unexpectedly, `SessionSupervisor` is responsible for persisting `SESSION_STATUS_FAILED` and publishing the corresponding `DaemonEvent` before removing the dead handle.
+
+Root failures are isolated similarly. An `EventBusActor` restart disconnects streams but leaves sessions running; clients resume from cursor. A `PeerRegistryActor` failure affects federation only, not local execution.
+
+## Thin RPC Handlers
+
+```rust
+async fn send_prompt(State(ctx): State<AppContext>, req: SendPromptRequest) -> Result<(), Status> {
+    let session = ctx.sessions_lookup(req.session_id).await?;
+    ractor::call!(session, SessionMsg::SendPrompt, req.text).await?;
+    Ok(())
+}
+```
+
+- `SessionService` handlers resolve a handle through `SessionSupervisor`, then call `SessionMsg`; `CancelPrompt`/`SetSessionMode` reach the session's `AcpClientActor` (`FAILED_PRECONDITION` for PTY sessions), and `GetTranscript` reads storage.
+- `CoordinationService` handlers call the owning session or event/ask coordinator, then await the reply.
+- `AccountService` handlers call `AccountQuotaMsg`; `WorkspaceService` mutations call `WorktreeMsg`; `ClusterService` calls `PeerRegistryMsg`.
+- `/ws/pty` upgrades the socket and translates frames into `PtyIoMsg`; it does not read PTY bytes itself.
+
+## Shutdown Ordering
+
+Shutdown is the reverse of startup, bounded by a grace period:
+
+1. Stop accepting new RPCs and close the listener.
+2. Reject new session creation; mark stopping sessions `SESSION_STATUS_STOPPED`.
+3. Stop `SessionSupervisor`, then each `SessionActor` with its `AcpClientActor`/`AcpTerminalActor` or `PtyIoActor`.
+4. Let `WorktreeManagerActor` finish or fail in-flight mutations; never prune automatically during shutdown.
+5. Stop `UsageScannerActor` after its current write; stop `AccountQuotaActor` and persist quota cache.
+6. Stop `PeerRegistryActor` and close HTTP/2 pools.
+7. Flush `EventBusActor`, persist `latest_seq`, and close event streams.
+8. Stop `RootSupervisor` and close SQLite/redb handles.
+
+Forced shutdown may terminate containers or child processes, but must not skip SQLite WAL checkpointing or redb commit completion.
+
+## Open Questions
+
+- **Proposed:** `SessionSupervisor` re-adoption of live child handles after its own restart depends on ractor's supervision support and is not specified.
+- **Proposed:** Supervisor restart budgets, backoff, and maximum restart intensity are undefined.
+- **Proposed:** How `AcpClientActor` should behave on reconnect mid-prompt (fail the turn versus resume the ACP session via `session/load`) needs an ADR.
+- **Proposed:** Shutdown grace periods and per-session termination deadlines need operational defaults.

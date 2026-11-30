@@ -1,0 +1,192 @@
+# Runtime Isolation
+
+> Status: Draft (Phase 1 scaffolding) · Canonical source: docs/SPEC.md §2.3, §2.4, §2.5, §6.4, §6.5
+
+All agent execution goes through a `RuntimeDriver` abstraction. Host, OCI, Apple Container, WSL, Windows Sandbox, and Kubernetes topologies differ in process custody and isolation, but session actors see the same lifecycle: prepare, spawn, and tear down. How soramuxd talks to a spawned agent is decided by the transport: ACP sessions run the ACP connection over piped stdio, PTY sessions attach a pseudo-terminal.
+
+## `RuntimeDriver` Trait
+
+`soramux-core` owns the trait and domain types; `soramux-runtime` provides implementations. The trait is async and uses typed `thiserror` errors.
+
+```rust
+pub struct SpawnSpec {
+    pub argv: Vec<String>,
+    pub cwd: PathBuf,                  // <repo_root>/.worktree/<slug> or the repo root
+    pub env: BTreeMap<String, String>, // sanitized; account isolation already applied
+    pub transport: AgentTransport,     // ACP: piped stdio; PTY: pseudo-terminal
+    pub pty_size: (u16, u16),          // ignored for ACP
+}
+
+pub trait RuntimeDriver: Send + Sync {
+    type Process: Send;
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn prepare_env(&self, spec: &SpawnSpec)
+        -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    fn spawn_agent(&self, spec: SpawnSpec)
+        -> impl Future<Output = Result<Self::Process, Self::Error>> + Send;
+
+    fn exec_helper(&self, spec: SpawnSpec)
+        -> impl Future<Output = Result<Self::Process, Self::Error>> + Send;
+
+    fn teardown(&self, process: Self::Process)
+        -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+```
+
+- `prepare_env` validates the project/worktree, profile directory, runtime availability, and mount paths before any process starts.
+- `spawn_agent` starts the entrypoint chosen by `SpawnSpec.transport`: the provider's ACP entrypoint with piped stdio for ACP, or the TUI command on a pseudo-terminal of `pty_size` for PTY. It returns a handle carrying runtime identity, container/process IDs, and generation metadata.
+- `exec_helper` runs bounded, non-interactive commands such as `git`, `gh`, or file inspection in the same isolation boundary. It backs ACP `terminal/*` requests (via `AcpTerminalActor`) and the git helpers.
+- `teardown` is idempotent and must release processes, containers, mounts, and temporary sockets even after partial startup.
+
+### Transport Selection (ACP vs PTY)
+
+`SpawnSpec.transport` is resolved once at session creation and never changes:
+
+- **`AGENT_TRANSPORT_ACP`** — the driver spawns the provider's ACP entrypoint with **piped stdio** inside the session's isolation (host env or container). `AcpClientActor` then speaks ACP over those pipes; soramuxd is the ACP client. In container mode this is the container's attached stdio, so no extra host socket is involved.
+- **`AGENT_TRANSPORT_PTY`** — the driver spawns the TUI command attached to a pseudo-terminal of `pty_size`; `PtyIoActor` owns it.
+
+The per-provider ACP entrypoint comes from the pure registry `soramux_core::agent::DEFAULT_AGENTS` (defaults table in SPEC §2.5), overlaid by daemon config and by detection results reported in `ClusterInfoResponse.detected_agents`. Cursor has no verified ACP entrypoint and therefore resolves to PTY unless configured explicitly.
+
+### ACP Client Capabilities (Sandboxed)
+
+soramuxd implements the ACP client side inside the same isolation boundary (SPEC §6.5):
+
+- `fs/read_text_file` and `fs/write_text_file` are confined to `Session.working_dir`; paths are canonicalized and escapes (including symlink escapes) are rejected with a JSON-RPC error, never silently redirected.
+- `terminal/create|output|wait_for_exit|kill|release` execute through `RuntimeDriver::exec_helper` in the same container or sanitized host sandbox, never in the daemon's own environment.
+- `session/new` passes the `soramux mcp` stdio server in `mcpServers`, so ACP agents get `ask_human`, `send_message`, `delegate_task`, `report_task_status` and worktree tools natively.
+
+```rust
+#[async_trait]
+pub trait PtyBackend: Send + Sync {
+    async fn open(
+        &self,
+        spec: &PtySpec,
+    ) -> Result<PtySession, RuntimeError>;
+
+    async fn resize(
+        &self,
+        session: &PtySession,
+        size: PtySize,
+    ) -> Result<(), RuntimeError>;
+
+    async fn write(
+        &self,
+        session: &PtySession,
+        bytes: &[u8],
+    ) -> Result<(), RuntimeError>;
+
+    async fn read(
+        &self,
+        session: &PtySession,
+    ) -> Result<Vec<u8>, RuntimeError>;
+
+    async fn close(
+        &self,
+        session: PtySession,
+    ) -> Result<(), RuntimeError>;
+}
+```
+
+`PtyBackend` is used **only** for the PTY fallback transport; ACP sessions never open a PTY. The backend is selected behind `#[cfg]` and never leaks into actor logic. On Unix, `pty-process` is the preferred async split. On Windows, `conpty` is the preferred backend. A cross-platform `portable-pty-psmux` or pinned `portable-pty = "0.8"` remains the fastest Phase 1 fallback behind the same trait. **Never use unpatched `portable-pty = "0.9"`**: its Windows ConPTY `PSEUDOCONSOLE_INHERIT_CURSOR` handling can hang indefinitely.
+
+## Driver and Topology Matrix
+
+| Driver | Topology / target | Implementation | Isolation model | Phase |
+| --- | --- | --- | --- | --- |
+| `HostDriver` | Bare-metal Linux, macOS, Windows | Local process plus sanitized environment (ACP over piped stdio, or PTY) | Per-profile env/config directories; no container | 1 |
+| `OciDriver` | Rootless Podman first; Docker and macOS/Windows engines | `bollard` over UDS or Named Pipe | One worktree at `/workspace`; one profile volume at the standard agent config path | 2 |
+| `SelfContained` | Linux or cloud VPS | Daemon and agents in one container or Pod | Single deployment boundary; still profile-scoped inside | 2 |
+| `AppleContainerDriver` | macOS 26+ Apple Silicon | Apple `container` CLI / Containerization framework | Dedicated lightweight microVM per agent | 3+ |
+| `WslDriver` | Windows 11 with WSL2 | `wslc` or WSL launch adapter | Linux namespace inside WSL; Windows host remains outside | 3+ |
+| `WinSandboxDriver` | Windows 11 | Windows Sandbox | Disposable sandbox per agent | 3+ |
+| `KubeDriver` | Kubernetes | `kube-rs` | Pod-level isolation; reserved | Reserved |
+
+## Lifecycle Phases
+
+1. **Validate:** resolve project, worktree, profile, provider, image, and runtime kind. Reject an unavailable runtime before creating a session record.
+2. **Prepare:** canonicalize paths, verify the worktree is under `<repo_root>/.worktree/`, create profile/config directories, and compute environment and mounts.
+3. **Spawn:** start the entrypoint selected by `SpawnSpec.transport` with the sanitized environment and working directory. Record the runtime handle and generation.
+4. **Connect/Attach:** for ACP, `AcpClientActor` runs `initialize` → `session/new` (cwd = worktree, `mcpServers` includes `soramux mcp`), or `session/load` when resuming, over piped stdio. For PTY, open the PTY at the initial rows/columns and hand it to `PtyIoActor`.
+5. **Serve:** for ACP, stream `session/update`, deliver prompts/cancel, and service `fs/*`, `terminal/*`, and permission requests; for PTY, stream bytes, accept prompts, proxy helper commands, and watch for exit or OOM.
+6. **Teardown:** stop children, remove the container, clean up mounts and per-session sockets, and release the worktree lock. Teardown runs on stop, failure, and daemon shutdown.
+
+Every phase transition is persisted and emitted as a session event. A failure after step 3 still runs teardown, so partially created containers cannot leak.
+
+## Multi-Account Env Isolation
+
+One profile maps to exactly one config directory and one set of provider credentials. Session creation accepts a `profile_id`; the driver derives the environment from that profile, never from ambient host variables.
+
+### Host Mode
+
+- **Claude Code:** set `CLAUDE_CONFIG_DIR=<profile_dir>`. Unset `ANTHROPIC_API_KEY` unless the profile explicitly configures it. On macOS set `CLAUDE_SECURESTORAGE_CONFIG_DIR=""`. Verify `.credentials.json` isolation on Linux and WSL2.
+- **Codex CLI:** set `CODEX_HOME=<profile_dir>` and ensure `cli_auth_credentials_store = "file"` in the profile's `config.toml`.
+- **Common:** unset inherited provider API keys, `XDG_CONFIG_HOME` side channels, and any host credential variables not explicitly present in `extra_env`. Sanitize `PATH`, `HOME`, and locale deterministically.
+- **Verification:** startup checks that two profiles do not resolve to the same config directory and that a session cannot read another profile's credentials.
+
+### Container Mode
+
+`OciDriver` bind-mounts only the assigned worktree at `/workspace` and the assigned profile directory at the standard config path, such as `/root/.claude` or `/home/agent/.claude`. It must not mount the host's `~/.claude`, `~/.codex`, or the daemon admin socket. This removes host credential leakage and permits `--dangerously-skip-permissions` inside the isolated boundary.
+
+Mount rules:
+
+- One worktree per container; never mount the repository root when a worktree is active.
+- Mount `<repo_root>/.git` at its matching common-gitdir path so `git commit` and `git diff` work.
+- Optionally mount shared `sccache` and `PNPM_STORE_DIR` caches read-write, but never mount a profile or credential directory as a shared cache.
+- Use a per-session network namespace where the provider does not require host networking.
+
+## Container → Daemon Socket
+
+Containerized agents never receive the host admin socket. When `OciDriver` runs an agent container on a host daemon, it bind-mounts a per-session restricted UDS proxy at `/run/soramux/agent.sock`. The injected `soramux` CLI inside the container uses this socket plus a short-lived `SORAMUX_SESSION_TOKEN` scoped to `(cluster_id, session_id)`.
+
+The proxy permits only `CoordinationService` and read-only/project-scoped worktree tools. It rejects admin RPCs, account management, peer mutation, and cross-session access. The token is HMAC-SHA256 signed, expires quickly, and is rotated on session restart. The proxy must validate the token, enforce the session scope, and forward over the inherited connection without exposing the host socket path.
+
+```mermaid
+flowchart LR
+    Agent["Agent CLI in container"]
+    Sock["/run/soramux/agent.sock"]
+    Proxy["Per-session UDS proxy"]
+    Daemon["soramuxd ConnectRPC"]
+    Agent -->|"scoped token"| Sock
+    Sock --> Proxy
+    Proxy -->|"allowed services only"| Daemon
+```
+
+## Security Invariants
+
+- A session may operate only on its assigned worktree and profile.
+- No agent receives the host admin UDS, the host home directory, or another profile's config directory.
+- Environment variables are computed, not inherited: the driver starts with a minimal allowlist and applies profile `extra_env` deliberately.
+- Runtime handles are generation-tagged; a stale handle from a previous container cannot tear down or write to a replacement.
+- `exec_helper` is bounded by timeout, output size, and an explicit command allowlist where practical.
+- Container images and custom commands are validated before spawn; secrets are injected as scoped tokens or mounts, never as command-line arguments.
+
+## Failure Semantics
+
+| Failure | Result |
+| --- | --- |
+| Runtime unavailable during prepare | Session creation fails before persistence; no handle is created |
+| Agent exits non-zero | Session transitions to `SESSION_STATUS_FAILED` |
+| ACP `initialize`/`session/new` fails (auth/adaptor) | Session transitions to `SESSION_STATUS_FAILED` with a message pointing at the account login flow |
+| PTY backend fails | `PtyIoActor` reports termination; session fails |
+| Container OOM kill | `SessionActor` observes exit and emits a failed session event |
+| Mount or socket proxy setup fails | Spawn is aborted and teardown removes partial resources |
+| Profile validation fails | Session creation is rejected with an auth/profile error |
+
+## Testing Rules
+
+- Use temp directories and fake profile roots for env-isolation unit tests.
+- Assert that generated environments contain only allowlisted variables plus explicit profile values.
+- Run two profiles concurrently and verify that neither can read the other's credential files.
+- OCI tests must inspect mounts and confirm there is no host admin socket or home-directory mount.
+- PTY tests cover resize, binary data, and exit propagation on each supported backend.
+- Teardown tests simulate failures after spawn and verify that no container, process, mount, or lock remains.
+
+## Open Questions
+
+- **Proposed:** The exact async trait pattern (`async_trait` versus native async traits) depends on the final Rust and `ractor` integration; the signatures above are the intended contract.
+- **Proposed:** Whether `SelfContained` is a distinct driver or a deployment mode around `HostDriver` needs an ADR.
+- **Proposed:** The Phase 1 PTY backend choice between `pty-process`/`conpty` and `portable-pty-psmux` should be recorded in an ADR.
+- **Proposed:** The `exec_helper` allowlist and output/time limits are not specified.
+- **Proposed:** Apple Container and WSL driver error mappings need provider-specific capability probes.
