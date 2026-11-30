@@ -1,0 +1,14 @@
+# See docs/standards/rust-style.md for the rationale behind each setting.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-dbg-in-tests = false
+allow-print-in-tests = true
+
+# Prohibited APIs (docs/SPEC.md §4.2). `chrono` is additionally banned in deny.toml.
+disallowed-types = [
+  { path = "std::sync::RwLock", reason = "shared mutable daemon state belongs in a ractor actor (docs/architecture/actor-supervision.md)" },
+  { path = "std::time::SystemTime", reason = "use jiff::Timestamp for wall-clock time" },
+]
+
+# Project vocabulary accepted by `clippy::doc_markdown` (".." keeps the defaults).
+doc-valid-idents = ["..", "ConnectRPC", "ConPTY", "UUIDv7", "WebSocket", "WebUI", "SQLite", "PTY", "TUI", "ACP", "MCP", "OCI", "redb", "JetBrains", "GitHub"]

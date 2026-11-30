@@ -1,0 +1,8 @@
+[alias]
+# Repository tooling (architecture ledger, prohibited-dependency scan, ...).
+# Usage: `cargo xtask ledger`. See docs/standards/architecture-ledger.md.
+xtask = "run --quiet --package xtask --"
+
+# Dev-only linker / codegen speedups (rust-lld, wild, cranelift) are opt-in per
+# developer machine via ~/.cargo/config.toml. Never commit them here: CI and
+# release builds must stay on the pinned stable defaults.

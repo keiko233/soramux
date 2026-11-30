@@ -1,0 +1,24 @@
+[package]
+name = "soramux-proto"
+description = "Generated buffa message types and ConnectRPC stubs for soramux.v1 (do not edit src/generated)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["connect"]
+# ConnectRPC service traits and clients. `soramux-core` depends on this crate
+# with default features off so it only sees pure message types (no RPC/IO deps).
+connect = ["dep:connectrpc"]
+
+[dependencies]
+buffa = { workspace = true, features = ["json"] }
+serde.workspace = true
+connectrpc = { workspace = true, optional = true }
+
+[lints]
+workspace = true

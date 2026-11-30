@@ -1,0 +1,18 @@
+[package]
+name = "soramux-core"
+description = "Pure soramux domain types and traits. MUST NOT depend on any I/O, async runtime or network crate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+soramux-proto.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+
+[lints]
+workspace = true

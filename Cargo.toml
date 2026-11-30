@@ -1,0 +1,81 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "AGPL-3.0-or-later"
+authors = ["The soramux Authors"]
+repository = "https://github.com/keiko233/soramux"
+publish = false
+
+# ---------------------------------------------------------------------------
+# Dependency catalogue. Crates MUST reference these via `foo.workspace = true`
+# so versions stay pinned in one place. Only list crates that are actually used
+# (`cargo::unused_workspace_dependencies` warns otherwise); the approved versions
+# for upcoming dependencies live in docs/standards/rust-style.md#approved-crates.
+# Prohibited crates (docs/SPEC.md §4.2) are enforced by `cargo xtask ledger`.
+# ---------------------------------------------------------------------------
+[workspace.dependencies]
+# Internal crates (layering enforced by `cargo xtask ledger`).
+soramux-proto = { path = "crates/soramux-proto", default-features = false }
+soramux-core = { path = "crates/soramux-core" }
+soramux-storage = { path = "crates/soramux-storage" }
+soramux-transport = { path = "crates/soramux-transport" }
+soramux-runtime = { path = "crates/soramux-runtime" }
+soramux-sdk = { path = "crates/soramux-sdk" }
+
+# Protocol & RPC
+buffa = { version = "0.9.2", default-features = false, features = ["std"] }
+connectrpc = { version = "0.9.1", default-features = false }
+
+# Async runtime
+tokio = { version = "1.54.1", default-features = false }
+
+# Foundations
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+uuid = { version = "1.29.3", default-features = false, features = ["std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+# Tooling
+cargo_metadata = "0.23.1"
+
+# ---------------------------------------------------------------------------
+# Workspace lints (docs/standards/rust-style.md). Every crate opts in with
+# `[lints] workspace = true`.
+# ---------------------------------------------------------------------------
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+missing_debug_implementations = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+dbg_macro = "deny"
+todo = "warn"
+unimplemented = "warn"
+undocumented_unsafe_blocks = "deny"
+allow_attributes_without_reason = "warn"
+mem_forget = "deny"
+large_futures = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[profile.dev.package."*"]
+# Faster incremental builds for local iteration; dependencies rarely need debuginfo.
+debug = "line-tables-only"

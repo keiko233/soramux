@@ -1,0 +1,28 @@
+[package]
+name = "soramux-daemon"
+description = "soramuxd: headless daemon (ractor supervision tree + axum + connectrpc)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "soramuxd"
+path = "src/main.rs"
+
+[dependencies]
+soramux-core.workspace = true
+soramux-transport.workspace = true
+soramux-storage.workspace = true
+soramux-runtime.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

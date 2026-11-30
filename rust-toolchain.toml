@@ -1,0 +1,5 @@
+# Pinned stable toolchain. Nightly-only language features are prohibited (docs/SPEC.md §4.2).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

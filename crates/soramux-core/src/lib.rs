@@ -1,0 +1,17 @@
+//! Pure soramux domain types and traits.
+//!
+//! Ledger rule (CI-enforced by `cargo xtask ledger`): this crate has **zero I/O,
+//! async-runtime or network dependencies**. It may depend on `soramux-proto`
+//! only with default features off (message types, no ConnectRPC).
+//! Concrete implementations live in `soramux-storage`, `soramux-transport` and
+//! `soramux-runtime`; only `soramux-daemon` wires them together.
+
+pub mod agent;
+pub mod error;
+pub mod ids;
+pub mod runtime;
+pub mod storage;
+pub mod worktree;
+
+pub use error::CoreError;
+pub use soramux_proto::v1 as proto;
