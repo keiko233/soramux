@@ -1,23 +1,27 @@
 //! Agent runtimes (docs/architecture/runtime-isolation.md, docs/protocols/acp-integration.md).
 //!
-//! - **ACP client** (primary transport): drives agents over the Agent Client
-//!   Protocol using the official `agent-client-protocol` crate (protocol v1),
-//!   implementing the client side of `fs/*`, `terminal/*` and
-//!   `session/request_permission` — always sandboxed to the session worktree.
-//! - **PTY** (fallback transport): `pty-process` (Unix) / `conpty` (Windows) behind
-//!   a `PtyBackend`. Never `portable-pty = "0.9"`.
-//! - **Drivers**: `HostDriver` (Phase 1), `OciDriver` via `bollard` (Phase 2), ...
-//! - **Worktrees**: `git worktree` operations under `<repo>/.worktree/`.
+//! - [`acp`] (primary transport): drives agents over the Agent Client Protocol using the
+//!   official `agent-client-protocol` crate (protocol v1), implementing the client side of
+//!   `fs/*`, `terminal/*` and `session/request_permission` — always sandboxed to the session
+//!   worktree.
+//! - [`pty`] (fallback transport): `pty-process` (Unix) / `conpty` (Windows) behind a
+//!   [`pty::PtyBackend`]. Never `portable-pty = "0.9"`.
+//! - [`host`]: [`host::HostDriver`] (Phase 1); `OciDriver` via `bollard` follows in Phase 2.
+//! - [`worktree`]: `git worktree` operations under `<repo>/.worktree/`; [`workspace`]:
+//!   read-only explorer/diff helpers; [`fs_sandbox`]: path confinement.
 //!
 //! Ledger: depends only on `soramux-core` / `soramux-proto`.
 
+pub mod acp;
+mod error;
+pub mod fs_sandbox;
+mod git;
+pub mod host;
+pub mod pty;
+pub mod workspace;
+pub mod worktree;
+
+pub use error::RuntimeError;
+
 /// ACP protocol version soramuxd negotiates as a client (stable v1; v2 is preview).
 pub const ACP_PROTOCOL_VERSION: u16 = 1;
-
-/// Runtime-layer errors.
-#[derive(Debug, thiserror::Error)]
-pub enum RuntimeError {
-    /// A domain invariant was violated (bad slug, unavailable transport, ...).
-    #[error(transparent)]
-    Core(#[from] soramux_core::CoreError),
-}

@@ -36,6 +36,12 @@ flowchart LR
   will be enabled behind a cargo feature once stable.
 - We do **not** use `AcpAgent::from_args` process spawning: the agent process is spawned by the
   session's `RuntimeDriver` (host or container) and the ACP connection runs over its stdio pipes.
+- Implementation (`soramux_runtime::acp`): `Client.v1()` builder over `ByteStreams` on the agent's
+  stdio, driven as an ordinary (`Send`) tokio task; `AcpSessionHandle` is `Send + Sync` and owns a
+  cloned `ConnectionTo<Agent>`. SDK handlers run inside the dispatch loop, so anything that waits
+  (permission asks, `terminal/wait_for_exit`) is moved off it with `ConnectionTo::spawn`.
+  `session/update` is decoded only to `{sessionId, update: Value}` so `update_json` is the agent's
+  object verbatim. `session/cancel` also answers pending permission asks with `cancelled`.
 
 ### 1.2 Agent & adapter installation
 

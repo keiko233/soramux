@@ -58,34 +58,20 @@ soramuxd implements the ACP client side inside the same isolation boundary (SPEC
 - `session/new` passes the `soramux mcp` stdio server in `mcpServers`, so ACP agents get `ask_human`, `send_message`, `delegate_task`, `report_task_status` and worktree tools natively.
 
 ```rust
-#[async_trait]
+// soramux-runtime::pty
 pub trait PtyBackend: Send + Sync {
-    async fn open(
-        &self,
-        spec: &PtySpec,
-    ) -> Result<PtySession, RuntimeError>;
+    /// Spawns `spec.argv` on a new PTY of `spec.pty_size` with exactly `spec.env`.
+    fn open(&self, spec: &SpawnSpec)
+        -> impl Future<Output = Result<PtyHandle, RuntimeError>> + Send;
+}
 
-    async fn resize(
-        &self,
-        session: &PtySession,
-        size: PtySize,
-    ) -> Result<(), RuntimeError>;
-
-    async fn write(
-        &self,
-        session: &PtySession,
-        bytes: &[u8],
-    ) -> Result<(), RuntimeError>;
-
-    async fn read(
-        &self,
-        session: &PtySession,
-    ) -> Result<Vec<u8>, RuntimeError>;
-
-    async fn close(
-        &self,
-        session: PtySession,
-    ) -> Result<(), RuntimeError>;
+impl PtyHandle {
+    pub async fn read(&mut self, buf: &mut [u8]) -> Result<usize, RuntimeError>; // 0 = EOF
+    pub async fn write(&mut self, bytes: &[u8]) -> Result<(), RuntimeError>;
+    pub fn resize(&self, size: PtySize) -> Result<(), RuntimeError>;
+    pub fn try_wait(&mut self) -> Result<Option<i32>, RuntimeError>;
+    pub async fn wait(&mut self) -> Result<i32, RuntimeError>;
+    pub async fn kill(&mut self) -> Result<(), RuntimeError>; // dropping the handle also kills
 }
 ```
 
