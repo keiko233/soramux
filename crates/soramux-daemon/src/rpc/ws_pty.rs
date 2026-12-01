@@ -2,7 +2,10 @@
 //! (docs/protocols/connectrpc-and-pty.md#wspty-binary-framing).
 //!
 //! - Every binary message is exactly one `WsClientFrame` / `WsServerFrame`; text → close `1003`.
-//! - The first frame must be `auth` within 5 s (else `1008`), answered by `auth_ack`.
+//! - The first frame must be `auth` within 5 s (else `1008`), answered by `auth_ack`. On the
+//!   local IPC endpoint an empty `bearer_token` is the OS-authenticated operator; on the
+//!   `--web` bridge it is refused (`auth_ack{ok=false}`, `1008`) and the token must be the
+//!   loopback web token or a scoped token for this session.
 //! - Optional scrollback replay (≤ 256 KiB), then live `stdout_data`; `stdin_data`, `resize`
 //!   (non-zero) and `ping_nonce` → `pong_nonce`; `exited` then close `1000`.
 //! - 30 s without any client frame (2 missed heartbeats) closes with `1001`; a lagging socket
@@ -12,6 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use axum::Extension;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::extract::{Query, State};
 use axum::response::Response;
@@ -21,6 +25,7 @@ use serde::Deserialize;
 use soramux_core::proto::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
 use soramux_core::proto::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
 use soramux_core::proto::{AuthAck, AuthHandshake, WsClientFrame, WsServerFrame};
+use soramux_transport::TransportKind;
 use tokio::sync::mpsc;
 
 use crate::actors::pty_io::PtyIoMsg;
@@ -46,13 +51,15 @@ pub struct PtyQuery {
     cluster_id: String,
 }
 
-/// Upgrades `GET /ws/pty`.
+/// Upgrades `GET /ws/pty`. Host / Origin were already enforced by the `--web` listener
+/// before this runs; `transport` is attached by the `authorize` middleware.
 pub async fn upgrade(
     State(ctx): State<SharedCtx>,
+    Extension(transport): Extension<TransportKind>,
     Query(query): Query<PtyQuery>,
     ws: WebSocketUpgrade,
 ) -> Response {
-    ws.on_upgrade(move |socket| serve(ctx, query, socket))
+    ws.on_upgrade(move |socket| serve(ctx, transport, query, socket))
 }
 
 fn server_frame(payload: ServerPayload) -> Message {
@@ -108,21 +115,26 @@ async fn read_auth(socket: &mut WebSocket) -> Result<AuthHandshake, (u16, &'stat
 /// Validates the handshake and resolves the session's `PtyIoActor`.
 async fn authorize(
     ctx: &SharedCtx,
+    transport: TransportKind,
     query: &PtyQuery,
     handshake: &AuthHandshake,
 ) -> Result<ActorRef<PtyIoMsg>, (u16, String)> {
-    if !ctx.is_local_cluster(&query.cluster_id) {
-        return Err((
-            close_code::POLICY,
-            format!("cluster `{}` is not served here", query.cluster_id),
-        ));
-    }
-    // Empty token: OS-authenticated local operator. Otherwise a scoped agent token for
-    // exactly this session.
-    if !handshake.bearer_token.is_empty() {
+    // Authenticate before revealing anything about clusters or sessions.
+    let token = handshake.bearer_token.as_str();
+    if token.is_empty() {
+        // Empty token: only the OS-authenticated local IPC operator.
+        if transport != TransportKind::LocalIpc {
+            return Err((
+                close_code::POLICY,
+                "the web bridge requires AuthHandshake.bearer_token".to_owned(),
+            ));
+        }
+    } else if !ctx.is_web_token(token) {
+        // Otherwise the loopback web token (operator) or a scoped agent token for exactly
+        // this session. Error texts never echo the token.
         let claims = ctx
             .tokens
-            .verify(&handshake.bearer_token, now_ms())
+            .verify(token, now_ms())
             .map_err(|e| (close_code::POLICY, e.to_string()))?;
         if claims.cluster_id != ctx.cluster.cluster_id || claims.session_id != query.session_id {
             return Err((
@@ -130,6 +142,12 @@ async fn authorize(
                 "the token does not cover this session".to_owned(),
             ));
         }
+    }
+    if !ctx.is_local_cluster(&query.cluster_id) {
+        return Err((
+            close_code::POLICY,
+            format!("cluster `{}` is not served here", query.cluster_id),
+        ));
     }
     let session = live_session(ctx, &query.session_id)
         .await
@@ -195,7 +213,7 @@ async fn on_client_frame(socket: &mut WebSocket, io: &ActorRef<PtyIoMsg>, bytes:
     true
 }
 
-async fn serve(ctx: SharedCtx, query: PtyQuery, mut socket: WebSocket) {
+async fn serve(ctx: SharedCtx, transport: TransportKind, query: PtyQuery, mut socket: WebSocket) {
     let handshake = match read_auth(&mut socket).await {
         Ok(handshake) => handshake,
         Err((code, reason)) => {
@@ -203,7 +221,7 @@ async fn serve(ctx: SharedCtx, query: PtyQuery, mut socket: WebSocket) {
             return;
         }
     };
-    let io = match authorize(&ctx, &query, &handshake).await {
+    let io = match authorize(&ctx, transport, &query, &handshake).await {
         Ok(io) => io,
         Err((code, reason)) => {
             if ack(&mut socket, false, &reason).await {

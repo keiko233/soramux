@@ -7,20 +7,31 @@
 //!
 //! ## Callers
 //!
-//! The daemon listens only on the local UDS / named pipe, which the OS already restricts to
-//! the daemon's user (`SO_PEERCRED`, SDDL DACL). A request **without** `Authorization` is a
-//! trusted local operator. A request **with** `Authorization: Bearer <token>` is a managed
-//! agent: the scoped HMAC token is verified (`unauthenticated` on failure) and the procedure
-//! must be on the agent allowlist (`permission_denied` otherwise); handlers additionally pin
-//! session/project arguments to the token's claims.
+//! Every request carries the [`TransportKind`] of the listener that accepted it.
+//!
+//! - **Local IPC** (UDS / named pipe) is already restricted by the OS to the daemon's user
+//!   (`SO_PEERCRED`, SDDL DACL), so a request **without** `Authorization` is a trusted local
+//!   operator.
+//! - **`--web` loopback bridge**: the listener has already enforced the Host allowlist and
+//!   Origin exact match (`403`), but every ConnectRPC call must still present
+//!   `Authorization: Bearer <token>` (`401` otherwise). `GET /ws/pty` authenticates in-band
+//!   with a non-empty `AuthHandshake.bearer_token`; static WebUI assets need no token (a
+//!   browser navigation cannot send one; the token lives in the URL fragment).
+//!
+//! On either transport, `Bearer <web token>` (constant-time match) is the operator. Any other
+//! bearer is a managed agent: the scoped HMAC token is verified (`unauthenticated` on failure)
+//! and the procedure must be on the agent allowlist (`permission_denied` otherwise); handlers
+//! additionally pin session/project arguments to the token's claims.
 
 mod account;
 mod cluster;
 mod coordination;
 mod session;
+mod web_static;
 mod workspace;
 mod ws_pty;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -28,11 +39,13 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use connectrpc::{ConnectError, ConnectRpcService, RequestContext};
+use http::{HeaderMap, Method};
 use soramux_core::auth::{SessionTokenClaims, is_procedure_allowed_for_agent};
 use soramux_proto::connect::soramux::v1::{
     AccountServiceExt as _, ClusterServiceExt as _, CoordinationServiceExt as _,
     SessionServiceExt as _, WorkspaceServiceExt as _,
 };
+use soramux_transport::TransportKind;
 
 use crate::actors::peer::PeerRegistryMsg;
 use crate::context::{SharedCtx, call, now_ms};
@@ -40,6 +53,34 @@ use crate::error::{DaemonError, DaemonResult};
 
 /// Routing-hint header (docs/protocols/connectrpc-and-pty.md#x-cluster-id).
 pub const CLUSTER_HEADER: &str = "x-cluster-id";
+
+/// Path prefix of every ConnectRPC procedure (`/soramux.v1.<Service>/<Method>`).
+const CONNECT_PREFIX: &str = "/soramux.";
+
+/// What a request path is, for authorization purposes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Route {
+    /// `/ws/*`: authenticates in-band (`AuthHandshake`).
+    Pty,
+    /// A ConnectRPC procedure, or anything that is not a plain `GET` / `HEAD`.
+    Rpc,
+    /// A `GET` / `HEAD` for the WebUI (served only on the `--web` bridge).
+    Static,
+}
+
+impl Route {
+    pub(crate) fn of(method: &Method, path: &str) -> Self {
+        if path.starts_with("/ws/") {
+            Self::Pty
+        } else if path.starts_with(CONNECT_PREFIX)
+            || !(method == Method::GET || method == Method::HEAD)
+        {
+            Self::Rpc
+        } else {
+            Self::Static
+        }
+    }
+}
 
 /// Who is calling.
 #[derive(Debug, Clone)]
@@ -88,12 +129,30 @@ fn reject(err: ConnectError) -> Response {
     err.into_response()
 }
 
-/// Authorization middleware for every ConnectRPC route (`/ws/pty` authenticates in-band).
+/// Authorization middleware for every route. ConnectRPC calls are authenticated here;
+/// `/ws/pty` authenticates in-band and WebUI assets need no token.
 async fn authorize(State(ctx): State<SharedCtx>, mut request: Request, next: Next) -> Response {
+    // Fail closed: a request no listener tagged is treated as untrusted bridge traffic. The
+    // normalized kind is re-inserted so `/ws/pty` can always extract it.
+    let transport = request
+        .extensions()
+        .get::<TransportKind>()
+        .copied()
+        .unwrap_or(TransportKind::WebLoopback);
+    request.extensions_mut().insert(transport);
+
     let path = request.uri().path().to_owned();
-    if path.starts_with("/ws/") {
-        return next.run(request).await;
+    match (transport, Route::of(request.method(), &path)) {
+        (_, Route::Pty) | (TransportKind::WebLoopback, Route::Static) => {
+            return next.run(request).await;
+        }
+        _ => {}
     }
+
+    let caller = match authenticate(&ctx, transport, request.headers(), &path) {
+        Ok(caller) => caller,
+        Err(error) => return reject(error),
+    };
 
     if let Some(value) = request.headers().get(CLUSTER_HEADER) {
         let cluster = value.to_str().unwrap_or_default();
@@ -121,44 +180,67 @@ async fn authorize(State(ctx): State<SharedCtx>, mut request: Request, next: Nex
         }
     }
 
-    let caller = match request.headers().get(http::header::AUTHORIZATION) {
-        None => Caller::Operator,
-        Some(value) => {
-            let Some(token) = value
-                .to_str()
-                .ok()
-                .and_then(|v| v.strip_prefix("Bearer "))
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-            else {
-                return reject(ConnectError::unauthenticated(
-                    "Authorization must be `Bearer <session token>`",
-                ));
-            };
-            let claims = match ctx.tokens.verify(token, now_ms()) {
-                Ok(claims) => claims,
-                // The error text names the failure class, never the token.
-                Err(error) => return reject(ConnectError::unauthenticated(error.to_string())),
-            };
-            if claims.cluster_id != ctx.cluster.cluster_id {
-                return reject(ConnectError::unauthenticated(
-                    "session token was issued for another cluster",
-                ));
-            }
-            if !is_procedure_allowed_for_agent(&path) {
-                return reject(ConnectError::permission_denied(format!(
-                    "`{path}` is not available to agent session tokens"
-                )));
-            }
-            Caller::Agent(claims)
-        }
-    };
     request.extensions_mut().insert(caller);
     next.run(request).await
 }
 
-/// Builds the daemon's HTTP application: ConnectRPC services + `GET /ws/pty`.
-pub fn router(ctx: &SharedCtx) -> axum::Router {
+/// Resolves the caller of a ConnectRPC request from its `Authorization` header.
+///
+/// Error texts name the failure class, never the presented token.
+fn authenticate(
+    ctx: &SharedCtx,
+    transport: TransportKind,
+    headers: &HeaderMap,
+    path: &str,
+) -> Result<Caller, ConnectError> {
+    let mut values = headers.get_all(http::header::AUTHORIZATION).iter();
+    let (value, extra) = (values.next(), values.next());
+    let Some(value) = value else {
+        return match transport {
+            TransportKind::LocalIpc => Ok(Caller::Operator),
+            TransportKind::WebLoopback => Err(ConnectError::unauthenticated(
+                "the web bridge requires `Authorization: Bearer <token>`",
+            )),
+        };
+    };
+    if extra.is_some() {
+        return Err(ConnectError::unauthenticated(
+            "exactly one Authorization header is allowed",
+        ));
+    }
+    let Some(token) = value
+        .to_str()
+        .ok()
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    else {
+        return Err(ConnectError::unauthenticated(
+            "Authorization must be `Bearer <token>`",
+        ));
+    };
+    if ctx.is_web_token(token) {
+        return Ok(Caller::Operator);
+    }
+    let claims = ctx
+        .tokens
+        .verify(token, now_ms())
+        .map_err(|error| ConnectError::unauthenticated(error.to_string()))?;
+    if claims.cluster_id != ctx.cluster.cluster_id {
+        return Err(ConnectError::unauthenticated(
+            "session token was issued for another cluster",
+        ));
+    }
+    if !is_procedure_allowed_for_agent(path) {
+        return Err(ConnectError::permission_denied(format!(
+            "`{path}` is not available to agent session tokens"
+        )));
+    }
+    Ok(Caller::Agent(claims))
+}
+
+/// ConnectRPC services + `GET /ws/pty`, before authorization.
+fn routes(ctx: &SharedCtx) -> axum::Router<SharedCtx> {
     let connect = connectrpc::Router::new();
     let connect = Arc::new(cluster::ClusterRpc::new(ctx)).register(connect);
     let connect = Arc::new(account::AccountRpc::new(ctx)).register(connect);
@@ -169,6 +251,27 @@ pub fn router(ctx: &SharedCtx) -> axum::Router {
     axum::Router::new()
         .route("/ws/pty", get(ws_pty::upgrade))
         .fallback_service(ConnectRpcService::new(connect))
+}
+
+/// The daemon's HTTP application for the local IPC listener: ConnectRPC services +
+/// `GET /ws/pty`.
+pub fn router(ctx: &SharedCtx) -> axum::Router {
+    routes(ctx)
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(ctx),
+            authorize,
+        ))
+        .with_state(Arc::clone(ctx))
+}
+
+/// The daemon's HTTP application for the `--web` bridge: [`router`] plus the WebUI assets
+/// (`static_dir`, with SPA fallback to `index.html`, or a placeholder page on `GET /`).
+pub fn web_router(ctx: &SharedCtx, static_dir: Option<PathBuf>) -> axum::Router {
+    routes(ctx)
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::new(web_static::WebAssets::new(static_dir)),
+            web_static::serve,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(ctx),
             authorize,

@@ -1,7 +1,15 @@
-//! Zero-port local IPC for the daemon (docs/SPEC.md §6).
+//! Daemon transports (docs/SPEC.md §6).
+//!
+//! Default mode is zero-port local IPC:
 //!
 //! - Linux/macOS: `$XDG_RUNTIME_DIR/soramux.sock` (`0600`, `SO_PEERCRED` uid check).
 //! - Windows: `\\.\pipe\soramux-<username>` with an explicit SDDL DACL.
+//!
+//! The opt-in hardened `--web` loopback bridge ([`web`]) binds `127.0.0.1:0` and enforces a
+//! Host allowlist and Origin exact match before any request reaches the router.
+//!
+//! Every request served by either listener carries a [`TransportKind`] request extension so
+//! the router can apply transport-specific authorization.
 //!
 //! Ledger: depends only on `soramux-core` / `soramux-proto`.
 
@@ -9,9 +17,22 @@ use std::path::PathBuf;
 
 mod local;
 mod tokens;
+pub mod web;
 
 pub use local::{LocalConnector, LocalListener, LocalProtocol, connect_local, serve_local};
 pub use tokens::{SessionTokenAuthority, now_unix_ms};
+pub use web::{WebBridgeConfig, WebGuard, WebListener, WebRejection, WebToken};
+
+/// Which listener accepted a request. Inserted as a request extension by
+/// [`LocalListener::serve`] and [`WebListener::serve`] before the router runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TransportKind {
+    /// OS-authenticated zero-port local IPC (UDS with `SO_PEERCRED` / named pipe with DACL).
+    LocalIpc,
+    /// The hardened `--web` loopback TCP bridge: Host / Origin already validated, but the
+    /// caller is **not** authenticated until it presents the loopback bearer token.
+    WebLoopback,
+}
 
 /// Socket file name inside the runtime directory.
 pub const SOCKET_FILE: &str = "soramux.sock";
@@ -113,6 +134,17 @@ pub enum TransportError {
     /// The operating system CSPRNG refused to produce a token key.
     #[error("cannot generate a session token key: {0}")]
     KeyGeneration(#[source] getrandom::Error),
+
+    /// The `--web` bridge was asked to bind a non-loopback address.
+    #[error("the web bridge only binds loopback addresses, not `{addr}`")]
+    NonLoopbackBind {
+        /// The rejected bind address.
+        addr: std::net::SocketAddr,
+    },
+
+    /// The operating system CSPRNG refused to produce a loopback web token.
+    #[error("cannot generate the web bridge token: {0}")]
+    WebTokenGeneration(#[source] getrandom::Error),
 
     /// A Windows security-descriptor API failed.
     #[cfg(windows)]

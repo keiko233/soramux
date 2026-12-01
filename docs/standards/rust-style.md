@@ -85,6 +85,7 @@ Verified versions for upcoming work (add to the workspace catalogue when first u
 | :--------- | :---------------------------------------------------------------------------------------- | :------------------ |
 | HTTP / RPC | `axum`                                                                                    | 0.8.9               |
 |            | `tower`                                                                                   | 0.5.3               |
+|            | `tower-http` (`fs`: `ServeDir` for `--web` assets)                                        | 0.7.1               |
 |            | `hyper-util`                                                                              | 0.1.21              |
 |            | `connectrpc` (+ `buffa`)                                                                  | 0.9.x               |
 | Actors     | `ractor`                                                                                  | 0.16.6              |

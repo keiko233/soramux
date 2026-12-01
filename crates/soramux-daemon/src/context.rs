@@ -17,7 +17,7 @@ use soramux_core::proto::__buffa::oneof::daemon_event::Payload;
 use soramux_core::proto::ClusterRef;
 use soramux_runtime::host::HostDriver;
 use soramux_storage::{HotStore, SqliteStore};
-use soramux_transport::{LocalEndpoint, SessionTokenAuthority};
+use soramux_transport::{LocalEndpoint, SessionTokenAuthority, WebToken};
 use tokio_util::sync::CancellationToken;
 
 use crate::actors::account::AccountQuotaMsg;
@@ -64,6 +64,9 @@ pub struct Ctx {
     pub hot: HotStore,
     /// Scoped agent token authority.
     pub tokens: SessionTokenAuthority,
+    /// Loopback bearer token of the `--web` bridge (`None` in zero-port mode). Grants
+    /// operator access over the bridge; never logged (`Debug` redacts it).
+    pub web_token: Option<WebToken>,
     /// Phase 1 runtime driver.
     pub driver: HostDriver,
     /// Cancelled when shutdown begins: ends `WatchEvents` streams, `/ws/pty` sockets and
@@ -209,6 +212,12 @@ impl Ctx {
             project_id: project_id.filter(|p| !p.is_empty()).map(str::to_owned),
             expires_unix_ms: now_ms().saturating_add(ttl_ms),
         })
+    }
+
+    /// Whether `token` is the `--web` bridge's loopback bearer token (constant time).
+    #[must_use]
+    pub fn is_web_token(&self, token: &str) -> bool {
+        self.web_token.as_ref().is_some_and(|t| t.verify(token))
     }
 
     /// Whether `cluster_id` (header / query value) addresses this daemon.

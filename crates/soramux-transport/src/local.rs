@@ -22,10 +22,10 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tower::Service;
 
-use crate::{LOCAL_HTTP_AUTHORITY, LocalEndpoint, TransportError};
+use crate::{LOCAL_HTTP_AUTHORITY, LocalEndpoint, TransportError, TransportKind};
 
 /// Boxed error accepted by hyper's connection drivers.
-type BoxError = Box<dyn std::error::Error + Send + Sync>;
+pub(crate) type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 /// Wire protocol used by [`LocalConnector`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -496,7 +496,7 @@ impl LocalListener {
                     let connection_shutdown = shutdown.child_token();
                     tasks.spawn(async move {
                         if let Err(error) =
-                            serve_http_connection(connected_pipe, connection_service, connection_shutdown)
+                            serve_http_connection(connected_pipe, connection_service, TransportKind::LocalIpc, connection_shutdown)
                                 .await
                         {
                             tracing::debug!(%error, "local IPC connection closed with error");
@@ -724,10 +724,38 @@ where
         .await
 }
 
-/// Drives one hyper HTTP/1.1-or-h2c connection, honouring `shutdown`.
-async fn serve_http_connection<I, S, B>(
+/// Tower middleware that stamps every request with the [`TransportKind`] that accepted it.
+#[derive(Debug, Clone)]
+struct TagTransport<S> {
+    inner: S,
+    kind: TransportKind,
+}
+
+impl<S, ReqBody> Service<Request<ReqBody>> for TagTransport<S>
+where
+    S: Service<Request<ReqBody>>,
+{
+    type Response = S::Response;
+    type Error = S::Error;
+    type Future = S::Future;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, mut request: Request<ReqBody>) -> Self::Future {
+        // Overwrite anything already present: the listener, never the client, decides.
+        request.extensions_mut().insert(self.kind);
+        self.inner.call(request)
+    }
+}
+
+/// Drives one hyper HTTP/1.1-or-h2c connection, honouring `shutdown`. Every request is
+/// tagged with `kind` (a [`TransportKind`] request extension).
+pub(crate) async fn serve_http_connection<I, S, B>(
     io: I,
     service: S,
+    kind: TransportKind,
     shutdown: CancellationToken,
 ) -> Result<(), BoxError>
 where
@@ -740,9 +768,12 @@ where
     B::Error: Into<BoxError>,
 {
     let builder = AutoBuilder::new(TokioExecutor::new());
-    let hyper_service = TowerToHyperService::new(service);
+    let hyper_service = TowerToHyperService::new(TagTransport {
+        inner: service,
+        kind,
+    });
     // Upgrades must stay enabled: `/ws/pty` is an HTTP/1.1 WebSocket upgrade over this
-    // same socket (docs/protocols/connectrpc-and-pty.md). Upgraded connections leave the
+    // same connection (docs/protocols/connectrpc-and-pty.md). Upgraded connections leave the
     // hyper connection future and are owned (and shut down) by their handler.
     let connection = builder.serve_connection_with_upgrades(TokioIo::new(io), hyper_service);
     tokio::pin!(connection);
@@ -844,7 +875,7 @@ impl LocalListener {
                     let connection_shutdown = shutdown.child_token();
                     tasks.spawn(async move {
                         if let Err(error) =
-                            serve_http_connection(stream, connection_service, connection_shutdown)
+                            serve_http_connection(stream, connection_service, TransportKind::LocalIpc, connection_shutdown)
                                 .await
                         {
                             tracing::debug!(%error, "local IPC connection closed with error");

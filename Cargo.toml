@@ -69,6 +69,8 @@ jiff = "1.0.3"
 # HTTP router (ConnectRPC + `/ws/pty`, served over the local IPC listener)
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio", "query", "ws"] }
 tokio-tungstenite = "0.29.0"
+# Static WebUI assets on the `--web` bridge (`ServeDir`: traversal-safe, SPA fallback).
+tower-http = { version = "0.7.1", default-features = false, features = ["fs"] }
 
 # Local IPC (HTTP/1.1 + h2c over UDS / Named Pipe)
 hyper = { version = "1.11.1", default-features = false }

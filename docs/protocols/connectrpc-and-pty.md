@@ -26,18 +26,46 @@ protocol envelopes and service traits.
 ### `--web` loopback bridge
 
 `soramuxd --web` binds `127.0.0.1:0` and prints
-`http://127.0.0.1:<port>/#token=<CSPRNG>` to open the WebUI. The token lives in
-the URL fragment so it is not sent in logs or `Referer` headers. The bridge
-enforces:
+`http://127.0.0.1:<port>/#token=<CSPRNG>` once to stdout to open the WebUI
+(embedders read it from `DaemonHandle::web_url()`). The token is 32 bytes from
+the OS CSPRNG, base64url without padding; it lives only in daemon memory and in
+the URL fragment, so it is not sent in requests, logs or `Referer` headers, and
+it rotates on every restart. It is never written to `tracing` (`WebToken`'s
+`Debug` is redacted). Without `--web` the daemon opens zero TCP ports.
 
-- **Host allowlist**: exactly `127.0.0.1:<port>`, `localhost:<port>`,
-  `[::1]:<port>`; anything else is `403` (DNS rebinding defense).
-- **Origin exact match** for browser requests; cross-origin is `403`.
-- **Bearer token / WS `AuthHandshake`**: missing or wrong token is `401`;
-  blocks cross-site WebSocket hijacking.
+The bridge enforces, in order:
 
-The same connect router and the same `/ws/pty` handler run behind the bridge.
-This is still a local-only surface: no LAN interface is bound.
+- **Host allowlist** (listener, every request): exactly `127.0.0.1:<port>`,
+  `localhost:<port>`, `[::1]:<port>` (hostname case-insensitive). Any other,
+  duplicate or missing `Host` — or a non-matching absolute-form / HTTP/2
+  `:authority` — is `403` (DNS rebinding defense).
+- **Origin exact match** (listener, every request): when `Origin` is present it
+  must be exactly `http://127.0.0.1:<port>`, `http://localhost:<port>` or
+  `http://[::1]:<port>`; anything else (other scheme/port, `null`, trailing
+  slash, duplicates) is `403`. This includes the `/ws/pty` upgrade, which is
+  refused **before** upgrading (cross-site WebSocket hijacking defense).
+  Requests without `Origin` (non-browser clients) proceed to token checks.
+- **Bearer token** (router):
+  - ConnectRPC (`/soramux.v1.*`, any method) requires
+    `Authorization: Bearer <token>`; missing or wrong is `401`
+    (`unauthenticated`). The loopback token (constant-time compare) is the
+    operator; a scoped agent session token is accepted with the usual agent
+    allowlist.
+  - `GET /ws/pty` requires a **non-empty** `AuthHandshake.bearer_token`: the
+    loopback token or a scoped token for that session. An empty or wrong
+    token gets `auth_ack{ok=false}` and close `1008`. (On local IPC an empty
+    token remains the OS-authenticated operator.)
+  - Plain `GET`/`HEAD` for the WebUI needs no token (a navigation cannot carry
+    one). With `--web-dir <PATH>` the built assets are served confined to that
+    directory (`..` rejected) with SPA fallback to `index.html`; without it,
+    `GET /` returns a placeholder page. Asset responses carry
+    `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and
+    `X-Frame-Options: DENY`.
+
+The same connect router and the same `/ws/pty` handler run behind the bridge;
+each request carries a `TransportKind` (`LocalIpc` / `WebLoopback`) extension
+set by the listener, and an untagged request is treated as `WebLoopback` (fail
+closed). This is still a local-only surface: no LAN interface is bound.
 
 ### `x-cluster-id`
 
@@ -260,7 +288,8 @@ this socket is only a view.
 - **First client frame MUST be `auth` (`AuthHandshake`) within 5 s**, else
   close with `1008` (policy violation). The server replies with `auth_ack`
   (`ok = true` or `ok = false` + message).
-- `AuthHandshake.bearer_token` is the same loopback/scoped token as HTTP;
+- `AuthHandshake.bearer_token` is the same loopback/scoped token as HTTP
+  (required on the `--web` bridge, may be empty only on local IPC);
   `replay_scrollback = true` asks for terminal history.
 - **Scrollback replay**: when `replay_scrollback` is true, after `auth_ack`
   the server first sends **up to 256 KiB** of scrollback as one or more
@@ -342,10 +371,10 @@ needs an ADR and is rejected by default.
 
 ## Open Questions
 
-- Exact `--web` WS auth flow: does the browser send the token as the
-  `AuthHandshake.bearer_token` frame, a `Sec-WebSocket-Protocol` token, or both?
-  The spec requires `AuthHandshake`; document the token source once the web
-  client exists.
+- `--web` WS auth flow: the daemon requires the token in the
+  `AuthHandshake.bearer_token` frame (implemented); whether the browser should
+  additionally offer it as a `Sec-WebSocket-Protocol` value is open until the
+  web client exists.
 - `/ws/pty` `cluster_id` proxying in Phase 3: is the gateway transparent (the
   WS bytes pass through unchanged) or does it re-frame? Transparent is assumed.
 - Does `replay_scrollback` include only bytes, or should it also replay a

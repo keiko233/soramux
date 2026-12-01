@@ -13,9 +13,15 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[derive(Debug, Parser)]
 #[command(name = "soramuxd", version, about = "soramux daemon")]
 struct Args {
-    /// Hardened loopback web bridge (Phase 2). Not available yet: no TCP port is opened.
+    /// Also serve the hardened loopback web bridge on `127.0.0.1:<ephemeral>` and print its
+    /// `http://127.0.0.1:<port>/#token=…` URL once. Without it, zero TCP ports are opened.
     #[arg(long)]
     web: bool,
+
+    /// Built WebUI assets served by `--web` (SPA fallback to `index.html`). Without it, the
+    /// bridge serves a placeholder page.
+    #[arg(long, value_name = "PATH", requires = "web")]
+    web_dir: Option<PathBuf>,
 
     /// Override the local IPC endpoint (UDS path or named pipe name).
     #[arg(long, env = "SORAMUX_SOCKET")]
@@ -49,10 +55,7 @@ async fn main() -> anyhow::Result<()> {
     if let Some(mcp) = args.mcp_command {
         config.mcp_command = Some(mcp);
     }
-    if args.web {
-        tracing::warn!(
-            "--web: the hardened loopback bridge ships in Phase 2; serving the local IPC endpoint only (zero TCP ports)"
-        );
-    }
+    config.web_enabled = args.web;
+    config.web_static_dir = args.web_dir;
     soramux_daemon::run(config).await
 }

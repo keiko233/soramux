@@ -3,8 +3,10 @@
 //! The only crate allowed to wire storage, transport and runtime together
 //! (docs/standards/architecture-ledger.md). It brings up the `ractor` supervision tree
 //! (docs/architecture/actor-supervision.md) and serves the ConnectRPC services plus
-//! `GET /ws/pty` (docs/protocols/connectrpc-and-pty.md) on `axum`, exclusively over the
-//! zero-port local IPC endpoint (UDS / named pipe, docs/SPEC.md §6.1).
+//! `GET /ws/pty` (docs/protocols/connectrpc-and-pty.md) on `axum` over the zero-port local IPC
+//! endpoint (UDS / named pipe, docs/SPEC.md §6.1). Only when [`DaemonConfig::web_enabled`] is
+//! set does it additionally open the hardened loopback `--web` bridge (docs/SPEC.md §6.2):
+//! `127.0.0.1:<ephemeral>` with a Host allowlist, Origin exact match and a CSPRNG bearer token.
 //!
 //! ```rust,no_run
 //! # async fn demo() -> anyhow::Result<()> {
@@ -20,6 +22,7 @@ mod context;
 pub mod error;
 mod rpc;
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,7 +34,9 @@ use soramux_core::proto::ClusterRef;
 use soramux_core::storage::{ClusterRecord, ClusterStore as _};
 use soramux_runtime::host::HostDriver;
 use soramux_storage::{EVENT_RING_CAPACITY, HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
-use soramux_transport::{LocalListener, SessionTokenAuthority, TransportError};
+use soramux_transport::{
+    LocalListener, SessionTokenAuthority, TransportError, WebBridgeConfig, WebListener, WebToken,
+};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -62,6 +67,12 @@ pub struct DaemonConfig {
     pub mcp_command: Option<PathBuf>,
     /// Grace period for each shutdown phase.
     pub shutdown_grace: Duration,
+    /// Open the hardened `--web` loopback bridge on `127.0.0.1:0` (default `false`: zero TCP
+    /// ports).
+    pub web_enabled: bool,
+    /// Built WebUI assets served by the bridge (SPA fallback to `index.html`). `None` serves a
+    /// minimal placeholder page on `GET /`.
+    pub web_static_dir: Option<PathBuf>,
 }
 
 impl DaemonConfig {
@@ -78,6 +89,8 @@ impl DaemonConfig {
             agent_start_timeout: Duration::from_secs(60),
             mcp_command: None,
             shutdown_grace: Duration::from_secs(10),
+            web_enabled: false,
+            web_static_dir: None,
         }
     }
 
@@ -148,6 +161,14 @@ async fn create_private_dir(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The running `--web` loopback bridge.
+#[derive(Debug)]
+struct WebBridge {
+    addr: SocketAddr,
+    token: WebToken,
+    server: JoinHandle<Result<(), TransportError>>,
+}
+
 /// A running daemon. Drop does not stop it; call [`DaemonHandle::shutdown`].
 #[derive(Debug)]
 pub struct DaemonHandle {
@@ -155,20 +176,77 @@ pub struct DaemonHandle {
     root: ActorRef<RootMsg>,
     root_task: JoinHandle<()>,
     server: JoinHandle<Result<(), TransportError>>,
+    web: Option<WebBridge>,
     listener_shutdown: CancellationToken,
+}
+
+impl WebBridge {
+    /// Serves the WebUI + RPC router on a bound bridge until `shutdown`.
+    fn start(
+        ctx: &SharedCtx,
+        listener: WebListener,
+        static_dir: Option<PathBuf>,
+        shutdown: &CancellationToken,
+    ) -> Self {
+        let addr = listener.local_addr();
+        let token = listener.token().clone();
+        let app = rpc::web_router(ctx, static_dir);
+        let server = tokio::spawn(listener.serve(app, shutdown.clone()));
+        // The address only: the token is shown once by `run` (or the embedder), never logged.
+        tracing::info!(%addr, "--web loopback bridge is serving");
+        Self {
+            addr,
+            token,
+            server,
+        }
+    }
+}
+
+/// Binds the `--web` bridge and resolves its asset dir when enabled.
+async fn bind_web(config: &DaemonConfig) -> anyhow::Result<Option<(WebListener, Option<PathBuf>)>> {
+    if !config.web_enabled {
+        return Ok(None);
+    }
+    let static_dir = resolve_static_dir(config.web_static_dir.as_deref()).await?;
+    let listener = WebListener::bind(WebBridgeConfig::default())
+        .await
+        .context("binding the --web loopback bridge")?;
+    Ok(Some((listener, static_dir)))
+}
+
+/// Canonicalizes and checks the `--web-dir` asset directory.
+async fn resolve_static_dir(dir: Option<&Path>) -> anyhow::Result<Option<PathBuf>> {
+    let Some(dir) = dir else {
+        return Ok(None);
+    };
+    let canonical = tokio::fs::canonicalize(dir)
+        .await
+        .with_context(|| format!("resolving the web asset dir `{}`", dir.display()))?;
+    let metadata = tokio::fs::metadata(&canonical)
+        .await
+        .with_context(|| format!("inspecting the web asset dir `{}`", canonical.display()))?;
+    anyhow::ensure!(
+        metadata.is_dir(),
+        "the web asset dir `{}` is not a directory",
+        canonical.display()
+    );
+    Ok(Some(canonical))
 }
 
 impl DaemonHandle {
     /// Opens storage, starts the supervision tree and serves the local IPC endpoint.
-    /// Opens **zero** TCP ports.
+    /// Opens **zero** TCP ports unless [`DaemonConfig::web_enabled`] is set, in which case the
+    /// loopback-only `--web` bridge is served as well.
     ///
     /// # Errors
-    /// If the endpoint is in use, storage cannot be opened, or an actor fails to start.
+    /// If the endpoint is in use, storage cannot be opened, the web bridge cannot be bound,
+    /// or an actor fails to start.
     pub async fn spawn(config: DaemonConfig) -> anyhow::Result<Self> {
         // Bind first: a second daemon must fail before touching shared state.
         let listener = LocalListener::bind(config.endpoint.clone())
             .await
             .with_context(|| format!("binding {}", config.endpoint.display()))?;
+        let web_listener = bind_web(&config).await?;
 
         create_private_dir(&config.data_dir).await?;
         let sqlite = SqliteStore::open(&config.data_dir.join(SQLITE_FILE))
@@ -211,6 +289,7 @@ impl DaemonHandle {
             sqlite,
             hot,
             tokens: SessionTokenAuthority::new()?,
+            web_token: web_listener.as_ref().map(|(web, _)| web.token().clone()),
             driver: HostDriver::new(),
             shutdown: CancellationToken::new(),
             tunables: Tunables {
@@ -237,19 +316,44 @@ impl DaemonHandle {
         let app = rpc::router(&ctx);
         let listener_shutdown = CancellationToken::new();
         let server = tokio::spawn(listener.serve(app, listener_shutdown.clone()));
+        let web = web_listener
+            .map(|(web, static_dir)| WebBridge::start(&ctx, web, static_dir, &listener_shutdown));
         tracing::info!(
             endpoint = %ctx.endpoint.display(),
             data_dir = %ctx.data_dir.display(),
             cluster_id = %ctx.cluster.cluster_id,
-            "soramuxd is serving (zero TCP ports)"
+            web = web.is_some(),
+            "soramuxd is serving"
         );
         Ok(Self {
             ctx,
             root,
             root_task,
             server,
+            web,
             listener_shutdown,
         })
+    }
+
+    /// The `--web` bridge's bound loopback address, or `None` in zero-port mode.
+    #[must_use]
+    pub fn web_addr(&self) -> Option<SocketAddr> {
+        self.web.as_ref().map(|web| web.addr)
+    }
+
+    /// The operator URL `http://127.0.0.1:<port>/#token=<token>`, or `None` in zero-port mode.
+    /// Contains the bearer token: show it to the operator once, never log it.
+    #[must_use]
+    pub fn web_url(&self) -> Option<String> {
+        self.web
+            .as_ref()
+            .map(|web| soramux_transport::web::operator_url(web.addr, &web.token))
+    }
+
+    /// The `--web` bridge's loopback bearer token, or `None` in zero-port mode. Never log it.
+    #[must_use]
+    pub fn web_token(&self) -> Option<&str> {
+        self.web.as_ref().map(|web| web.token.expose())
     }
 
     /// The served local IPC endpoint.
@@ -284,13 +388,13 @@ impl DaemonHandle {
         // 1. Stop accepting RPCs; end WatchEvents / /ws/pty / blocking asks so connections drain.
         self.listener_shutdown.cancel();
         self.ctx.shutdown.cancel();
-        let served = match tokio::time::timeout(grace * 2, self.server).await {
-            Ok(Ok(result)) => result.context("local IPC listener"),
-            Ok(Err(join)) => Err(anyhow::anyhow!("listener task failed: {join}")),
-            Err(_) => Err(anyhow::anyhow!(
-                "listener did not drain within {:?}",
-                grace * 2
-            )),
+        let served = drain_listener(self.server, "local IPC listener", grace * 2).await;
+        let served = match self.web {
+            Some(web) => {
+                let web_served = drain_listener(web.server, "--web bridge", grace * 2).await;
+                served.and(web_served)
+            }
+            None => served,
         };
 
         // 2–3. Reject new sessions and stop every session with its agent channel.
@@ -331,12 +435,29 @@ impl DaemonHandle {
     }
 }
 
-/// Runs the daemon until Ctrl-C / SIGTERM, then shuts down gracefully.
+/// Waits for a listener task to finish draining after its shutdown token was cancelled.
+async fn drain_listener(
+    server: JoinHandle<Result<(), TransportError>>,
+    what: &'static str,
+    deadline: Duration,
+) -> anyhow::Result<()> {
+    match tokio::time::timeout(deadline, server).await {
+        Ok(Ok(result)) => result.context(what),
+        Ok(Err(join)) => Err(anyhow::anyhow!("{what} task failed: {join}")),
+        Err(_) => Err(anyhow::anyhow!("{what} did not drain within {deadline:?}")),
+    }
+}
+
+/// Runs the daemon until Ctrl-C / SIGTERM, then shuts down gracefully. With the `--web`
+/// bridge enabled, prints the operator URL (which carries the token) once to stdout.
 ///
 /// # Errors
 /// Start-up or shutdown failures.
 pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     let daemon = DaemonHandle::spawn(config).await?;
+    if let Some(url) = daemon.web_url() {
+        println!("soramuxd web UI: {url}");
+    }
     wait_for_signal().await;
     daemon.shutdown().await
 }
