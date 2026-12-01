@@ -97,6 +97,9 @@ Verified versions for upcoming work (add to the workspace catalogue when first u
 | PTY        | `pty-process` (Unix) / `conpty` (Windows)                                                 | 0.5.4 / 0.7.0       |
 | Windows    | `windows`                                                                                 | 0.62.2              |
 | Time       | `jiff`                                                                                    | 1.0.3               |
+| Federation | `ed25519-dalek` (`pkcs8`, `pem`; peer identity)                                           | 3.0.0               |
+|            | `rustls` / `tokio-rustls` (`ring` provider only, TLS 1.3 mTLS; never `aws_lc_rs`)         | 0.23.46 / 0.26.6    |
+|            | `rcgen` (`ring`; self-signed Ed25519 peer certificates)                                   | 0.14.10             |
 | Misc       | `foldhash` 0.2.0, `mimalloc` 0.1.52, `directories` 6.0.0, `toml` 1.2.3, `tempfile` 3.27.0 |                     |
 
 ## Documentation

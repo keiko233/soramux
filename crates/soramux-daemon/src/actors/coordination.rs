@@ -20,7 +20,7 @@ use soramux_core::ids::{AskId, MessageId, ReportId};
 use soramux_core::proto::{
     AgentMessage, AgentProvider, AskHumanRequest, AskKind, AskRequest, AskResolution,
     CreateSessionRequest, DelegateTaskRequest, DelegateTaskResponse, ReportTaskStatusRequest,
-    ResolveAskRequest, TaskReport,
+    ResolveAskRequest, Session, TaskReport,
 };
 use soramux_core::storage::{
     AskStore as _, MessageStore as _, SessionStore as _, TaskReportStore as _,
@@ -81,6 +81,8 @@ pub enum CoordinationMsg {
     },
     /// Post an inter-session message.
     SendMessage {
+        /// Sender cluster when a paired peer relays the message (`None`: this cluster).
+        from_cluster_id: Option<String>,
         /// Sender session id (scoped by the RPC layer; may be empty for operators).
         from_session_id: String,
         /// Recipient session id.
@@ -105,6 +107,9 @@ pub enum CoordinationMsg {
     Delegate {
         /// The request (`parent_session_id` scoped by the RPC layer).
         request: DelegateTaskRequest,
+        /// The calling peer's cluster id when another cluster delegates here: the parent
+        /// session then lives on that cluster, not in this daemon's store.
+        parent_cluster_id: Option<String>,
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<DelegateTaskResponse>>,
     },
@@ -259,6 +264,7 @@ impl CoordinationState {
 
     async fn send_message(
         &self,
+        from_cluster_id: Option<String>,
         from_session_id: String,
         to_session_id: String,
         body: String,
@@ -271,7 +277,7 @@ impl CoordinationState {
         let cluster = self.ctx.cluster.cluster_id.clone();
         let message = AgentMessage {
             message_id: MessageId::new().to_string(),
-            from_cluster_id: cluster.clone(),
+            from_cluster_id: from_cluster_id.unwrap_or_else(|| cluster.clone()),
             from_session_id,
             to_cluster_id: cluster,
             to_session_id,
@@ -308,54 +314,56 @@ impl CoordinationState {
     }
 }
 
+/// Builds the child `CreateSessionRequest` for a delegation whose parent lives on another
+/// cluster: nothing can be inherited, and the child is not linked to a local parent row.
+fn remote_child(
+    parent_cluster_id: &str,
+    request: DelegateTaskRequest,
+) -> DaemonResult<CreateSessionRequest> {
+    if matches!(
+        request.provider.as_known(),
+        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
+    ) {
+        return Err(DaemonError::invalid(
+            "provider is required when the parent session lives on another cluster",
+        ));
+    }
+    Ok(CreateSessionRequest {
+        title: format!(
+            "delegated from {parent_cluster_id}/{}: {}",
+            request.parent_session_id,
+            request.prompt.chars().take(40).collect::<String>()
+        ),
+        provider: request.provider,
+        profile_id: request.profile_id,
+        runtime_kind: request.runtime_kind,
+        project_id: request.project_id,
+        create_worktree: request.create_worktree,
+        initial_prompt: request.prompt,
+        inject_orchestrator_prompt: true,
+        ..Default::default()
+    })
+}
+
 /// Builds the child `CreateSessionRequest` for a delegation, inheriting from the parent.
 async fn delegate(
     ctx: SharedCtx,
     request: DelegateTaskRequest,
+    parent_cluster_id: Option<String>,
 ) -> DaemonResult<DelegateTaskResponse> {
     if request.prompt.trim().is_empty() {
         return Err(DaemonError::invalid("prompt is required"));
     }
-    let parent = ctx
-        .sqlite
-        .get_session(&request.parent_session_id)
-        .await?
-        .ok_or_else(|| {
-            DaemonError::not_found(format!(
+    let parent = ctx.sqlite.get_session(&request.parent_session_id).await?;
+    let create = match (parent, parent_cluster_id) {
+        (Some(parent), _) => local_child(parent, request),
+        (None, Some(origin)) => remote_child(&origin, request)?,
+        (None, None) => {
+            return Err(DaemonError::not_found(format!(
                 "parent session `{}` not found",
                 request.parent_session_id
-            ))
-        })?;
-    let provider = match request.provider.as_known() {
-        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) => parent.provider,
-        Some(p) => p.into(),
-    };
-    let profile_id = if !request.profile_id.is_empty() {
-        request.profile_id.clone()
-    } else if provider == parent.provider {
-        parent.profile_id.clone()
-    } else {
-        String::new()
-    };
-    let project_id = if request.project_id.is_empty() {
-        parent.project_id.clone()
-    } else {
-        request.project_id.clone()
-    };
-    let create = CreateSessionRequest {
-        title: format!(
-            "delegated: {}",
-            request.prompt.chars().take(40).collect::<String>()
-        ),
-        provider,
-        profile_id,
-        runtime_kind: request.runtime_kind,
-        project_id,
-        create_worktree: request.create_worktree,
-        initial_prompt: request.prompt,
-        parent_session_id: parent.session_id,
-        inject_orchestrator_prompt: true,
-        ..Default::default()
+            )));
+        }
     };
     let supervisor = ctx.sessions()?;
     let timeout = ctx.tunables.agent_start_timeout + Duration::from_secs(30);
@@ -373,6 +381,41 @@ async fn delegate(
         target_cluster_id: ctx.cluster.cluster_id.clone(),
         ..Default::default()
     })
+}
+
+/// Builds the child `CreateSessionRequest` for a local delegation, inheriting from the parent.
+fn local_child(parent: Session, request: DelegateTaskRequest) -> CreateSessionRequest {
+    let provider = match request.provider.as_known() {
+        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) => parent.provider,
+        Some(p) => p.into(),
+    };
+    let profile_id = if !request.profile_id.is_empty() {
+        request.profile_id.clone()
+    } else if provider == parent.provider {
+        parent.profile_id.clone()
+    } else {
+        String::new()
+    };
+    let project_id = if request.project_id.is_empty() {
+        parent.project_id.clone()
+    } else {
+        request.project_id.clone()
+    };
+    CreateSessionRequest {
+        title: format!(
+            "delegated: {}",
+            request.prompt.chars().take(40).collect::<String>()
+        ),
+        provider,
+        profile_id,
+        runtime_kind: request.runtime_kind,
+        project_id,
+        create_worktree: request.create_worktree,
+        initial_prompt: request.prompt,
+        parent_session_id: parent.session_id,
+        inject_orchestrator_prompt: true,
+        ..Default::default()
+    }
 }
 
 impl Actor for CoordinationActor {
@@ -456,6 +499,7 @@ impl Actor for CoordinationActor {
                     .map_err(Into::into),
             ),
             CoordinationMsg::SendMessage {
+                from_cluster_id,
                 from_session_id,
                 to_session_id,
                 body,
@@ -464,7 +508,13 @@ impl Actor for CoordinationActor {
             } => reply(
                 port,
                 state
-                    .send_message(from_session_id, to_session_id, body, artifact_paths)
+                    .send_message(
+                        from_cluster_id,
+                        from_session_id,
+                        to_session_id,
+                        body,
+                        artifact_paths,
+                    )
                     .await,
             ),
             CoordinationMsg::ListMessages {
@@ -491,11 +541,14 @@ impl Actor for CoordinationActor {
             }
             CoordinationMsg::Delegate {
                 request,
+                parent_cluster_id,
                 reply: port,
             } => {
                 // Session start-up can take a while; never block the inbox on it.
                 let ctx = state.ctx.clone();
-                tokio::spawn(async move { reply(port, delegate(ctx, request).await) });
+                tokio::spawn(async move {
+                    reply(port, delegate(ctx, request, parent_cluster_id).await);
+                });
             }
             CoordinationMsg::ReportTask {
                 request,

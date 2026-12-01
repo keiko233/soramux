@@ -28,6 +28,14 @@ pub struct ClusterInfoResponseView<'a> {
         'a,
         super::super::__buffa::view::DetectedAgentView<'a>,
     >,
+    /// Federation identity: base64url (no padding) Ed25519 public key
+    ///
+    /// Field 8: `ed25519_pubkey`
+    pub ed25519_pubkey: &'a str,
+    /// Advertised <https://> federation endpoint; empty unless --peer-listen
+    ///
+    /// Field 9: `peer_endpoint_url`
+    pub peer_endpoint_url: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for ClusterInfoResponseView<'a> {
@@ -101,6 +109,20 @@ impl<'a> ::buffa::MessageView<'a> for ClusterInfoResponseView<'a> {
                     ::buffa::encoding::WireType::Varint,
                 )?;
                 view.active_sessions = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.ed25519_pubkey = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.peer_endpoint_url = ::buffa::types::borrow_str(&mut cur)?;
             }
             5u32 => {
                 if tag.wire_type() == ::buffa::encoding::WireType::LengthDelimited {
@@ -229,6 +251,8 @@ impl<'a> ::buffa::MessageView<'a> for ClusterInfoResponseView<'a> {
                 .iter()
                 .map(|v| v.to_owned_from_source(__buffa_src))
                 .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
+            ed25519_pubkey: self.ed25519_pubkey.to_string(),
+            peer_endpoint_url: self.peer_endpoint_url.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -287,6 +311,16 @@ impl<'a> ::buffa::ViewEncode<'a> for ClusterInfoResponseView<'a> {
                 += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
                     + inner_size as u64;
         }
+        if !self.ed25519_pubkey.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.ed25519_pubkey) as u64;
+        }
+        if !self.peer_endpoint_url.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.peer_endpoint_url) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -344,6 +378,12 @@ impl<'a> ::buffa::ViewEncode<'a> for ClusterInfoResponseView<'a> {
                 buf,
             );
             v.write_to(__cache, buf);
+        }
+        if !self.ed25519_pubkey.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.ed25519_pubkey, buf);
+        }
+        if !self.peer_endpoint_url.is_empty() {
+            ::buffa::types::put_string_field(9u32, &self.peer_endpoint_url, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -404,6 +444,12 @@ impl<'__a> ::serde::Serialize for ClusterInfoResponseView<'__a> {
         }
         if !self.detected_agents.is_empty() {
             __map.serialize_entry("detectedAgents", &*self.detected_agents)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.ed25519_pubkey) {
+            __map.serialize_entry("ed25519Pubkey", self.ed25519_pubkey)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.peer_endpoint_url) {
+            __map.serialize_entry("peerEndpointUrl", self.peer_endpoint_url)?;
         }
         __map.end()
     }
@@ -542,6 +588,20 @@ impl ClusterInfoResponseOwnedView {
         &self,
     ) -> &::buffa::RepeatedView<'_, super::super::__buffa::view::DetectedAgentView<'_>> {
         &self.0.reborrow().detected_agents
+    }
+    /// Federation identity: base64url (no padding) Ed25519 public key
+    ///
+    /// Field 8: `ed25519_pubkey`
+    #[must_use]
+    pub fn ed25519_pubkey(&self) -> &'_ str {
+        self.0.reborrow().ed25519_pubkey
+    }
+    /// Advertised <https://> federation endpoint; empty unless --peer-listen
+    ///
+    /// Field 9: `peer_endpoint_url`
+    #[must_use]
+    pub fn peer_endpoint_url(&self) -> &'_ str {
+        self.0.reborrow().peer_endpoint_url
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<ClusterInfoResponseView<'static>>>

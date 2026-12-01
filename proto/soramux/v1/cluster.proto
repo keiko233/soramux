@@ -25,6 +25,8 @@ message ClusterInfoResponse {
   repeated AgentProvider detected_providers = 5;
   repeated RuntimeKind available_runtimes = 6;
   repeated DetectedAgent detected_agents = 7;
+  string ed25519_pubkey = 8; // Federation identity: base64url (no padding) Ed25519 public key
+  string peer_endpoint_url = 9; // Advertised https:// federation endpoint; empty unless --peer-listen
 }
 
 // An agent CLI found on this cluster and how it can be driven.

@@ -1,6 +1,12 @@
 # Multi-Cluster Mesh
 
-> Status: Draft (Phase 1 scaffolding) · Canonical source: docs/SPEC.md §5, §8 (Phase 3)
+> Status: Implemented (Phase 3 federation) · Canonical source: docs/SPEC.md §5, §8 (Phase 3)
+>
+> Code: `crates/soramux-transport/src/peer/` (identity, mTLS, signed headers, listener, client),
+> `crates/soramux-daemon/src/actors/peer.rs` (`PeerRegistryActor`),
+> `crates/soramux-daemon/src/rpc/cluster_router.rs` (`ClusterRouterLayer`),
+> `crates/soramux-daemon/src/rpc/ws_pty.rs` (`/ws/pty` gateway),
+> `crates/soramux-daemon/tests/federation_e2e.rs` (verification gate).
 
 `ClusterId` is the routing primitive for every RPC. Local by default, the mesh grows to peer daemons without changing the proto contract. Phase 3 adds routing, peering, and gateway proxying behind the same ConnectRPC and `/ws/pty` surface.
 
@@ -27,6 +33,17 @@
 | Unknown or offline peer              | Error; no silent local fallback                                       |
 | Header on `/ws/pty`                  | Route the PTY stream to the owning peer (PTY-transport sessions only) |
 
+Implemented rules on top of the table:
+
+- The header may name a peer by its **canonical cluster id** (what the peer calls itself, learned
+  with a signed `Ping` during pairing) **or its local alias**; aliases must be unique and may not
+  shadow another peer's id or this daemon's id. Forwarded requests always carry the canonical id.
+- Exactly one `x-cluster-id` value is accepted (`invalid_argument` otherwise).
+- Only the local operator may route with the header. Scoped agent tokens get `permission_denied`;
+  agents reach other clusters through the `target_cluster_id` / `to_cluster_id` request fields,
+  which are scoped to the agent's own session before forwarding.
+- Requests that arrived from a peer are never forwarded again (`permission_denied`): no multi-hop.
+
 ## `ClusterRouterLayer`
 
 The router layer is a tower/axum middleware with a narrow contract:
@@ -36,7 +53,13 @@ The router layer is a tower/axum middleware with a narrow contract:
 3. Attach routing metadata to request extensions.
 4. For local targets, pass the request to the ConnectRPC router unchanged.
 5. For remote targets, select a healthy HTTP/2 pool and proxy the request.
-6. Strip hop-by-hop headers, preserve end-to-end headers, and add a signed peer identity where mTLS is not used.
+6. Strip hop-by-hop headers, preserve end-to-end headers, and add a signed peer identity (always,
+   in addition to mTLS).
+
+Concretely, `Host`, `Authorization` (the operator's credential never leaves the daemon) and every
+client-supplied `x-soramux-peer-*` header are stripped before signing. Request bodies are bounded
+to 16 MiB; response bodies (unary and streaming) are relayed as streams with HTTP/2 flow control
+as backpressure, and only a connection that fails before the request is sent is retried.
 
 The layer does not parse business payloads. It does not rewrite messages, invent RPCs, or make session decisions. Handlers behind it remain thin and cluster-agnostic.
 
@@ -59,6 +82,34 @@ The CLI flow:
 
 Keys are stored in the daemon's private data directory, never in the repository. Pairing tokens are short-lived and must not be logged. Private keys never leave the owning daemon.
 
+### Implementation
+
+- **Identity:** `<data_dir>/peer_identity.key` holds a PKCS#8 PEM Ed25519 key (`0600`; group/world
+  bits are stripped on load). It is created on first start even in local mode (no port is opened).
+  Public keys travel as base64url without padding (`ed25519:` prefix and standard base64 are also
+  accepted). The fingerprint `ed25519-<first 16 bytes of SHA-256(key), hex>` is a valid
+  `ClusterId`; the short form `abcd:ef01:2345:6789` is shown for out-of-band checks.
+- **Cluster id:** `soramuxd --cluster-id` (or `SORAMUXD_CLUSTER_ID`). A daemon serving peers without one uses
+  its fingerprint, so its sessions, reports and events carry a routable id. The fingerprint is
+  always also accepted as "this cluster".
+- **Ceremony** (`soramux cluster pair --endpoint https://peer:7443 [--alias b] [--pubkey K] --token T`):
+  1. The daemon dials the peer over mTLS and reads the Ed25519 key the peer proves in the
+     handshake. With `--pubkey`, a different key fails with `unauthenticated` before anything is
+     sent; without it, the observed fingerprint is printed for out-of-band verification.
+  2. With the key pinned, it calls the peer's `RegisterPeer` (signed; alias = its own cluster id,
+     its advertised endpoint, its public key, the pairing token).
+  3. The peer accepts a **new** key only with its configured `--pairing-token` (constant-time
+     compare; without a configured token it accepts no new peers). The body key must equal the
+     key proven by mTLS and the header signature. A known cluster id may only re-register with the
+     **same** key — key rotation requires `RemovePeer` and a fresh pairing.
+  4. A signed `Ping` returns the peer's canonical cluster id; the peer is stored (online, RTT).
+     Pairing tokens are never logged or persisted.
+- **Health:** every `--peer-probe-interval` seconds (default 30) the registry pings each peer with
+  an endpoint; a failure (or a different cluster id) marks it offline and evicts its pooled HTTP/2
+  connection. Connection-level proxy failures also mark the peer offline until the next probe.
+- **Inbound-only peers:** a peer registering without an advertised endpoint is recorded but never
+  routed to (`unavailable`).
+
 ## `PeerRegistryActor`
 
 - **Owned state:** peer records, public keys, online state, RTT, and HTTP/2 connection pools.
@@ -67,6 +118,9 @@ Keys are stored in the daemon's private data directory, never in the repository.
 - **Health:** periodic `ClusterService.Ping`; failures mark the peer offline and evict pooled connections.
 - **Routing:** `ClusterRouterLayer` asks for a pool or endpoint; the registry never proxies requests itself.
 - **Security:** validates Ed25519 signatures/identity consistency on registration and rejects key changes without an explicit re-pair.
+- **Implemented messages:** `Pair` (operator ceremony, network work in a spawned task),
+  `Accept` (peer self-registration), `Remove`, `List`, `Resolve { cluster_id }` → endpoint, pinned
+  `PeerClient`, `KeyOf { cluster_id }` (federation request authentication), `RecordHealth`.
 
 ## Gateway Proxying
 
@@ -85,6 +139,14 @@ Keys are stored in the daemon's private data directory, never in the repository.
 - Route `GET /ws/pty?session_id=<id>&cluster_id=<id>` to the owning cluster.
 - The gateway upgrades the client WebSocket, opens an upstream WebSocket, and relays binary `WsClientFrame`/`WsServerFrame` payloads without re-encoding.
 - Preserve authentication and the `AuthHandshake` flow end to end. Do not terminate bearer tokens at the gateway.
+  - The gateway authenticates the client first (empty token only on local IPC). This daemon's own
+    scoped tokens are refused for remote sessions (they cannot cover them).
+  - Any other token is relayed **verbatim** and validated by the owning peer (e.g. a token the
+    peer minted for that session).
+  - The `--web` loopback token is the one exception: it must never reach a peer, so that single
+    `auth` frame is re-encoded with an empty token, which the peer accepts only from a verified,
+    paired peer over the federation listener. Every other frame is relayed byte for byte.
+  - Unknown cluster → `auth_ack{ok=false}` + `1008`; unreachable peer → `auth_ack{ok=false}` + `1011`.
 - Relay close codes and `PtyExit` frames; do not synthesize exit statuses.
 - Apply bounded buffering, ping/pong, and idle timeouts; never fall back to 1-second JSON polling.
 - A remote PTY failure closes the stream with an error frame but leaves other sessions untouched.
@@ -94,8 +156,16 @@ Keys are stored in the daemon's private data directory, never in the repository.
 Phase 3 peer transport uses mTLS and/or Tailscale:
 
 - **mTLS:** peer daemons present certificates whose identity binds to their `ClusterRef`; the router validates the chain and cluster identity before forwarding.
+  Implemented as **key pinning without a CA**: each daemon presents a self-signed Ed25519 X.509
+  certificate (`rcgen`) for its identity key over TLS 1.3 (`rustls`, `ring` provider). Clients pin
+  the registered server key; the federation listener (`--peer-listen`) requires a client
+  certificate whose key signs the handshake, and the router then requires
+  `x-soramux-peer-id` / `x-soramux-peer-ts` / `x-soramux-peer-sig` — an Ed25519 signature by the
+  **same** key over `soramux-peer-v1\n<method>\n<path+query>\n<x-cluster-id>\n<peer-id>\n<ts>`,
+  within a ±60 s replay window, for a peer id paired with exactly that key. An unpaired key may
+  only call `RegisterPeer`; paired peers act with operator scope except `RemovePeer`.
 - **Tailscale:** use tailnet identity as an additional network boundary, not as a replacement for Ed25519 peer authentication.
-- **Local mode:** remains zero-port over UDS/Named Pipe. Federation is opt-in; no listener is opened unless configured.
+- **Local mode:** remains zero-port over UDS/Named Pipe. Federation is opt-in; no listener is opened unless configured (`soramuxd --peer-listen <addr> [--peer-advertise https://host:port] [--pairing-token T]`). Outbound pairing and routing need no listener.
 - **`--web`:** loopback bridge hardening (Host allowlist, exact Origin, bearer token) still applies before any gateway routing.
 - **Headers:** gateway strips client-supplied identity headers that could spoof a peer, then inserts its own authenticated identity.
 - **Replay:** pairing tokens and proxied mutation requests are bound to short lifetimes and peer identity.
@@ -130,6 +200,18 @@ sequenceDiagram
 
 The diagram shows the PTY path; for an ACP child, replace the `/ws/pty` proxy leg with the proxied `WatchEvents` stream (`acp_update` / `turn_ended`) and `GetTranscript` paging.
 
+Implementation notes:
+
+- A delegates with `target_cluster_id` (id or alias) after scoping `parent_session_id` to the
+  caller. Profiles and projects are cluster-local, so only the parent's provider is inherited; an
+  explicit `profile_id` / `project_id` names B's records.
+- On B, a `DelegateTask` from a verified peer may name a parent that only exists on A: the child
+  is created without a local parent row (the `sessions.parent_session_id` foreign key cannot
+  reference another cluster), its title records `delegated from <A>/<parent>`, and `provider` is
+  required. `SendMessage` from a peer records the peer as `from_cluster_id`.
+- B persists `TaskReport`s with `cluster_id = B`; A's clients see them by watching B through A
+  (`WatchEvents` with `x-cluster-id: B`), which is proxied live.
+
 Failure handling:
 
 - B's child creation failure returns a typed error; A does not create a local child as a fallback.
@@ -149,10 +231,19 @@ Federation is not complete until all of the following pass:
 6. mTLS/Tailscale negative tests reject untrusted peers and spoofed identity headers.
 7. Local mode still opens zero TCP ports when federation is disabled.
 
+All seven items are exercised by `crates/soramux-daemon/tests/federation_e2e.rs` (two daemons in one
+process over loopback mTLS; the delegated child is a PTY agent).
+
 ## Open Questions
 
-- **Proposed:** Pairing token format, lifetime, and out-of-band fingerprint verification UX are not specified.
-- **Proposed:** Whether `x-cluster-id` accepts aliases and fingerprints interchangeably, and how alias collisions are resolved, needs definition.
-- **Proposed:** mTLS certificate issuance and rotation are unspecified; whether Tailscale can replace mTLS for all deployments is unresolved.
+- **Resolved:** Pairing tokens are operator-configured secrets (`soramuxd --pairing-token` /
+  `SORAMUXD_PAIRING_TOKEN`; the pairing side passes it with `soramux cluster pair --token` or
+  `SORAMUX_PAIRING_TOKEN`), compared in constant time, never logged or persisted; fingerprints are
+  verified with `soramux cluster info` on both sides. **Still proposed:** token lifetime/rotation
+  (currently until the daemon restarts with another value).
+- **Resolved:** `x-cluster-id` accepts a peer's canonical id or its unique local alias; this
+  daemon's id, its fingerprint, `local` and empty all mean local.
+- **Resolved:** certificates are self-signed per identity key, trust is by key pinning; rotation is
+  remove + re-pair. **Still proposed:** whether Tailscale can replace mTLS for all deployments.
 - **Proposed:** Cross-cluster `WatchEvents` subscription semantics (whether A subscribes to B's event bus or only receives proxied events) need an ADR.
 - **Proposed:** Delegation idempotency and retry keys are not represented in the current proto.

@@ -99,6 +99,29 @@ fn runtime_to_connect(err: &RuntimeError) -> ConnectError {
     }
 }
 
+impl DaemonError {
+    /// Maps an error returned by a peer daemon back into a typed daemon error, keeping its code.
+    #[must_use]
+    pub fn from_peer(err: &ConnectError) -> Self {
+        use connectrpc::ErrorCode;
+        let message = err.message.clone().unwrap_or_else(|| err.to_string());
+        match err.code {
+            ErrorCode::InvalidArgument => Self::InvalidArgument(message),
+            ErrorCode::NotFound => Self::NotFound(message),
+            ErrorCode::PermissionDenied => Self::PermissionDenied(message),
+            ErrorCode::Unauthenticated => Self::Unauthenticated(message),
+            ErrorCode::FailedPrecondition => Self::FailedPrecondition(message),
+            ErrorCode::ResourceExhausted => Self::ResourceExhausted(message),
+            ErrorCode::OutOfRange => Self::OutOfRange(message),
+            ErrorCode::AlreadyExists => Self::AlreadyExists(message),
+            ErrorCode::Unavailable | ErrorCode::DeadlineExceeded | ErrorCode::Aborted => {
+                Self::Unavailable(message)
+            }
+            _ => Self::Internal(format!("peer error ({:?}): {message}", err.code)),
+        }
+    }
+}
+
 impl From<DaemonError> for ConnectError {
     fn from(err: DaemonError) -> Self {
         match err {

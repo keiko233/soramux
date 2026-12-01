@@ -22,10 +22,20 @@
 //! bearer is a managed agent: the scoped HMAC token is verified (`unauthenticated` on failure)
 //! and the procedure must be on the agent allowlist (`permission_denied` otherwise); handlers
 //! additionally pin session/project arguments to the token's claims.
+//!
+//! - **Federation listener** (`--peer-listen`, mutual TLS): every request — RPC and `/ws/pty`
+//!   alike — must carry `x-soramux-peer-*` headers signed by the key that authenticated the TLS
+//!   connection, inside the replay window, for a cluster id paired with exactly that key
+//!   ([`Caller::Peer`]). An unpaired key may only call `ClusterService.RegisterPeer`
+//!   ([`Caller::PairingPeer`]); `Authorization` headers are ignored there.
+//!
+//! After authorization, [`cluster_router::ClusterRouterLayer`] routes on `x-cluster-id`:
+//! local targets run the handlers below, paired peers are proxied, unknown ids fail closed.
 
 mod account;
 pub(crate) mod agent_proxy;
 mod cluster;
+pub(crate) mod cluster_router;
 mod coordination;
 mod session;
 mod web_static;
@@ -46,10 +56,11 @@ use soramux_proto::connect::soramux::v1::{
     AccountServiceExt as _, ClusterServiceExt as _, CoordinationServiceExt as _,
     SessionServiceExt as _, WorkspaceServiceExt as _,
 };
-use soramux_transport::TransportKind;
+use soramux_transport::peer::SignedPeerHeaders;
+use soramux_transport::{PeerPublicKey, PeerTlsIdentity, TransportKind};
 
 use crate::actors::peer::PeerRegistryMsg;
-use crate::context::{SharedCtx, call, now_ms};
+use crate::context::{SharedCtx, call_infallible, now_ms};
 use crate::error::{DaemonError, DaemonResult};
 
 /// Routing-hint header (docs/protocols/connectrpc-and-pty.md#x-cluster-id).
@@ -83,6 +94,11 @@ impl Route {
     }
 }
 
+/// `ClusterService.RegisterPeer`, the only procedure an unpaired peer key may call.
+const REGISTER_PEER: &str = "/soramux.v1.ClusterService/RegisterPeer";
+/// Procedures a paired peer may not call (trust-store administration stays local).
+const PEER_DENIED: &[&str] = &["/soramux.v1.ClusterService/RemovePeer"];
+
 /// Who is calling.
 #[derive(Debug, Clone)]
 pub enum Caller {
@@ -90,6 +106,16 @@ pub enum Caller {
     Operator,
     /// A managed agent holding a verified scoped session token.
     Agent(SessionTokenClaims),
+    /// A paired peer daemon (verified mTLS key + signed headers); acts with operator scope on
+    /// this cluster on behalf of its own operator / agents.
+    Peer(String),
+    /// A daemon with a proven but not (yet) paired key, allowed only to call `RegisterPeer`.
+    PairingPeer {
+        /// Its claimed cluster id (`x-soramux-peer-id`).
+        peer_id: String,
+        /// The key proven by mTLS and the header signature.
+        key: PeerPublicKey,
+    },
 }
 
 impl Caller {
@@ -104,7 +130,10 @@ impl Caller {
     /// Fills an empty `session_id` with the agent's own and rejects foreign sessions.
     pub fn scope_session(&self, session_id: &str) -> DaemonResult<String> {
         match self {
-            Self::Operator => Ok(session_id.to_owned()),
+            Self::Operator | Self::Peer(_) => Ok(session_id.to_owned()),
+            Self::PairingPeer { .. } => Err(DaemonError::PermissionDenied(
+                "an unpaired peer may only call RegisterPeer".to_owned(),
+            )),
             Self::Agent(claims) if session_id.is_empty() || session_id == claims.session_id => {
                 Ok(claims.session_id.clone())
             }
@@ -117,7 +146,10 @@ impl Caller {
     /// Rejects projects other than the agent's own.
     pub fn scope_project(&self, project_id: &str) -> DaemonResult<()> {
         match self {
-            Self::Operator => Ok(()),
+            Self::Operator | Self::Peer(_) => Ok(()),
+            Self::PairingPeer { .. } => Err(DaemonError::PermissionDenied(
+                "an unpaired peer may only call RegisterPeer".to_owned(),
+            )),
             Self::Agent(claims) if claims.project_id.as_deref() == Some(project_id) => Ok(()),
             Self::Agent(_) => Err(DaemonError::PermissionDenied(
                 "the session token does not cover this project".to_owned(),
@@ -143,6 +175,16 @@ async fn authorize(State(ctx): State<SharedCtx>, mut request: Request, next: Nex
     request.extensions_mut().insert(transport);
 
     let path = request.uri().path().to_owned();
+    if transport == TransportKind::PeerFederation {
+        let proven = prove_peer(&request);
+        return match authenticate_peer(&ctx, proven, &path).await {
+            Ok(caller) => {
+                request.extensions_mut().insert(caller);
+                next.run(request).await
+            }
+            Err(error) => reject(error),
+        };
+    }
     match (transport, Route::of(request.method(), &path)) {
         (_, Route::Pty) | (TransportKind::WebLoopback, Route::Static) => {
             return next.run(request).await;
@@ -154,35 +196,74 @@ async fn authorize(State(ctx): State<SharedCtx>, mut request: Request, next: Nex
         Ok(caller) => caller,
         Err(error) => return reject(error),
     };
-
-    if let Some(value) = request.headers().get(CLUSTER_HEADER) {
-        let cluster = value.to_str().unwrap_or_default();
-        if !ctx.is_local_cluster(cluster) {
-            let known = match ctx.peers() {
-                Ok(peers) => call(
-                    &peers,
-                    |r| PeerRegistryMsg::IsKnown {
-                        cluster_id: cluster.to_owned(),
-                        reply: r,
-                    },
-                    None,
-                )
-                .await
-                .unwrap_or(false),
-                Err(_) => false,
-            };
-            return reject(if known {
-                ConnectError::unavailable(format!(
-                    "cluster `{cluster}` is a known peer but cross-cluster routing is not available yet"
-                ))
-            } else {
-                ConnectError::not_found(format!("unknown cluster `{cluster}`"))
-            });
-        }
-    }
-
     request.extensions_mut().insert(caller);
     next.run(request).await
+}
+
+/// Authenticates a request that arrived on the federation listener.
+///
+/// The header signature is always verified with the key that authenticated the TLS connection,
+/// so a peer can neither borrow another key's identity nor replay a signature outside the
+/// window; the claimed peer id must then be paired with exactly that key.
+fn prove_peer(request: &Request) -> Result<(String, PeerPublicKey), ConnectError> {
+    let Some(PeerTlsIdentity(tls_key)) = request.extensions().get::<PeerTlsIdentity>().copied()
+    else {
+        return Err(ConnectError::unauthenticated(
+            "federation requests require a verified mTLS client certificate",
+        ));
+    };
+    let signed = SignedPeerHeaders::from_headers(request.headers())
+        .map_err(|e| ConnectError::unauthenticated(e.to_string()))?;
+    signed
+        .verify(
+            &tls_key,
+            request.method(),
+            request.uri(),
+            request.headers(),
+            now_ms(),
+        )
+        .map_err(|e| ConnectError::unauthenticated(e.to_string()))?;
+    Ok((signed.peer_id, tls_key))
+}
+
+/// Resolves the [`Caller`] for a signature already proven with the TLS key ([`prove_peer`]).
+async fn authenticate_peer(
+    ctx: &SharedCtx,
+    proven: Result<(String, PeerPublicKey), ConnectError>,
+    path: &str,
+) -> Result<Caller, ConnectError> {
+    let (peer_id, tls_key) = proven?;
+    let peers = ctx.peers().map_err(ConnectError::from)?;
+    let registered = call_infallible(
+        &peers,
+        |r| PeerRegistryMsg::KeyOf {
+            cluster_id: peer_id.clone(),
+            reply: r,
+        },
+        None,
+    )
+    .await
+    .map_err(ConnectError::from)?;
+    match registered {
+        Some(key) if key == tls_key => {
+            if PEER_DENIED.contains(&path) {
+                return Err(ConnectError::permission_denied(format!(
+                    "`{path}` is not available to peer daemons"
+                )));
+            }
+            Ok(Caller::Peer(peer_id))
+        }
+        Some(_) => Err(ConnectError::unauthenticated(format!(
+            "peer `{peer_id}` is paired with a different key"
+        ))),
+        None if path == REGISTER_PEER => Ok(Caller::PairingPeer {
+            peer_id,
+            key: tls_key,
+        }),
+        None => Err(ConnectError::unauthenticated(format!(
+            "unknown peer `{peer_id}`; pair it first"
+        ))),
+    }
 }
 
 /// Resolves the caller of a ConnectRPC request from its `Authorization` header.
@@ -199,9 +280,11 @@ fn authenticate(
     let Some(value) = value else {
         return match transport {
             TransportKind::LocalIpc => Ok(Caller::Operator),
-            TransportKind::WebLoopback => Err(ConnectError::unauthenticated(
-                "the web bridge requires `Authorization: Bearer <token>`",
-            )),
+            TransportKind::WebLoopback | TransportKind::PeerFederation => {
+                Err(ConnectError::unauthenticated(
+                    "the web bridge requires `Authorization: Bearer <token>`",
+                ))
+            }
         };
     };
     if extra.is_some() {
@@ -288,10 +371,11 @@ fn routes(ctx: &SharedCtx) -> axum::Router<SharedCtx> {
         .fallback_service(connect_services(ctx))
 }
 
-/// The daemon's HTTP application for the local IPC listener: ConnectRPC services +
-/// `GET /ws/pty`.
+/// The daemon's HTTP application for the local IPC listener (and the federation listener):
+/// ConnectRPC services + `GET /ws/pty`, behind authorization and `ClusterRouterLayer`.
 pub fn router(ctx: &SharedCtx) -> axum::Router {
     routes(ctx)
+        .layer(cluster_router::ClusterRouterLayer::new(ctx))
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(ctx),
             authorize,
@@ -303,6 +387,7 @@ pub fn router(ctx: &SharedCtx) -> axum::Router {
 /// (`static_dir`, with SPA fallback to `index.html`, or a placeholder page on `GET /`).
 pub fn web_router(ctx: &SharedCtx, static_dir: Option<PathBuf>) -> axum::Router {
     routes(ctx)
+        .layer(cluster_router::ClusterRouterLayer::new(ctx))
         .layer(axum::middleware::from_fn_with_state(
             Arc::new(web_static::WebAssets::new(static_dir)),
             web_static::serve,

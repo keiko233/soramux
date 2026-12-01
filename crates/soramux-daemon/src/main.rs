@@ -1,6 +1,8 @@
 //! `soramuxd` — thin CLI entrypoint over [`soramux_daemon::run`].
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use clap::Parser;
 use soramux_daemon::{DaemonConfig, LocalEndpoint};
@@ -35,6 +37,35 @@ struct Args {
     /// (default: a `soramux` next to this executable, if present).
     #[arg(long)]
     mcp_command: Option<PathBuf>,
+
+    /// This daemon's cluster id for federation (`[A-Za-z0-9._:-]`). Default: `local`, or the
+    /// Ed25519 key fingerprint when `--peer-listen` is set.
+    #[arg(long, env = "SORAMUXD_CLUSTER_ID", value_name = "ID")]
+    cluster_id: Option<String>,
+
+    /// Serve the federation listener (HTTPS + mandatory Ed25519 mTLS) for paired peer daemons,
+    /// e.g. `0.0.0.0:7443`. Opt-in: without it no TCP port is opened for federation.
+    #[arg(long, value_name = "ADDR")]
+    peer_listen: Option<SocketAddr>,
+
+    /// `https://host:port` URL peers use to reach `--peer-listen` (required when binding a
+    /// wildcard address).
+    #[arg(long, value_name = "URL", requires = "peer_listen")]
+    peer_advertise: Option<String>,
+
+    /// Token peers must present to pair with this daemon (`soramux cluster pair --token`).
+    /// Prefer the environment variable so it stays out of process listings; never logged.
+    #[arg(
+        long,
+        env = "SORAMUXD_PAIRING_TOKEN",
+        value_name = "TOKEN",
+        hide_env_values = true
+    )]
+    pairing_token: Option<String>,
+
+    /// Seconds between peer `Ping` health probes.
+    #[arg(long, value_name = "SECS", default_value_t = 30)]
+    peer_probe_interval: u64,
 }
 
 #[tokio::main]
@@ -57,5 +88,12 @@ async fn main() -> anyhow::Result<()> {
     }
     config.web_enabled = args.web;
     config.web_static_dir = args.web_dir;
+    if let Some(cluster_id) = args.cluster_id {
+        config.cluster_id = cluster_id;
+    }
+    config.peer_listen = args.peer_listen;
+    config.peer_advertise_url = args.peer_advertise;
+    config.pairing_token = args.pairing_token.filter(|t| !t.is_empty());
+    config.peer_probe_interval = Duration::from_secs(args.peer_probe_interval.max(1));
     soramux_daemon::run(config).await
 }

@@ -59,6 +59,26 @@ pub struct ClusterInfoResponse {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub detected_agents: ::buffa::alloc::vec::Vec<DetectedAgent>,
+    /// Federation identity: base64url (no padding) Ed25519 public key
+    ///
+    /// Field 8: `ed25519_pubkey`
+    #[serde(
+        rename = "ed25519Pubkey",
+        alias = "ed25519_pubkey",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub ed25519_pubkey: ::buffa::alloc::string::String,
+    /// Advertised <https://> federation endpoint; empty unless --peer-listen
+    ///
+    /// Field 9: `peer_endpoint_url`
+    #[serde(
+        rename = "peerEndpointUrl",
+        alias = "peer_endpoint_url",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub peer_endpoint_url: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -73,6 +93,8 @@ impl ::core::fmt::Debug for ClusterInfoResponse {
             .field("detected_providers", &self.detected_providers)
             .field("available_runtimes", &self.available_runtimes)
             .field("detected_agents", &self.detected_agents)
+            .field("ed25519_pubkey", &self.ed25519_pubkey)
+            .field("peer_endpoint_url", &self.peer_endpoint_url)
             .finish()
     }
 }
@@ -150,6 +172,16 @@ impl ::buffa::Message for ClusterInfoResponse {
                 += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
                     + inner_size as u64;
         }
+        if !self.ed25519_pubkey.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.ed25519_pubkey) as u64;
+        }
+        if !self.peer_endpoint_url.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.peer_endpoint_url) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -206,6 +238,12 @@ impl ::buffa::Message for ClusterInfoResponse {
                 buf,
             );
             v.write_to(__cache, buf);
+        }
+        if !self.ed25519_pubkey.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.ed25519_pubkey, buf);
+        }
+        if !self.peer_endpoint_url.is_empty() {
+            ::buffa::types::put_string_field(9u32, &self.peer_endpoint_url, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -340,6 +378,20 @@ impl ::buffa::Message for ClusterInfoResponse {
                 ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
                 self.detected_agents.push(elem);
             }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.ed25519_pubkey, buf)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.peer_endpoint_url, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -355,6 +407,8 @@ impl ::buffa::Message for ClusterInfoResponse {
         self.detected_providers.clear();
         self.available_runtimes.clear();
         self.detected_agents.clear();
+        self.ed25519_pubkey.clear();
+        self.peer_endpoint_url.clear();
         self.__buffa_unknown_fields.clear();
     }
 }

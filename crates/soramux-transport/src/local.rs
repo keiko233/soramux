@@ -729,6 +729,7 @@ where
 struct TagTransport<S> {
     inner: S,
     kind: TransportKind,
+    peer: Option<crate::peer::PeerTlsIdentity>,
 }
 
 impl<S, ReqBody> Service<Request<ReqBody>> for TagTransport<S>
@@ -746,6 +747,16 @@ where
     fn call(&mut self, mut request: Request<ReqBody>) -> Self::Future {
         // Overwrite anything already present: the listener, never the client, decides.
         request.extensions_mut().insert(self.kind);
+        match self.peer {
+            Some(peer) => {
+                request.extensions_mut().insert(peer);
+            }
+            None => {
+                request
+                    .extensions_mut()
+                    .remove::<crate::peer::PeerTlsIdentity>();
+            }
+        }
         self.inner.call(request)
     }
 }
@@ -767,10 +778,32 @@ where
     B::Data: Send,
     B::Error: Into<BoxError>,
 {
+    serve_tagged_connection(io, service, kind, None, shutdown).await
+}
+
+/// [`serve_http_connection`] that also tags every request with the connection's verified
+/// federation client identity (`None` removes any such extension).
+pub(crate) async fn serve_tagged_connection<I, S, B>(
+    io: I,
+    service: S,
+    kind: TransportKind,
+    peer: Option<crate::peer::PeerTlsIdentity>,
+    shutdown: CancellationToken,
+) -> Result<(), BoxError>
+where
+    I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+    S::Error: Into<BoxError>,
+    B: Body + Send + 'static,
+    B::Data: Send,
+    B::Error: Into<BoxError>,
+{
     let builder = AutoBuilder::new(TokioExecutor::new());
     let hyper_service = TowerToHyperService::new(TagTransport {
         inner: service,
         kind,
+        peer,
     });
     // Upgrades must stay enabled: `/ws/pty` is an HTTP/1.1 WebSocket upgrade over this
     // same connection (docs/protocols/connectrpc-and-pty.md). Upgraded connections leave the

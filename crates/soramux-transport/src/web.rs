@@ -409,7 +409,7 @@ pub fn operator_url(addr: SocketAddr, token: &WebToken) -> String {
 }
 
 /// Per-connection accept errors that must not take the whole listener down.
-fn is_transient_accept_error(error: &std::io::Error) -> bool {
+pub(crate) fn is_transient_accept_error(error: &std::io::Error) -> bool {
     use std::io::ErrorKind;
     matches!(
         error.kind(),

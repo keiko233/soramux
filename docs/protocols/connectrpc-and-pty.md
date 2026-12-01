@@ -63,22 +63,51 @@ The bridge enforces, in order:
     `X-Frame-Options: DENY`.
 
 The same connect router and the same `/ws/pty` handler run behind the bridge;
-each request carries a `TransportKind` (`LocalIpc` / `WebLoopback`) extension
-set by the listener, and an untagged request is treated as `WebLoopback` (fail
-closed). This is still a local-only surface: no LAN interface is bound.
+each request carries a `TransportKind` (`LocalIpc` / `WebLoopback` /
+`PeerFederation`) extension set by the listener, and an untagged request is
+treated as `WebLoopback` (fail closed). This is still a local-only surface: no
+LAN interface is bound.
+
+### Federation listener (opt-in)
+
+`soramuxd --peer-listen <addr>` serves the same router over HTTPS (HTTP/2 and
+HTTP/1.1 for the `/ws/pty` upgrade) with **mandatory** TLS 1.3 mutual
+authentication: the client must present a self-signed Ed25519 certificate whose
+key signs the handshake. Every request must then carry `x-soramux-peer-id`,
+`x-soramux-peer-ts` (Unix ms, ±60 s) and `x-soramux-peer-sig` signed by the
+same key, for a peer id paired with exactly that key; anything else is
+`unauthenticated`. An unpaired key may only call `ClusterService.RegisterPeer`
+with the configured pairing token. Without `--peer-listen` no TCP port is
+opened for federation.
 
 ### `x-cluster-id`
 
 Every RPC may carry the HTTP header `x-cluster-id`. Default `"local"`.
 `ClusterRouterLayer` reads it and either serves locally or proxies to a
-registered `PeerNode` (Phase 3, docs/SPEC.md §8).
+registered `PeerNode` (Phase 3, docs/SPEC.md §8; details in
+[multi-cluster-mesh.md](../architecture/multi-cluster-mesh.md)).
+
+- Local: absent, empty, `local`, this daemon's cluster id or its Ed25519 fingerprint.
+- Remote: a paired peer's canonical id or alias. The request is forwarded unchanged (method,
+  path, body, end-to-end headers, status and Connect error details; server streams relayed live)
+  over pinned Ed25519 mTLS, signed with `x-soramux-peer-*` headers. `Authorization`, `Host`,
+  hop-by-hop and client-supplied `x-soramux-peer-*` headers are stripped.
+- Only the local operator may route with the header; agent tokens get `permission_denied` (they
+  use `DelegateTask.target_cluster_id` / `SendMessage.to_cluster_id`). Requests that arrived from
+  a peer are never forwarded again.
 
 - The header is a **routing hint**, not an authorization grant. Peer
   authentication is Ed25519/mTLS; a scoped agent token cannot escalate by
   changing the header (docs/SPEC.md §6.3).
 - `/ws/pty` carries the same information as the `cluster_id` query parameter
   because WebSocket handshakes cannot carry arbitrary application headers from
-  browsers reliably.
+  browsers reliably. For a remote `cluster_id` the daemon is a transparent
+  gateway: it authenticates the client locally, opens a signed mTLS WebSocket to
+  the owning peer and relays binary frames verbatim (including `auth_ack`,
+  `exited` and close codes). Only an `auth` frame carrying the local `--web`
+  token is re-encoded (with an empty token) so that token never leaves the
+  daemon; other tokens are validated end to end by the peer. Unknown cluster:
+  `auth_ack{ok=false}` + `1008`; unreachable peer: `auth_ack{ok=false}` + `1011`.
 - Unknown cluster: do not silently fall back to local; return
   `unavailable` (or `not_found` if the cluster is explicitly unknown to
   `PeerRegistryActor`). See "Error mapping" below.
@@ -100,13 +129,13 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 
 ### ClusterService (admin)
 
-| RPC              | Purpose                                                                                                         |
-| :--------------- | :-------------------------------------------------------------------------------------------------------------- |
-| `GetClusterInfo` | Daemon version, self `ClusterRef`, `latest_event_seq`, active sessions, detected providers, available runtimes. |
-| `ListPeers`      | Known peers with online state, RTT, last-seen.                                                                  |
-| `RegisterPeer`   | Add a peer (alias, endpoint, Ed25519 public key, auth token).                                                   |
-| `RemovePeer`     | Forget a peer by `cluster_id`.                                                                                  |
-| `Ping`           | Clock/RTT probe; echoes client and server `*_unix_ms`.                                                          |
+| RPC              | Purpose                                                                                                                                                       |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GetClusterInfo` | Daemon version, self `ClusterRef`, `latest_event_seq`, active sessions, detected providers, available runtimes, Ed25519 public key, advertised peer endpoint. |
+| `ListPeers`      | Known peers with online state, RTT, last-seen.                                                                                                                |
+| `RegisterPeer`   | Operator: pair with a peer (alias, endpoint, optional pinned Ed25519 key, the peer's pairing token). Peer: self-registration over mTLS.                       |
+| `RemovePeer`     | Forget a peer by `cluster_id` or alias (operator only; re-pair to rotate keys).                                                                               |
+| `Ping`           | Clock/RTT probe; echoes client and server `*_unix_ms`.                                                                                                        |
 
 ### AccountService
 
@@ -375,8 +404,9 @@ needs an ADR and is rejected by default.
   `AuthHandshake.bearer_token` frame (implemented); whether the browser should
   additionally offer it as a `Sec-WebSocket-Protocol` value is open until the
   web client exists.
-- `/ws/pty` `cluster_id` proxying in Phase 3: is the gateway transparent (the
-  WS bytes pass through unchanged) or does it re-frame? Transparent is assumed.
+- ~~`/ws/pty` `cluster_id` proxying in Phase 3: transparent or re-framed?~~
+  Resolved: transparent (messages relayed byte for byte), except the `--web`
+  token rewrite described above.
 - Does `replay_scrollback` include only bytes, or should it also replay a
   terminal-reset sequence so the client grid is coherent? The spec says
   "bounded raw terminal bytes"; a reset marker would be a contract-adjacent

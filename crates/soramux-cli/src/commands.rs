@@ -8,15 +8,16 @@ use soramux_sdk::{
     SdkError, SoramuxClient,
     v1::{
         AnalyzeWorktreesRequest, AskHumanRequest, DelegateTaskRequest, ListMessagesRequest,
-        LockWorktreeRequest, PruneWorktreesRequest, ReportTaskStatusRequest, ResolveAskRequest,
-        SendMessageRequest, UnlockWorktreeRequest,
+        LockWorktreeRequest, PingRequest, PruneWorktreesRequest, RegisterPeerRequest,
+        ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, UnlockWorktreeRequest,
     },
 };
 
 use crate::ask::ask_and_wait;
 use crate::cli::{
-    AskArgs, AskCommand, Command, DelegateArgs, GlobalOptions, LockArgs, MsgCommand, PruneArgs,
-    ReportArgs, SendArgs, TaskCommand, UnlockArgs, WorktreeCommand,
+    AskArgs, AskCommand, ClusterCommand, Command, DelegateArgs, GlobalOptions, LockArgs,
+    MsgCommand, PairArgs, PruneArgs, ReportArgs, SendArgs, TaskCommand, UnlockArgs,
+    WorktreeCommand,
 };
 use crate::output::format_bytes;
 
@@ -53,8 +54,162 @@ pub async fn execute(
         Command::Worktree(WorktreeCommand::Unlock(args)) => {
             handle_worktree_unlock(client, options, args).await
         }
+        Command::Cluster(command) => handle_cluster(client, options, command).await,
         Command::Mcp | Command::Acp => bail!("internal dispatch error"),
     }
+}
+
+async fn handle_cluster(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    command: ClusterCommand,
+) -> anyhow::Result<()> {
+    match command {
+        ClusterCommand::Info => handle_cluster_info(client, options).await,
+        ClusterCommand::List => handle_cluster_list(client, options).await,
+        ClusterCommand::Pair(args) => handle_cluster_pair(client, options, args).await,
+        ClusterCommand::Remove { cluster_id } => {
+            client.remove_peer(&cluster_id).await?;
+            if options.json {
+                print_json(&serde_json::json!({ "removed": cluster_id }))?;
+            } else {
+                println!("removed peer {cluster_id}");
+            }
+            Ok(())
+        }
+        ClusterCommand::Ping => handle_cluster_ping(client, options).await,
+    }
+}
+
+/// `ed25519-…` fingerprint plus the short form operators compare out of band.
+fn fingerprints(pubkey: &str) -> (String, String) {
+    soramux_sdk::PeerPublicKey::decode(pubkey).map_or_else(
+        |_| ("-".to_owned(), "-".to_owned()),
+        |key| (key.fingerprint(), key.short_fingerprint()),
+    )
+}
+
+async fn handle_cluster_info(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+) -> anyhow::Result<()> {
+    let info = client.get_cluster_info().await?;
+    if options.json {
+        return print_json(&info);
+    }
+    let me = info.self_.as_option().cloned().unwrap_or_default();
+    let (fingerprint, short) = fingerprints(&info.ed25519_pubkey);
+    println!("cluster id:   {}", me.cluster_id);
+    println!("name:         {}", empty_as(&me.display_name, "-"));
+    println!("version:      {}", info.daemon_version);
+    println!("platform:     {}/{}", me.os, me.arch);
+    println!("sessions:     {} active", info.active_sessions);
+    println!("public key:   {}", empty_as(&info.ed25519_pubkey, "-"));
+    println!("fingerprint:  {fingerprint} ({short})");
+    println!(
+        "peer listen:  {}",
+        empty_as(&info.peer_endpoint_url, "disabled (no --peer-listen)")
+    );
+    Ok(())
+}
+
+async fn handle_cluster_list(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+) -> anyhow::Result<()> {
+    let response = client.list_peers().await?;
+    if options.json {
+        return print_json(&response);
+    }
+    if response.peers.is_empty() {
+        println!("no peers; pair one with `soramux cluster pair --endpoint https://<peer>:<port>`");
+        return Ok(());
+    }
+    let rows: Vec<[String; 6]> = response
+        .peers
+        .iter()
+        .map(|peer| {
+            let r = peer.r#ref.as_option().cloned().unwrap_or_default();
+            [
+                r.cluster_id,
+                empty_as(&r.display_name, "-").to_owned(),
+                empty_as(&peer.endpoint_url, "(inbound only)").to_owned(),
+                yes_no(peer.online).to_owned(),
+                format!("{} ms", peer.rtt_ms),
+                fingerprints(&peer.ed25519_pubkey).1,
+            ]
+        })
+        .collect();
+    print_table(
+        &[
+            "CLUSTER",
+            "ALIAS",
+            "ENDPOINT",
+            "ONLINE",
+            "RTT",
+            "FINGERPRINT",
+        ],
+        &rows,
+    );
+    Ok(())
+}
+
+async fn handle_cluster_pair(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: PairArgs,
+) -> anyhow::Result<()> {
+    if let Some(alias) = &args.alias {
+        soramux_sdk::ClusterId::parse(alias)
+            .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
+    }
+    if let Some(key) = &args.pubkey {
+        soramux_sdk::PeerPublicKey::decode(key)
+            .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
+    }
+    let peer = client
+        .register_peer(RegisterPeerRequest {
+            alias: args.alias.unwrap_or_default(),
+            endpoint_url: args.endpoint,
+            ed25519_pubkey: args.pubkey.clone().unwrap_or_default(),
+            auth_token: args.pairing_token.unwrap_or_default(),
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        return print_json(&peer);
+    }
+    let r = peer.r#ref.as_option().cloned().unwrap_or_default();
+    let (fingerprint, short) = fingerprints(&peer.ed25519_pubkey);
+    println!("paired with {} ({})", r.cluster_id, peer.endpoint_url);
+    println!("fingerprint: {fingerprint} ({short})");
+    if args.pubkey.is_none() {
+        println!("verify this fingerprint out of band with `soramux cluster info` on the peer");
+    }
+    Ok(())
+}
+
+async fn handle_cluster_ping(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+) -> anyhow::Result<()> {
+    let started = std::time::Instant::now();
+    let pong = client
+        .ping(PingRequest {
+            client_unix_ms: jiff::Timestamp::now().as_millisecond(),
+            ..Default::default()
+        })
+        .await?;
+    let rtt_ms = started.elapsed().as_millis();
+    if options.json {
+        return print_json(&serde_json::json!({
+            "cluster_id": pong.cluster_id,
+            "server_unix_ms": pong.server_unix_ms,
+            "rtt_ms": rtt_ms,
+        }));
+    }
+    println!("pong from {} in {rtt_ms} ms", pong.cluster_id);
+    Ok(())
 }
 
 async fn handle_ask(

@@ -3,23 +3,39 @@
 //! Agent tokens may call `AskHuman`, `SendMessage`, `ListMessages`, `DelegateTask` and
 //! `ReportTaskStatus` for their own session only; `ResolveAsk` / `ListPendingAsks` are human
 //! inbox actions (rejected for agents by the middleware).
+//!
+//! ## Cross-cluster (docs/architecture/multi-cluster-mesh.md#cross-cluster-delegation)
+//!
+//! - `DelegateTask` with a remote `target_cluster_id` and `SendMessage` with a remote
+//!   `to_cluster_id` are forwarded to that peer (pinned mTLS, signed as this daemon) after the
+//!   caller is scoped here. A peer failure is returned with its own code (`unavailable` when the
+//!   peer is unreachable); there is never a local fallback. Agents may use these fields even
+//!   though they cannot route with `x-cluster-id`.
+//! - When a paired peer calls `DelegateTask` here, the parent session lives on the peer: the child
+//!   is created without a local parent row (`provider` is then required). When a peer calls
+//!   `SendMessage`, `from_cluster_id` is the peer's id.
+//! - `ReportTaskStatus` always records this cluster's id; a parent cluster sees the report through
+//!   a proxied `WatchEvents` (`x-cluster-id: <this cluster>`).
 
 use std::time::Duration;
 
-use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use connectrpc::client::CallOptions;
+use connectrpc::{ConnectError, RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
     AgentMessage, AskHumanRequest, AskRequest, AskResolution, DelegateTaskRequest,
     DelegateTaskResponse, Empty, ListMessagesRequest, ListMessagesResponse,
     ListPendingAsksResponse, ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest,
     TaskReport,
 };
-use soramux_proto::connect::soramux::v1::CoordinationService;
+use soramux_core::storage::SessionStore as _;
+use soramux_proto::connect::soramux::v1::{CoordinationService, CoordinationServiceClient};
 use tokio::sync::oneshot;
 
 use crate::actors::coordination::{CoordinationMsg, with_resolution};
 use crate::context::{SharedCtx, call};
 use crate::error::{DaemonError, DaemonResult};
-use crate::rpc::{Caller, rpc};
+use crate::rpc::cluster_router::{ResolvedPeerClient, resolve_peer};
+use crate::rpc::{CLUSTER_HEADER, Caller, rpc};
 
 /// `CoordinationService` implementation.
 #[derive(Debug)]
@@ -32,14 +48,97 @@ impl CoordinationRpc {
         Self { ctx: ctx.clone() }
     }
 
-    fn require_local(&self, cluster_id: &str) -> DaemonResult<()> {
-        if self.ctx.is_local_cluster(cluster_id) {
-            Ok(())
-        } else {
-            Err(DaemonError::unavailable(format!(
-                "cross-cluster coordination with `{cluster_id}` is not available yet"
-            )))
+    /// Resolves a remote coordination target. Peers never relay to a third cluster.
+    async fn remote(
+        &self,
+        caller: &Caller,
+        target: &str,
+    ) -> Result<ResolvedPeerClient, ConnectError> {
+        if matches!(caller, Caller::Peer(_) | Caller::PairingPeer { .. }) {
+            return Err(ConnectError::permission_denied(format!(
+                "cluster `{target}` is not served here; peer requests are never forwarded again"
+            )));
         }
+        soramux_core::ids::ClusterId::parse(target)
+            .map_err(|e| ConnectError::invalid_argument(e.to_string()))?;
+        let peer = resolve_peer(&self.ctx, target).await?;
+        let client =
+            CoordinationServiceClient::new(peer.client.clone(), peer.client.client_config());
+        Ok(ResolvedPeerClient {
+            cluster_id: peer.cluster_id,
+            client,
+        })
+    }
+
+    /// `DelegateTask` placed on a peer cluster.
+    async fn delegate_remote(
+        &self,
+        caller: &Caller,
+        mut request: DelegateTaskRequest,
+    ) -> Result<DelegateTaskResponse, ConnectError> {
+        request.parent_session_id = caller.scope_session(&request.parent_session_id)?;
+        if request.parent_session_id.is_empty() {
+            return Err(DaemonError::invalid("parent_session_id is required").into());
+        }
+        if request.prompt.trim().is_empty() {
+            return Err(DaemonError::invalid("prompt is required").into());
+        }
+        let parent = self
+            .ctx
+            .sqlite
+            .get_session(&request.parent_session_id)
+            .await
+            .map_err(DaemonError::from)?
+            .ok_or_else(|| {
+                DaemonError::not_found(format!(
+                    "parent session `{}` not found",
+                    request.parent_session_id
+                ))
+            })?;
+        // Profiles and projects are cluster-local, so only the provider is inherited; an explicit
+        // profile_id / project_id names the peer's own records.
+        if matches!(
+            request.provider.as_known(),
+            None | Some(soramux_core::proto::AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
+        ) {
+            request.provider = parent.provider;
+        }
+        let peer = self.remote(caller, &request.target_cluster_id).await?;
+        request.target_cluster_id.clone_from(&peer.cluster_id);
+        let timeout = self.ctx.tunables.agent_start_timeout + Duration::from_secs(90);
+        let options = CallOptions::default()
+            .with_timeout(timeout)
+            .with_header(CLUSTER_HEADER, peer.cluster_id.clone());
+        let mut response = peer
+            .client
+            .delegate_task_with_options(request, options)
+            .await?
+            .into_owned();
+        if response.target_cluster_id.is_empty() {
+            response.target_cluster_id = peer.cluster_id;
+        }
+        Ok(response)
+    }
+
+    /// `SendMessage` to a session on a peer cluster.
+    async fn send_remote(
+        &self,
+        caller: &Caller,
+        mut request: SendMessageRequest,
+    ) -> Result<AgentMessage, ConnectError> {
+        if request.to_session_id.is_empty() {
+            return Err(DaemonError::invalid("to_session_id is required").into());
+        }
+        // Agents always send as themselves (the token prevents sender spoofing).
+        request.from_session_id = caller.scope_session(&request.from_session_id)?;
+        let peer = self.remote(caller, &request.to_cluster_id).await?;
+        request.to_cluster_id.clone_from(&peer.cluster_id);
+        let options = CallOptions::default().with_header(CLUSTER_HEADER, peer.cluster_id.clone());
+        Ok(peer
+            .client
+            .send_message_with_options(request, options)
+            .await?
+            .into_owned())
     }
 
     async fn ask(&self, caller: &Caller, mut request: AskHumanRequest) -> DaemonResult<AskRequest> {
@@ -141,8 +240,17 @@ impl CoordinationService for CoordinationRpc {
     ) -> ServiceResult<AgentMessage> {
         let caller = Caller::of(&ctx);
         let request = request.to_owned_message();
+        if !self.ctx.is_local_cluster(&request.to_cluster_id) {
+            return self
+                .send_remote(&caller, request)
+                .await
+                .map(connectrpc::Response::new);
+        }
+        let from_cluster_id = match &caller {
+            Caller::Peer(peer_id) => Some(peer_id.clone()),
+            _ => None,
+        };
         let result = async {
-            self.require_local(&request.to_cluster_id)?;
             if request.to_session_id.is_empty() {
                 return Err(DaemonError::invalid("to_session_id is required"));
             }
@@ -152,6 +260,7 @@ impl CoordinationService for CoordinationRpc {
             call(
                 &coordination,
                 |r| CoordinationMsg::SendMessage {
+                    from_cluster_id,
                     from_session_id,
                     to_session_id: request.to_session_id,
                     body: request.body,
@@ -202,8 +311,17 @@ impl CoordinationService for CoordinationRpc {
     ) -> ServiceResult<DelegateTaskResponse> {
         let caller = Caller::of(&ctx);
         let mut request = request.to_owned_message();
+        if !self.ctx.is_local_cluster(&request.target_cluster_id) {
+            return self
+                .delegate_remote(&caller, request)
+                .await
+                .map(connectrpc::Response::new);
+        }
+        let parent_cluster_id = match &caller {
+            Caller::Peer(peer_id) => Some(peer_id.clone()),
+            _ => None,
+        };
         let result = async {
-            self.require_local(&request.target_cluster_id)?;
             request.parent_session_id = caller.scope_session(&request.parent_session_id)?;
             if request.parent_session_id.is_empty() {
                 return Err(DaemonError::invalid("parent_session_id is required"));
@@ -215,7 +333,11 @@ impl CoordinationService for CoordinationRpc {
             let timeout = self.ctx.tunables.agent_start_timeout + Duration::from_secs(60);
             call(
                 &coordination,
-                |r| CoordinationMsg::Delegate { request, reply: r },
+                |r| CoordinationMsg::Delegate {
+                    request,
+                    parent_cluster_id,
+                    reply: r,
+                },
                 Some(timeout),
             )
             .await

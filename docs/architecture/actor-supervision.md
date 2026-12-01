@@ -63,9 +63,12 @@ enum EventBusMsg {
 }
 
 enum PeerRegistryMsg {
-    Register { request: RegisterPeerRequest, reply: RpcReplyPort<PeerNode> },
+    Pair { request: RegisterPeerRequest, reply: RpcReplyPort<PeerNode> },          // operator ceremony
+    Accept { cluster_id: String, key: PeerPublicKey, endpoint_url: String, auth_token: String, reply: RpcReplyPort<PeerNode> },
     Remove { cluster_id: String, reply: RpcReplyPort<()> },
     List { reply: RpcReplyPort<Vec<PeerNode>> },
+    Resolve { cluster_id: String, reply: RpcReplyPort<ResolvedPeer> },              // ClusterRouterLayer
+    KeyOf { cluster_id: String, reply: RpcReplyPort<Option<PeerPublicKey>> },        // federation auth
     RecordHealth { cluster_id: String, rtt_ms: u32, online: bool },
 }
 

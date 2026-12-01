@@ -32,6 +32,10 @@ connectrpc = { workspace = true, features = ["axum", "json"] }
 directories.workspace = true
 futures.workspace = true
 http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "http2"] }
+subtle.workspace = true
+tokio-tungstenite = { workspace = true, default-features = false, features = ["handshake"] }
 jiff.workspace = true
 mimalloc.workspace = true
 ractor.workspace = true
@@ -49,12 +53,20 @@ tracing-subscriber.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-std", "net"] }
 tokio-tungstenite.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
 tokio-util = { workspace = true, features = ["compat"] }
 
 [[test]]
 # Re-executes its own binary as a mock ACP agent, so it needs a custom `main`.
 name = "acp_daemon_e2e"
 path = "tests/acp_daemon_e2e.rs"
+harness = false
+
+[[test]]
+# Puts a fake agent CLI on `PATH` before any thread starts, so it needs a custom `main`.
+name = "federation_e2e"
+path = "tests/federation_e2e.rs"
 harness = false
 
 [lints]

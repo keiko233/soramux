@@ -57,10 +57,55 @@ pub enum Command {
     /// Inspect and maintain `<repo_root>/.worktree/`.
     #[command(subcommand)]
     Worktree(WorktreeCommand),
+    /// Multi-cluster federation: identity, peers, pairing and health (operator only).
+    #[command(subcommand)]
+    Cluster(ClusterCommand),
     /// Run the stdio MCP server exposing coordination tools to agents.
     Mcp,
     /// Run as a northbound ACP agent over stdio (Phase 2).
     Acp,
+}
+
+/// `soramux cluster ...`.
+#[derive(Debug, Subcommand)]
+pub enum ClusterCommand {
+    /// Show this daemon's cluster id, version and Ed25519 federation identity.
+    Info,
+    /// List paired peers with online state and round-trip time.
+    List,
+    /// Pair with a peer daemon over Ed25519 mTLS. Pass the peer's pairing token with the global
+    /// `--token` (or `--pairing-token` / `$SORAMUX_PAIRING_TOKEN`).
+    Pair(PairArgs),
+    /// Forget a peer (re-pair to accept a rotated key).
+    Remove {
+        /// Peer cluster id or alias.
+        cluster_id: String,
+    },
+    /// Round-trip a health ping (add `--cluster <peer>` to ping a peer through this daemon).
+    Ping,
+}
+
+/// `soramux cluster pair`.
+#[derive(Debug, Args)]
+pub struct PairArgs {
+    /// The peer's federation endpoint, e.g. `https://peer:7443`.
+    #[arg(long, value_name = "URL")]
+    pub endpoint: String,
+    /// Local alias for the peer (usable as `--cluster` / `x-cluster-id`).
+    #[arg(long, value_name = "NAME")]
+    pub alias: Option<String>,
+    /// The peer's Ed25519 public key (from `soramux cluster info` on the peer). Without it the
+    /// key is fetched and its fingerprint printed: verify it out of band.
+    #[arg(long, value_name = "KEY")]
+    pub pubkey: Option<String>,
+    /// Pairing token configured on the peer (`soramuxd --pairing-token`).
+    #[arg(
+        long = "pairing-token",
+        value_name = "TOKEN",
+        env = "SORAMUX_PAIRING_TOKEN",
+        hide_env_values = true
+    )]
+    pub pairing_token: Option<String>,
 }
 
 /// `soramux ask ...` or `soramux ask resolve|list ...`.

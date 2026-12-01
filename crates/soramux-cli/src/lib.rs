@@ -22,8 +22,23 @@ use soramux_sdk::{
 /// Returns [`SdkError`] for daemon, transport, configuration and RPC failures,
 /// and `anyhow` errors for local output or MCP transport failures.
 pub async fn run(cli: Cli) -> anyhow::Result<()> {
-    let options = GlobalOptions::from_process_env(&cli)?;
+    let mut options = GlobalOptions::from_process_env(&cli)?;
     match cli.command {
+        Command::Cluster(cli::ClusterCommand::Pair(mut args)) => {
+            // For `cluster pair`, an explicit global `--token` is the peer's pairing token, not a
+            // session token: pairing is an operator action and never sends a bearer token.
+            if args.pairing_token.is_none() {
+                args.pairing_token = cli.token.clone();
+            }
+            options.token = None;
+            let client = client_for(&options)?;
+            commands::execute(
+                &client,
+                &options,
+                Command::Cluster(cli::ClusterCommand::Pair(args)),
+            )
+            .await
+        }
         Command::Mcp => {
             let session_id = options.require_session()?.to_owned();
             let client = client_for(&options)?;

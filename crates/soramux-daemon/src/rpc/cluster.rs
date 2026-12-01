@@ -1,4 +1,8 @@
 //! `ClusterService` (admin; agent tokens are rejected by the middleware).
+//!
+//! `RegisterPeer` has two callers: the local operator starts the outbound pairing ceremony
+//! (`soramux cluster pair`), while a peer daemon on the federation listener registers itself
+//! (its key already proven by mTLS and its header signature).
 
 use buffa::MessageField;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
@@ -11,9 +15,14 @@ use soramux_proto::connect::soramux::v1::ClusterService;
 use crate::actors::event_bus::EventBusMsg;
 use crate::actors::peer::PeerRegistryMsg;
 use crate::actors::session_supervisor::SessionSupervisorMsg;
+use soramux_transport::PeerPublicKey;
+
 use crate::context::{SharedCtx, call, call_infallible, now_ms};
 use crate::error::{DaemonError, DaemonResult};
-use crate::rpc::rpc;
+use crate::rpc::{Caller, rpc};
+
+/// Upper bound for the outbound pairing ceremony (two TLS dials and two RPCs).
+const PAIR_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// `ClusterService` implementation.
 #[derive(Debug)]
@@ -56,8 +65,79 @@ impl ClusterRpc {
             detected_providers,
             available_runtimes,
             detected_agents,
+            ed25519_pubkey: self.ctx.federation.identity.public_key().encode(),
+            peer_endpoint_url: self
+                .ctx
+                .federation
+                .advertise_url
+                .clone()
+                .unwrap_or_default(),
             ..Default::default()
         })
+    }
+
+    async fn register(
+        &self,
+        caller: &Caller,
+        request: RegisterPeerRequest,
+    ) -> DaemonResult<PeerNode> {
+        let peers = self.ctx.peers()?;
+        match caller {
+            Caller::Operator => {
+                call(
+                    &peers,
+                    |r| PeerRegistryMsg::Pair { request, reply: r },
+                    Some(PAIR_TIMEOUT),
+                )
+                .await
+            }
+            Caller::Peer(peer_id) | Caller::PairingPeer { peer_id, .. } => {
+                let key = if let Caller::PairingPeer { key, .. } = caller {
+                    *key
+                } else {
+                    let registered = call_infallible(
+                        &peers,
+                        |r| PeerRegistryMsg::KeyOf {
+                            cluster_id: peer_id.clone(),
+                            reply: r,
+                        },
+                        None,
+                    )
+                    .await?;
+                    registered.ok_or_else(|| {
+                        DaemonError::Unauthenticated(format!("unknown peer `{peer_id}`"))
+                    })?
+                };
+                // The body must describe the very identity that authenticated the request.
+                let claimed = PeerPublicKey::decode(&request.ed25519_pubkey)
+                    .map_err(|e| DaemonError::invalid(e.to_string()))?;
+                if claimed != key {
+                    return Err(DaemonError::Unauthenticated(
+                        "ed25519_pubkey does not match the peer's TLS identity".into(),
+                    ));
+                }
+                if request.alias != *peer_id {
+                    return Err(DaemonError::Unauthenticated(
+                        "alias must equal the signed x-soramux-peer-id".into(),
+                    ));
+                }
+                call(
+                    &peers,
+                    |r| PeerRegistryMsg::Accept {
+                        cluster_id: request.alias,
+                        key,
+                        endpoint_url: request.endpoint_url,
+                        auth_token: request.auth_token,
+                        reply: r,
+                    },
+                    None,
+                )
+                .await
+            }
+            Caller::Agent(_) => Err(DaemonError::PermissionDenied(
+                "agents cannot register peers".into(),
+            )),
+        }
     }
 }
 
@@ -94,21 +174,11 @@ impl ClusterService for ClusterRpc {
 
     async fn register_peer(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, RegisterPeerRequest>,
     ) -> ServiceResult<PeerNode> {
-        let request = request.to_owned_message();
-        let result = async {
-            let peers = self.ctx.peers()?;
-            call(
-                &peers,
-                |r| PeerRegistryMsg::Register { request, reply: r },
-                None,
-            )
-            .await
-        }
-        .await;
-        rpc(result)
+        let caller = Caller::of(&ctx);
+        rpc(self.register(&caller, request.to_owned_message()).await)
     }
 
     async fn remove_peer(

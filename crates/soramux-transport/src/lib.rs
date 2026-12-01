@@ -8,7 +8,10 @@
 //! The opt-in hardened `--web` loopback bridge ([`web`]) binds `127.0.0.1:0` and enforces a
 //! Host allowlist and Origin exact match before any request reaches the router.
 //!
-//! Every request served by either listener carries a [`TransportKind`] request extension so
+//! The opt-in federation listener ([`peer::PeerListener`], `--peer-listen`) serves HTTPS with
+//! mandatory Ed25519 mTLS for peer daemons; [`peer::PeerClient`] is its client side.
+//!
+//! Every request served by any listener carries a [`TransportKind`] request extension so
 //! the router can apply transport-specific authorization.
 //!
 //! Ledger: depends only on `soramux-core` / `soramux-proto`.
@@ -16,10 +19,12 @@
 use std::path::PathBuf;
 
 mod local;
+pub mod peer;
 mod tokens;
 pub mod web;
 
 pub use local::{LocalConnector, LocalListener, LocalProtocol, connect_local, serve_local};
+pub use peer::{PeerClient, PeerIdentity, PeerListener, PeerPublicKey, PeerTlsIdentity};
 pub use tokens::{SessionTokenAuthority, now_unix_ms};
 pub use web::{WebBridgeConfig, WebGuard, WebListener, WebRejection, WebToken};
 
@@ -32,6 +37,11 @@ pub enum TransportKind {
     /// The hardened `--web` loopback TCP bridge: Host / Origin already validated, but the
     /// caller is **not** authenticated until it presents the loopback bearer token.
     WebLoopback,
+    /// The opt-in federation listener (`--peer-listen`): mutual TLS with an Ed25519 client
+    /// certificate ([`peer::PeerTlsIdentity`] extension). The caller is **not** trusted until
+    /// its signed `x-soramux-peer-*` headers verify against a registered peer key equal to the
+    /// TLS key.
+    PeerFederation,
 }
 
 /// Socket file name inside the runtime directory.
@@ -145,6 +155,61 @@ pub enum TransportError {
     /// The operating system CSPRNG refused to produce a loopback web token.
     #[error("cannot generate the web bridge token: {0}")]
     WebTokenGeneration(#[source] getrandom::Error),
+
+    /// A peer public key is malformed or not Ed25519.
+    #[error("invalid peer key: {0}")]
+    PeerKey(&'static str),
+
+    /// The daemon's peer identity (key file / certificate) is unusable.
+    #[error("peer identity error: {0}")]
+    PeerIdentity(String),
+
+    /// The TLS stack rejected the federation configuration.
+    #[error("TLS configuration error: {0}")]
+    Tls(String),
+
+    /// A peer endpoint URL is invalid.
+    #[error("invalid peer endpoint {0}")]
+    PeerEndpoint(String),
+
+    /// The peer could not be reached over TCP.
+    #[error("cannot connect to peer `{endpoint}`: {source}")]
+    PeerConnect {
+        /// The endpoint that was dialed.
+        endpoint: String,
+        /// Underlying operating-system error.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// The mTLS handshake with a peer failed (including a pinned-key mismatch).
+    #[error("TLS handshake with peer `{endpoint}` failed: {source}")]
+    PeerHandshake {
+        /// The endpoint that was dialed.
+        endpoint: String,
+        /// Underlying TLS / I/O error.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// Connecting to a peer timed out.
+    #[error("connecting to peer `{endpoint}` timed out")]
+    PeerTimeout {
+        /// The endpoint that was dialed.
+        endpoint: String,
+    },
+
+    /// The peer spoke an unexpected protocol.
+    #[error("peer protocol error: {0}")]
+    PeerProtocol(&'static str),
+
+    /// HTTP/2 to a peer failed.
+    #[error("peer HTTP error: {0}")]
+    PeerHttp(#[source] hyper::Error),
+
+    /// The `/ws/pty` WebSocket to a peer failed.
+    #[error("peer WebSocket error: {0}")]
+    PeerWebSocket(String),
 
     /// A Windows security-descriptor API failed.
     #[cfg(windows)]

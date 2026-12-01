@@ -17,6 +17,7 @@ path = "src/main.rs"
 soramux-sdk.workspace = true
 agent-client-protocol.workspace = true
 anyhow.workspace = true
+jiff.workspace = true
 clap.workspace = true
 rmcp.workspace = true
 schemars.workspace = true

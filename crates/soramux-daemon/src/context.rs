@@ -19,7 +19,7 @@ use soramux_core::proto::RuntimeKind;
 use soramux_runtime::host::HostDriver;
 use soramux_runtime::oci::{OciConfig, OciDriver, OciEngine, OciEngineKind};
 use soramux_storage::{HotStore, SqliteStore};
-use soramux_transport::{LocalEndpoint, SessionTokenAuthority, WebToken};
+use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority, WebToken};
 use tokio_util::sync::CancellationToken;
 
 use crate::actors::account::AccountQuotaMsg;
@@ -69,6 +69,45 @@ pub struct OciSettings {
     pub network_mode: Option<String>,
 }
 
+/// A pairing token accepted on incoming `RegisterPeer` (never logged; `Debug` is redacted).
+#[derive(Clone)]
+pub struct PairingToken(String);
+
+impl PairingToken {
+    /// Wraps the configured token text.
+    #[must_use]
+    pub fn new(token: String) -> Self {
+        Self(token)
+    }
+
+    /// Constant-time comparison against a presented token.
+    #[must_use]
+    pub fn verify(&self, candidate: &str) -> bool {
+        use subtle::ConstantTimeEq as _;
+        self.0.as_bytes().ct_eq(candidate.as_bytes()).into()
+    }
+}
+
+impl std::fmt::Debug for PairingToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PairingToken(<redacted>)")
+    }
+}
+
+/// Federation settings (docs/architecture/multi-cluster-mesh.md).
+#[derive(Debug, Clone)]
+pub struct Federation {
+    /// This daemon's persisted Ed25519 identity.
+    pub identity: Arc<PeerIdentity>,
+    /// Advertised `https://` endpoint of the peer listener (`None`: outbound-only).
+    pub advertise_url: Option<String>,
+    /// Token a peer must present on incoming `RegisterPeer` (`None`: only already-paired keys
+    /// may re-register).
+    pub pairing_token: Option<PairingToken>,
+    /// Interval of the `ClusterService.Ping` health prober.
+    pub probe_interval: Duration,
+}
+
 /// Immutable, shared daemon context.
 pub struct Ctx {
     /// Registry namespace unique to this daemon instance.
@@ -97,6 +136,8 @@ pub struct Ctx {
     pub shutdown: CancellationToken,
     /// Tunables.
     pub tunables: Tunables,
+    /// Federation identity and settings.
+    pub federation: Federation,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -293,12 +334,25 @@ impl Ctx {
         podman.into_iter().chain(docker).collect()
     }
 
-    /// Whether `cluster_id` (header / query value) addresses this daemon.
+    /// Whether `cluster_id` (header / query value) addresses this daemon: empty, `"local"`, its
+    /// configured cluster id, or its Ed25519 fingerprint.
     #[must_use]
     pub fn is_local_cluster(&self, cluster_id: &str) -> bool {
         cluster_id.is_empty()
             || cluster_id == soramux_core::ids::ClusterId::LOCAL
             || cluster_id == self.cluster.cluster_id
+            || cluster_id == self.federation.identity.fingerprint()
+    }
+
+    /// The id this daemon presents to peers (`x-soramux-peer-id`): its cluster id, or its
+    /// fingerprint while it is still `"local"`.
+    #[must_use]
+    pub fn peer_id(&self) -> String {
+        if self.cluster.cluster_id == soramux_core::ids::ClusterId::LOCAL {
+            self.federation.identity.fingerprint()
+        } else {
+            self.cluster.cluster_id.clone()
+        }
     }
 }
 

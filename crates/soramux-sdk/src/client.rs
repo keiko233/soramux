@@ -11,10 +11,10 @@ use soramux_proto::connect::soramux::v1::{
 use soramux_proto::v1::{
     AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, AskHumanRequest, AskRequest,
     AskResolution, ClusterInfoResponse, DelegateTaskRequest, DelegateTaskResponse, Empty,
-    ListMessagesRequest, ListMessagesResponse, ListPendingAsksResponse, LockWorktreeRequest,
-    PingRequest, PingResponse, PruneWorktreesRequest, PruneWorktreesResponse,
-    ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, TaskReport,
-    UnlockWorktreeRequest, WorktreeInfo,
+    ListMessagesRequest, ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse,
+    LockWorktreeRequest, PeerNode, PingRequest, PingResponse, PruneWorktreesRequest,
+    PruneWorktreesResponse, RegisterPeerRequest, RemovePeerRequest, ReportTaskStatusRequest,
+    ResolveAskRequest, SendMessageRequest, TaskReport, UnlockWorktreeRequest, WorktreeInfo,
 };
 use soramux_transport::{LocalConnector, LocalEndpoint};
 
@@ -153,6 +153,48 @@ impl SoramuxClient {
             .ping(request)
             .await
             .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Lists paired federation peers (operator only).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn list_peers(&self) -> Result<ListPeersResponse, SdkError> {
+        self.cluster()
+            .list_peers(Empty::default())
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Pairs with a peer daemon (operator only): the daemon verifies the peer's Ed25519 key over
+    /// mTLS (pinned to `ed25519_pubkey` when set), registers itself there with `auth_token`, and
+    /// records the peer.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures (e.g.
+    /// [`SdkError::Unauthenticated`] for a key mismatch or a rejected pairing token).
+    pub async fn register_peer(&self, request: RegisterPeerRequest) -> Result<PeerNode, SdkError> {
+        self.cluster()
+            .register_peer(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Forgets a peer (operator only).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn remove_peer(&self, cluster_id: &str) -> Result<(), SdkError> {
+        self.cluster()
+            .remove_peer(RemovePeerRequest {
+                cluster_id: cluster_id.to_owned(),
+                ..Default::default()
+            })
+            .await
+            .map(|_| ())
             .map_err(SdkError::from)
     }
 

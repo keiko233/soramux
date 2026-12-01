@@ -23,5 +23,6 @@ pub use error::SdkError;
 pub use soramux_core::ids::ClusterId;
 pub use soramux_proto::{connect, v1};
 pub use soramux_transport::{
-    LocalConnector, LocalEndpoint, LocalListener, LocalProtocol, TransportError, default_endpoint,
+    LocalConnector, LocalEndpoint, LocalListener, LocalProtocol, PeerPublicKey, TransportError,
+    default_endpoint,
 };

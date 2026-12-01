@@ -7,6 +7,9 @@
 //! endpoint (UDS / named pipe, docs/SPEC.md §6.1). Only when [`DaemonConfig::web_enabled`] is
 //! set does it additionally open the hardened loopback `--web` bridge (docs/SPEC.md §6.2):
 //! `127.0.0.1:<ephemeral>` with a Host allowlist, Origin exact match and a CSPRNG bearer token.
+//! Only when [`DaemonConfig::peer_listen`] is set does it open the federation listener
+//! (docs/architecture/multi-cluster-mesh.md): HTTPS with mandatory Ed25519 mTLS for paired peer
+//! daemons. Outbound federation (pairing, `x-cluster-id` routing) needs no listener.
 //!
 //! ```rust,no_run
 //! # async fn demo() -> anyhow::Result<()> {
@@ -35,7 +38,8 @@ use soramux_core::storage::{ClusterRecord, ClusterStore as _};
 use soramux_runtime::host::HostDriver;
 use soramux_storage::{EVENT_RING_CAPACITY, HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
 use soramux_transport::{
-    LocalListener, SessionTokenAuthority, TransportError, WebBridgeConfig, WebListener, WebToken,
+    LocalListener, PeerIdentity, PeerListener, SessionTokenAuthority, TransportError,
+    WebBridgeConfig, WebListener, WebToken,
 };
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -45,7 +49,9 @@ pub use soramux_transport::LocalEndpoint;
 use crate::actors::root::{RootMsg, RootSupervisor};
 use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
 use crate::actors::usage::UsageScannerMsg;
-use crate::context::{ActorKind, Ctx, SharedCtx, Tunables, call_infallible, now_ms};
+use crate::context::{
+    ActorKind, Ctx, Federation, PairingToken, SharedCtx, Tunables, call_infallible, now_ms,
+};
 
 pub use crate::actors::usage::ScannerStatus;
 pub use crate::context::OciSettings;
@@ -80,6 +86,17 @@ pub struct DaemonConfig {
     pub web_static_dir: Option<PathBuf>,
     /// Podman / Docker container runtime settings.
     pub oci: OciSettings,
+    /// Open the federation listener (HTTPS + Ed25519 mTLS) on this address (`--peer-listen`).
+    /// `None` (the default) opens no TCP port.
+    pub peer_listen: Option<SocketAddr>,
+    /// `https://` URL peers use to reach [`Self::peer_listen`] (`--peer-advertise`). Defaults to
+    /// `https://<bound addr>` when the bind address is not a wildcard.
+    pub peer_advertise_url: Option<String>,
+    /// Token a peer must present when it pairs with this daemon (`--pairing-token`). Never
+    /// logged. Without it, only already-paired keys may re-register.
+    pub pairing_token: Option<String>,
+    /// Interval of the peer `ClusterService.Ping` health prober.
+    pub peer_probe_interval: Duration,
 }
 
 impl DaemonConfig {
@@ -99,6 +116,10 @@ impl DaemonConfig {
             web_enabled: false,
             web_static_dir: None,
             oci: OciSettings::default(),
+            peer_listen: None,
+            peer_advertise_url: None,
+            pairing_token: None,
+            peer_probe_interval: Duration::from_secs(30),
         }
     }
 
@@ -200,6 +221,13 @@ struct WebBridge {
     server: JoinHandle<Result<(), TransportError>>,
 }
 
+/// The running federation listener.
+#[derive(Debug)]
+struct PeerBridge {
+    addr: SocketAddr,
+    server: JoinHandle<Result<(), TransportError>>,
+}
+
 /// A running daemon. Drop does not stop it; call [`DaemonHandle::shutdown`].
 #[derive(Debug)]
 pub struct DaemonHandle {
@@ -208,7 +236,91 @@ pub struct DaemonHandle {
     root_task: JoinHandle<()>,
     server: JoinHandle<Result<(), TransportError>>,
     web: Option<WebBridge>,
+    peer: Option<PeerBridge>,
     listener_shutdown: CancellationToken,
+}
+
+/// Resolves this daemon's `ClusterRef` and records it in SQLite.
+///
+/// A federated daemon (one that serves peers) needs a routable id: `"local"` becomes the key
+/// fingerprint so its sessions, reports and events carry a stable cluster identity.
+async fn register_cluster(
+    sqlite: &SqliteStore,
+    config: &DaemonConfig,
+    identity: &PeerIdentity,
+    serves_peers: bool,
+) -> anyhow::Result<ClusterRef> {
+    let configured = ClusterId::parse(&config.cluster_id)?;
+    let cluster_id = if configured.is_local() && serves_peers {
+        identity.fingerprint()
+    } else {
+        configured.as_str().to_owned()
+    };
+    let cluster = ClusterRef {
+        cluster_id,
+        display_name: config.display_name.clone(),
+        os: std::env::consts::OS.to_owned(),
+        arch: std::env::consts::ARCH.to_owned(),
+        ..Default::default()
+    };
+    let now = now_ms();
+    let created = sqlite
+        .get_cluster(&cluster.cluster_id)
+        .await?
+        .map_or(now, |c| c.created_unix_ms);
+    sqlite
+        .upsert_cluster(&ClusterRecord {
+            cluster_ref: cluster.clone(),
+            daemon_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+            created_unix_ms: created,
+            updated_unix_ms: now,
+        })
+        .await?;
+    Ok(cluster)
+}
+
+/// Loads the Ed25519 identity and, when configured, binds the federation listener.
+async fn bind_federation(
+    config: &DaemonConfig,
+) -> anyhow::Result<(Arc<PeerIdentity>, Option<PeerListener>, Option<String>)> {
+    if config
+        .pairing_token
+        .as_deref()
+        .is_some_and(|t| t.trim().is_empty())
+    {
+        anyhow::bail!("--pairing-token must not be empty");
+    }
+    let data_dir = config.data_dir.clone();
+    let identity = tokio::task::spawn_blocking(move || PeerIdentity::load_or_create(&data_dir))
+        .await
+        .context("loading the peer identity")?
+        .context("loading the peer identity")?;
+    let identity = Arc::new(identity);
+    let listener = match config.peer_listen {
+        Some(addr) => Some(
+            PeerListener::bind(addr, &identity)
+                .await
+                .with_context(|| format!("binding the federation listener on {addr}"))?,
+        ),
+        None => None,
+    };
+    let advertise = advertise_url(config, listener.as_ref().map(PeerListener::local_addr))?;
+    Ok((identity, listener, advertise))
+}
+
+/// The advertised federation URL: explicit, or `https://<addr>` for a concrete bind address.
+fn advertise_url(
+    config: &DaemonConfig,
+    bound: Option<SocketAddr>,
+) -> anyhow::Result<Option<String>> {
+    if let Some(url) = &config.peer_advertise_url {
+        return soramux_transport::peer::validate_peer_endpoint(url)
+            .map(Some)
+            .context("invalid --peer-advertise URL");
+    }
+    Ok(bound
+        .filter(|addr| !addr.ip().is_unspecified())
+        .map(|addr| format!("https://{addr}")))
 }
 
 impl WebBridge {
@@ -280,6 +392,8 @@ impl DaemonHandle {
         let web_listener = bind_web(&config).await?;
 
         create_private_dir(&config.data_dir).await?;
+        let (identity, peer_listener, advertise) = bind_federation(&config).await?;
+
         let sqlite = SqliteStore::open(&config.data_dir.join(SQLITE_FILE))
             .await
             .context("opening soramux.db")?;
@@ -291,26 +405,8 @@ impl DaemonHandle {
                 .context("opening hot.redb")?
                 .context("opening hot.redb")?;
 
-        let cluster = ClusterRef {
-            cluster_id: ClusterId::parse(&config.cluster_id)?.as_str().to_owned(),
-            display_name: config.display_name.clone(),
-            os: std::env::consts::OS.to_owned(),
-            arch: std::env::consts::ARCH.to_owned(),
-            ..Default::default()
-        };
-        let now = now_ms();
-        let created = sqlite
-            .get_cluster(&cluster.cluster_id)
-            .await?
-            .map_or(now, |c| c.created_unix_ms);
-        sqlite
-            .upsert_cluster(&ClusterRecord {
-                cluster_ref: cluster.clone(),
-                daemon_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
-                created_unix_ms: created,
-                updated_unix_ms: now,
-            })
-            .await?;
+        let cluster =
+            register_cluster(&sqlite, &config, &identity, peer_listener.is_some()).await?;
 
         let ctx: SharedCtx = Arc::new(Ctx {
             ns: soramux_core::ids::SessionId::new().to_string(),
@@ -329,6 +425,12 @@ impl DaemonHandle {
                 agent_start_timeout: config.agent_start_timeout,
                 mcp_command: config.mcp_command.clone(),
                 shutdown_grace: config.shutdown_grace,
+            },
+            federation: Federation {
+                identity,
+                advertise_url: advertise,
+                pairing_token: config.pairing_token.clone().map(PairingToken::new),
+                probe_interval: config.peer_probe_interval,
             },
         });
 
@@ -350,11 +452,18 @@ impl DaemonHandle {
         let server = tokio::spawn(listener.serve(app, listener_shutdown.clone()));
         let web = web_listener
             .map(|(web, static_dir)| WebBridge::start(&ctx, web, static_dir, &listener_shutdown));
+        let peer = peer_listener.map(|listener| {
+            let addr = listener.local_addr();
+            let server = tokio::spawn(listener.serve(rpc::router(&ctx), listener_shutdown.clone()));
+            tracing::info!(%addr, fingerprint = %ctx.federation.identity.fingerprint(), "federation peer listener is serving");
+            PeerBridge { addr, server }
+        });
         tracing::info!(
             endpoint = %ctx.endpoint.display(),
             data_dir = %ctx.data_dir.display(),
             cluster_id = %ctx.cluster.cluster_id,
             web = web.is_some(),
+            federation = peer.is_some(),
             "soramuxd is serving"
         );
         Ok(Self {
@@ -363,6 +472,7 @@ impl DaemonHandle {
             root_task,
             server,
             web,
+            peer,
             listener_shutdown,
         })
     }
@@ -386,6 +496,31 @@ impl DaemonHandle {
     #[must_use]
     pub fn web_token(&self) -> Option<&str> {
         self.web.as_ref().map(|web| web.token.expose())
+    }
+
+    /// This daemon's cluster id (`"local"`, `--cluster-id`, or its key fingerprint when it
+    /// serves peers).
+    #[must_use]
+    pub fn cluster_id(&self) -> &str {
+        &self.ctx.cluster.cluster_id
+    }
+
+    /// This daemon's Ed25519 federation public key (base64url).
+    #[must_use]
+    pub fn peer_public_key(&self) -> String {
+        self.ctx.federation.identity.public_key().encode()
+    }
+
+    /// The federation listener's bound address, or `None` when federation is not served.
+    #[must_use]
+    pub fn peer_addr(&self) -> Option<SocketAddr> {
+        self.peer.as_ref().map(|peer| peer.addr)
+    }
+
+    /// The advertised federation URL, or `None` when federation is not served.
+    #[must_use]
+    pub fn peer_url(&self) -> Option<&str> {
+        self.ctx.federation.advertise_url.as_deref()
     }
 
     /// The served local IPC endpoint.
@@ -474,6 +609,14 @@ impl DaemonHandle {
             }
             None => served,
         };
+        let served = match self.peer {
+            Some(peer) => {
+                let peer_served =
+                    drain_listener(peer.server, "federation listener", grace * 2).await;
+                served.and(peer_served)
+            }
+            None => served,
+        };
 
         // 2–3. Reject new sessions and stop every session with its agent channel.
         if let Ok(sessions) = self.ctx.sessions()
@@ -535,6 +678,13 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     let daemon = DaemonHandle::spawn(config).await?;
     if let Some(url) = daemon.web_url() {
         println!("soramuxd web UI: {url}");
+    }
+    if let Some(addr) = daemon.peer_addr() {
+        println!(
+            "soramuxd federation: cluster {} listening on {addr} (public key {})",
+            daemon.cluster_id(),
+            daemon.peer_public_key()
+        );
     }
     wait_for_signal().await;
     daemon.shutdown().await
