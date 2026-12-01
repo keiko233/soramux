@@ -65,7 +65,7 @@ async fn spawn_child(
             Actor::spawn_linked(name, PeerRegistryActor, ctx, supervisor).await?;
         }
         ActorKind::AccountQuota => {
-            Actor::spawn_linked(name, AccountQuotaActor, ctx, supervisor).await?;
+            Actor::spawn_linked(name, AccountQuotaActor::default(), ctx, supervisor).await?;
         }
         ActorKind::UsageScanner => {
             Actor::spawn_linked(name, UsageScannerActor, ctx, supervisor).await?;

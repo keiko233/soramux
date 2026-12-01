@@ -1,22 +1,29 @@
 //! `AccountQuotaActor`: isolated account profiles, the 5-minute quota cache and the 60 s
-//! probe floor (docs/SPEC.md §6.4, docs/architecture/actor-supervision.md).
+//! probe floor with exponential 429 backoff (docs/SPEC.md §2.2, §5,
+//! docs/architecture/actor-supervision.md).
 //!
 //! Each profile owns `<data_dir>/profiles/<profile_id>`, injected as `CLAUDE_CONFIG_DIR`,
 //! `CODEX_HOME`, `XDG_CONFIG_HOME` or `agy --gemini-dir/--app-data-dir` at spawn time.
-//! Provider quota probes are Phase 2; `RefreshQuota` already enforces the floor/TTL contract
-//! and caches a snapshot that says probing is unavailable.
+//! Probes go through the injectable [`QuotaProbe`] abstraction so provider-specific probing
+//! (and deterministic tests) never leaks into the actor's cache/backoff state machine.
 
+use std::fmt;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
 
 use buffa::Message as _;
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::ids::ProfileId;
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, CreateAccountProfileRequest, QuotaSnapshot, UsageSummaryResponse,
+    AccountProfile, AgentProvider, CreateAccountProfileRequest, QuotaSnapshot, QuotaWindow,
+    UsageSummaryResponse,
 };
 use soramux_core::storage::{
     AccountStore as _, QuotaCacheEntry, QuotaCacheStore as _, SessionStore as _, UsageStore as _,
 };
+use soramux_storage::{HotStore, SqliteStore};
 
 use crate::context::{SharedCtx, now_ms, reply};
 use crate::error::{DaemonError, DaemonResult};
@@ -25,8 +32,71 @@ use crate::error::{DaemonError, DaemonResult};
 pub const QUOTA_PROBE_FLOOR_MS: i64 = 60_000;
 /// Cached snapshots younger than this are served without probing.
 pub const QUOTA_CACHE_TTL_MS: i64 = 300_000;
+/// First 429 / transient-failure backoff delay.
+pub const QUOTA_BACKOFF_BASE_MS: i64 = 60_000;
+/// Upper bound for exponential 429 backoff.
+pub const QUOTA_BACKOFF_MAX_MS: i64 = 1_800_000;
 /// Directory (under the data dir) holding per-profile config dirs.
 pub const PROFILES_DIR: &str = "profiles";
+/// Local marker a provider hook may write to signal a rate limit without a probe.
+pub const RATE_LIMIT_MARKER_FILE: &str = ".soramux-rate-limit.json";
+
+/// Outcome of one provider quota probe.
+#[derive(Debug, Clone, PartialEq)]
+pub enum QuotaProbeOutcome {
+    /// The probe returned quota windows for the profile.
+    Ok {
+        /// Observed quota windows.
+        windows: Vec<QuotaWindow>,
+        /// Snapshot source (e.g. `"local-ledger"`, `"oauth_cached"`).
+        source: String,
+        /// Whether provider credentials were found.
+        auth_ready: bool,
+    },
+    /// The provider answered HTTP 429 (or an equivalent rate-limit response).
+    RateLimited {
+        /// Server-provided retry delay, if any.
+        retry_after_ms: Option<i64>,
+        /// Human-readable failure message.
+        message: String,
+    },
+    /// The probe could not produce a snapshot.
+    Unavailable {
+        /// Human-readable failure message.
+        message: String,
+        /// Whether provider credentials were found.
+        auth_ready: bool,
+    },
+}
+
+/// Async provider quota probe.
+///
+/// Implementations receive the profile plus the daemon's usage ledger so provider-specific
+/// probes can combine remote quota endpoints with local observations.
+pub trait QuotaProbe: Send + Sync {
+    /// Probes `profile` at `now_unix_ms`, using `sqlite` for local usage aggregation.
+    fn probe<'a>(
+        &'a self,
+        profile: &'a AccountProfile,
+        sqlite: &'a SqliteStore,
+        now_unix_ms: i64,
+    ) -> Pin<Box<dyn Future<Output = QuotaProbeOutcome> + Send + 'a>>;
+}
+
+/// Default probe: provider auth-artifact detection plus local-ledger aggregation.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LocalQuotaProbe;
+
+impl QuotaProbe for LocalQuotaProbe {
+    fn probe<'a>(
+        &'a self,
+        profile: &'a AccountProfile,
+        sqlite: &'a SqliteStore,
+        now_unix_ms: i64,
+    ) -> Pin<Box<dyn Future<Output = QuotaProbeOutcome> + Send + 'a>> {
+        Box::pin(local_probe(profile, sqlite, now_unix_ms))
+    }
+}
 
 /// Messages accepted by [`AccountQuotaActor`].
 #[derive(Debug)]
@@ -84,15 +154,42 @@ pub enum AccountQuotaMsg {
         /// Range end (ms); `0` = now.
         to_unix_ms: i64,
         /// Optional profile filter.
-        profile_id: Option<String>,
+        profile_id: Option<::std::string::String>,
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<UsageSummaryResponse>>,
     },
 }
 
 /// The account/quota actor.
-#[derive(Debug)]
-pub struct AccountQuotaActor;
+pub struct AccountQuotaActor {
+    probe: Arc<dyn QuotaProbe>,
+}
+
+impl AccountQuotaActor {
+    /// Builds an actor with an explicit probe (used by tests and provider-specific probes).
+    #[must_use]
+    #[allow(
+        dead_code,
+        reason = "injectable probe constructor for tests and future provider probes"
+    )]
+    pub fn with_probe(probe: Arc<dyn QuotaProbe>) -> Self {
+        Self { probe }
+    }
+}
+
+impl Default for AccountQuotaActor {
+    fn default() -> Self {
+        Self {
+            probe: Arc::new(LocalQuotaProbe),
+        }
+    }
+}
+
+impl fmt::Debug for AccountQuotaActor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountQuotaActor").finish_non_exhaustive()
+    }
+}
 
 fn profiles_root(ctx: &SharedCtx) -> PathBuf {
     ctx.data_dir.join(PROFILES_DIR)
@@ -230,52 +327,173 @@ fn decode_snapshot(entry: &QuotaCacheEntry) -> DaemonResult<QuotaSnapshot> {
         .map_err(|e| DaemonError::Internal(format!("corrupt quota cache entry: {e}")))
 }
 
-async fn refresh(ctx: &SharedCtx, profile_id: &str, force: bool) -> DaemonResult<QuotaSnapshot> {
-    let profile = ctx
-        .sqlite
+/// Exponential backoff for consecutive probe failures, capped at
+/// [`QUOTA_BACKOFF_MAX_MS`] and overridden by a larger `retry_after_ms`.
+#[must_use]
+pub fn backoff_delay_ms(failure_count: u32, retry_after_ms: Option<i64>) -> i64 {
+    let exponent = failure_count.saturating_sub(1).min(31);
+    let exponential = QUOTA_BACKOFF_BASE_MS.saturating_mul(1_i64 << exponent);
+    let capped = exponential.min(QUOTA_BACKOFF_MAX_MS);
+    retry_after_ms.unwrap_or(0).max(capped).max(0)
+}
+
+async fn update_auth_ready(
+    sqlite: &SqliteStore,
+    profile: &AccountProfile,
+    auth_ready: bool,
+    now_unix_ms: i64,
+) -> DaemonResult<()> {
+    if profile.auth_ready == auth_ready {
+        return Ok(());
+    }
+    let mut updated = profile.clone();
+    updated.auth_ready = auth_ready;
+    sqlite.upsert_profile(&updated, now_unix_ms).await?;
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "the cache, backoff and auth-update state machine is kept together for auditability"
+)]
+async fn refresh(
+    sqlite: &SqliteStore,
+    hot: &HotStore,
+    probe: &dyn QuotaProbe,
+    cluster_id: &str,
+    profile_id: &str,
+    force: bool,
+    now: i64,
+) -> DaemonResult<QuotaSnapshot> {
+    let profile = sqlite
         .get_profile(profile_id)
         .await?
         .ok_or_else(|| DaemonError::not_found(format!("profile `{profile_id}` not found")))?;
-    let now = now_ms();
-    if let Some(entry) = ctx.hot.get_quota_cache(profile_id).await? {
+    let previous = hot.get_quota_cache(profile_id).await?;
+    if let Some(entry) = &previous {
+        if entry.failure_count > 0 && now < entry.next_allowed_probe_unix_ms {
+            return Err(DaemonError::ResourceExhausted(format!(
+                "quota probe for profile `{profile_id}` is backing off; retry in {} ms",
+                entry.next_allowed_probe_unix_ms - now
+            )));
+        }
+        let fresh = now.saturating_sub(entry.fetched_unix_ms) < QUOTA_CACHE_TTL_MS;
+        if !force && fresh {
+            return decode_snapshot(entry);
+        }
         let floor = entry
             .fetched_unix_ms
             .saturating_add(QUOTA_PROBE_FLOOR_MS)
             .max(entry.next_allowed_probe_unix_ms);
-        let fresh = now.saturating_sub(entry.fetched_unix_ms) < QUOTA_CACHE_TTL_MS;
-        if !force && fresh {
-            return decode_snapshot(&entry);
-        }
         if now < floor {
             return Err(DaemonError::ResourceExhausted(format!(
-                "quota for profile `{profile_id}` was probed less than 60 s ago; retry in {} ms",
+                "quota for profile `{profile_id}` may not be probed yet; retry in {} ms",
                 floor - now
             )));
         }
     }
 
-    let snapshot = QuotaSnapshot {
-        profile_id: profile.profile_id.clone(),
-        cluster_id: ctx.cluster.cluster_id.clone(),
-        provider: profile.provider,
-        fetched_unix_ms: now,
-        source: "unavailable".to_owned(),
-        error_message: "provider quota probes are not implemented yet (Phase 2)".to_owned(),
-        ..Default::default()
-    };
-    ctx.hot
-        .put_quota_cache(
-            profile_id,
-            &QuotaCacheEntry {
-                encoded_snapshot: snapshot.encode_to_vec(),
+    let outcome = probe.probe(&profile, sqlite, now).await;
+    match outcome {
+        QuotaProbeOutcome::Ok {
+            windows,
+            source,
+            auth_ready,
+        } => {
+            let snapshot = QuotaSnapshot {
+                profile_id: profile.profile_id.clone(),
+                cluster_id: cluster_id.to_owned(),
+                provider: profile.provider,
+                windows,
                 fetched_unix_ms: now,
-                failure_count: 0,
-                next_allowed_probe_unix_ms: now.saturating_add(QUOTA_PROBE_FLOOR_MS),
-            },
-        )
-        .await?;
-    ctx.publish(snapshot.clone().into());
-    Ok(snapshot)
+                source,
+                rate_limited: false,
+                error_message: String::new(),
+                ..Default::default()
+            };
+            hot.put_quota_cache(
+                profile_id,
+                &QuotaCacheEntry {
+                    encoded_snapshot: snapshot.encode_to_vec(),
+                    fetched_unix_ms: now,
+                    failure_count: 0,
+                    next_allowed_probe_unix_ms: now.saturating_add(QUOTA_PROBE_FLOOR_MS),
+                },
+            )
+            .await?;
+            update_auth_ready(sqlite, &profile, auth_ready, now).await?;
+            Ok(snapshot)
+        }
+        QuotaProbeOutcome::RateLimited {
+            retry_after_ms,
+            message,
+        } => {
+            let failure_count = previous
+                .as_ref()
+                .map_or(0, |entry| entry.failure_count)
+                .saturating_add(1);
+            let delay_ms = backoff_delay_ms(failure_count, retry_after_ms);
+            let next_allowed_probe_unix_ms = now.saturating_add(delay_ms);
+            let snapshot = QuotaSnapshot {
+                profile_id: profile.profile_id.clone(),
+                cluster_id: cluster_id.to_owned(),
+                provider: profile.provider,
+                windows: Vec::new(),
+                fetched_unix_ms: now,
+                source: "rate-limited".to_owned(),
+                rate_limited: true,
+                error_message: message.clone(),
+                ..Default::default()
+            };
+            hot.put_quota_cache(
+                profile_id,
+                &QuotaCacheEntry {
+                    encoded_snapshot: snapshot.encode_to_vec(),
+                    fetched_unix_ms: now,
+                    failure_count,
+                    next_allowed_probe_unix_ms,
+                },
+            )
+            .await?;
+            Err(DaemonError::ResourceExhausted(format!(
+                "quota probe for profile `{profile_id}` was rate limited; retry in {delay_ms} ms: {message}"
+            )))
+        }
+        QuotaProbeOutcome::Unavailable {
+            message,
+            auth_ready,
+        } => {
+            let failure_count = previous
+                .as_ref()
+                .map_or(0, |entry| entry.failure_count)
+                .saturating_add(1);
+            let delay_ms = backoff_delay_ms(failure_count, None);
+            let next_allowed_probe_unix_ms = now.saturating_add(delay_ms);
+            let snapshot = QuotaSnapshot {
+                profile_id: profile.profile_id.clone(),
+                cluster_id: cluster_id.to_owned(),
+                provider: profile.provider,
+                windows: Vec::new(),
+                fetched_unix_ms: now,
+                source: "unavailable".to_owned(),
+                rate_limited: false,
+                error_message: message,
+                ..Default::default()
+            };
+            hot.put_quota_cache(
+                profile_id,
+                &QuotaCacheEntry {
+                    encoded_snapshot: snapshot.encode_to_vec(),
+                    fetched_unix_ms: now,
+                    failure_count,
+                    next_allowed_probe_unix_ms,
+                },
+            )
+            .await?;
+            update_auth_ready(sqlite, &profile, auth_ready, now).await?;
+            Ok(snapshot)
+        }
+    }
 }
 
 async fn snapshots(ctx: &SharedCtx, profile_ids: Vec<String>) -> DaemonResult<Vec<QuotaSnapshot>> {
@@ -358,7 +576,22 @@ impl Actor for AccountQuotaActor {
                 profile_id,
                 force,
                 reply: port,
-            } => reply(port, refresh(ctx, &profile_id, force).await),
+            } => {
+                let result = refresh(
+                    &ctx.sqlite,
+                    &ctx.hot,
+                    self.probe.as_ref(),
+                    &ctx.cluster.cluster_id,
+                    &profile_id,
+                    force,
+                    now_ms(),
+                )
+                .await;
+                if let Ok(snapshot) = &result {
+                    ctx.publish(snapshot.clone().into());
+                }
+                reply(port, result);
+            }
             AccountQuotaMsg::UsageSummary {
                 from_unix_ms,
                 to_unix_ms,
@@ -384,5 +617,653 @@ impl Actor for AccountQuotaActor {
             }
         }
         Ok(())
+    }
+}
+
+const CREDENTIAL_ENV_KEYS: [&str; 8] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "OPENCODE_API_KEY",
+];
+
+const LOCAL_WINDOW_BUDGETS: [(&str, i64, f64); 3] = [
+    ("5h_session", 5 * 60 * 60 * 1_000, 25.0),
+    ("24h_session", 24 * 60 * 60 * 1_000, 100.0),
+    ("7d_weekly", 7 * 24 * 60 * 60 * 1_000, 400.0),
+];
+
+#[derive(Debug, serde::Deserialize)]
+struct RateLimitMarker {
+    #[serde(default)]
+    retry_after_ms: Option<i64>,
+    #[serde(default)]
+    message: Option<::std::string::String>,
+}
+
+fn has_env_credentials(profile: &AccountProfile) -> bool {
+    profile.extra_env.iter().any(|(key, value)| {
+        !value.trim().is_empty()
+            && CREDENTIAL_ENV_KEYS
+                .iter()
+                .any(|candidate| key.eq_ignore_ascii_case(candidate))
+    })
+}
+
+async fn any_entry(dir: &Path, names: &[&str], want_dir: bool) -> bool {
+    for name in names {
+        let Ok(metadata) = tokio::fs::metadata(dir.join(name)).await else {
+            continue;
+        };
+        if (want_dir && metadata.is_dir()) || (!want_dir && metadata.is_file()) {
+            return true;
+        }
+    }
+    false
+}
+
+async fn detect_auth_ready(profile: &AccountProfile) -> bool {
+    if has_env_credentials(profile) {
+        return true;
+    }
+    let dir = Path::new(&profile.isolated_config_dir);
+    let files = match profile.provider.as_known() {
+        Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE) => {
+            any_entry(
+                dir,
+                &[".credentials.json", "settings.json", ".claude.json"],
+                false,
+            )
+            .await
+        }
+        Some(AgentProvider::AGENT_PROVIDER_CODEX) => {
+            any_entry(dir, &["auth.json", "config.toml"], false).await
+        }
+        Some(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY) => {
+            any_entry(dir, &[".gemini", "antigravity-cli"], true).await
+        }
+        Some(AgentProvider::AGENT_PROVIDER_OPENCODE) => {
+            any_entry(dir, &["auth.json", "config.json"], false).await
+        }
+        Some(AgentProvider::AGENT_PROVIDER_CURSOR) => {
+            any_entry(dir, &["auth.json", ".cursor"], false).await
+        }
+        _ => {
+            any_entry(
+                dir,
+                &[".credentials.json", "auth.json", "config.toml"],
+                false,
+            )
+            .await
+        }
+    };
+    files || any_entry(dir, &[".gemini", "antigravity-cli", "opencode"], true).await
+}
+
+async fn read_rate_limit_marker(dir: &Path) -> Result<Option<RateLimitMarker>, String> {
+    let path = dir.join(RATE_LIMIT_MARKER_FILE);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => serde_json::from_slice::<RateLimitMarker>(&bytes)
+            .map(Some)
+            .map_err(|error| format!("parse `{}`: {error}", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("read `{}`: {error}", path.display())),
+    }
+}
+
+async fn local_probe(
+    profile: &AccountProfile,
+    sqlite: &SqliteStore,
+    now_unix_ms: i64,
+) -> QuotaProbeOutcome {
+    let dir = PathBuf::from(&profile.isolated_config_dir);
+    let auth_ready = detect_auth_ready(profile).await;
+    if tokio::fs::metadata(&dir).await.is_err() {
+        return QuotaProbeOutcome::Unavailable {
+            message: format!("profile directory `{}` is missing", dir.display()),
+            auth_ready,
+        };
+    }
+    match read_rate_limit_marker(&dir).await {
+        Ok(Some(marker)) => {
+            return QuotaProbeOutcome::RateLimited {
+                retry_after_ms: marker.retry_after_ms,
+                message: marker
+                    .message
+                    .unwrap_or_else(|| "local rate-limit marker present".to_owned()),
+            };
+        }
+        Ok(None) => {}
+        Err(message) => {
+            return QuotaProbeOutcome::Unavailable {
+                message,
+                auth_ready,
+            };
+        }
+    }
+
+    let mut windows = Vec::with_capacity(LOCAL_WINDOW_BUDGETS.len());
+    for (window_name, span_ms, budget_usd) in LOCAL_WINDOW_BUDGETS {
+        let from_unix_ms = now_unix_ms.saturating_sub(span_ms);
+        let summary = match sqlite
+            .summarize_usage(from_unix_ms, now_unix_ms, Some(&profile.profile_id))
+            .await
+        {
+            Ok(summary) => summary,
+            Err(error) => {
+                return QuotaProbeOutcome::Unavailable {
+                    message: format!("summarize local usage for `{window_name}`: {error}"),
+                    auth_ready,
+                };
+            }
+        };
+        let used_percent = (summary.total_estimated_api_usd / budget_usd * 100.0).clamp(0.0, 100.0);
+        windows.push(QuotaWindow {
+            window_name: window_name.to_owned(),
+            used_percent,
+            resets_at_unix_ms: now_unix_ms.saturating_add(span_ms),
+            ..Default::default()
+        });
+    }
+    QuotaProbeOutcome::Ok {
+        windows,
+        source: if auth_ready {
+            "local-ledger".to_owned()
+        } else {
+            "unauthenticated".to_owned()
+        },
+        auth_ready,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use soramux_core::proto::ClusterRef;
+    use soramux_core::storage::{ClusterRecord, ClusterStore as _};
+    use tempfile::TempDir;
+
+    use super::*;
+
+    struct Harness {
+        _dir: TempDir,
+        sqlite: SqliteStore,
+        hot: HotStore,
+        profile: AccountProfile,
+    }
+
+    async fn seed_cluster(sqlite: &SqliteStore) {
+        sqlite
+            .upsert_cluster(&ClusterRecord {
+                cluster_ref: ClusterRef {
+                    cluster_id: "local".to_owned(),
+                    ..Default::default()
+                },
+                daemon_version: None,
+                created_unix_ms: 0,
+                updated_unix_ms: 0,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn harness() -> Harness {
+        let dir = tempfile::tempdir().unwrap();
+        let sqlite = SqliteStore::open(&dir.path().join("soramux.db"))
+            .await
+            .unwrap();
+        seed_cluster(&sqlite).await;
+        let hot = HotStore::open(&dir.path().join("hot.redb")).unwrap();
+        let profile_dir = dir.path().join(PROFILES_DIR).join("profile-1");
+        tokio::fs::create_dir_all(&profile_dir).await.unwrap();
+        let profile = AccountProfile {
+            profile_id: "profile-1".to_owned(),
+            cluster_id: "local".to_owned(),
+            name: "test".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            isolated_config_dir: profile_dir.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        sqlite.upsert_profile(&profile, 0).await.unwrap();
+        Harness {
+            _dir: dir,
+            sqlite,
+            hot,
+            profile,
+        }
+    }
+
+    fn ok_outcome(auth_ready: bool) -> QuotaProbeOutcome {
+        QuotaProbeOutcome::Ok {
+            windows: vec![QuotaWindow {
+                window_name: "5h_session".to_owned(),
+                used_percent: 12.5,
+                resets_at_unix_ms: 0,
+                ..Default::default()
+            }],
+            source: "fake".to_owned(),
+            auth_ready,
+        }
+    }
+
+    struct FakeProbe {
+        calls: AtomicUsize,
+        outcomes: Mutex<VecDeque<QuotaProbeOutcome>>,
+        default: QuotaProbeOutcome,
+    }
+
+    impl FakeProbe {
+        fn new(outcomes: Vec<QuotaProbeOutcome>) -> Self {
+            Self {
+                calls: AtomicUsize::new(0),
+                outcomes: Mutex::new(outcomes.into()),
+                default: ok_outcome(true),
+            }
+        }
+
+        fn calls(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
+    }
+
+    impl QuotaProbe for FakeProbe {
+        fn probe<'a>(
+            &'a self,
+            _profile: &'a AccountProfile,
+            _sqlite: &'a SqliteStore,
+            _now_unix_ms: i64,
+        ) -> Pin<Box<dyn Future<Output = QuotaProbeOutcome> + Send + 'a>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let outcome = self
+                .outcomes
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_else(|| self.default.clone());
+            Box::pin(async move { outcome })
+        }
+    }
+
+    fn assert_resource_exhausted(result: DaemonResult<QuotaSnapshot>) {
+        match result {
+            Err(DaemonError::ResourceExhausted(_)) => {}
+            other => panic!("expected ResourceExhausted, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn quota_cache_ttl_and_sixty_second_floor() {
+        let harness = harness().await;
+        let probe = FakeProbe::new(vec![ok_outcome(true), ok_outcome(true)]);
+        let profile_id = harness.profile.profile_id.as_str();
+
+        let first = refresh(
+            &harness.sqlite,
+            &harness.hot,
+            &probe,
+            "local",
+            profile_id,
+            false,
+            1_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(first.fetched_unix_ms, 1_000);
+        assert_eq!(probe.calls(), 1);
+
+        // Fresh cache hit: no probe even though force=false.
+        let cached = refresh(
+            &harness.sqlite,
+            &harness.hot,
+            &probe,
+            "local",
+            profile_id,
+            false,
+            1_000 + QUOTA_CACHE_TTL_MS - 1,
+        )
+        .await
+        .unwrap();
+        assert_eq!(cached.fetched_unix_ms, first.fetched_unix_ms);
+        assert_eq!(probe.calls(), 1);
+
+        // Force bypasses the TTL but never the 60 s hard floor.
+        assert_resource_exhausted(
+            refresh(
+                &harness.sqlite,
+                &harness.hot,
+                &probe,
+                "local",
+                profile_id,
+                true,
+                1_000 + QUOTA_PROBE_FLOOR_MS - 1,
+            )
+            .await,
+        );
+        assert_eq!(probe.calls(), 1);
+
+        let second = refresh(
+            &harness.sqlite,
+            &harness.hot,
+            &probe,
+            "local",
+            profile_id,
+            true,
+            1_000 + QUOTA_PROBE_FLOOR_MS,
+        )
+        .await
+        .unwrap();
+        assert_eq!(second.fetched_unix_ms, 1_000 + QUOTA_PROBE_FLOOR_MS);
+        assert_eq!(probe.calls(), 2);
+    }
+
+    #[tokio::test]
+    async fn http_429_backoff_doubles_and_resets_on_success() {
+        let harness = harness().await;
+        let probe = FakeProbe::new(vec![
+            QuotaProbeOutcome::RateLimited {
+                retry_after_ms: None,
+                message: "429".to_owned(),
+            },
+            QuotaProbeOutcome::RateLimited {
+                retry_after_ms: None,
+                message: "429".to_owned(),
+            },
+            QuotaProbeOutcome::RateLimited {
+                retry_after_ms: None,
+                message: "429".to_owned(),
+            },
+            ok_outcome(true),
+        ]);
+        let profile_id = harness.profile.profile_id.as_str();
+        let t0 = 10_000;
+
+        for (index, delay) in [60_000i64, 120_000, 240_000].into_iter().enumerate() {
+            let now = if index == 0 {
+                t0
+            } else {
+                t0 + [0, 60_000, 180_000][index]
+            };
+            assert_resource_exhausted(
+                refresh(
+                    &harness.sqlite,
+                    &harness.hot,
+                    &probe,
+                    "local",
+                    profile_id,
+                    true,
+                    now,
+                )
+                .await,
+            );
+            let entry = harness
+                .hot
+                .get_quota_cache(profile_id)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(entry.failure_count, u32::try_from(index + 1).unwrap());
+            assert_eq!(entry.next_allowed_probe_unix_ms, now + delay);
+            if index == 0 {
+                assert_resource_exhausted(
+                    refresh(
+                        &harness.sqlite,
+                        &harness.hot,
+                        &probe,
+                        "local",
+                        profile_id,
+                        false,
+                        now + 1,
+                    )
+                    .await,
+                );
+                assert_eq!(probe.calls(), 1);
+            }
+        }
+
+        let success_at = t0 + 420_000;
+        let snapshot = refresh(
+            &harness.sqlite,
+            &harness.hot,
+            &probe,
+            "local",
+            profile_id,
+            true,
+            success_at,
+        )
+        .await
+        .unwrap();
+        assert_eq!(snapshot.fetched_unix_ms, success_at);
+        let entry = harness
+            .hot
+            .get_quota_cache(profile_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.failure_count, 0);
+        assert_eq!(
+            entry.next_allowed_probe_unix_ms,
+            success_at + QUOTA_PROBE_FLOOR_MS
+        );
+    }
+
+    #[test]
+    fn backoff_delay_is_capped_and_honors_retry_after() {
+        assert_eq!(backoff_delay_ms(1, None), 60_000);
+        assert_eq!(backoff_delay_ms(2, None), 120_000);
+        assert_eq!(backoff_delay_ms(3, None), 240_000);
+        assert_eq!(backoff_delay_ms(6, None), 1_800_000);
+        assert_eq!(backoff_delay_ms(12, None), 1_800_000);
+        assert_eq!(backoff_delay_ms(1, Some(500_000)), 500_000);
+        assert_eq!(backoff_delay_ms(5, Some(10_000)), 960_000);
+    }
+
+    #[tokio::test]
+    async fn retry_after_is_persisted_in_redb() {
+        let harness = harness().await;
+        let probe = FakeProbe::new(vec![QuotaProbeOutcome::RateLimited {
+            retry_after_ms: Some(90_000),
+            message: "slow down".to_owned(),
+        }]);
+        assert_resource_exhausted(
+            refresh(
+                &harness.sqlite,
+                &harness.hot,
+                &probe,
+                "local",
+                &harness.profile.profile_id,
+                true,
+                50_000,
+            )
+            .await,
+        );
+        let entry = harness
+            .hot
+            .get_quota_cache(&harness.profile.profile_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.failure_count, 1);
+        assert_eq!(entry.next_allowed_probe_unix_ms, 140_000);
+    }
+
+    #[tokio::test]
+    async fn transient_unavailable_probe_backs_off() {
+        let harness = harness().await;
+        let probe = FakeProbe::new(vec![QuotaProbeOutcome::Unavailable {
+            message: "connection reset".to_owned(),
+            auth_ready: false,
+        }]);
+        let profile_id = harness.profile.profile_id.as_str();
+        let snapshot = refresh(
+            &harness.sqlite,
+            &harness.hot,
+            &probe,
+            "local",
+            profile_id,
+            true,
+            10_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(snapshot.source, "unavailable");
+        assert_eq!(snapshot.error_message, "connection reset");
+        let entry = harness
+            .hot
+            .get_quota_cache(profile_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.failure_count, 1);
+        assert_eq!(entry.next_allowed_probe_unix_ms, 70_000);
+        assert_resource_exhausted(
+            refresh(
+                &harness.sqlite,
+                &harness.hot,
+                &probe,
+                "local",
+                profile_id,
+                true,
+                10_001,
+            )
+            .await,
+        );
+        assert_eq!(probe.calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn backoff_state_survives_redb_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let hot_path = dir.path().join("hot.redb");
+        let sqlite = SqliteStore::open(&dir.path().join("soramux.db"))
+            .await
+            .unwrap();
+        seed_cluster(&sqlite).await;
+        let profile_dir = dir.path().join(PROFILES_DIR).join("profile-1");
+        tokio::fs::create_dir_all(&profile_dir).await.unwrap();
+        let profile = AccountProfile {
+            profile_id: "profile-1".to_owned(),
+            cluster_id: "local".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            isolated_config_dir: profile_dir.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        sqlite.upsert_profile(&profile, 0).await.unwrap();
+        let probe = FakeProbe::new(vec![QuotaProbeOutcome::RateLimited {
+            retry_after_ms: None,
+            message: "429".to_owned(),
+        }]);
+        {
+            let hot = HotStore::open(&hot_path).unwrap();
+            assert_resource_exhausted(
+                refresh(
+                    &sqlite,
+                    &hot,
+                    &probe,
+                    "local",
+                    &profile.profile_id,
+                    true,
+                    1_000,
+                )
+                .await,
+            );
+        }
+        let reopened = HotStore::open(&hot_path).unwrap();
+        let entry = reopened
+            .get_quota_cache(&profile.profile_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.failure_count, 1);
+        assert_eq!(entry.next_allowed_probe_unix_ms, 61_000);
+    }
+
+    #[tokio::test]
+    async fn successful_probe_updates_auth_ready() {
+        let harness = harness().await;
+        let probe = FakeProbe::new(vec![ok_outcome(true)]);
+        refresh(
+            &harness.sqlite,
+            &harness.hot,
+            &probe,
+            "local",
+            &harness.profile.profile_id,
+            false,
+            10_000,
+        )
+        .await
+        .unwrap();
+        let stored = harness
+            .sqlite
+            .get_profile(&harness.profile.profile_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(stored.auth_ready);
+    }
+
+    #[tokio::test]
+    async fn local_probe_reports_auth_windows_and_rate_limit_marker() {
+        let harness = harness().await;
+        let profile_dir = PathBuf::from(&harness.profile.isolated_config_dir);
+
+        let outcome = LocalQuotaProbe
+            .probe(&harness.profile, &harness.sqlite, 1_000_000)
+            .await;
+        match outcome {
+            QuotaProbeOutcome::Ok {
+                windows,
+                source,
+                auth_ready,
+            } => {
+                assert!(!auth_ready);
+                assert_eq!(source, "unauthenticated");
+                assert_eq!(windows.len(), 3);
+                assert_eq!(windows[0].window_name, "5h_session");
+            }
+            other => panic!("expected Ok, got {other:?}"),
+        }
+
+        tokio::fs::write(profile_dir.join(".credentials.json"), b"{}")
+            .await
+            .unwrap();
+        let outcome = LocalQuotaProbe
+            .probe(&harness.profile, &harness.sqlite, 1_000_000)
+            .await;
+        match outcome {
+            QuotaProbeOutcome::Ok {
+                source, auth_ready, ..
+            } => {
+                assert!(auth_ready);
+                assert_eq!(source, "local-ledger");
+            }
+            other => panic!("expected Ok, got {other:?}"),
+        }
+
+        tokio::fs::write(
+            profile_dir.join(RATE_LIMIT_MARKER_FILE),
+            br#"{"retry_after_ms":120000,"message":"slow down"}"#,
+        )
+        .await
+        .unwrap();
+        match LocalQuotaProbe
+            .probe(&harness.profile, &harness.sqlite, 1_000_000)
+            .await
+        {
+            QuotaProbeOutcome::RateLimited {
+                retry_after_ms,
+                message,
+            } => {
+                assert_eq!(retry_after_ms, Some(120_000));
+                assert_eq!(message, "slow down");
+            }
+            other => panic!("expected RateLimited, got {other:?}"),
+        }
     }
 }

@@ -44,8 +44,10 @@ pub use soramux_transport::LocalEndpoint;
 
 use crate::actors::root::{RootMsg, RootSupervisor};
 use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
+use crate::actors::usage::UsageScannerMsg;
 use crate::context::{ActorKind, Ctx, SharedCtx, Tunables, call_infallible, now_ms};
 
+pub use crate::actors::usage::ScannerStatus;
 pub use crate::context::OciSettings;
 pub use crate::rpc::agent_proxy::AgentProxy;
 
@@ -396,6 +398,42 @@ impl DaemonHandle {
     #[must_use]
     pub fn data_dir(&self) -> &Path {
         &self.ctx.data_dir
+    }
+
+    /// Runs one incremental usage-log scan now and returns the number of rows written.
+    ///
+    /// This is the admin control behind `UsageScannerMsg::ScanNow`; the scanner also runs it
+    /// automatically every 60 s.
+    ///
+    /// # Errors
+    /// If the usage scanner actor is unavailable or the call times out.
+    pub async fn scan_usage_now(&self) -> anyhow::Result<u64> {
+        let scanner = self.ctx.usage()?;
+        call_infallible(&scanner, |reply| UsageScannerMsg::ScanNow { reply }, None)
+            .await
+            .map_err(anyhow::Error::from)
+    }
+
+    /// Pauses or resumes the background usage-log scanner.
+    ///
+    /// # Errors
+    /// If the usage scanner actor is unavailable.
+    pub fn set_usage_scan_paused(&self, paused: bool) -> anyhow::Result<()> {
+        let scanner = self.ctx.usage()?;
+        scanner
+            .cast(UsageScannerMsg::SetPaused { paused })
+            .context("usage scanner is not running")
+    }
+
+    /// Returns the current usage scanner status (`paused`, total rows written).
+    ///
+    /// # Errors
+    /// If the usage scanner actor is unavailable or the call times out.
+    pub async fn usage_scan_status(&self) -> anyhow::Result<ScannerStatus> {
+        let scanner = self.ctx.usage()?;
+        call_infallible(&scanner, |reply| UsageScannerMsg::Status { reply }, None)
+            .await
+            .map_err(anyhow::Error::from)
     }
 
     /// Mints a scoped agent token (`SORAMUX_SESSION_TOKEN`) for `session_id`, as the daemon
