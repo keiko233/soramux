@@ -28,11 +28,12 @@ use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload
 use soramux_proto::v1::{
     AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
     CancelPromptRequest, CreateAccountProfileRequest, CreateSessionRequest,
-    DeleteAccountProfileRequest, Empty, GetQuotaSnapshotsRequest, GetSessionRequest,
-    ListAccountsRequest, ListMessagesRequest, ListSessionsRequest, PingRequest, PtyResize,
-    RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest, ReportTaskStatusRequest,
-    ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest, Session, SessionStatus,
-    SetSessionModeRequest, StopSessionRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
+    DeleteAccountProfileRequest, Empty, GetPrStatusRequest, GetQuotaSnapshotsRequest,
+    GetSessionRequest, ListAccountsRequest, ListMessagesRequest, ListSessionsRequest, PingRequest,
+    PtyResize, RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest,
+    ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest,
+    Session, SessionStatus, SetSessionModeRequest, StopSessionRequest, WatchEventsRequest,
+    WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -297,6 +298,17 @@ async fn project_account_profile_and_worktree_auto_exclude() {
     assert_eq!(analysis.worktrees.len(), 1);
     assert_eq!(analysis.worktrees[0].bound_session_id, session.session_id);
     assert_eq!(analysis.orphaned_count, 0);
+    // Local non-GitHub remotes must be reported as “no PR”, never as an RPC failure.
+    let pr = daemon
+        .workspace(None)
+        .get_pr_status(GetPrStatusRequest {
+            session_id: session.session_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetPrStatus")
+        .into_owned();
+    assert!(!pr.has_pr);
 
     // A profile in use cannot be deleted; an unused one can, wiping its dir.
     assert_code(

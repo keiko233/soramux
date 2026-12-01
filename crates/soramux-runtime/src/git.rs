@@ -37,6 +37,8 @@ where
         .arg(dir)
         .args(&args)
         .env("GIT_TERMINAL_PROMPT", "0")
+        // Read-only analysis (analyze/prune dry-run) must not refresh index stat caches.
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

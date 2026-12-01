@@ -236,10 +236,10 @@ impl WorkspaceService for WorkspaceRpc {
     ) -> ServiceResult<GetPrStatusResponse> {
         let request = request.to_owned_message();
         let result = async {
-            self.session_dir(&Caller::of(&ctx), &request.session_id)
+            let dir = self
+                .session_dir(&Caller::of(&ctx), &request.session_id)
                 .await?;
-            // Phase 3 wires the `gh` CLI; until then no session has a PR.
-            Ok(GetPrStatusResponse::default())
+            Ok(workspace::get_pr_status(&dir).await?)
         }
         .await;
         rpc(result)

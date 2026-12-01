@@ -52,6 +52,26 @@ pub enum RuntimeError {
         stderr: String,
     },
 
+    /// A `gh` invocation failed.
+    #[error("`gh {args}` failed (exit {code:?}): {stderr}")]
+    Gh {
+        /// Space-joined arguments.
+        args: String,
+        /// Exit code, if the process exited normally.
+        code: Option<i32>,
+        /// Trimmed standard error.
+        stderr: String,
+    },
+
+    /// A worktree was refused because removal would violate the prune safety rules.
+    #[error("refusing to remove worktree `{}`: {reason}", path.display())]
+    WorktreeProtected {
+        /// The worktree that was not removed.
+        path: PathBuf,
+        /// Why it is protected (e.g. dirty, locked, unmerged commits).
+        reason: String,
+    },
+
     /// An operation exceeded its deadline.
     #[error("timed out after {0:?}")]
     Timeout(Duration),

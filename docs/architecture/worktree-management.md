@@ -144,6 +144,7 @@ soramux worktree unlock --session <session_id>
 - Prune is dry-run by default; `--apply` or `dry_run: false` is required to mutate.
 - Never prune the main working tree, a locked worktree, a worktree bound to a running session, or a path outside `<repo_root>/.worktree/`.
 - Verify the target is a registered worktree and that its path canonicalizes under `.worktree/` before deletion.
+- Reject a symlinked or non-directory `.worktree/` container itself; the daemon only treats paths whose canonical parent is the canonical `.worktree/` directory as managed.
 - Run a fresh analyzer pass immediately before an apply; stale metadata is not sufficient.
 - Report every removal and reclaimed bytes; on partial failure, stop and leave remaining worktrees untouched.
 - Automatic cleanup on session archive/merge follows the same rules and skips dirty, locked, or unmerged worktrees unless explicitly configured.

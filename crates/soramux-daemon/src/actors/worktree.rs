@@ -4,15 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::ids::{ProjectId, WorktreeId};
 use soramux_core::proto::{
-    AgentTransport, AnalyzeWorktreesResponse, Project, PruneWorktreesResponse,
-    RegisterProjectRequest, RuntimeKind, WorktreeInfo,
+    AnalyzeWorktreesResponse, Project, PruneWorktreesResponse, RegisterProjectRequest, RuntimeKind,
+    WorktreeInfo,
 };
-use soramux_core::runtime::SpawnSpec;
 use soramux_core::storage::{
     ProjectStore as _, SessionStore as _, WorktreeRecord, WorktreeStore as _,
 };
@@ -22,9 +20,6 @@ use soramux_runtime::worktree::{self as wt, BoundSessions};
 use crate::actors::is_terminal;
 use crate::context::{SharedCtx, now_ms, reply};
 use crate::error::{DaemonError, DaemonResult};
-
-/// Deadline for `git worktree remove`.
-const GIT_HELPER_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Messages accepted by [`WorktreeManagerActor`].
 #[derive(Debug)]
@@ -308,45 +303,8 @@ async fn set_lock(
 
 async fn remove(ctx: &SharedCtx, project_id: &str, path: &str) -> DaemonResult<()> {
     let project = project(ctx, project_id).await?;
-    let container = Path::new(&project.repo_root).join(WORKTREE_DIR);
-    let target = PathBuf::from(path);
-    if target.parent() != Some(container.as_path()) {
-        return Err(DaemonError::invalid(format!(
-            "`{path}` is not a managed worktree of this project"
-        )));
-    }
-    let mut env = BTreeMap::new();
-    for key in ["PATH", "HOME", "LANG"] {
-        if let Ok(value) = std::env::var(key) {
-            env.insert(key.to_owned(), value);
-        }
-    }
-    env.insert("GIT_TERMINAL_PROMPT".to_owned(), "0".to_owned());
-    let output = ctx
-        .driver
-        .run_helper_bounded(
-            SpawnSpec {
-                argv: vec![
-                    "git".to_owned(),
-                    "worktree".to_owned(),
-                    "remove".to_owned(),
-                    path.to_owned(),
-                ],
-                cwd: PathBuf::from(&project.repo_root),
-                env,
-                transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
-                pty_size: (0, 0),
-            },
-            GIT_HELPER_TIMEOUT,
-            64 * 1024,
-        )
-        .await?;
-    if output.exit_code != 0 {
-        return Err(DaemonError::precondition(format!(
-            "git worktree remove failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
-    }
+    let bound = bound_sessions(ctx, project_id).await?;
+    wt::remove_worktree_safe(Path::new(&project.repo_root), Path::new(path), &bound).await?;
     ctx.sqlite.delete_worktree_by_path(path).await?;
     tracing::info!(%path, "removed session worktree");
     Ok(())

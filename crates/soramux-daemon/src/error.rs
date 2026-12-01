@@ -83,6 +83,8 @@ fn runtime_to_connect(err: &RuntimeError) -> ConnectError {
     match err {
         RuntimeError::Core(CoreError::TransportUnavailable { .. })
         | RuntimeError::Git { .. }
+        | RuntimeError::Gh { .. }
+        | RuntimeError::WorktreeProtected { .. }
         | RuntimeError::AcpAuthRequired(_)
         | RuntimeError::Acp { .. } => ConnectError::failed_precondition(msg),
         RuntimeError::Core(_) | RuntimeError::InvalidSpec(_) | RuntimeError::PathEscape { .. } => {

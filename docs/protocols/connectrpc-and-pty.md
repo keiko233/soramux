@@ -188,7 +188,14 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 | `ListDirectory`    | Read-only directory listing relative to a session's working dir.                                                |
 | `ReadFile`         | Read-only file read with `max_bytes`, `truncated`, `is_binary`.                                                 |
 | `GetGitDiff`       | Unified diff for a session (staged or unstaged).                                                                |
-| `GetPrStatus`      | `gh`-backed PR number/title/url/state/CI status for a session (Phase 3).                                        |
+| `GetPrStatus`      | `gh pr view` PR number/title/url/state and summarized CI status for a session (Phase 3).                       |
+
+`GetPrStatus` runs `gh pr view --json number,title,url,state,statusCheckRollup` in the
+session's working directory with a 15 s deadline, no prompts, and bounded output. A missing
+`gh` binary, a branch without an associated PR, or a repository without a GitHub remote
+returns `has_pr = false` (an empty response), never an RPC error. `ci_status` is `passing`,
+`failing`, `pending`, or `none`, summarizing both `CheckRun` (`status` / `conclusion`) and
+`StatusContext` (`state`) rollup entries.
 
 ### PTY (not a Connect service)
 

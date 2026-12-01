@@ -13,7 +13,7 @@ use soramux_runtime::RuntimeError;
 use soramux_runtime::workspace::get_git_diff;
 use soramux_runtime::worktree::{
     BoundSessions, analyze_worktrees, create_worktree, ensure_exclude, find_worktree,
-    lock_worktree, prune_worktrees, unlock_worktree,
+    lock_worktree, prune_worktrees, remove_worktree_safe, unlock_worktree,
 };
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -203,6 +203,174 @@ async fn analyze_lock_and_prune_respect_safety_rules() {
 
     // The main tree is never a candidate and stays intact.
     assert!(repo.join("README.md").exists());
+}
+
+#[tokio::test]
+async fn prune_handles_staged_and_untracked_changes_and_reports_bytes() {
+    let (_tmp, repo) = init_repo();
+    for (slug, branch) in [
+        ("untracked", "wt/untracked"),
+        ("staged", "wt/staged"),
+        ("unstaged", "wt/unstaged"),
+        ("clean", "wt/clean"),
+    ] {
+        create_worktree(&repo, slug, branch).await.unwrap();
+    }
+    let untracked = repo.join(".worktree/untracked");
+    std::fs::write(untracked.join("new.txt"), "new\n").unwrap();
+    let staged = repo.join(".worktree/staged");
+    std::fs::write(staged.join("README.md"), "staged\n").unwrap();
+    git(&staged, &["add", "README.md"]);
+    let unstaged = repo.join(".worktree/unstaged");
+    std::fs::write(unstaged.join("README.md"), "unstaged\n").unwrap();
+    let clean = repo.join(".worktree/clean");
+
+    let analysis = analyze_worktrees(&repo, &BoundSessions::new())
+        .await
+        .unwrap();
+    let by = |slug: &str| analysis.worktrees.iter().find(|w| w.slug == slug).unwrap();
+    assert!(by("untracked").is_dirty);
+    assert!(by("staged").is_dirty);
+    assert!(by("unstaged").is_dirty);
+    assert!(!by("clean").is_dirty);
+
+    let dry = prune_worktrees(&repo, true, false, &BoundSessions::new())
+        .await
+        .unwrap();
+    assert_eq!(dry.removed_paths, [clean.to_string_lossy().into_owned()]);
+    assert!(
+        dry.reclaimed_bytes > 0,
+        "clean dry-run reports reclaimed bytes"
+    );
+    assert!(clean.exists(), "dry run must not delete");
+    for path in [&untracked, &staged, &unstaged] {
+        assert!(
+            path.exists(),
+            "dirty worktree left intact: {}",
+            path.display()
+        );
+    }
+    let applied = prune_worktrees(&repo, false, true, &BoundSessions::new())
+        .await
+        .unwrap();
+    assert_eq!(applied.removed_paths.len(), 4);
+    assert_eq!(
+        applied.reclaimed_bytes, analysis.total_disk_bytes,
+        "reclaimed bytes match the fresh analysis of all pruned worktrees"
+    );
+    for path in [&untracked, &staged, &unstaged, &clean] {
+        assert!(!path.exists(), "{} should be removed", path.display());
+    }
+    assert!(repo.join("README.md").exists(), "main tree stays intact");
+}
+
+#[tokio::test]
+async fn prune_ignores_shared_target_and_non_managed_paths() {
+    let (_tmp, repo) = init_repo();
+    let managed = create_worktree(&repo, "managed", "wt/managed")
+        .await
+        .unwrap();
+    let managed = PathBuf::from(managed.path);
+    std::fs::create_dir_all(repo.join(".worktree/.shared-target/debug")).unwrap();
+    let artifact_bytes = 1024 * 1024;
+    std::fs::write(
+        repo.join(".worktree/.shared-target/debug/artifact.bin"),
+        vec![0u8; artifact_bytes],
+    )
+    .unwrap();
+
+    let analysis = analyze_worktrees(&repo, &BoundSessions::new())
+        .await
+        .unwrap();
+    assert_eq!(analysis.worktrees.len(), 1);
+    assert_eq!(analysis.worktrees[0].slug, "managed");
+    assert!(!analysis.worktrees[0].path.contains(".shared-target"));
+    assert!(
+        analysis.total_disk_bytes < u64::try_from(artifact_bytes).unwrap(),
+        "`.shared-target` is excluded from disk accounting"
+    );
+
+    let dry = prune_worktrees(&repo, true, false, &BoundSessions::new())
+        .await
+        .unwrap();
+    assert_eq!(dry.removed_paths, [managed.to_string_lossy().into_owned()]);
+    assert!(repo.join(".worktree/.shared-target").exists());
+}
+
+#[tokio::test]
+async fn prune_is_bounded_to_repo_worktree_and_skips_analysis_failures() {
+    let (_tmp, repo) = init_repo();
+    let other_tmp = tempfile::tempdir().unwrap();
+    let outside = other_tmp.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("README.md"), "outside\n").unwrap();
+    std::fs::create_dir_all(repo.join(".worktree")).unwrap();
+
+    // A symlink under `.worktree/` that resolves outside must not be reported or pruned.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, repo.join(".worktree/escape")).unwrap();
+    }
+    #[cfg(unix)]
+    {
+        let analysis = analyze_worktrees(&repo, &BoundSessions::new())
+            .await
+            .unwrap();
+        assert!(
+            analysis.worktrees.iter().all(|w| w.slug != "escape"),
+            "symlinked worktree must not be reported"
+        );
+        let dry = prune_worktrees(&repo, true, false, &BoundSessions::new())
+            .await
+            .unwrap();
+        assert_eq!(dry.removed_paths, [] as [String; 0]);
+        assert!(outside.exists());
+    }
+}
+
+#[tokio::test]
+async fn session_cleanup_uses_the_same_safety_boundaries() {
+    let (_tmp, repo) = init_repo();
+    for (slug, branch) in [
+        ("clean", "wt/clean"),
+        ("dirty", "wt/dirty"),
+        ("locked", "wt/locked"),
+        ("unmerged", "wt/unmerged"),
+    ] {
+        create_worktree(&repo, slug, branch).await.unwrap();
+    }
+    std::fs::write(repo.join(".worktree/dirty/scratch.txt"), "dirty\n").unwrap();
+    lock_worktree(&repo, "locked", "keep me").await.unwrap();
+    let unmerged = repo.join(".worktree/unmerged");
+    std::fs::write(unmerged.join("work.txt"), "x\n").unwrap();
+    git(&unmerged, &["add", "work.txt"]);
+    git(&unmerged, &["commit", "-q", "-m", "unmerged"]);
+
+    let clean = repo.join(".worktree/clean");
+    let dirty = repo.join(".worktree/dirty");
+    let locked = repo.join(".worktree/locked");
+    let repaired = repo.join(".worktree/repaired");
+    std::fs::create_dir_all(&repaired).unwrap();
+
+    for protected in [&dirty, &locked, &unmerged, &repaired] {
+        let result = remove_worktree_safe(&repo, protected, &BoundSessions::new()).await;
+        assert!(
+            matches!(result, Err(RuntimeError::WorktreeProtected { .. })),
+            "{} must be protected: {result:?}",
+            protected.display()
+        );
+        assert!(
+            protected.exists(),
+            "{} must stay on disk",
+            protected.display()
+        );
+    }
+
+    remove_worktree_safe(&repo, &clean, &BoundSessions::new())
+        .await
+        .unwrap();
+    assert!(!clean.exists());
+    assert!(repo.join("README.md").exists(), "main tree stays intact");
 }
 
 #[tokio::test]
