@@ -6,7 +6,8 @@
 //!   worktree.
 //! - [`pty`] (fallback transport): `pty-process` (Unix) / `conpty` (Windows) behind a
 //!   [`pty::PtyBackend`]. Never `portable-pty = "0.9"`.
-//! - [`host`]: [`host::HostDriver`] (Phase 1); `OciDriver` via `bollard` follows in Phase 2.
+//! - [`host`]: [`host::HostDriver`] (Phase 1); [`oci`]: [`oci::OciDriver`] (Phase 2) runs
+//!   agents in rootless Podman / Docker containers via `bollard` over UDS / Named Pipe.
 //! - [`worktree`]: `git worktree` operations under `<repo>/.worktree/`; [`workspace`]:
 //!   read-only explorer/diff helpers; [`fs_sandbox`]: path confinement.
 //!
@@ -17,6 +18,7 @@ mod error;
 pub mod fs_sandbox;
 mod git;
 pub mod host;
+pub mod oci;
 pub mod pty;
 pub mod workspace;
 pub mod worktree;

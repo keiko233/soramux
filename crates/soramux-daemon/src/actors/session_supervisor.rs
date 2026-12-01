@@ -21,7 +21,7 @@ use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
 
 use crate::actors::account::AccountQuotaMsg;
-use crate::actors::session::{SessionActor, SessionArgs, SessionMsg};
+use crate::actors::session::{ContainerLaunch, SessionActor, SessionArgs, SessionMsg};
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal, status_of};
 use crate::context::{CALL_TIMEOUT, SharedCtx, call, now_ms, reply};
@@ -84,11 +84,15 @@ pub struct SupervisorState {
 }
 
 /// Resolves `(transport, argv)` for a new session (docs/protocols/acp-integration.md §1.2).
+///
+/// Container sessions (`in_container`) run the image's binaries, so host `PATH` detection is
+/// skipped: the provider's ACP entrypoint is used when it has one, its TUI otherwise.
 fn resolve_launch(
     provider: AgentProvider,
     requested: AgentTransport,
     custom_command: &str,
     profile_dir: &str,
+    in_container: bool,
 ) -> DaemonResult<(AgentTransport, Vec<String>)> {
     if !custom_command.trim().is_empty() {
         // Custom commands are split on whitespace; quote-free paths/args only. Whether a custom
@@ -106,11 +110,17 @@ fn resolve_launch(
     let spec = default_spec(provider).ok_or_else(|| {
         DaemonError::invalid("provider has no built-in launch spec; set custom_command")
     })?;
-    let detected = soramux_runtime::host::detect_agents()
-        .into_iter()
-        .find(|d| d.provider == provider);
-    let acp_ok = spec.acp_command.is_some() && detected.as_ref().is_some_and(|d| d.acp_available);
-    let pty_ok = spec.tui_command.is_some() && detected.as_ref().is_some_and(|d| d.pty_available);
+    let detected = if in_container {
+        None
+    } else {
+        soramux_runtime::host::detect_agents()
+            .into_iter()
+            .find(|d| d.provider == provider)
+    };
+    let acp_ok = spec.acp_command.is_some()
+        && (in_container || detected.as_ref().is_some_and(|d| d.acp_available));
+    let pty_ok = spec.tui_command.is_some()
+        && (in_container || detected.as_ref().is_some_and(|d| d.pty_available));
     let transport = match requested {
         AgentTransport::AGENT_TRANSPORT_ACP | AgentTransport::AGENT_TRANSPORT_UNSPECIFIED
             if acp_ok =>
@@ -236,11 +246,17 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
             .unwrap_or(RuntimeKind::RUNTIME_KIND_HOST),
         Some(kind) => kind,
     };
-    if runtime != RuntimeKind::RUNTIME_KIND_HOST {
-        return Err(DaemonError::precondition(format!(
-            "runtime {runtime:?} is not available yet (Phase 1 supports RUNTIME_KIND_HOST)"
-        )));
-    }
+    let engine = match runtime {
+        RuntimeKind::RUNTIME_KIND_HOST => None,
+        RuntimeKind::RUNTIME_KIND_PODMAN | RuntimeKind::RUNTIME_KIND_DOCKER => {
+            Some(resolve_container(ctx, runtime, &request.container_image).await?)
+        }
+        other => {
+            return Err(DaemonError::precondition(format!(
+                "runtime {other:?} is not available yet (supported: HOST, PODMAN, DOCKER)"
+            )));
+        }
+    };
     if request.create_worktree && project.is_none() {
         return Err(DaemonError::invalid("create_worktree requires project_id"));
     }
@@ -258,11 +274,17 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
     }
 
     let profile = resolve_profile(ctx, provider, &request.profile_id).await?;
+    let launch_profile_dir = if engine.is_some() {
+        soramux_runtime::oci::container_config_dir(provider).to_owned()
+    } else {
+        profile.isolated_config_dir.clone()
+    };
     let (transport, argv) = resolve_launch(
         provider,
         requested_transport,
         &custom,
-        &profile.isolated_config_dir,
+        &launch_profile_dir,
+        engine.is_some(),
     )?;
 
     let session_id = SessionId::new().to_string();
@@ -297,6 +319,20 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
             .await
             .map_err(|e| DaemonError::Internal(format!("create scratch dir: {e}")))?;
         (dir.to_string_lossy().into_owned(), String::new(), None)
+    };
+
+    let container = match engine {
+        Some((engine, image)) => Some(
+            container_launch(
+                ctx,
+                engine,
+                image,
+                project.as_ref(),
+                worktree_path.is_some(),
+            )
+            .await?,
+        ),
+        None => None,
     };
 
     let now = now_ms();
@@ -343,6 +379,76 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         initial_prompt: request.initial_prompt,
         inject_orchestrator_prompt: request.inject_orchestrator_prompt,
         mode_id: request.mode_id,
+        container,
+    })
+}
+
+/// Validates a Podman/Docker request: Unix host, reachable engine, image present locally.
+async fn resolve_container(
+    ctx: &SharedCtx,
+    runtime: RuntimeKind,
+    requested_image: &str,
+) -> DaemonResult<(soramux_runtime::oci::OciEngine, String)> {
+    if !cfg!(unix) {
+        return Err(DaemonError::precondition(
+            "container sessions need a Unix host (the agent proxy is a Unix socket)",
+        ));
+    }
+    let image = Some(requested_image.trim().to_owned())
+        .filter(|i| !i.is_empty())
+        .or_else(|| ctx.oci.default_image.clone())
+        .ok_or_else(|| {
+            DaemonError::invalid(
+                "container_image is required for container sessions (or set SORAMUX_OCI_IMAGE)",
+            )
+        })?;
+    let engine = ctx.oci_engine(runtime).await?;
+    if !engine.has_image(&image).await? {
+        return Err(DaemonError::precondition(format!(
+            "image `{image}` is not present on the {} engine; pull it first",
+            engine.kind().as_str()
+        )));
+    }
+    Ok((engine, image))
+}
+
+/// Mount inputs for a container session: common git dir (worktree sessions) and caches.
+async fn container_launch(
+    ctx: &SharedCtx,
+    engine: soramux_runtime::oci::OciEngine,
+    image: String,
+    project: Option<&Project>,
+    is_worktree: bool,
+) -> DaemonResult<ContainerLaunch> {
+    let common_git_dir = match project {
+        Some(p) if is_worktree => {
+            let git = PathBuf::from(&p.repo_root).join(".git");
+            tokio::fs::metadata(&git)
+                .await
+                .is_ok_and(|m| m.is_dir())
+                .then_some(git)
+        }
+        _ => None,
+    };
+    let mut caches = soramux_runtime::oci::OciCacheMounts::default();
+    if project.is_some_and(|p| p.share_rust_build_cache)
+        && let Some(dir) = &ctx.oci.sccache_dir
+    {
+        tokio::fs::create_dir_all(dir)
+            .await
+            .map_err(|e| DaemonError::Internal(format!("create sccache dir: {e}")))?;
+        caches.sccache_dir = Some(dir.clone());
+    }
+    if let Some(dir) = &ctx.oci.pnpm_store_dir
+        && tokio::fs::metadata(dir).await.is_ok_and(|m| m.is_dir())
+    {
+        caches.pnpm_store_dir = Some(dir.clone());
+    }
+    Ok(ContainerLaunch {
+        engine,
+        image,
+        common_git_dir,
+        caches,
     })
 }
 

@@ -155,7 +155,7 @@ fn split_argv(spec: &SpawnSpec) -> Result<(&String, &[String]), RuntimeError> {
 }
 
 /// Reads `reader` to EOF keeping at most `cap` bytes. Returns `(bytes, truncated)`.
-async fn read_capped(
+pub(crate) async fn read_capped(
     reader: Option<impl AsyncRead + Unpin>,
     cap: usize,
 ) -> Result<(Vec<u8>, bool), RuntimeError> {

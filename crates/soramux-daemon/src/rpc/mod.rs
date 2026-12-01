@@ -24,6 +24,7 @@
 //! additionally pin session/project arguments to the token's claims.
 
 mod account;
+pub(crate) mod agent_proxy;
 mod cluster;
 mod coordination;
 mod session;
@@ -125,7 +126,7 @@ impl Caller {
     }
 }
 
-fn reject(err: ConnectError) -> Response {
+pub(crate) fn reject(err: ConnectError) -> Response {
     err.into_response()
 }
 
@@ -239,18 +240,52 @@ fn authenticate(
     Ok(Caller::Agent(claims))
 }
 
-/// ConnectRPC services + `GET /ws/pty`, before authorization.
-fn routes(ctx: &SharedCtx) -> axum::Router<SharedCtx> {
+/// Every ConnectRPC service. Callers wrap it with their own authorization middleware.
+pub(crate) fn connect_services(ctx: &SharedCtx) -> ConnectRpcService {
     let connect = connectrpc::Router::new();
     let connect = Arc::new(cluster::ClusterRpc::new(ctx)).register(connect);
     let connect = Arc::new(account::AccountRpc::new(ctx)).register(connect);
     let connect = Arc::new(session::SessionRpc::new(ctx)).register(connect);
     let connect = Arc::new(coordination::CoordinationRpc::new(ctx)).register(connect);
     let connect = Arc::new(workspace::WorkspaceRpc::new(ctx)).register(connect);
+    ConnectRpcService::new(connect)
+}
 
+/// Verifies the bearer token in `Authorization` (`None` when the header is absent).
+pub(crate) fn verify_bearer(
+    ctx: &SharedCtx,
+    request: &Request,
+) -> Option<Result<SessionTokenClaims, ConnectError>> {
+    let value = request.headers().get(http::header::AUTHORIZATION)?;
+    let Some(token) = value
+        .to_str()
+        .ok()
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    else {
+        return Some(Err(ConnectError::unauthenticated(
+            "Authorization must be `Bearer <session token>`",
+        )));
+    };
+    let claims = match ctx.tokens.verify(token, now_ms()) {
+        Ok(claims) => claims,
+        // The error text names the failure class, never the token.
+        Err(error) => return Some(Err(ConnectError::unauthenticated(error.to_string()))),
+    };
+    if claims.cluster_id != ctx.cluster.cluster_id {
+        return Some(Err(ConnectError::unauthenticated(
+            "session token was issued for another cluster",
+        )));
+    }
+    Some(Ok(claims))
+}
+
+/// ConnectRPC services + `GET /ws/pty`, before authorization.
+fn routes(ctx: &SharedCtx) -> axum::Router<SharedCtx> {
     axum::Router::new()
         .route("/ws/pty", get(ws_pty::upgrade))
-        .fallback_service(ConnectRpcService::new(connect))
+        .fallback_service(connect_services(ctx))
 }
 
 /// The daemon's HTTP application for the local IPC listener: ConnectRPC services +

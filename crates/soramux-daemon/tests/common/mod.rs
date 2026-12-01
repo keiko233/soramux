@@ -76,6 +76,11 @@ impl TestDaemon {
         self.dir.path().join("data")
     }
 
+    /// The admin UDS path as a string.
+    pub fn endpoint_path(&self) -> String {
+        self.endpoint.display()
+    }
+
     fn config(token: Option<&str>) -> ClientConfig {
         let config = ClientConfig::new(http::Uri::from_static(
             soramux_transport::LOCAL_HTTP_AUTHORITY,

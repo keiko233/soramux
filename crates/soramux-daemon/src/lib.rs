@@ -46,6 +46,9 @@ use crate::actors::root::{RootMsg, RootSupervisor};
 use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
 use crate::context::{ActorKind, Ctx, SharedCtx, Tunables, call_infallible, now_ms};
 
+pub use crate::context::OciSettings;
+pub use crate::rpc::agent_proxy::AgentProxy;
+
 /// Daemon configuration.
 #[derive(Debug, Clone)]
 pub struct DaemonConfig {
@@ -73,6 +76,8 @@ pub struct DaemonConfig {
     /// Built WebUI assets served by the bridge (SPA fallback to `index.html`). `None` serves a
     /// minimal placeholder page on `GET /`.
     pub web_static_dir: Option<PathBuf>,
+    /// Podman / Docker container runtime settings.
+    pub oci: OciSettings,
 }
 
 impl DaemonConfig {
@@ -91,6 +96,7 @@ impl DaemonConfig {
             shutdown_grace: Duration::from_secs(10),
             web_enabled: false,
             web_static_dir: None,
+            oci: OciSettings::default(),
         }
     }
 
@@ -114,7 +120,30 @@ impl DaemonConfig {
         };
         let mut config = Self::new(data_dir, endpoint);
         config.mcp_command = sibling_cli();
+        config.oci = oci_settings_from_env(|k| std::env::var(k).ok());
         Ok(config)
+    }
+}
+
+/// Container settings from the environment: `SORAMUX_OCI_IMAGE`, `SORAMUX_OCI_ENGINE`
+/// (`podman` / `docker`), `SORAMUX_OCI_MCP_COMMAND`, `SORAMUX_OCI_NETWORK`, and the shared caches
+/// `SCCACHE_DIR` / `PNPM_STORE_DIR`.
+fn oci_settings_from_env(env: impl Fn(&str) -> Option<String>) -> OciSettings {
+    let non_empty = |k: &str| env(k).filter(|v| !v.trim().is_empty());
+    OciSettings {
+        default_image: non_empty("SORAMUX_OCI_IMAGE"),
+        engine: soramux_runtime::oci::OciConfig {
+            engine: match non_empty("SORAMUX_OCI_ENGINE").as_deref() {
+                Some("podman") => Some(soramux_runtime::oci::OciEngineKind::Podman),
+                Some("docker") => Some(soramux_runtime::oci::OciEngineKind::Docker),
+                _ => None,
+            },
+            socket: None,
+        },
+        sccache_dir: non_empty("SCCACHE_DIR").map(PathBuf::from),
+        pnpm_store_dir: non_empty("PNPM_STORE_DIR").map(PathBuf::from),
+        mcp_command: non_empty("SORAMUX_OCI_MCP_COMMAND"),
+        network_mode: non_empty("SORAMUX_OCI_NETWORK"),
     }
 }
 
@@ -291,6 +320,7 @@ impl DaemonHandle {
             tokens: SessionTokenAuthority::new()?,
             web_token: web_listener.as_ref().map(|(web, _)| web.token().clone()),
             driver: HostDriver::new(),
+            oci: config.oci.clone(),
             shutdown: CancellationToken::new(),
             tunables: Tunables {
                 session_token_ttl: config.session_token_ttl,
@@ -373,6 +403,16 @@ impl DaemonHandle {
     #[must_use]
     pub fn mint_session_token(&self, session_id: &str, project_id: Option<&str>) -> String {
         self.ctx.mint_token(session_id, project_id)
+    }
+
+    /// Opens the per-session restricted agent proxy socket for `session_id`
+    /// (`<data_dir>/run/<session_id>.sock`), as the daemon does for every container session.
+    /// For operators and tests; call [`AgentProxy::shutdown`] to remove it.
+    ///
+    /// # Errors
+    /// If the socket cannot be bound (or a proxy for the session is already running).
+    pub async fn open_agent_proxy(&self, session_id: &str) -> anyhow::Result<AgentProxy> {
+        Ok(AgentProxy::spawn(&self.ctx, session_id).await?)
     }
 
     /// Graceful shutdown (docs/architecture/actor-supervision.md#shutdown-ordering):

@@ -72,6 +72,12 @@ pub struct AcpSessionConfig {
     pub helper_env: BTreeMap<String, String>,
     /// First [`AcpUpdate::index`] to assign (continue a persisted transcript).
     pub first_index: u64,
+    /// Where `working_dir` appears to the agent when it runs in a container (`/workspace`).
+    /// Used as the ACP `cwd`; agent paths under it are mapped back onto `working_dir` before
+    /// `fs/*` confinement, and prompt resource links are mapped into it.
+    pub agent_root: Option<PathBuf>,
+    /// Run `terminal/*` helpers in this session container (exec API) instead of on the host.
+    pub helper_exec: Option<crate::oci::OciExecTarget>,
     /// `clientInfo.name` sent in `initialize`.
     pub client_name: String,
     /// `clientInfo.version` sent in `initialize`.
@@ -93,6 +99,8 @@ impl AcpSessionConfig {
             resume_acp_session_id: None,
             helper_env,
             first_index: 0,
+            agent_root: None,
+            helper_exec: None,
             client_name: "soramuxd".to_owned(),
             client_version: env!("CARGO_PKG_VERSION").to_owned(),
         }
@@ -215,6 +223,7 @@ struct RawSessionUpdate {
 struct ClientState {
     session_id: String,
     working_dir: PathBuf,
+    agent_root: Option<PathBuf>,
     events: mpsc::UnboundedSender<AcpClientEvent>,
     next_index: AtomicU64,
     /// Bumped on every `session/cancel`; pending permission prompts resolve as cancelled.
@@ -260,6 +269,18 @@ fn kind_str(kind: PermissionOptionKind) -> String {
 }
 
 impl ClientState {
+    /// Maps an agent-visible path (under `agent_root`, e.g. `/workspace/src/x.rs`) onto the
+    /// host worktree; other paths are returned unchanged and confined as usual.
+    fn host_path(&self, requested: &Path) -> PathBuf {
+        match &self.agent_root {
+            Some(agent_root) => match requested.strip_prefix(agent_root) {
+                Ok(rel) => self.working_dir.join(rel),
+                Err(_) => requested.to_path_buf(),
+            },
+            None => requested.to_path_buf(),
+        }
+    }
+
     fn on_session_update(&self, notification: &RawSessionUpdate) {
         let kind = notification
             .update
@@ -342,7 +363,7 @@ impl ClientState {
     ) -> Result<(), agent_client_protocol::Error> {
         let result = read_text_file_confined(
             &self.working_dir,
-            &request.path,
+            &self.host_path(&request.path),
             request.line,
             request.limit,
         )
@@ -356,7 +377,8 @@ impl ClientState {
         request: WriteTextFileRequest,
         responder: Responder<WriteTextFileResponse>,
     ) -> Result<(), agent_client_protocol::Error> {
-        let result = write_text_file_confined(&self.working_dir, &request.path, request.content)
+        let path = self.host_path(&request.path);
+        let result = write_text_file_confined(&self.working_dir, &path, request.content)
             .await
             .map(|()| WriteTextFileResponse::new());
         respond_result(responder, result)
@@ -374,7 +396,7 @@ impl ClientState {
                 request.command,
                 request.args,
                 env,
-                request.cwd,
+                request.cwd.map(|cwd| self.host_path(&cwd)),
                 request.output_byte_limit,
             )
             .await
@@ -479,10 +501,15 @@ impl AcpSessionHandle {
         let state = Arc::new(ClientState {
             session_id: config.session_id.clone(),
             working_dir: config.working_dir.clone(),
+            agent_root: config.agent_root.clone(),
             events: events_tx.clone(),
             next_index: AtomicU64::new(config.first_index),
             cancel_gen: watch::Sender::new(0),
-            terminals: TerminalManager::new(config.working_dir.clone(), config.helper_env.clone()),
+            terminals: TerminalManager::new(
+                config.working_dir.clone(),
+                config.helper_env.clone(),
+                config.helper_exec.clone(),
+            ),
         });
 
         let (cx_tx, cx_rx) = oneshot::channel::<ConnectionTo<Agent>>();
@@ -633,7 +660,7 @@ impl AcpSessionHandle {
             )));
         }
         let load_session_supported = init.agent_capabilities.load_session;
-        let cwd = &config.working_dir;
+        let cwd = config.agent_root.as_ref().unwrap_or(&config.working_dir);
 
         let (acp_session_id, modes, resumed) = match &config.resume_acp_session_id {
             Some(id) if load_session_supported => {
@@ -739,7 +766,15 @@ impl AcpSessionHandle {
         for rel in &request.resource_paths {
             let root = self.state.working_dir.clone();
             let rel_path = PathBuf::from(rel);
-            let path = spawn_blocking(move || resolve_confined_path(&root, &rel_path)).await?;
+            let agent_root = self.state.agent_root.clone();
+            let path = spawn_blocking(move || {
+                let path = resolve_confined_path(&root, &rel_path)?;
+                Ok(match agent_root {
+                    Some(agent_root) => to_agent_path(&root, &agent_root, &path)?,
+                    None => path,
+                })
+            })
+            .await?;
             let name = path
                 .file_name()
                 .map_or_else(|| rel.clone(), |n| n.to_string_lossy().into_owned());
@@ -823,6 +858,28 @@ fn map_stop_reason(reason: StopReason) -> PromptStopReason {
 }
 
 /// `file://` URI for an absolute path (RFC 8089), percent-encoding reserved bytes.
+/// Maps a confined host path under `working_dir` to the agent's view under `agent_root`.
+fn to_agent_path(
+    working_dir: &Path,
+    agent_root: &Path,
+    host: &Path,
+) -> Result<PathBuf, RuntimeError> {
+    let root = std::fs::canonicalize(working_dir).map_err(|e| {
+        RuntimeError::io(
+            format!("canonicalize working dir `{}`", working_dir.display()),
+            e,
+        )
+    })?;
+    let rel = host
+        .strip_prefix(&root)
+        .or_else(|_| host.strip_prefix(working_dir))
+        .map_err(|_| RuntimeError::PathEscape {
+            root: root.clone(),
+            requested: host.to_path_buf(),
+        })?;
+    Ok(agent_root.join(rel))
+}
+
 fn file_uri(path: &Path) -> String {
     let raw = path.to_string_lossy().replace('\\', "/");
     let mut out = String::from("file://");

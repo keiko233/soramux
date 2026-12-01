@@ -69,6 +69,10 @@ pub enum RuntimeError {
     #[error("ACP agent requires authentication: {0}")]
     AcpAuthRequired(String),
 
+    /// The OCI engine (Podman / Docker via `bollard`) failed.
+    #[error("oci engine: {0}")]
+    Oci(String),
+
     /// The ACP connection is closed (agent exited or [`crate::acp::AcpSessionHandle::shutdown`]).
     #[error("ACP connection closed")]
     ConnectionClosed,

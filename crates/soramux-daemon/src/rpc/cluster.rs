@@ -44,13 +44,17 @@ impl ClusterRpc {
             .filter(|a| a.acp_available || a.pty_available)
             .map(|a| a.provider)
             .collect();
+        let available_runtimes = std::iter::once(RuntimeKind::RUNTIME_KIND_HOST)
+            .chain(self.ctx.available_oci_runtimes().await)
+            .map(Into::into)
+            .collect();
         Ok(ClusterInfoResponse {
             self_: MessageField::some(self.ctx.cluster.clone()),
             daemon_version: env!("CARGO_PKG_VERSION").to_owned(),
             latest_event_seq,
             active_sessions,
             detected_providers,
-            available_runtimes: vec![RuntimeKind::RUNTIME_KIND_HOST.into()],
+            available_runtimes,
             detected_agents,
             ..Default::default()
         })

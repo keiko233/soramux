@@ -37,6 +37,14 @@ use soramux_runtime::acp::{
     AcpSessionHandle, forward_stderr,
 };
 use soramux_runtime::host::HostProcess;
+use soramux_runtime::oci::{
+    CONTAINER_AGENT_SOCKET, CONTAINER_HOME, CONTAINER_WORKSPACE, LABEL_SESSION_ID, OciCacheMounts,
+    OciContainerSpec, OciDriver, OciEngine, OciExecTarget, OciMountSpec, OciProcess,
+    build_container_mounts, cache_env, container_config_dir,
+};
+use soramux_runtime::pty::PtyHandle;
+use soramux_transport::LocalEndpoint;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -47,11 +55,51 @@ use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal_status, status_of};
 use crate::context::{SharedCtx, call, call_infallible, now_ms, reply};
 use crate::error::{DaemonError, DaemonResult};
+use crate::rpc::agent_proxy::AgentProxy;
 
 /// Initial PTY size `(cols, rows)`.
 const DEFAULT_PTY_SIZE: (u16, u16) = (120, 40);
 /// Bounded wait for a PTY child to be killed during teardown.
 const PTY_KILL_TIMEOUT: Duration = Duration::from_secs(10);
+/// Host variables passed into containers (everything else is computed, never inherited).
+const CONTAINER_ENV_PASSTHROUGH: &[&str] = &["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE"];
+
+/// How a Podman/Docker session runs (prepared and validated by `SessionSupervisor`).
+#[derive(Debug, Clone)]
+pub struct ContainerLaunch {
+    /// Connected engine.
+    pub engine: OciEngine,
+    /// Image (present locally).
+    pub image: String,
+    /// `<repo_root>/.git` for worktree sessions.
+    pub common_git_dir: Option<PathBuf>,
+    /// Shared build caches.
+    pub caches: OciCacheMounts,
+}
+
+/// The agent process behind an ACP channel.
+#[derive(Debug)]
+enum AgentProcess {
+    Host(HostProcess),
+    Oci(OciProcess),
+}
+
+/// Container-side view of an ACP session.
+struct ContainerAcp {
+    agent_root: PathBuf,
+    helper_exec: Option<OciExecTarget>,
+}
+
+/// I/O and process of a freshly spawned ACP agent.
+struct AcpStart<W, R, E> {
+    stdin: W,
+    stdout: R,
+    stderr: Option<E>,
+    process: AgentProcess,
+    env: BTreeMap<String, String>,
+    resume: Option<String>,
+    container: Option<ContainerAcp>,
+}
 
 /// Messages accepted by [`SessionActor`].
 #[derive(Debug)]
@@ -164,6 +212,8 @@ pub struct SessionArgs {
     pub inject_orchestrator_prompt: bool,
     /// Initial ACP mode.
     pub mode_id: String,
+    /// Run in a Podman/Docker container instead of on the host.
+    pub container: Option<ContainerLaunch>,
 }
 
 /// The session actor.
@@ -179,7 +229,7 @@ enum Channel {
     Acp {
         handle: Arc<AcpSessionHandle>,
         prompts: mpsc::UnboundedSender<SendPromptRequest>,
-        process: Option<HostProcess>,
+        process: Option<AgentProcess>,
         _pump: JoinHandle<()>,
     },
     Pty {
@@ -206,6 +256,12 @@ pub struct SessionState {
     failure_reason: Option<String>,
     /// Next ACP transcript index (indices start at 1; `GetTranscript(after_index = 0)` reads all).
     next_index: u64,
+    /// Container plan (`None`: host session).
+    container: Option<ContainerLaunch>,
+    /// Driver of the current session container.
+    oci: Option<OciDriver>,
+    /// Per-session restricted proxy socket of the current container.
+    proxy: Option<AgentProxy>,
 }
 
 impl std::fmt::Debug for SessionState {
@@ -361,30 +417,39 @@ impl SessionState {
         self.ctx.publish(self.session.clone().into());
     }
 
-    fn agent_env(&self) -> BTreeMap<String, String> {
-        let provider = self
-            .profile
+    fn provider(&self) -> AgentProvider {
+        self.profile
             .provider
             .as_known()
-            .unwrap_or(AgentProvider::AGENT_PROVIDER_CUSTOM);
-        let extra_env: BTreeMap<String, String> = self
-            .profile
+            .unwrap_or(AgentProvider::AGENT_PROVIDER_CUSTOM)
+    }
+
+    fn extra_env(&self) -> BTreeMap<String, String> {
+        self.profile
             .extra_env
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let injected = InjectedSessionEnv {
-            socket_path: self.ctx.endpoint.display(),
+            .collect()
+    }
+
+    fn injected_env(&self, socket_path: String) -> InjectedSessionEnv {
+        InjectedSessionEnv {
+            socket_path,
             session_token: self.ctx.mint_token(
                 &self.session.session_id,
                 Some(self.session.project_id.as_str()),
             ),
             session_id: self.session.session_id.clone(),
             cluster_id: self.ctx.cluster.cluster_id.clone(),
-        };
+        }
+    }
+
+    fn agent_env(&self) -> BTreeMap<String, String> {
+        let extra_env = self.extra_env();
+        let injected = self.injected_env(self.ctx.endpoint.display());
         build_sanitized_env(
             &AccountEnvSpec {
-                provider,
+                provider: self.provider(),
                 isolated_config_dir: Path::new(&self.profile.isolated_config_dir),
                 extra_env: &extra_env,
                 soramux_env: Some(&injected),
@@ -394,9 +459,41 @@ impl SessionState {
         )
     }
 
+    /// Container environment: provider config points at the mounted profile, the soramux
+    /// socket is the per-session proxy, `PATH` comes from the image, and nothing else is
+    /// inherited from the host besides terminal/locale variables.
+    fn container_env(&self, launch: &ContainerLaunch) -> BTreeMap<String, String> {
+        let provider = self.provider();
+        let extra_env = self.extra_env();
+        let injected = self.injected_env(CONTAINER_AGENT_SOCKET.to_owned());
+        let mut env = build_sanitized_env(
+            &AccountEnvSpec {
+                provider,
+                isolated_config_dir: Path::new(container_config_dir(provider)),
+                extra_env: &extra_env,
+                soramux_env: Some(&injected),
+                is_macos: false,
+            },
+            |key| {
+                CONTAINER_ENV_PASSTHROUGH
+                    .contains(&key)
+                    .then(|| std::env::var(key).ok())
+                    .flatten()
+            },
+        );
+        env.insert("HOME".to_owned(), CONTAINER_HOME.to_owned());
+        env.extend(cache_env(&launch.caches));
+        env
+    }
+
     /// `soramux mcp` as an ACP stdio MCP server carrying the scoped session env.
     fn mcp_servers(&self, env: &BTreeMap<String, String>) -> Vec<McpServer> {
-        let Some(command) = &self.ctx.tunables.mcp_command else {
+        let command = if self.container.is_some() {
+            self.ctx.oci.mcp_command.as_ref().map(PathBuf::from)
+        } else {
+            self.ctx.tunables.mcp_command.clone()
+        };
+        let Some(command) = command else {
             return Vec::new();
         };
         let vars = [
@@ -409,7 +506,7 @@ impl SessionState {
         .filter_map(|k| env.get(k).map(|v| EnvVariable::new(k, v.clone())))
         .collect();
         vec![McpServer::Stdio(
-            McpServerStdio::new("soramux", command.clone())
+            McpServerStdio::new("soramux", command)
                 .args(vec!["mcp".to_owned()])
                 .env(vars),
         )]
@@ -421,6 +518,9 @@ impl SessionState {
         myself: &ActorRef<SessionMsg>,
         resume: Option<String>,
     ) -> DaemonResult<()> {
+        if let Some(launch) = self.container.clone() {
+            return self.start_container_channel(myself, &launch, resume).await;
+        }
         let env = self.agent_env();
         let transport = self.transport();
         let spec = SpawnSpec {
@@ -433,46 +533,192 @@ impl SessionState {
         let process = self.ctx.driver.spawn_agent(spec).await?;
         self.generation += 1;
         match process {
-            HostProcess::Acp(piped) => self.start_acp(myself, piped, env, resume).await?,
-            HostProcess::Pty(pty) => {
-                let (io, _join) = Actor::spawn_linked(
-                    None,
-                    PtyIoActor,
-                    PtyIoArgs {
-                        ctx: Arc::clone(&self.ctx),
-                        session_id: self.session.session_id.clone(),
-                        pty,
-                        parent: myself.clone(),
+            HostProcess::Acp(mut piped) => {
+                let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
+                    self.teardown_process(AgentProcess::Host(HostProcess::Acp(piped)))
+                        .await;
+                    return Err(DaemonError::Internal("agent stdio is not piped".to_owned()));
+                };
+                let stderr = piped.stderr.take();
+                self.start_acp(
+                    myself,
+                    AcpStart {
+                        stdin,
+                        stdout,
+                        stderr,
+                        process: AgentProcess::Host(HostProcess::Acp(piped)),
+                        env,
+                        resume,
+                        container: None,
                     },
-                    myself.get_cell(),
                 )
                 .await
-                .map_err(|e| DaemonError::Internal(format!("spawn PtyIoActor: {e}")))?;
-                self.channel = Channel::Pty { io };
-                self.set_status(SessionStatus::SESSION_STATUS_RUNNING).await;
             }
+            HostProcess::Pty(pty) => self.start_pty(myself, pty).await,
             HostProcess::Helper(p) => {
-                self.teardown_process(HostProcess::Helper(p)).await;
-                return Err(DaemonError::Internal(
+                self.teardown_process(AgentProcess::Host(HostProcess::Helper(p)))
+                    .await;
+                Err(DaemonError::Internal(
                     "driver returned a helper process for an agent".to_owned(),
-                ));
+                ))
             }
         }
+    }
+
+    /// Starts the agent in a fresh session container behind a fresh per-session proxy
+    /// (both are released on any failure).
+    async fn start_container_channel(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        launch: &ContainerLaunch,
+        resume: Option<String>,
+    ) -> DaemonResult<()> {
+        self.release_runtime().await;
+        let proxy = AgentProxy::spawn(&self.ctx, &self.session.session_id).await?;
+        let proxy_socket = proxy.path().to_path_buf();
+        self.proxy = Some(proxy);
+        let result = self
+            .spawn_in_container(myself, launch, proxy_socket, resume)
+            .await;
+        if result.is_err() {
+            self.release_runtime().await;
+        }
+        result
+    }
+
+    async fn spawn_in_container(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        launch: &ContainerLaunch,
+        proxy_socket: PathBuf,
+        resume: Option<String>,
+    ) -> DaemonResult<()> {
+        let profile_dir = PathBuf::from(&self.profile.isolated_config_dir);
+        tokio::fs::create_dir_all(&profile_dir)
+            .await
+            .map_err(|e| DaemonError::Internal(format!("create profile dir: {e}")))?;
+        let mounts = build_container_mounts(&OciMountSpec {
+            provider: self.provider(),
+            worktree_path: self.working_dir(),
+            common_git_dir: launch.common_git_dir.clone(),
+            profile_dir,
+            proxy_socket,
+            caches: launch.caches.clone(),
+            admin_socket: match &self.ctx.endpoint {
+                LocalEndpoint::Unix(path) => Some(path.clone()),
+                LocalEndpoint::NamedPipe(_) => None,
+            },
+            host_home: directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf()),
+        })?;
+        let mut spec = OciContainerSpec::new(
+            launch.image.clone(),
+            format!(
+                "soramux-{}-{}",
+                self.session.session_id,
+                self.generation + 1
+            ),
+            mounts,
+        );
+        spec.labels
+            .insert(LABEL_SESSION_ID.to_owned(), self.session.session_id.clone());
+        spec.network_mode.clone_from(&self.ctx.oci.network_mode);
+        let driver = OciDriver::new(launch.engine.clone(), spec);
+        let env = self.container_env(launch);
+        let process = driver
+            .spawn_agent(SpawnSpec {
+                argv: self.argv.clone(),
+                cwd: self.working_dir(),
+                env: env.clone(),
+                transport: self.transport(),
+                pty_size: DEFAULT_PTY_SIZE,
+            })
+            .await;
+        // Even a failed spawn may have created the container: keep the driver for cleanup.
+        self.oci = Some(driver.clone());
+        let process = process?;
+        self.generation += 1;
+        tracing::info!(
+            session_id = %self.session.session_id,
+            engine = driver.engine().kind().as_str(),
+            container = driver.container().map_or_default(|c| c.id().to_owned()),
+            "agent container started"
+        );
+        match process {
+            OciProcess::Acp(mut piped) => {
+                let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
+                    return Err(DaemonError::Internal(
+                        "container stdio is not attached".to_owned(),
+                    ));
+                };
+                let stderr = piped.stderr.take();
+                self.start_acp(
+                    myself,
+                    AcpStart {
+                        stdin,
+                        stdout,
+                        stderr,
+                        process: AgentProcess::Oci(OciProcess::Acp(piped)),
+                        env,
+                        resume,
+                        container: Some(ContainerAcp {
+                            agent_root: PathBuf::from(CONTAINER_WORKSPACE),
+                            helper_exec: driver.exec_target(),
+                        }),
+                    },
+                )
+                .await
+            }
+            OciProcess::Pty(pty) => self.start_pty(myself, pty).await,
+            OciProcess::Helper(_) => Err(DaemonError::Internal(
+                "driver returned a helper process for an agent".to_owned(),
+            )),
+        }
+    }
+
+    async fn start_pty(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        pty: PtyHandle,
+    ) -> DaemonResult<()> {
+        let (io, _join) = Actor::spawn_linked(
+            None,
+            PtyIoActor,
+            PtyIoArgs {
+                ctx: Arc::clone(&self.ctx),
+                session_id: self.session.session_id.clone(),
+                pty,
+                parent: myself.clone(),
+            },
+            myself.get_cell(),
+        )
+        .await
+        .map_err(|e| DaemonError::Internal(format!("spawn PtyIoActor: {e}")))?;
+        self.channel = Channel::Pty { io };
+        self.set_status(SessionStatus::SESSION_STATUS_RUNNING).await;
         Ok(())
     }
 
     /// Opens the ACP channel over a freshly spawned agent (`initialize` → `session/new|load`).
-    async fn start_acp(
+    async fn start_acp<W, R, E>(
         &mut self,
         myself: &ActorRef<SessionMsg>,
-        mut piped: soramux_runtime::host::PipedProcess,
-        env: BTreeMap<String, String>,
-        resume: Option<String>,
-    ) -> DaemonResult<()> {
-        let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
-            return Err(DaemonError::Internal("agent stdio is not piped".to_owned()));
-        };
-        if let Some(stderr) = piped.stderr.take() {
+        start: AcpStart<W, R, E>,
+    ) -> DaemonResult<()>
+    where
+        W: AsyncWrite + Send + Unpin + 'static,
+        R: AsyncRead + Send + Unpin + 'static,
+        E: AsyncRead + Send + Unpin + 'static,
+    {
+        let AcpStart {
+            stdin,
+            stdout,
+            stderr,
+            process,
+            env,
+            resume,
+            container,
+        } = start;
+        if let Some(stderr) = stderr {
             drop(forward_stderr(stderr, self.session.session_id.clone()));
         }
         let mut config = AcpSessionConfig::new(
@@ -483,6 +729,10 @@ impl SessionState {
         config.first_index = self.next_index;
         config.resume_acp_session_id = resume;
         config.mcp_servers = self.mcp_servers(&env);
+        if let Some(container) = container {
+            config.agent_root = Some(container.agent_root);
+            config.helper_exec = container.helper_exec;
+        }
         env!("CARGO_PKG_VERSION").clone_into(&mut config.client_version);
         let connected = tokio::time::timeout(
             self.ctx.tunables.agent_start_timeout,
@@ -492,7 +742,7 @@ impl SessionState {
         let (handle, info, events) = match connected {
             Ok(Ok(connected)) => connected,
             Ok(Err(error)) => {
-                self.teardown_process(HostProcess::Acp(piped)).await;
+                self.teardown_process(process).await;
                 return Err(match error {
                     RuntimeError::AcpAuthRequired(msg) => DaemonError::precondition(format!(
                         "the agent requires a login for profile `{}` ({msg}); authenticate in that profile's config dir first",
@@ -502,7 +752,7 @@ impl SessionState {
                 });
             }
             Err(_) => {
-                self.teardown_process(HostProcess::Acp(piped)).await;
+                self.teardown_process(process).await;
                 return Err(DaemonError::unavailable(format!(
                     "ACP handshake did not complete within {:?}",
                     self.ctx.tunables.agent_start_timeout
@@ -524,7 +774,7 @@ impl SessionState {
         self.channel = Channel::Acp {
             handle: Arc::clone(&handle),
             prompts,
-            process: Some(HostProcess::Acp(piped)),
+            process: Some(process),
             _pump: pump,
         };
         if !self.mode_id.is_empty() && self.mode_id != self.session.current_mode_id {
@@ -535,9 +785,29 @@ impl SessionState {
         Ok(())
     }
 
-    async fn teardown_process(&self, process: HostProcess) {
-        if let Err(error) = self.ctx.driver.teardown(process).await {
+    async fn teardown_process(&self, process: AgentProcess) {
+        let result = match process {
+            AgentProcess::Host(process) => self.ctx.driver.teardown(process).await,
+            AgentProcess::Oci(process) => match &self.oci {
+                Some(driver) => driver.teardown(process).await,
+                None => Ok(()),
+            },
+        };
+        if let Err(error) = result {
             tracing::warn!(session_id = %self.session.session_id, %error, "agent teardown failed");
+        }
+    }
+
+    /// Removes the session container (idempotent) and the per-session proxy socket.
+    async fn release_runtime(&mut self) {
+        if let Some(driver) = self.oci.take()
+            && let Some(container) = driver.container()
+            && let Err(error) = container.remove().await
+        {
+            tracing::warn!(session_id = %self.session.session_id, container = container.id(), %error, "container removal failed");
+        }
+        if let Some(proxy) = self.proxy.take() {
+            proxy.shutdown().await;
         }
     }
 
@@ -579,6 +849,7 @@ impl SessionState {
                 io.stop(None);
             }
         }
+        self.release_runtime().await;
     }
 
     /// Drops pending permission prompts (the agent receives `cancelled`) and records the asks
@@ -897,6 +1168,9 @@ impl Actor for SessionActor {
             stopping: false,
             failure_reason: None,
             next_index: 1,
+            container: args.container,
+            oci: None,
+            proxy: None,
         }))
     }
 
@@ -909,6 +1183,7 @@ impl Actor for SessionActor {
         if !matches!(state.channel, Channel::None) {
             state.teardown_channel().await;
         }
+        state.release_runtime().await;
         Ok(())
     }
 
@@ -1114,6 +1389,7 @@ impl Actor for SessionActor {
                 if !state.stopping {
                     state.stopping = true;
                     state.channel = Channel::None;
+                    state.release_runtime().await;
                     if exit_code == 0 {
                         state
                             .set_status(SessionStatus::SESSION_STATUS_STOPPED)

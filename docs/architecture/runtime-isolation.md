@@ -122,11 +122,51 @@ Mount rules:
 - Optionally mount shared `sccache` and `PNPM_STORE_DIR` caches read-write, but never mount a profile or credential directory as a shared cache.
 - Use a per-session network namespace where the provider does not require host networking.
 
+Implementation (`soramux_runtime::oci`, Phase 2):
+
+- **Engine discovery** prefers rootless Podman — `$XDG_RUNTIME_DIR/podman/podman.sock`, then
+  `/run/user/<uid>/podman/podman.sock` — and falls back to Docker: `DOCKER_HOST` (only `unix://` /
+  `npipe://`; network schemes are ignored), `/var/run/docker.sock`, `\\.\pipe\docker_engine`.
+  `bollard` is built with only its `pipe` feature (no TCP/TLS/SSH, no `chrono`).
+  `ClusterInfoResponse.available_runtimes` lists `RUNTIME_KIND_PODMAN` / `_DOCKER` when the
+  engine answers a bounded probe.
+- **Mount plan** (`build_container_mounts`, pure and unit-tested): worktree → `/workspace`;
+  `<repo_root>/.git` → same path (linked-worktree sessions only); profile dir → the provider's
+  config path (`/home/agent/.claude`, `.codex`, `.config/opencode`, `.gemini`, `.cursor`, or
+  `.config/soramux-profile` for custom agents); per-session proxy → `/run/soramux/agent.sock`;
+  optional `sccache` → `/cache/sccache` and `PNPM_STORE_DIR` → `/cache/pnpm-store`. The plan is
+  rejected if any host path is relative or contains `..`, is or contains the admin socket (or is
+  named `soramux.sock`), is or contains `$HOME`, lies in a host credential path (`~/.claude`,
+  `~/.codex`, `~/.gemini`, `~/.config`, `~/.ssh`, …), if the "git dir" contains the worktree,
+  or if a cache overlaps the profile.
+- **Container**: `argv` is authoritative (entrypoint = `argv[0]`), the engine's init reaps
+  zombies, `no-new-privileges`, `cap_drop: ALL`, and the agent runs as the daemon's `uid:gid`
+  (`userns=keep-id` on Podman) so the proxy's `SO_PEERCRED` check and file ownership match.
+  The environment is computed: provider config vars point at the container paths, `HOME` is
+  `/home/agent`, `SORAMUX_SOCKET=/run/soramux/agent.sock`, `PATH` comes from the image, and
+  only `TERM`/`COLORTERM`/`LANG`/`LC_*` are taken from the host. Images are never pulled; a
+  missing image fails session creation with `failed_precondition`. Defaults come from
+  `SORAMUX_OCI_IMAGE`, `SORAMUX_OCI_ENGINE`, `SORAMUX_OCI_NETWORK`, `SORAMUX_OCI_MCP_COMMAND`
+  (the `soramux` binary inside the image), `SCCACHE_DIR` and `PNPM_STORE_DIR`.
+- **Transports**: ACP uses the container's attached stdio (demultiplexed); the ACP `cwd` is
+  `/workspace`, and `fs/*` paths under it are mapped back onto the host worktree before
+  confinement. ACP `terminal/*` runs through the exec API in the same container (the exec API
+  cannot signal a helper, so `terminal/kill` detaches and the helper ends with the container
+  at the latest). PTY sessions attach the container TTY behind the regular `PtyHandle`
+  (resize = engine TTY resize; kill = force-remove).
+- **Teardown** stops (grace period) and force-removes the container; it is idempotent and
+  cancel-safe, runs on stop, failure, agent exit and daemon shutdown, and also shuts down the
+  session's proxy socket. Containers carry `io.soramux.managed=true` and
+  `io.soramux.session-id=<id>` labels.
+
 ## Container → Daemon Socket
 
 Containerized agents never receive the host admin socket. When `OciDriver` runs an agent container on a host daemon, it bind-mounts a per-session restricted UDS proxy at `/run/soramux/agent.sock`. The injected `soramux` CLI inside the container uses this socket plus a short-lived `SORAMUX_SESSION_TOKEN` scoped to `(cluster_id, session_id)`.
 
-The proxy permits only `CoordinationService` and read-only/project-scoped worktree tools. It rejects admin RPCs, account management, peer mutation, and cross-session access. The token is HMAC-SHA256 signed, expires quickly, and is rotated on session restart. The proxy must validate the token, enforce the session scope, and forward over the inherited connection without exposing the host socket path.
+The proxy listens at `<data_dir>/run/<session_id>.sock` (`0600`, `SO_PEERCRED`-checked) and is
+created fresh (with a fresh token) on every agent (re)start. Unlike the admin socket it has no
+operator mode: a request without a bearer token is `unauthenticated`, a token for another
+session is `permission_denied`, and `/ws/*` is closed. The proxy permits only `CoordinationService` and read-only/project-scoped worktree tools. It rejects admin RPCs, account management, peer mutation, and cross-session access. The token is HMAC-SHA256 signed, expires quickly, and is rotated on session restart. The proxy must validate the token, enforce the session scope, and forward over the inherited connection without exposing the host socket path.
 
 ```mermaid
 flowchart LR

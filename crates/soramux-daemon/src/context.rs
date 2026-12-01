@@ -15,7 +15,9 @@ use ractor::{ActorRef, Message, RpcReplyPort};
 use soramux_core::auth::SessionTokenClaims;
 use soramux_core::proto::__buffa::oneof::daemon_event::Payload;
 use soramux_core::proto::ClusterRef;
+use soramux_core::proto::RuntimeKind;
 use soramux_runtime::host::HostDriver;
+use soramux_runtime::oci::{OciConfig, OciDriver, OciEngine, OciEngineKind};
 use soramux_storage::{HotStore, SqliteStore};
 use soramux_transport::{LocalEndpoint, SessionTokenAuthority, WebToken};
 use tokio_util::sync::CancellationToken;
@@ -48,6 +50,25 @@ pub struct Tunables {
     pub shutdown_grace: Duration,
 }
 
+/// Container runtime (`OciDriver`) settings (docs/architecture/runtime-isolation.md).
+#[derive(Debug, Clone, Default)]
+pub struct OciSettings {
+    /// Image for Podman/Docker sessions that do not set `container_image`. The image must
+    /// already be present on the engine (soramuxd never pulls).
+    pub default_image: Option<String>,
+    /// Engine selection (explicit socket, or rootless-Podman-first discovery).
+    pub engine: OciConfig,
+    /// Shared `sccache` dir, mounted for projects with `share_rust_build_cache`.
+    pub sccache_dir: Option<PathBuf>,
+    /// Shared pnpm store, mounted into every container session when it exists.
+    pub pnpm_store_dir: Option<PathBuf>,
+    /// `soramux` command *inside the image* injected as the ACP `soramux mcp` server
+    /// (`None`: no MCP server for container sessions).
+    pub mcp_command: Option<String>,
+    /// Container network mode (`None`: engine default).
+    pub network_mode: Option<String>,
+}
+
 /// Immutable, shared daemon context.
 pub struct Ctx {
     /// Registry namespace unique to this daemon instance.
@@ -69,6 +90,8 @@ pub struct Ctx {
     pub web_token: Option<WebToken>,
     /// Phase 1 runtime driver.
     pub driver: HostDriver,
+    /// Container runtime settings.
+    pub oci: OciSettings,
     /// Cancelled when shutdown begins: ends `WatchEvents` streams, `/ws/pty` sockets and
     /// blocking `AskHuman` waits so the listener can drain.
     pub shutdown: CancellationToken,
@@ -218,6 +241,56 @@ impl Ctx {
     #[must_use]
     pub fn is_web_token(&self, token: &str) -> bool {
         self.web_token.as_ref().is_some_and(|t| t.verify(token))
+    }
+
+    /// Connects to the engine serving `kind` (`RUNTIME_KIND_PODMAN` / `_DOCKER`).
+    ///
+    /// # Errors
+    /// `failed_precondition` if `kind` is not an OCI runtime or no such engine is reachable.
+    pub async fn oci_engine(&self, kind: RuntimeKind) -> DaemonResult<OciEngine> {
+        let Some(engine_kind) = OciEngineKind::from_runtime_kind(kind) else {
+            return Err(DaemonError::precondition(format!(
+                "{kind:?} is not a container runtime"
+            )));
+        };
+        let engine = if self.oci.engine.socket.is_some() {
+            OciDriver::detect(&self.oci.engine).await
+        } else {
+            match engine_kind {
+                OciEngineKind::Podman => OciDriver::detect_podman().await,
+                OciEngineKind::Docker => OciDriver::detect_docker().await,
+            }
+        };
+        match engine {
+            Some(engine) if engine.kind() == engine_kind => Ok(engine),
+            Some(engine) => Err(DaemonError::precondition(format!(
+                "the configured OCI socket `{}` is served by {}, not {}",
+                engine.address(),
+                engine.kind().as_str(),
+                engine_kind.as_str()
+            ))),
+            None => Err(DaemonError::precondition(format!(
+                "runtime {kind:?} is not available: no reachable {} socket",
+                engine_kind.as_str()
+            ))),
+        }
+    }
+
+    /// Container runtimes whose engine answers right now (bounded probe).
+    pub async fn available_oci_runtimes(&self) -> Vec<RuntimeKind> {
+        const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+        let probe = |kind| async move {
+            tokio::time::timeout(PROBE_TIMEOUT, self.oci_engine(kind))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .map(|_| kind)
+        };
+        let (podman, docker) = tokio::join!(
+            probe(RuntimeKind::RUNTIME_KIND_PODMAN),
+            probe(RuntimeKind::RUNTIME_KIND_DOCKER)
+        );
+        podman.into_iter().chain(docker).collect()
     }
 
     /// Whether `cluster_id` (header / query value) addresses this daemon.

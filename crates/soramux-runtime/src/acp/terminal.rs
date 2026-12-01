@@ -1,5 +1,6 @@
-//! ACP `terminal/*` backed by [`HostDriver::exec_helper`]: same sanitized env, cwd confined
-//! to the session worktree, output kept in a bounded ring (docs/SPEC.md §6.5).
+//! ACP `terminal/*` backed by [`HostDriver::exec_helper`] — or, for container sessions, the
+//! session container's exec API ([`OciExecTarget`]): same sanitized env, cwd confined to the
+//! session worktree, output kept in a bounded ring (docs/SPEC.md §6.5).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -16,6 +17,7 @@ use soramux_core::runtime::{RuntimeDriver as _, SpawnSpec};
 use crate::RuntimeError;
 use crate::fs_sandbox::{resolve_confined_path, spawn_blocking};
 use crate::host::{HostDriver, HostProcess};
+use crate::oci::{OciExecProcess, OciExecTarget};
 
 /// Default (and maximum) retained output per terminal: 1 MiB.
 pub const TERMINAL_OUTPUT_LIMIT: usize = 1024 * 1024;
@@ -72,6 +74,7 @@ struct Terminal {
 #[derive(Debug)]
 pub(crate) struct TerminalManager {
     driver: HostDriver,
+    container: Option<OciExecTarget>,
     working_dir: PathBuf,
     env: BTreeMap<String, String>,
     next_id: AtomicU64,
@@ -83,9 +86,14 @@ fn unknown(id: &str) -> RuntimeError {
 }
 
 impl TerminalManager {
-    pub(crate) fn new(working_dir: PathBuf, env: BTreeMap<String, String>) -> Self {
+    pub(crate) fn new(
+        working_dir: PathBuf,
+        env: BTreeMap<String, String>,
+        container: Option<OciExecTarget>,
+    ) -> Self {
         Self {
             driver: HostDriver::new(),
+            container,
             working_dir,
             env,
             next_id: AtomicU64::new(1),
@@ -130,12 +138,16 @@ impl TerminalManager {
             transport: AgentTransport::AGENT_TRANSPORT_ACP,
             pty_size: (0, 0),
         };
-        let HostProcess::Helper(mut proc) = self.driver.exec_helper(spec).await? else {
-            return Err(RuntimeError::InvalidSpec(
-                "exec_helper returned a non-helper process".to_owned(),
-            ));
+        let child = if let Some(target) = &self.container {
+            Helper::Container(target.exec(&spec).await?)
+        } else {
+            let HostProcess::Helper(proc) = self.driver.exec_helper(spec).await? else {
+                return Err(RuntimeError::InvalidSpec(
+                    "exec_helper returned a non-helper process".to_owned(),
+                ));
+            };
+            Helper::Host(proc)
         };
-        drop(proc.stdin.take());
 
         let limit = output_byte_limit
             .and_then(|l| usize::try_from(l).ok())
@@ -146,46 +158,11 @@ impl TerminalManager {
             truncated: false,
         }));
         let (exit_tx, exit_rx) = watch::channel(None);
-        let (kill_tx, mut kill_rx) = watch::channel(false);
-
-        let pumps = [
-            proc.stdout
-                .take()
-                .map(|r| tokio::spawn(pump(r, Arc::clone(&output)))),
-            proc.stderr
-                .take()
-                .map(|r| tokio::spawn(pump(r, Arc::clone(&output)))),
-        ];
-        let mut child = proc.child;
-        tokio::spawn(async move {
-            let status = tokio::select! {
-                status = child.wait() => status,
-                // Fires on an explicit kill, or when the terminal entry is dropped.
-                _ = async { kill_rx.wait_for(|k| *k).await.is_ok() } => {
-                    if let Err(e) = child.start_kill() {
-                        tracing::debug!(error = %e, "terminal kill: process already gone");
-                    }
-                    child.wait().await
-                }
-            };
-            for pump in pumps.into_iter().flatten() {
-                if tokio::time::timeout(DRAIN_GRACE, pump).await.is_err() {
-                    tracing::debug!("terminal output still open after exit (background child?)");
-                }
-            }
-            let info = match status {
-                Ok(status) => exit_info(status),
-                Err(e) => {
-                    tracing::warn!(error = %e, "terminal wait failed");
-                    ExitInfo {
-                        exit_code: None,
-                        signal: None,
-                    }
-                }
-            };
-            // Receivers may all be gone after release; nothing left to notify then.
-            let _ = exit_tx.send(Some(info));
-        });
+        let (kill_tx, kill_rx) = watch::channel(false);
+        match child {
+            Helper::Host(proc) => spawn_host_waiter(proc, &output, exit_tx, kill_rx),
+            Helper::Container(proc) => spawn_container_waiter(proc, &output, exit_tx, kill_rx),
+        }
 
         let id = format!("term-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
         let terminal = Arc::new(Terminal {
@@ -260,6 +237,106 @@ impl TerminalManager {
     }
 }
 
+enum Helper {
+    Host(crate::host::PipedProcess),
+    Container(OciExecProcess),
+}
+
+async fn drain(pumps: [Option<tokio::task::JoinHandle<()>>; 2]) {
+    for pump in pumps.into_iter().flatten() {
+        if tokio::time::timeout(DRAIN_GRACE, pump).await.is_err() {
+            tracing::debug!("terminal output still open after exit (background child?)");
+        }
+    }
+}
+
+fn spawn_host_waiter(
+    mut proc: crate::host::PipedProcess,
+    output: &Arc<Mutex<OutputRing>>,
+    exit_tx: watch::Sender<Option<ExitInfo>>,
+    mut kill_rx: watch::Receiver<bool>,
+) {
+    drop(proc.stdin.take());
+    let pumps = [
+        proc.stdout
+            .take()
+            .map(|r| tokio::spawn(pump(r, Arc::clone(output)))),
+        proc.stderr
+            .take()
+            .map(|r| tokio::spawn(pump(r, Arc::clone(output)))),
+    ];
+    let mut child = proc.child;
+    tokio::spawn(async move {
+        let status = tokio::select! {
+            status = child.wait() => status,
+            // Fires on an explicit kill, or when the terminal entry is dropped.
+            _ = async { kill_rx.wait_for(|k| *k).await.is_ok() } => {
+                if let Err(e) = child.start_kill() {
+                    tracing::debug!(error = %e, "terminal kill: process already gone");
+                }
+                child.wait().await
+            }
+        };
+        drain(pumps).await;
+        let info = match status {
+            Ok(status) => exit_info(status),
+            Err(e) => {
+                tracing::warn!(error = %e, "terminal wait failed");
+                ExitInfo {
+                    exit_code: None,
+                    signal: None,
+                }
+            }
+        };
+        // Receivers may all be gone after release; nothing left to notify then.
+        let _ = exit_tx.send(Some(info));
+    });
+}
+
+/// Container helpers cannot be signalled through the exec API: a kill detaches from the
+/// helper (reported as `SIGKILL`); the process ends at the latest with the session container.
+fn spawn_container_waiter(
+    mut proc: OciExecProcess,
+    output: &Arc<Mutex<OutputRing>>,
+    exit_tx: watch::Sender<Option<ExitInfo>>,
+    mut kill_rx: watch::Receiver<bool>,
+) {
+    drop(proc.stdin.take());
+    let pumps = [
+        proc.stdout
+            .take()
+            .map(|r| tokio::spawn(pump(r, Arc::clone(output)))),
+        proc.stderr
+            .take()
+            .map(|r| tokio::spawn(pump(r, Arc::clone(output)))),
+    ];
+    tokio::spawn(async move {
+        let info = tokio::select! {
+            code = proc.wait() => {
+                drain(pumps).await;
+                match code {
+                    Ok(code) => ExitInfo {
+                        exit_code: u32::try_from(code).ok(),
+                        signal: None,
+                    },
+                    Err(e) => {
+                        tracing::warn!(error = %e, "container terminal wait failed");
+                        ExitInfo { exit_code: None, signal: None }
+                    }
+                }
+            }
+            _ = async { kill_rx.wait_for(|k| *k).await.is_ok() } => {
+                proc.detach();
+                for pump in pumps.into_iter().flatten() {
+                    pump.abort();
+                }
+                ExitInfo { exit_code: None, signal: Some("SIGKILL".to_owned()) }
+            }
+        };
+        let _ = exit_tx.send(Some(info));
+    });
+}
+
 async fn pump(mut reader: impl AsyncRead + Unpin, ring: Arc<Mutex<OutputRing>>) {
     let mut buf = [0u8; 8192];
     loop {
@@ -331,7 +408,7 @@ mod tests {
         std::fs::create_dir(tmp.path().join("sub")).unwrap();
         let mut env = BTreeMap::new();
         env.insert("PATH".to_owned(), "/usr/bin:/bin".to_owned());
-        let mgr = TerminalManager::new(tmp.path().to_path_buf(), env);
+        let mgr = TerminalManager::new(tmp.path().to_path_buf(), env, None);
 
         let id = mgr
             .create(

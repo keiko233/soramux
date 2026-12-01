@@ -89,7 +89,9 @@ fn runtime_to_connect(err: &RuntimeError) -> ConnectError {
             ConnectError::invalid_argument(msg)
         }
         RuntimeError::NotFound(_) => ConnectError::not_found(msg),
-        RuntimeError::ConnectionClosed | RuntimeError::Timeout(_) => ConnectError::unavailable(msg),
+        RuntimeError::ConnectionClosed | RuntimeError::Timeout(_) | RuntimeError::Oci(_) => {
+            ConnectError::unavailable(msg)
+        }
         RuntimeError::Io { .. } | RuntimeError::Pty(_) => {
             tracing::error!(error = %err, "runtime failure");
             ConnectError::internal(msg)

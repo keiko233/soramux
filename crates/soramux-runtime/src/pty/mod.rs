@@ -44,9 +44,23 @@ impl PtyBackend for NativePtyBackend {
 }
 
 /// A process attached to a pseudo-terminal. Dropping the handle kills the process.
+///
+/// Backed either by a native PTY ([`PtyHandle::spawn`]) or by a container TTY created by
+/// [`crate::oci::OciDriver`]; callers (e.g. the PTY I/O actor) cannot tell the difference.
 #[derive(Debug)]
 pub struct PtyHandle {
-    inner: imp::PtyInner,
+    inner: Inner,
+}
+
+#[derive(Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one handle per PTY session; the native variant is the common case (the lint \
+              only fires for some targets)"
+)]
+enum Inner {
+    Native(imp::PtyInner),
+    Container(Box<crate::oci::OciTty>),
 }
 
 impl PtyHandle {
@@ -65,13 +79,25 @@ impl PtyHandle {
         };
         validate_size(size)?;
         let inner = imp::PtyInner::spawn(program, args, spec, size)?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: Inner::Native(inner),
+        })
     }
 
-    /// OS process id, if still known.
+    /// Wraps an attached container TTY.
+    pub(crate) fn from_container(tty: crate::oci::OciTty) -> Self {
+        Self {
+            inner: Inner::Container(Box::new(tty)),
+        }
+    }
+
+    /// OS process id, if still known (`None` for container TTYs).
     #[must_use]
     pub fn pid(&self) -> Option<u32> {
-        self.inner.pid()
+        match &self.inner {
+            Inner::Native(p) => p.pid(),
+            Inner::Container(_) => None,
+        }
     }
 
     /// Reads terminal output into `buf`. Returns `0` at end of stream (the child exited and
@@ -80,7 +106,10 @@ impl PtyHandle {
     /// # Errors
     /// [`RuntimeError::Io`] on read failure.
     pub async fn read(&mut self, buf: &mut [u8]) -> Result<usize, RuntimeError> {
-        self.inner.read(buf).await
+        match &mut self.inner {
+            Inner::Native(p) => p.read(buf).await,
+            Inner::Container(c) => c.read(buf).await,
+        }
     }
 
     /// Writes all of `bytes` to the terminal input.
@@ -88,7 +117,10 @@ impl PtyHandle {
     /// # Errors
     /// [`RuntimeError::Io`] on write failure.
     pub async fn write(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
-        self.inner.write(bytes).await
+        match &mut self.inner {
+            Inner::Native(p) => p.write(bytes).await,
+            Inner::Container(c) => c.write(bytes).await,
+        }
     }
 
     /// Resizes the terminal.
@@ -97,7 +129,10 @@ impl PtyHandle {
     /// [`RuntimeError::InvalidSpec`] for a zero dimension, [`RuntimeError::Pty`] on failure.
     pub fn resize(&self, size: PtySize) -> Result<(), RuntimeError> {
         validate_size(size)?;
-        self.inner.resize(size)
+        match &self.inner {
+            Inner::Native(p) => p.resize(size),
+            Inner::Container(c) => c.resize(size),
+        }
     }
 
     /// Returns the exit code if the process has exited (`-1` if killed by a signal).
@@ -105,7 +140,10 @@ impl PtyHandle {
     /// # Errors
     /// [`RuntimeError::Io`] if the status cannot be queried.
     pub fn try_wait(&mut self) -> Result<Option<i32>, RuntimeError> {
-        self.inner.try_wait()
+        match &mut self.inner {
+            Inner::Native(p) => p.try_wait(),
+            Inner::Container(c) => Ok(c.try_wait()),
+        }
     }
 
     /// Waits for the process to exit and returns its exit code (`-1` if killed by a signal).
@@ -113,15 +151,22 @@ impl PtyHandle {
     /// # Errors
     /// [`RuntimeError::Io`] if waiting fails.
     pub async fn wait(&mut self) -> Result<i32, RuntimeError> {
-        self.inner.wait().await
+        match &mut self.inner {
+            Inner::Native(p) => p.wait().await,
+            Inner::Container(c) => Ok(c.wait().await),
+        }
     }
 
-    /// Kills the process (no-op if it already exited) and reaps it.
+    /// Kills the process (no-op if it already exited) and reaps it. For a container TTY the
+    /// container is stopped and force-removed.
     ///
     /// # Errors
     /// [`RuntimeError::Io`] if the kill signal cannot be delivered.
     pub async fn kill(&mut self) -> Result<(), RuntimeError> {
-        self.inner.kill().await
+        match &mut self.inner {
+            Inner::Native(p) => p.kill().await,
+            Inner::Container(c) => c.kill().await,
+        }
     }
 }
 

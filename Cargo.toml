@@ -50,6 +50,9 @@ ractor = "0.16.6"
 agent-client-protocol = "5.6.1"
 pty-process = { version = "0.5.4", features = ["async"] }
 conpty = "0.7.0"
+# Podman/Docker Engine API (OciDriver). Local UDS / Named Pipe only (`pipe`): no TCP/TLS
+# transports, and never the `chrono` feature (docs/SPEC.md §4.2; enforced by `cargo xtask ledger`).
+bollard = { version = "0.22.0", default-features = false, features = ["pipe"] }
 
 # Storage
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
