@@ -11,19 +11,7 @@ import "./styles.css";
 
 const router = createRouter({ routeTree });
 
-const eventStream = new EventStreamManager(transport);
-// Scaffold behaviour: coarse invalidation. Phase 2 patches the affected
-// connect-query caches per event type instead. ACP transcript chunks are
-// high-frequency and are appended by the transcript view, never refetched.
-eventStream.subscribe((event) => {
-  if (event.payload.case === "acpUpdate") {
-    return;
-  }
-  void queryClient.invalidateQueries();
-});
-eventStream.onResync(() => {
-  void queryClient.invalidateQueries();
-});
+const eventStream = new EventStreamManager(transport, queryClient);
 eventStream.start();
 
 const rootElement = document.getElementById("root");

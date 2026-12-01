@@ -35,10 +35,14 @@ function toCssValue(type, value) {
 
 function cssVarName(path) {
   const [group, ...rest] = path;
+  const kebab = (part) => part.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
   if (group === "font") {
-    return `--font-${rest.filter((part) => part !== "family").join("-")}`;
+    return `--font-${rest
+      .filter((part) => part !== "family")
+      .map(kebab)
+      .join("-")}`;
   }
-  return `--${group}-${rest.join("-")}`;
+  return `--${group}-${rest.map(kebab).join("-")}`;
 }
 
 StyleDictionary.registerFormat({
