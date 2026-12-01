@@ -171,8 +171,8 @@ platform-gated: `detect()` returns `None` off macOS, and on macOS probes
   admin socket, `soramux.sock`, or host credential directory such as `~/.claude`, `~/.codex`,
   `~/.gemini`, or `~/.ssh`.
 - **Run argv** (pure and unit-tested): `container run --rm --name <name> --volume
-  <host>:<container> --workdir /workspace --env K=V <image> <argv…>`. PTY adds `--tty
-  --interactive`.
+<host>:<container> --workdir /workspace --env K=V <image> <argv…>`. PTY adds `--tty
+--interactive`.
 - **Transports**: ACP attaches the CLI's piped stdio; PTY runs the CLI under a native host PTY.
   Helper commands use `container exec --workdir <mapped cwd> --env K=V <name> <argv…>`;
   ACP `terminal/*` therefore stays inside the microVM.
@@ -270,4 +270,4 @@ flowchart LR
 - **Proposed:** The Phase 1 PTY backend choice between `pty-process`/`conpty` and `portable-pty-psmux` should be recorded in an ADR.
 - **Proposed:** The `exec_helper` allowlist and output/time limits are not specified.
 - **Resolved:** Apple Container and WSL availability probes are platform-gated (`container
-  --version`, `wsl.exe --status`, both bounded) and map to `failed_precondition`.
+--version`, `wsl.exe --status`, both bounded) and map to `failed_precondition`.
