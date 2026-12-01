@@ -19,9 +19,14 @@ use soramux_core::proto::{
 };
 use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
+use soramux_runtime::apple_container::AppleContainerDriver;
+use soramux_runtime::wsl::WslDriver;
 
 use crate::actors::account::AccountQuotaMsg;
-use crate::actors::session::{ContainerLaunch, SessionActor, SessionArgs, SessionMsg};
+use crate::actors::session::{
+    AppleContainerLaunch, ContainerLaunch, PlatformLaunch, SessionActor, SessionArgs, SessionMsg,
+    WslLaunch,
+};
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal, status_of};
 use crate::context::{CALL_TIMEOUT, SharedCtx, call, now_ms, reply};
@@ -246,14 +251,22 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
             .unwrap_or(RuntimeKind::RUNTIME_KIND_HOST),
         Some(kind) => kind,
     };
-    let engine = match runtime {
+    let launch = match runtime {
         RuntimeKind::RUNTIME_KIND_HOST => None,
         RuntimeKind::RUNTIME_KIND_PODMAN | RuntimeKind::RUNTIME_KIND_DOCKER => {
-            Some(resolve_container(ctx, runtime, &request.container_image).await?)
+            Some(PlatformLaunch::Oci(
+                resolve_container(ctx, runtime, &request.container_image)
+                    .await?
+                    .into(),
+            ))
         }
+        RuntimeKind::RUNTIME_KIND_APPLE_CONTAINER => Some(PlatformLaunch::AppleContainer(
+            Box::new(resolve_apple_container(ctx, &request.container_image).await?),
+        )),
+        RuntimeKind::RUNTIME_KIND_WSL => Some(PlatformLaunch::Wsl(resolve_wsl(runtime).await?)),
         other => {
             return Err(DaemonError::precondition(format!(
-                "runtime {other:?} is not available yet (supported: HOST, PODMAN, DOCKER)"
+                "runtime {other:?} is not available (supported: HOST, PODMAN, DOCKER, APPLE_CONTAINER, WSL)"
             )));
         }
     };
@@ -274,7 +287,7 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
     }
 
     let profile = resolve_profile(ctx, provider, &request.profile_id).await?;
-    let launch_profile_dir = if engine.is_some() {
+    let launch_profile_dir = if launch.is_some() {
         soramux_runtime::oci::container_config_dir(provider).to_owned()
     } else {
         profile.isolated_config_dir.clone()
@@ -284,7 +297,7 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         requested_transport,
         &custom,
         &launch_profile_dir,
-        engine.is_some(),
+        launch.is_some(),
     )?;
 
     let session_id = SessionId::new().to_string();
@@ -321,18 +334,15 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         (dir.to_string_lossy().into_owned(), String::new(), None)
     };
 
-    let container = match engine {
-        Some((engine, image)) => Some(
-            container_launch(
-                ctx,
-                engine,
-                image,
-                project.as_ref(),
-                worktree_path.is_some(),
-            )
-            .await?,
-        ),
-        None => None,
+    let launch = match launch {
+        Some(PlatformLaunch::Oci(oci)) => Some(PlatformLaunch::Oci(
+            container_launch(ctx, oci, project.as_ref(), worktree_path.is_some()).await?,
+        )),
+        Some(PlatformLaunch::AppleContainer(mut apple)) => {
+            apple.common_git_dir = common_git_dir(project.as_ref(), worktree_path.is_some()).await;
+            Some(PlatformLaunch::AppleContainer(apple))
+        }
+        other => other,
     };
 
     let now = now_ms();
@@ -379,7 +389,53 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         initial_prompt: request.initial_prompt,
         inject_orchestrator_prompt: request.inject_orchestrator_prompt,
         mode_id: request.mode_id,
-        container,
+        launch,
+    })
+}
+
+/// Validates an Apple Container request before any session record is created.
+async fn resolve_apple_container(
+    ctx: &SharedCtx,
+    requested_image: &str,
+) -> DaemonResult<AppleContainerLaunch> {
+    if !cfg!(target_os = "macos") {
+        return Err(DaemonError::precondition(
+            "Apple Container sessions require macOS 26 or later on Apple Silicon",
+        ));
+    }
+    if AppleContainerDriver::detect().await.is_none() {
+        return Err(DaemonError::precondition(
+            "the Apple `container` CLI is not installed or not responding (`container --version`)",
+        ));
+    }
+    let image = Some(requested_image.trim().to_owned())
+        .filter(|i| !i.is_empty())
+        .or_else(|| ctx.oci.default_image.clone())
+        .ok_or_else(|| {
+            DaemonError::invalid(
+                "container_image is required for Apple Container sessions (or set SORAMUX_OCI_IMAGE)",
+            )
+        })?;
+    Ok(AppleContainerLaunch {
+        image,
+        common_git_dir: None,
+    })
+}
+
+/// Validates a WSL request before any session record is created.
+async fn resolve_wsl(_runtime: RuntimeKind) -> DaemonResult<WslLaunch> {
+    if !cfg!(target_os = "windows") {
+        return Err(DaemonError::precondition(
+            "WSL sessions require Windows 11 with WSL2 enabled",
+        ));
+    }
+    if WslDriver::detect().await.is_none() {
+        return Err(DaemonError::precondition(
+            "WSL2 is not available (`wsl.exe --status` failed)",
+        ));
+    }
+    Ok(WslLaunch {
+        config: soramux_runtime::wsl::WslConfig::default(),
     })
 }
 
@@ -415,21 +471,12 @@ async fn resolve_container(
 /// Mount inputs for a container session: common git dir (worktree sessions) and caches.
 async fn container_launch(
     ctx: &SharedCtx,
-    engine: soramux_runtime::oci::OciEngine,
-    image: String,
+    oci: ContainerLaunch,
     project: Option<&Project>,
     is_worktree: bool,
 ) -> DaemonResult<ContainerLaunch> {
-    let common_git_dir = match project {
-        Some(p) if is_worktree => {
-            let git = PathBuf::from(&p.repo_root).join(".git");
-            tokio::fs::metadata(&git)
-                .await
-                .is_ok_and(|m| m.is_dir())
-                .then_some(git)
-        }
-        _ => None,
-    };
+    let mut launch = oci;
+    launch.common_git_dir = common_git_dir(project, is_worktree).await;
     let mut caches = soramux_runtime::oci::OciCacheMounts::default();
     if project.is_some_and(|p| p.share_rust_build_cache)
         && let Some(dir) = &ctx.oci.sccache_dir
@@ -444,12 +491,18 @@ async fn container_launch(
     {
         caches.pnpm_store_dir = Some(dir.clone());
     }
-    Ok(ContainerLaunch {
-        engine,
-        image,
-        common_git_dir,
-        caches,
-    })
+    launch.caches = caches;
+    Ok(launch)
+}
+
+/// `<repo_root>/.git` when the session runs in a linked worktree.
+async fn common_git_dir(project: Option<&Project>, is_worktree: bool) -> Option<PathBuf> {
+    let project = project.filter(|_| is_worktree)?;
+    let git = PathBuf::from(&project.repo_root).join(".git");
+    tokio::fs::metadata(&git)
+        .await
+        .is_ok_and(|m| m.is_dir())
+        .then_some(git)
 }
 
 /// Marks a session that has no live actor as terminal (persist + publish).

@@ -93,6 +93,16 @@ pub enum RuntimeError {
     #[error("oci engine: {0}")]
     Oci(String),
 
+    /// The requested platform runtime cannot run on this host (wrong OS, missing
+    /// platform primitive). Maps to `failed_precondition` at the daemon boundary.
+    #[error("{0}")]
+    Precondition(String),
+
+    /// The platform runtime is supported here but currently unavailable (CLI missing,
+    /// platform service stopped). Maps to `failed_precondition` at the daemon boundary.
+    #[error("{0}")]
+    Unavailable(String),
+
     /// The ACP connection is closed (agent exited or [`crate::acp::AcpSessionHandle::shutdown`]).
     #[error("ACP connection closed")]
     ConnectionClosed,

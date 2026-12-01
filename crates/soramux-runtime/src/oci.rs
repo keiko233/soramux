@@ -718,31 +718,42 @@ impl OciContainerSpec {
     /// # Errors
     /// [`RuntimeError::InvalidSpec`] if `host` is outside every mount.
     pub fn container_path(&self, host: &Path) -> Result<String, RuntimeError> {
-        if host.as_os_str().is_empty() {
-            return Ok(CONTAINER_WORKSPACE.to_owned());
-        }
-        self.mounts
-            .iter()
-            .filter(|m| m.kind != OciMountKind::AgentSocket)
-            .find_map(|m| {
-                let rel = host.strip_prefix(&m.host).ok()?;
-                let mut out = m.container.trim_end_matches('/').to_owned();
-                for part in rel.components() {
-                    out.push('/');
-                    out.push_str(&part.as_os_str().to_string_lossy());
-                }
-                if out.is_empty() {
-                    out.push('/');
-                }
-                Some(out)
-            })
-            .ok_or_else(|| {
-                RuntimeError::InvalidSpec(format!(
-                    "`{}` is not mounted into the session container",
-                    host.display()
-                ))
-            })
+        container_path_in_mounts(&self.mounts, host)
     }
+}
+
+/// Maps a host path into a container path through a validated mount table.
+///
+/// The socket mount is excluded: a path that lives only behind the agent socket is not a
+/// valid working directory for agents or helpers.
+///
+/// # Errors
+/// [`RuntimeError::InvalidSpec`] if `host` is outside every mount.
+pub fn container_path_in_mounts(mounts: &[OciMount], host: &Path) -> Result<String, RuntimeError> {
+    if host.as_os_str().is_empty() {
+        return Ok(CONTAINER_WORKSPACE.to_owned());
+    }
+    mounts
+        .iter()
+        .filter(|m| m.kind != OciMountKind::AgentSocket)
+        .find_map(|m| {
+            let rel = host.strip_prefix(&m.host).ok()?;
+            let mut out = m.container.trim_end_matches('/').to_owned();
+            for part in rel.components() {
+                out.push('/');
+                out.push_str(&part.as_os_str().to_string_lossy());
+            }
+            if out.is_empty() {
+                out.push('/');
+            }
+            Some(out)
+        })
+        .ok_or_else(|| {
+            RuntimeError::InvalidSpec(format!(
+                "`{}` is not mounted into the session container",
+                host.display()
+            ))
+        })
 }
 
 /// A created session container. Cheap to clone; [`OciContainer::remove`] is idempotent.

@@ -54,7 +54,7 @@ The per-provider ACP entrypoint comes from the pure registry `soramux_core::agen
 soramuxd implements the ACP client side inside the same isolation boundary (SPEC §6.5):
 
 - `fs/read_text_file` and `fs/write_text_file` are confined to `Session.working_dir`; paths are canonicalized and escapes (including symlink escapes) are rejected with a JSON-RPC error, never silently redirected.
-- `terminal/create|output|wait_for_exit|kill|release` execute through `RuntimeDriver::exec_helper` in the same container or sanitized host sandbox, never in the daemon's own environment.
+- `terminal/create|output|wait_for_exit|kill|release` execute through `RuntimeDriver::exec_helper` in the same container, microVM, WSL distribution, or sanitized host sandbox, never in the daemon's own environment.
 - `session/new` passes the `soramux mcp` stdio server in `mcpServers`, so ACP agents get `ask_human`, `send_message`, `delegate_task`, `report_task_status` and worktree tools natively.
 
 ```rust
@@ -85,7 +85,7 @@ impl PtyHandle {
 | `OciDriver`            | Rootless Podman first; Docker and macOS/Windows engines | `bollard` over UDS or Named Pipe                                        | One worktree at `/workspace`; one profile volume at the standard agent config path | 2        |
 | `SelfContained`        | Linux or cloud VPS                                      | Daemon and agents in one container or Pod                               | Single deployment boundary; still profile-scoped inside                            | 2        |
 | `AppleContainerDriver` | macOS 26+ Apple Silicon                                 | Apple `container` CLI / Containerization framework                      | Dedicated lightweight microVM per agent                                            | 3+       |
-| `WslDriver`            | Windows 11 with WSL2                                    | `wslc` or WSL launch adapter                                            | Linux namespace inside WSL; Windows host remains outside                           | 3+       |
+| `WslDriver`            | Windows 11 with WSL2                                    | `wsl.exe` (default) or `wslc`                                           | Linux namespace inside WSL; Windows host remains outside                           | 3+       |
 | `WinSandboxDriver`     | Windows 11                                              | Windows Sandbox                                                         | Disposable sandbox per agent                                                       | 3+       |
 | `KubeDriver`           | Kubernetes                                              | `kube-rs`                                                               | Pod-level isolation; reserved                                                      | Reserved |
 
@@ -159,6 +159,60 @@ Implementation (`soramux_runtime::oci`, Phase 2):
   session's proxy socket. Containers carry `io.soramux.managed=true` and
   `io.soramux.session-id=<id>` labels.
 
+### Apple Container (`soramux_runtime::apple_container`, Phase 3)
+
+`AppleContainerDriver` targets macOS 26+ on Apple Silicon and shells out to the Apple
+`container` CLI (Containerization framework); it does not use the Docker API. Availability is
+platform-gated: `detect()` returns `None` off macOS, and on macOS probes
+`container --version` with a 5-second deadline.
+
+- **Mount plan**: delegates to the same `build_container_mounts` planner as `OciDriver`, so
+  all host-path invariants apply unchanged: absolute normalized paths only, and no `$HOME`,
+  admin socket, `soramux.sock`, or host credential directory such as `~/.claude`, `~/.codex`,
+  `~/.gemini`, or `~/.ssh`.
+- **Run argv** (pure and unit-tested): `container run --rm --name <name> --volume
+  <host>:<container> --workdir /workspace --env K=V <image> <argv…>`. PTY adds `--tty
+  --interactive`.
+- **Transports**: ACP attaches the CLI's piped stdio; PTY runs the CLI under a native host PTY.
+  Helper commands use `container exec --workdir <mapped cwd> --env K=V <name> <argv…>`;
+  ACP `terminal/*` therefore stays inside the microVM.
+- **Environment**: provider config paths point at `/home/agent/...`, `HOME=/home/agent`, and
+  `SORAMUX_SOCKET=/run/soramux/agent.sock`; only terminal/locale variables pass through from
+  the host.
+- **Images**: never pulled. A missing local image fails session creation with
+  `failed_precondition`.
+- **Teardown**: force-deletes the named container (`container delete --force`) and is safe to
+  call after a failed or partial start.
+
+### WSL2 (`soramux_runtime::wsl`, Phase 3)
+
+`WslDriver` targets Windows 11 with WSL2 and launches every agent and helper through
+`wsl.exe` (or an explicit `wslc`). Availability is platform-gated: `detect()` returns `None`
+off Windows, and on Windows probes `wsl.exe --status` with a 5-second deadline. `--status`
+reports the machine-wide WSL service; a launch still fails with `failed_precondition` if the
+selected distribution itself cannot start.
+
+- **Path translation** (pure and unit-tested): `C:\Users\alice\repo` →
+  `/mnt/c/Users/alice/repo`; `\\?\C:\...` verbatim prefixes are stripped; drive letters are
+  lower-cased and separators normalized. Relative, UNC, `.`/`..`, control-character, `/`,
+  and pre-mapped POSIX paths are rejected.
+- **Launch argv**: `wsl.exe [-d <distro>] --cd <wsl-cwd> -- env -i K=V … <argv…>`. The Linux
+  environment is explicit, so the Windows host's provider credentials and `PATH` are never
+  inherited.
+- **Transports**: ACP uses `wsl.exe`'s piped stdio; PTY runs `wsl.exe` through the native
+  Windows PTY. ACP `terminal/*` runs in the same distribution via `exec_helper`. The ACP
+  `cwd`/`agent_root` is the `/mnt/<drive>` worktree path, while `fs/*` paths are mapped back
+  to the Windows worktree for confinement.
+- **Profiles**: the isolated profile directory is translated to its `/mnt/<drive>` form and
+  used for `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, or `XDG_CONFIG_HOME`.
+- **Soramux IPC limitation**: WSL sessions currently do not receive a `soramux mcp` server or
+  `SORAMUX_SOCKET`. The per-session agent proxy is a Windows named pipe (or a host UDS) and is
+  not reachable from the Linux distribution without a TCP bridge, which the default
+  zero-TCP-port mode forbids. A future WSL-native bridge must preserve the scoped-token gate
+  before MCP injection is enabled.
+- **Teardown**: kills the `wsl.exe` bridge; the Linux process exits with its controlling
+  pipe/PTY.
+
 ## Container → Daemon Socket
 
 Containerized agents never receive the host admin socket. When `OciDriver` runs an agent container on a host daemon, it bind-mounts a per-session restricted UDS proxy at `/run/soramux/agent.sock`. The injected `soramux` CLI inside the container uses this socket plus a short-lived `SORAMUX_SESSION_TOKEN` scoped to `(cluster_id, session_id)`.
@@ -215,4 +269,5 @@ flowchart LR
 - **Proposed:** Whether `SelfContained` is a distinct driver or a deployment mode around `HostDriver` needs an ADR.
 - **Proposed:** The Phase 1 PTY backend choice between `pty-process`/`conpty` and `portable-pty-psmux` should be recorded in an ADR.
 - **Proposed:** The `exec_helper` allowlist and output/time limits are not specified.
-- **Proposed:** Apple Container and WSL driver error mappings need provider-specific capability probes.
+- **Resolved:** Apple Container and WSL availability probes are platform-gated (`container
+  --version`, `wsl.exe --status`, both bounded) and map to `failed_precondition`.

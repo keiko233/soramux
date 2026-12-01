@@ -181,7 +181,7 @@ pub(crate) async fn read_capped(
     }
 }
 
-async fn kill_and_reap(child: &mut Child) -> Result<(), RuntimeError> {
+pub(crate) async fn kill_and_reap(child: &mut Child) -> Result<(), RuntimeError> {
     if child
         .try_wait()
         .map_err(|e| RuntimeError::io("poll child", e))?

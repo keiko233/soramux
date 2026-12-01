@@ -14,6 +14,7 @@
 //! Ledger: depends only on `soramux-core` / `soramux-proto`.
 
 pub mod acp;
+pub mod apple_container;
 mod error;
 pub mod fs_sandbox;
 mod git;
@@ -22,6 +23,7 @@ pub mod oci;
 pub mod pty;
 pub mod workspace;
 pub mod worktree;
+pub mod wsl;
 
 pub use error::RuntimeError;
 

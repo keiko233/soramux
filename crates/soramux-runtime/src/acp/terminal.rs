@@ -1,6 +1,6 @@
-//! ACP `terminal/*` backed by [`HostDriver::exec_helper`] — or, for container sessions, the
-//! session container's exec API ([`OciExecTarget`]): same sanitized env, cwd confined to the
-//! session worktree, output kept in a bounded ring (docs/SPEC.md §6.5).
+//! ACP `terminal/*` backed by [`HostDriver::exec_helper`], or by the session sandbox
+//! ([`crate::acp::HelperExecTarget`]): same sanitized env, cwd confined to the session
+//! worktree, output kept in a bounded ring (docs/SPEC.md §6.5).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -15,9 +15,10 @@ use soramux_core::proto::AgentTransport;
 use soramux_core::runtime::{RuntimeDriver as _, SpawnSpec};
 
 use crate::RuntimeError;
+use crate::acp::HelperExecTarget;
 use crate::fs_sandbox::{resolve_confined_path, spawn_blocking};
 use crate::host::{HostDriver, HostProcess};
-use crate::oci::{OciExecProcess, OciExecTarget};
+use crate::oci::OciExecProcess;
 
 /// Default (and maximum) retained output per terminal: 1 MiB.
 pub const TERMINAL_OUTPUT_LIMIT: usize = 1024 * 1024;
@@ -74,7 +75,7 @@ struct Terminal {
 #[derive(Debug)]
 pub(crate) struct TerminalManager {
     driver: HostDriver,
-    container: Option<OciExecTarget>,
+    sandbox: Option<HelperExecTarget>,
     working_dir: PathBuf,
     env: BTreeMap<String, String>,
     next_id: AtomicU64,
@@ -89,11 +90,11 @@ impl TerminalManager {
     pub(crate) fn new(
         working_dir: PathBuf,
         env: BTreeMap<String, String>,
-        container: Option<OciExecTarget>,
+        sandbox: Option<HelperExecTarget>,
     ) -> Self {
         Self {
             driver: HostDriver::new(),
-            container,
+            sandbox,
             working_dir,
             env,
             next_id: AtomicU64::new(1),
@@ -138,15 +139,34 @@ impl TerminalManager {
             transport: AgentTransport::AGENT_TRANSPORT_ACP,
             pty_size: (0, 0),
         };
-        let child = if let Some(target) = &self.container {
-            Helper::Container(target.exec(&spec).await?)
-        } else {
-            let HostProcess::Helper(proc) = self.driver.exec_helper(spec).await? else {
-                return Err(RuntimeError::InvalidSpec(
-                    "exec_helper returned a non-helper process".to_owned(),
-                ));
-            };
-            Helper::Host(proc)
+        let child = match &self.sandbox {
+            Some(HelperExecTarget::Oci(target)) => Helper::Oci(target.exec(&spec).await?),
+            Some(HelperExecTarget::Apple(driver)) => {
+                let crate::apple_container::AppleContainerProcess::Helper(proc) =
+                    driver.exec_helper(spec).await?
+                else {
+                    return Err(RuntimeError::InvalidSpec(
+                        "exec_helper returned a non-helper process".to_owned(),
+                    ));
+                };
+                Helper::Host(proc)
+            }
+            Some(HelperExecTarget::Wsl(driver)) => {
+                let crate::wsl::WslProcess::Helper(proc) = driver.exec_helper(spec).await? else {
+                    return Err(RuntimeError::InvalidSpec(
+                        "exec_helper returned a non-helper process".to_owned(),
+                    ));
+                };
+                Helper::Host(proc)
+            }
+            None => {
+                let HostProcess::Helper(proc) = self.driver.exec_helper(spec).await? else {
+                    return Err(RuntimeError::InvalidSpec(
+                        "exec_helper returned a non-helper process".to_owned(),
+                    ));
+                };
+                Helper::Host(proc)
+            }
         };
 
         let limit = output_byte_limit
@@ -161,7 +181,7 @@ impl TerminalManager {
         let (kill_tx, kill_rx) = watch::channel(false);
         match child {
             Helper::Host(proc) => spawn_host_waiter(proc, &output, exit_tx, kill_rx),
-            Helper::Container(proc) => spawn_container_waiter(proc, &output, exit_tx, kill_rx),
+            Helper::Oci(proc) => spawn_container_waiter(proc, &output, exit_tx, kill_rx),
         }
 
         let id = format!("term-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
@@ -239,7 +259,7 @@ impl TerminalManager {
 
 enum Helper {
     Host(crate::host::PipedProcess),
-    Container(OciExecProcess),
+    Oci(OciExecProcess),
 }
 
 async fn drain(pumps: [Option<tokio::task::JoinHandle<()>>; 2]) {

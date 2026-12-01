@@ -106,6 +106,24 @@ async fn cluster_info_and_ping_over_uds_with_zero_tcp_ports() {
             .iter()
             .any(|r| *r == RuntimeKind::RUNTIME_KIND_HOST)
     );
+    if cfg!(not(target_os = "macos")) {
+        assert!(
+            !info
+                .available_runtimes
+                .iter()
+                .any(|r| *r == RuntimeKind::RUNTIME_KIND_APPLE_CONTAINER),
+            "Apple Container must not be advertised off macOS"
+        );
+    }
+    if cfg!(not(target_os = "windows")) {
+        assert!(
+            !info
+                .available_runtimes
+                .iter()
+                .any(|r| *r == RuntimeKind::RUNTIME_KIND_WSL),
+            "WSL must not be advertised off Windows"
+        );
+    }
     // One detection row per built-in provider, whether or not it is installed.
     assert!(info.detected_agents.len() >= 5);
 
@@ -149,6 +167,68 @@ async fn cluster_info_and_ping_over_uds_with_zero_tcp_ports() {
     }
     daemon.stop().await;
     assert!(!socket.exists(), "socket is removed on shutdown");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn platform_runtime_on_linux_is_failed_precondition_without_a_session_record() {
+    let daemon = TestDaemon::start().await;
+    let before = daemon
+        .session(None)
+        .list_sessions(ListSessionsRequest {
+            include_stopped: true,
+            ..Default::default()
+        })
+        .await
+        .expect("ListSessions before")
+        .into_owned()
+        .sessions
+        .len();
+
+    for runtime in [
+        RuntimeKind::RUNTIME_KIND_APPLE_CONTAINER,
+        RuntimeKind::RUNTIME_KIND_WSL,
+    ] {
+        let result = daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "platform runtime".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                custom_command: "cat".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+                runtime_kind: runtime.into(),
+                container_image: "agent:latest".to_owned(),
+                ..Default::default()
+            })
+            .await;
+        match result {
+            Err(error) => {
+                assert_eq!(error.code, ErrorCode::FailedPrecondition);
+                assert!(
+                    error.message.as_deref().is_some_and(|message| {
+                        message.contains("macOS") || message.contains("Windows 11")
+                    }),
+                    "precondition must name the required platform: {}",
+                    error.message.as_deref().unwrap_or_default()
+                );
+            }
+            Ok(value) => panic!("expected failed_precondition, got Ok({value:?})"),
+        }
+    }
+
+    let after = daemon
+        .session(None)
+        .list_sessions(ListSessionsRequest {
+            include_stopped: true,
+            ..Default::default()
+        })
+        .await
+        .expect("ListSessions after")
+        .into_owned()
+        .sessions
+        .len();
+    assert_eq!(after, before, "failed runtimes must not create sessions");
+    daemon.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -34,15 +34,20 @@ use soramux_core::storage::{SessionStore as _, TranscriptStore as _};
 use soramux_runtime::RuntimeError;
 use soramux_runtime::acp::{
     AcpClientEvent, AcpInitInfo, AcpPermissionDecision, AcpPermissionPrompt, AcpSessionConfig,
-    AcpSessionHandle, forward_stderr,
+    AcpSessionHandle, HelperExecTarget, forward_stderr,
+};
+use soramux_runtime::apple_container::{
+    APPLE_CONTAINER_AGENT_SOCKET, APPLE_CONTAINER_HOME, APPLE_CONTAINER_WORKSPACE,
+    AppleContainerDriver, AppleContainerProcess, AppleContainerSpec,
 };
 use soramux_runtime::host::HostProcess;
 use soramux_runtime::oci::{
     CONTAINER_AGENT_SOCKET, CONTAINER_HOME, CONTAINER_WORKSPACE, LABEL_SESSION_ID, OciCacheMounts,
-    OciContainerSpec, OciDriver, OciEngine, OciExecTarget, OciMountSpec, OciProcess,
-    build_container_mounts, cache_env, container_config_dir,
+    OciContainerSpec, OciDriver, OciEngine, OciMountSpec, OciProcess, build_container_mounts,
+    cache_env, container_config_dir,
 };
 use soramux_runtime::pty::PtyHandle;
+use soramux_runtime::wsl::{WslConfig, WslDriver, WslProcess};
 use soramux_transport::LocalEndpoint;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
@@ -77,17 +82,57 @@ pub struct ContainerLaunch {
     pub caches: OciCacheMounts,
 }
 
+impl From<(OciEngine, String)> for ContainerLaunch {
+    fn from((engine, image): (OciEngine, String)) -> Self {
+        Self {
+            engine,
+            image,
+            common_git_dir: None,
+            caches: OciCacheMounts::default(),
+        }
+    }
+}
+
+/// Validation and launch data for a non-host runtime.
+#[derive(Debug, Clone)]
+pub enum PlatformLaunch {
+    /// Podman/Docker container.
+    Oci(ContainerLaunch),
+    /// Apple Container microVM.
+    AppleContainer(Box<AppleContainerLaunch>),
+    /// WSL2.
+    Wsl(WslLaunch),
+}
+
+/// Prepared Apple Container launch (mount data is finalized per session).
+#[derive(Debug, Clone)]
+pub struct AppleContainerLaunch {
+    /// Image (present locally).
+    pub image: String,
+    /// `<repo_root>/.git` for worktree sessions.
+    pub common_git_dir: Option<PathBuf>,
+}
+
+/// Prepared WSL launch.
+#[derive(Debug, Clone)]
+pub struct WslLaunch {
+    /// Launcher and optional distribution.
+    pub config: WslConfig,
+}
+
 /// The agent process behind an ACP channel.
 #[derive(Debug)]
 enum AgentProcess {
     Host(HostProcess),
     Oci(OciProcess),
+    Apple(AppleContainerProcess),
+    Wsl(WslProcess),
 }
 
 /// Container-side view of an ACP session.
 struct ContainerAcp {
     agent_root: PathBuf,
-    helper_exec: Option<OciExecTarget>,
+    helper_exec: Option<HelperExecTarget>,
 }
 
 /// I/O and process of a freshly spawned ACP agent.
@@ -213,7 +258,7 @@ pub struct SessionArgs {
     /// Initial ACP mode.
     pub mode_id: String,
     /// Run in a Podman/Docker container instead of on the host.
-    pub container: Option<ContainerLaunch>,
+    pub launch: Option<PlatformLaunch>,
 }
 
 /// The session actor.
@@ -256,10 +301,14 @@ pub struct SessionState {
     failure_reason: Option<String>,
     /// Next ACP transcript index (indices start at 1; `GetTranscript(after_index = 0)` reads all).
     next_index: u64,
-    /// Container plan (`None`: host session).
-    container: Option<ContainerLaunch>,
+    /// Non-host runtime plan (`None`: host session).
+    launch: Option<PlatformLaunch>,
     /// Driver of the current session container.
     oci: Option<OciDriver>,
+    /// Driver of the current Apple Container microVM.
+    apple: Option<AppleContainerDriver>,
+    /// Driver of the current WSL session.
+    wsl: Option<WslDriver>,
     /// Per-session restricted proxy socket of the current container.
     proxy: Option<AgentProxy>,
 }
@@ -486,12 +535,76 @@ impl SessionState {
         env
     }
 
+    /// WSL environment: the provider config points at the translated Windows profile, which
+    /// the Linux distribution reaches through `/mnt/<drive>`. Soramux IPC is deliberately
+    /// absent: a Windows named-pipe proxy is not reachable from Linux without opening a TCP
+    /// bridge, which the default zero-port mode forbids.
+    fn wsl_env(&self, driver: &WslDriver) -> DaemonResult<BTreeMap<String, String>> {
+        let provider = self.provider();
+        let extra_env = self.extra_env();
+        let profile_dir = driver
+            .container_path(Path::new(&self.profile.isolated_config_dir))
+            .map_err(|error| DaemonError::precondition(error.to_string()))?;
+        Ok(build_sanitized_env(
+            &AccountEnvSpec {
+                provider,
+                isolated_config_dir: Path::new(&profile_dir),
+                extra_env: &extra_env,
+                soramux_env: None,
+                is_macos: false,
+            },
+            |key| {
+                CONTAINER_ENV_PASSTHROUGH
+                    .contains(&key)
+                    .then(|| std::env::var(key).ok())
+                    .flatten()
+            },
+        ))
+    }
+
+    /// Environment for platform runtimes that mount the profile at the same standard paths.
+    fn platform_env(
+        &self,
+        home: &str,
+        socket_path: &str,
+        caches: Option<&OciCacheMounts>,
+        is_macos: bool,
+    ) -> BTreeMap<String, String> {
+        let provider = self.provider();
+        let extra_env = self.extra_env();
+        let injected = self.injected_env(socket_path.to_owned());
+        let mut env = build_sanitized_env(
+            &AccountEnvSpec {
+                provider,
+                isolated_config_dir: Path::new(container_config_dir(provider)),
+                extra_env: &extra_env,
+                soramux_env: Some(&injected),
+                is_macos,
+            },
+            |key| {
+                CONTAINER_ENV_PASSTHROUGH
+                    .contains(&key)
+                    .then(|| std::env::var(key).ok())
+                    .flatten()
+            },
+        );
+        env.insert("HOME".to_owned(), home.to_owned());
+        if let Some(caches) = caches {
+            env.extend(cache_env(caches));
+        }
+        env
+    }
+
     /// `soramux mcp` as an ACP stdio MCP server carrying the scoped session env.
     fn mcp_servers(&self, env: &BTreeMap<String, String>) -> Vec<McpServer> {
-        let command = if self.container.is_some() {
-            self.ctx.oci.mcp_command.as_ref().map(PathBuf::from)
-        } else {
-            self.ctx.tunables.mcp_command.clone()
+        let command = match &self.launch {
+            None => self.ctx.tunables.mcp_command.clone(),
+            // WSL has no reachable per-session socket without a TCP bridge; do not inject a
+            // Windows `soramux.exe` path that the Linux distribution cannot execute.
+            Some(PlatformLaunch::Wsl(_)) => None,
+            Some(PlatformLaunch::Oci(_) | PlatformLaunch::AppleContainer(_)) => {
+                self.ctx.oci.mcp_command.as_ref().map(PathBuf::from)
+            }
         };
         let Some(command) = command else {
             return Vec::new();
@@ -518,8 +631,17 @@ impl SessionState {
         myself: &ActorRef<SessionMsg>,
         resume: Option<String>,
     ) -> DaemonResult<()> {
-        if let Some(launch) = self.container.clone() {
-            return self.start_container_channel(myself, &launch, resume).await;
+        if let Some(launch) = self.launch.clone() {
+            return match launch {
+                PlatformLaunch::Oci(container) => {
+                    self.start_container_channel(myself, &container, resume)
+                        .await
+                }
+                PlatformLaunch::AppleContainer(apple) => {
+                    self.start_apple_channel(myself, &apple, resume).await
+                }
+                PlatformLaunch::Wsl(wsl) => self.start_wsl_channel(myself, &wsl, resume).await,
+            };
         }
         let env = self.agent_env();
         let transport = self.transport();
@@ -662,7 +784,7 @@ impl SessionState {
                         resume,
                         container: Some(ContainerAcp {
                             agent_root: PathBuf::from(CONTAINER_WORKSPACE),
-                            helper_exec: driver.exec_target(),
+                            helper_exec: driver.exec_target().map(HelperExecTarget::Oci),
                         }),
                     },
                 )
@@ -670,6 +792,163 @@ impl SessionState {
             }
             OciProcess::Pty(pty) => self.start_pty(myself, pty).await,
             OciProcess::Helper(_) => Err(DaemonError::Internal(
+                "driver returned a helper process for an agent".to_owned(),
+            )),
+        }
+    }
+
+    /// Starts the agent in a fresh Apple Container microVM behind a fresh per-session proxy.
+    async fn start_apple_channel(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        launch: &AppleContainerLaunch,
+        resume: Option<String>,
+    ) -> DaemonResult<()> {
+        self.release_runtime().await;
+        let proxy = AgentProxy::spawn(&self.ctx, &self.session.session_id).await?;
+        let proxy_socket = proxy.path().to_path_buf();
+        self.proxy = Some(proxy);
+        let result = self
+            .spawn_in_apple_container(myself, launch, proxy_socket, resume)
+            .await;
+        if result.is_err() {
+            self.release_runtime().await;
+        }
+        result
+    }
+
+    async fn spawn_in_apple_container(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        launch: &AppleContainerLaunch,
+        proxy_socket: PathBuf,
+        resume: Option<String>,
+    ) -> DaemonResult<()> {
+        let profile_dir = PathBuf::from(&self.profile.isolated_config_dir);
+        tokio::fs::create_dir_all(&profile_dir)
+            .await
+            .map_err(|e| DaemonError::Internal(format!("create profile dir: {e}")))?;
+        let driver = AppleContainerDriver::from_mount_spec(AppleContainerSpec {
+            image: launch.image.clone(),
+            name: format!(
+                "soramux-{}-{}",
+                self.session.session_id,
+                self.generation + 1
+            ),
+            mount_spec: OciMountSpec {
+                provider: self.provider(),
+                worktree_path: self.working_dir(),
+                common_git_dir: launch.common_git_dir.clone(),
+                profile_dir,
+                proxy_socket,
+                caches: OciCacheMounts::default(),
+                admin_socket: match &self.ctx.endpoint {
+                    LocalEndpoint::Unix(path) => Some(path.clone()),
+                    LocalEndpoint::NamedPipe(_) => None,
+                },
+                host_home: directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf()),
+            },
+        })?;
+        let env = self.platform_env(
+            APPLE_CONTAINER_HOME,
+            APPLE_CONTAINER_AGENT_SOCKET,
+            None,
+            false,
+        );
+        let process = driver
+            .spawn_agent(SpawnSpec {
+                argv: self.argv.clone(),
+                cwd: self.working_dir(),
+                env: env.clone(),
+                transport: self.transport(),
+                pty_size: DEFAULT_PTY_SIZE,
+            })
+            .await;
+        self.apple = Some(driver.clone());
+        let process = process?;
+        self.generation += 1;
+        match process {
+            AppleContainerProcess::Acp(mut piped) => {
+                let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
+                    return Err(DaemonError::Internal(
+                        "Apple container stdio is not attached".to_owned(),
+                    ));
+                };
+                let stderr = piped.stderr.take();
+                self.start_acp(
+                    myself,
+                    AcpStart {
+                        stdin,
+                        stdout,
+                        stderr,
+                        process: AgentProcess::Apple(AppleContainerProcess::Acp(piped)),
+                        env,
+                        resume,
+                        container: Some(ContainerAcp {
+                            agent_root: PathBuf::from(APPLE_CONTAINER_WORKSPACE),
+                            helper_exec: Some(HelperExecTarget::Apple(driver.clone())),
+                        }),
+                    },
+                )
+                .await
+            }
+            AppleContainerProcess::Pty(pty) => self.start_pty(myself, pty).await,
+            AppleContainerProcess::Helper(_) => Err(DaemonError::Internal(
+                "driver returned a helper process for an agent".to_owned(),
+            )),
+        }
+    }
+
+    /// Starts the agent in the WSL2 distro behind a fresh per-session proxy.
+    async fn start_wsl_channel(
+        &mut self,
+        myself: &ActorRef<SessionMsg>,
+        launch: &WslLaunch,
+        resume: Option<String>,
+    ) -> DaemonResult<()> {
+        self.release_runtime().await;
+        let driver = WslDriver::new(launch.config.clone(), self.working_dir())
+            .map_err(|error| DaemonError::precondition(error.to_string()))?;
+        let env = self.wsl_env(&driver)?;
+        let process = driver
+            .spawn_agent(SpawnSpec {
+                argv: self.argv.clone(),
+                cwd: self.working_dir(),
+                env: env.clone(),
+                transport: self.transport(),
+                pty_size: DEFAULT_PTY_SIZE,
+            })
+            .await;
+        self.wsl = Some(driver.clone());
+        let process = process.map_err(DaemonError::from)?;
+        self.generation += 1;
+        match process {
+            WslProcess::Acp(mut piped) => {
+                let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
+                    return Err(DaemonError::Internal(
+                        "WSL agent stdio is not piped".to_owned(),
+                    ));
+                };
+                let stderr = piped.stderr.take();
+                self.start_acp(
+                    myself,
+                    AcpStart {
+                        stdin,
+                        stdout,
+                        stderr,
+                        process: AgentProcess::Wsl(WslProcess::Acp(piped)),
+                        env,
+                        resume,
+                        container: Some(ContainerAcp {
+                            agent_root: PathBuf::from(driver.wsl_cwd()),
+                            helper_exec: Some(HelperExecTarget::Wsl(driver.clone())),
+                        }),
+                    },
+                )
+                .await
+            }
+            WslProcess::Pty(pty) => self.start_pty(myself, pty).await,
+            WslProcess::Helper(_) => Err(DaemonError::Internal(
                 "driver returned a helper process for an agent".to_owned(),
             )),
         }
@@ -792,6 +1071,14 @@ impl SessionState {
                 Some(driver) => driver.teardown(process).await,
                 None => Ok(()),
             },
+            AgentProcess::Apple(process) => match &self.apple {
+                Some(driver) => driver.teardown(process).await,
+                None => Ok(()),
+            },
+            AgentProcess::Wsl(process) => match &self.wsl {
+                Some(driver) => driver.teardown(process).await,
+                None => Ok(()),
+            },
         };
         if let Err(error) = result {
             tracing::warn!(session_id = %self.session.session_id, %error, "agent teardown failed");
@@ -806,6 +1093,17 @@ impl SessionState {
         {
             tracing::warn!(session_id = %self.session.session_id, container = container.id(), %error, "container removal failed");
         }
+        if let Some(driver) = self.apple.take()
+            && let Err(error) = driver.container().remove().await
+        {
+            tracing::warn!(
+                session_id = %self.session.session_id,
+                container = driver.container().name(),
+                %error,
+                "Apple container removal failed"
+            );
+        }
+        self.wsl = None;
         if let Some(proxy) = self.proxy.take() {
             proxy.shutdown().await;
         }
@@ -1168,8 +1466,10 @@ impl Actor for SessionActor {
             stopping: false,
             failure_reason: None,
             next_index: 1,
-            container: args.container,
+            launch: args.launch,
             oci: None,
+            apple: None,
+            wsl: None,
             proxy: None,
         }))
     }

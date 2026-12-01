@@ -16,8 +16,10 @@ use soramux_core::auth::SessionTokenClaims;
 use soramux_core::proto::__buffa::oneof::daemon_event::Payload;
 use soramux_core::proto::ClusterRef;
 use soramux_core::proto::RuntimeKind;
+use soramux_runtime::apple_container::AppleContainerDriver;
 use soramux_runtime::host::HostDriver;
 use soramux_runtime::oci::{OciConfig, OciDriver, OciEngine, OciEngineKind};
+use soramux_runtime::wsl::WslDriver;
 use soramux_storage::{HotStore, SqliteStore};
 use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority, WebToken};
 use tokio_util::sync::CancellationToken;
@@ -332,6 +334,16 @@ impl Ctx {
             probe(RuntimeKind::RUNTIME_KIND_DOCKER)
         );
         podman.into_iter().chain(docker).collect()
+    }
+
+    /// Platform-native runtimes whose CLI/service answers right now.
+    pub async fn available_platform_runtimes(&self) -> Vec<RuntimeKind> {
+        let (apple, wsl) = tokio::join!(AppleContainerDriver::detect(), WslDriver::detect());
+        apple
+            .map(|_| RuntimeKind::RUNTIME_KIND_APPLE_CONTAINER)
+            .into_iter()
+            .chain(wsl.map(|_| RuntimeKind::RUNTIME_KIND_WSL))
+            .collect()
     }
 
     /// Whether `cluster_id` (header / query value) addresses this daemon: empty, `"local"`, its

@@ -53,8 +53,13 @@ impl ClusterRpc {
             .filter(|a| a.acp_available || a.pty_available)
             .map(|a| a.provider)
             .collect();
+        let (oci, platform) = tokio::join!(
+            self.ctx.available_oci_runtimes(),
+            self.ctx.available_platform_runtimes()
+        );
         let available_runtimes = std::iter::once(RuntimeKind::RUNTIME_KIND_HOST)
-            .chain(self.ctx.available_oci_runtimes().await)
+            .chain(oci)
+            .chain(platform)
             .map(Into::into)
             .collect();
         Ok(ClusterInfoResponse {

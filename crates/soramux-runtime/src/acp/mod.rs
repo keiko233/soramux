@@ -8,8 +8,9 @@
 //! - `session/update` is relayed **verbatim** as [`AcpUpdate`] (raw JSON, never re-modelled).
 //! - `session/request_permission` becomes an [`AcpPermissionPrompt`] the daemon resolves.
 //! - `fs/*` is confined to the session `working_dir`; escapes are JSON-RPC errors.
-//! - `terminal/*` runs through [`HostDriver::exec_helper`](crate::host::HostDriver) with the
-//!   sanitized session env and a 1 MiB output ring per terminal.
+//! - `terminal/*` runs through the session's [`RuntimeDriver`](soramux_core::runtime::RuntimeDriver)
+//!   (Host, OCI, Apple Container, or WSL) with the sanitized session env and a 1 MiB output
+//!   ring per terminal.
 //!
 //! The SDK's handlers run inside the connection's dispatch loop, so anything that waits on
 //! the human or on a process (permission, `terminal/wait_for_exit`) is moved off the loop with
@@ -51,6 +52,17 @@ use crate::fs_sandbox::{
 };
 use crate::{ACP_PROTOCOL_VERSION, RuntimeError};
 
+/// Runs ACP `terminal/*` helpers inside the session's sandbox.
+#[derive(Debug, Clone)]
+pub enum HelperExecTarget {
+    /// Podman / Docker container exec API.
+    Oci(crate::oci::OciExecTarget),
+    /// Apple Container microVM.
+    Apple(crate::apple_container::AppleContainerDriver),
+    /// WSL2 distribution.
+    Wsl(crate::wsl::WslDriver),
+}
+
 pub use terminal::TERMINAL_OUTPUT_LIMIT;
 use terminal::TerminalManager;
 
@@ -76,8 +88,8 @@ pub struct AcpSessionConfig {
     /// Used as the ACP `cwd`; agent paths under it are mapped back onto `working_dir` before
     /// `fs/*` confinement, and prompt resource links are mapped into it.
     pub agent_root: Option<PathBuf>,
-    /// Run `terminal/*` helpers in this session container (exec API) instead of on the host.
-    pub helper_exec: Option<crate::oci::OciExecTarget>,
+    /// Run `terminal/*` helpers in the session's sandbox instead of on the host.
+    pub helper_exec: Option<HelperExecTarget>,
     /// `clientInfo.name` sent in `initialize`.
     pub client_name: String,
     /// `clientInfo.version` sent in `initialize`.
