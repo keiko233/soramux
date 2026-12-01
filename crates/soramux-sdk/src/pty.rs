@@ -1,0 +1,232 @@
+//! Binary WebSocket client for the daemon's local `/ws/pty` endpoint.
+
+use buffa::Message as _;
+use futures::{SinkExt, StreamExt};
+use soramux_proto::v1::{AuthHandshake, PtyResize, WsClientFrame, WsServerFrame};
+use soramux_transport::{LocalStream, connect_local_stream};
+use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
+
+use crate::{SdkError, SoramuxClient};
+
+/// An authenticated local PTY WebSocket.
+#[derive(Debug)]
+pub struct PtyConnection {
+    socket: WebSocketStream<LocalStream>,
+}
+
+impl PtyConnection {
+    /// Connects and completes the daemon's initial authorization handshake.
+    ///
+    /// # Errors
+    /// Returns a typed error for IPC, WebSocket, authorization, or framing failures.
+    pub async fn connect(
+        client: &SoramuxClient,
+        session_id: &str,
+        replay_scrollback: bool,
+    ) -> Result<Self, SdkError> {
+        let path = format!(
+            "ws://localhost/ws/pty?session_id={}&cluster_id={}",
+            percent_encode(session_id),
+            percent_encode(client.cluster_id().as_str())
+        );
+        let request = http::Request::builder()
+            .uri(path)
+            .header(http::header::HOST, "localhost")
+            .body(())
+            .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
+        let stream = connect_local_stream(client.endpoint())
+            .await
+            .map_err(|error| SdkError::Unreachable(error.to_string()))?;
+        let (mut socket, _) = tokio_tungstenite::client_async(request, stream)
+            .await
+            .map_err(|error| ws_error(&error))?;
+        send_frame(
+            &mut socket,
+            WsClientFrame {
+                payload: Some(
+                    soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload::Auth(Box::new(
+                        AuthHandshake {
+                            bearer_token: client
+                                .config()
+                                .session_token()
+                                .unwrap_or_default()
+                                .to_owned(),
+                            replay_scrollback,
+                            ..Default::default()
+                        },
+                    )),
+                ),
+                ..Default::default()
+            },
+        )
+        .await?;
+        let mut connection = Self { socket };
+        match connection.recv().await {
+            Some(Ok(frame)) => {
+                match frame.payload {
+                    Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::AuthAck(
+                        ack,
+                    )) if ack.ok => Ok(connection),
+                    Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::AuthAck(
+                        ack,
+                    )) => Err(SdkError::Unauthenticated(ack.message.clone())),
+                    Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::Error(
+                        reason,
+                    )) => Err(SdkError::PermissionDenied(reason.clone())),
+                    _ => Err(SdkError::Rpc {
+                        code: "protocol".to_owned(),
+                        message: "expected PTY authentication acknowledgement".to_owned(),
+                    }),
+                }
+            }
+            Some(Err(error)) => Err(error),
+            None => Err(SdkError::Unavailable(
+                "PTY socket closed during authentication".to_owned(),
+            )),
+        }
+    }
+
+    /// Sends input bytes to the session PTY.
+    ///
+    /// # Errors
+    /// Returns an error if the WebSocket send fails.
+    pub async fn send_input(&mut self, input: &[u8]) -> Result<(), SdkError> {
+        send_frame(
+            &mut self.socket,
+            WsClientFrame {
+                payload: Some(
+                    soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload::StdinData(
+                        input.to_vec(),
+                    ),
+                ),
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    /// Resizes the session PTY.
+    ///
+    /// # Errors
+    /// Returns an error if the WebSocket send fails.
+    pub async fn resize(&mut self, cols: u16, rows: u16) -> Result<(), SdkError> {
+        send_frame(
+            &mut self.socket,
+            WsClientFrame {
+                payload: Some(
+                    soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload::Resize(Box::new(
+                        PtyResize {
+                            cols: u32::from(cols),
+                            rows: u32::from(rows),
+                            ..Default::default()
+                        },
+                    )),
+                ),
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    /// Receives the next decoded server frame, or `None` after close.
+    pub async fn recv(&mut self) -> Option<Result<WsServerFrame, SdkError>> {
+        loop {
+            match self.socket.next().await? {
+                Ok(Message::Binary(bytes)) => {
+                    let mut input = bytes.as_ref();
+                    return Some(WsServerFrame::decode(&mut input).map_err(|error| {
+                        SdkError::Rpc {
+                            code: "decode".to_owned(),
+                            message: error.to_string(),
+                        }
+                    }));
+                }
+                Ok(Message::Close(_)) => return None,
+                Ok(Message::Ping(bytes)) => {
+                    if let Err(error) = self.socket.send(Message::Pong(bytes)).await {
+                        return Some(Err(ws_error(&error)));
+                    }
+                }
+                Ok(Message::Pong(_) | Message::Frame(_)) => {}
+                Ok(Message::Text(_)) => {
+                    return Some(Err(SdkError::Rpc {
+                        code: "protocol".to_owned(),
+                        message: "expected binary PTY frame".to_owned(),
+                    }));
+                }
+                Err(error) => return Some(Err(ws_error(&error))),
+            }
+        }
+    }
+
+    /// Closes the WebSocket cleanly.
+    ///
+    /// # Errors
+    /// Returns an error if the WebSocket close handshake fails.
+    pub async fn close(mut self) -> Result<(), SdkError> {
+        self.socket
+            .close(None)
+            .await
+            .map_err(|error| ws_error(&error))
+    }
+}
+
+async fn send_frame(
+    socket: &mut WebSocketStream<LocalStream>,
+    frame: WsClientFrame,
+) -> Result<(), SdkError> {
+    socket
+        .send(Message::Binary(frame.encode_to_vec().into()))
+        .await
+        .map_err(|error| ws_error(&error))
+}
+
+fn ws_error(error: &tokio_tungstenite::tungstenite::Error) -> SdkError {
+    SdkError::Rpc {
+        code: "websocket".to_owned(),
+        message: error.to_string(),
+    }
+}
+
+fn percent_encode(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            use std::fmt::Write as _;
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload;
+
+    #[test]
+    fn client_frame_round_trips_with_buffa_wire_encoding() {
+        let original = WsClientFrame {
+            payload: Some(Payload::Auth(Box::new(AuthHandshake {
+                bearer_token: "local-token".to_owned(),
+                replay_scrollback: true,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let encoded = original.encode_to_vec();
+        let mut bytes = encoded.as_slice();
+        let decoded = WsClientFrame::decode(&mut bytes).expect("valid frame");
+        assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn query_values_are_percent_encoded() {
+        assert_eq!(
+            percent_encode("session/with space"),
+            "session%2Fwith%20space"
+        );
+    }
+}

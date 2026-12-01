@@ -39,9 +39,9 @@ pub enum LocalProtocol {
 
 /// Platform stream used for one local IPC connection.
 #[cfg(unix)]
-type LocalStream = tokio::net::UnixStream;
+pub type LocalStream = tokio::net::UnixStream;
 #[cfg(windows)]
-type LocalStream = tokio::net::windows::named_pipe::NamedPipeClient;
+pub type LocalStream = tokio::net::windows::named_pipe::NamedPipeClient;
 
 /// Tower connector that dials the configured [`LocalEndpoint`].
 ///
@@ -205,6 +205,16 @@ async fn open_stream(endpoint: &LocalEndpoint) -> Result<LocalStream, TransportE
             reason: "named pipes are only available on Windows",
         }),
     }
+}
+
+/// Opens a raw local IPC stream for protocols layered directly over the socket,
+/// such as the daemon's binary WebSocket PTY endpoint.
+///
+/// # Errors
+/// Returns [`TransportError::Connect`] when the endpoint cannot be opened and
+/// [`TransportError::UnsupportedEndpoint`] when it belongs to another platform.
+pub async fn connect_local_stream(endpoint: &LocalEndpoint) -> Result<LocalStream, TransportError> {
+    open_stream(endpoint).await
 }
 
 #[cfg(windows)]

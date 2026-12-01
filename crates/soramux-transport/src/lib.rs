@@ -23,7 +23,10 @@ pub mod peer;
 mod tokens;
 pub mod web;
 
-pub use local::{LocalConnector, LocalListener, LocalProtocol, connect_local, serve_local};
+pub use local::{
+    LocalConnector, LocalListener, LocalProtocol, LocalStream, connect_local, connect_local_stream,
+    serve_local,
+};
 pub use peer::{PeerClient, PeerIdentity, PeerListener, PeerPublicKey, PeerTlsIdentity};
 pub use tokens::{SessionTokenAuthority, now_unix_ms};
 pub use web::{WebBridgeConfig, WebGuard, WebListener, WebRejection, WebToken};

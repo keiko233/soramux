@@ -20,6 +20,23 @@ use soramux_transport::{LocalConnector, LocalEndpoint};
 
 use crate::{ClusterId, SdkError, SoramuxClientConfig};
 
+macro_rules! unary_rpc {
+    ($name:ident, $service:ident, $request:ident, $response:ident) => {
+        #[doc = concat!("Calls the `", stringify!($name), "` RPC.")]
+        #[doc = "\n\n# Errors\nReturns a typed error for transport and RPC failures."]
+        pub async fn $name(
+            &self,
+            request: soramux_proto::v1::$request,
+        ) -> Result<soramux_proto::v1::$response, SdkError> {
+            self.$service()
+                .$name(request)
+                .await
+                .map(connectrpc::UnaryResponse::into_owned)
+                .map_err(SdkError::from)
+        }
+    };
+}
+
 /// Header carrying the target cluster for `ClusterRouterLayer` routing.
 pub const CLUSTER_HEADER: &str = "x-cluster-id";
 
@@ -48,6 +65,32 @@ impl SoramuxClient {
     /// token cannot be encoded as an HTTP header value.
     pub fn new(config: SoramuxClientConfig) -> Result<Self, SdkError> {
         let connector = LocalConnector::with_protocol(config.endpoint().clone(), config.protocol());
+        let client_config = connector
+            .client_config()
+            .with_default_headers(Self::headers_for_config(&config)?);
+        Ok(Self {
+            config,
+            connector,
+            client_config,
+        })
+    }
+
+    fn with_connector(
+        config: SoramuxClientConfig,
+        connector: LocalConnector,
+    ) -> Result<Self, SdkError> {
+        let client_config = connector
+            .client_config()
+            .with_default_headers(Self::headers_for_config(&config)?);
+        Ok(Self {
+            config,
+            connector,
+            client_config,
+        })
+    }
+
+    /// Builds the common routing and authorization headers.
+    fn headers_for_config(config: &SoramuxClientConfig) -> Result<HeaderMap, SdkError> {
         let mut headers = HeaderMap::new();
         let cluster = HeaderValue::try_from(config.cluster_id().as_str()).map_err(|_| {
             SdkError::InvalidArgument("cluster id is not a valid header value".to_owned())
@@ -61,12 +104,7 @@ impl SoramuxClient {
             })?;
             headers.insert(AUTHORIZATION, bearer);
         }
-        let client_config = connector.client_config().with_default_headers(headers);
-        Ok(Self {
-            config,
-            connector,
-            client_config,
-        })
+        Ok(headers)
     }
 
     /// Builds a client from `SORAMUX_SOCKET`, `SORAMUX_CLUSTER_ID` and
@@ -82,6 +120,17 @@ impl SoramuxClient {
     #[must_use]
     pub fn config(&self) -> &SoramuxClientConfig {
         &self.config
+    }
+
+    /// Returns a client targeting `cluster_id`, sharing this client's local
+    /// connection pool and preserving its endpoint, protocol, and token.
+    ///
+    /// # Errors
+    /// Returns [`SdkError::InvalidArgument`] if the cluster id cannot be used
+    /// as an HTTP header value.
+    pub fn for_cluster(&self, cluster_id: ClusterId) -> Result<Self, SdkError> {
+        let config = self.config.clone().with_cluster_id(cluster_id);
+        Self::with_connector(config, self.connector.clone())
     }
 
     /// The daemon endpoint.
@@ -351,6 +400,176 @@ impl SoramuxClient {
             .unlock_worktree(request)
             .await
             .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    unary_rpc!(create_session, session, CreateSessionRequest, Session);
+    unary_rpc!(
+        list_sessions,
+        session,
+        ListSessionsRequest,
+        ListSessionsResponse
+    );
+    unary_rpc!(get_session, session, GetSessionRequest, Session);
+    unary_rpc!(
+        switch_session_account,
+        session,
+        SwitchSessionAccountRequest,
+        Session
+    );
+    unary_rpc!(set_session_mode, session, SetSessionModeRequest, Session);
+    unary_rpc!(
+        get_transcript,
+        session,
+        GetTranscriptRequest,
+        GetTranscriptResponse
+    );
+    unary_rpc!(
+        list_accounts,
+        account,
+        ListAccountsRequest,
+        ListAccountsResponse
+    );
+    unary_rpc!(
+        create_account_profile,
+        account,
+        CreateAccountProfileRequest,
+        AccountProfile
+    );
+    unary_rpc!(
+        get_quota_snapshots,
+        account,
+        GetQuotaSnapshotsRequest,
+        GetQuotaSnapshotsResponse
+    );
+    unary_rpc!(refresh_quota, account, RefreshQuotaRequest, QuotaSnapshot);
+    unary_rpc!(
+        get_usage_summary,
+        account,
+        GetUsageSummaryRequest,
+        UsageSummaryResponse
+    );
+    unary_rpc!(register_project, workspace, RegisterProjectRequest, Project);
+    unary_rpc!(list_projects, workspace, Empty, ListProjectsResponse);
+    unary_rpc!(
+        list_directory,
+        workspace,
+        ListDirectoryRequest,
+        ListDirectoryResponse
+    );
+    unary_rpc!(read_file, workspace, ReadFileRequest, ReadFileResponse);
+    unary_rpc!(
+        get_git_diff,
+        workspace,
+        GetGitDiffRequest,
+        GetGitDiffResponse
+    );
+    unary_rpc!(
+        get_pr_status,
+        workspace,
+        GetPrStatusRequest,
+        GetPrStatusResponse
+    );
+
+    /// Deletes an account profile.
+    ///
+    /// # Errors
+    /// Returns a typed error for transport and RPC failures.
+    pub async fn delete_account_profile(
+        &self,
+        request: soramux_proto::v1::DeleteAccountProfileRequest,
+    ) -> Result<(), SdkError> {
+        self.account()
+            .delete_account_profile(request)
+            .await
+            .map(|_| ())
+            .map_err(SdkError::from)
+    }
+
+    /// Creates an account profile (short alias for [`Self::create_account_profile`]).
+    ///
+    /// # Errors
+    /// Returns a typed error for transport and RPC failures.
+    pub async fn create_account(
+        &self,
+        request: soramux_proto::v1::CreateAccountProfileRequest,
+    ) -> Result<soramux_proto::v1::AccountProfile, SdkError> {
+        self.create_account_profile(request).await
+    }
+
+    /// Deletes an account profile (short alias for [`Self::delete_account_profile`]).
+    ///
+    /// # Errors
+    /// Returns a typed error for transport and RPC failures.
+    pub async fn delete_account(
+        &self,
+        request: soramux_proto::v1::DeleteAccountProfileRequest,
+    ) -> Result<(), SdkError> {
+        self.delete_account_profile(request).await
+    }
+
+    /// Stops a session.
+    ///
+    /// # Errors
+    /// Returns a typed error for transport and RPC failures.
+    pub async fn stop_session(
+        &self,
+        request: soramux_proto::v1::StopSessionRequest,
+    ) -> Result<(), SdkError> {
+        self.session()
+            .stop_session(request)
+            .await
+            .map(|_| ())
+            .map_err(SdkError::from)
+    }
+
+    /// Sends a prompt to a session.
+    ///
+    /// # Errors
+    /// Returns a typed error for transport and RPC failures.
+    pub async fn send_prompt(
+        &self,
+        request: soramux_proto::v1::SendPromptRequest,
+    ) -> Result<(), SdkError> {
+        self.session()
+            .send_prompt(request)
+            .await
+            .map(|_| ())
+            .map_err(SdkError::from)
+    }
+
+    /// Cancels the active prompt in a session.
+    ///
+    /// # Errors
+    /// Returns a typed error for transport and RPC failures.
+    pub async fn cancel_prompt(
+        &self,
+        request: soramux_proto::v1::CancelPromptRequest,
+    ) -> Result<(), SdkError> {
+        self.session()
+            .cancel_prompt(request)
+            .await
+            .map(|_| ())
+            .map_err(SdkError::from)
+    }
+
+    /// Opens the raw resumable event stream for specialized consumers.
+    ///
+    /// # Errors
+    /// Returns a typed error if the stream cannot be established.
+    pub async fn watch_events(
+        &self,
+        request: soramux_proto::v1::WatchEventsRequest,
+    ) -> Result<
+        connectrpc::client::ServerStream<
+            hyper::body::Incoming,
+            soramux_proto::v1::__buffa::view::DaemonEventView<'static>,
+        >,
+        SdkError,
+    > {
+        self.session()
+            .watch_events(request)
+            .await
             .map_err(SdkError::from)
     }
 }

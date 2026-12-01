@@ -345,3 +345,30 @@ async fn reports_unreachable_daemon_as_typed_error() {
         .expect_err("unreachable");
     assert!(matches!(error, SdkError::Unreachable(_)), "{error:?}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cluster_clone_reuses_local_endpoint_and_replaces_routing_header() {
+    let server = TestServer::start(false).await;
+    let original = client_for(&server, "first", Some("cluster-token"));
+    let switched = original
+        .for_cluster(ClusterId::parse("second").expect("cluster id"))
+        .expect("cluster client");
+    assert_eq!(switched.endpoint(), original.endpoint());
+    assert_eq!(switched.cluster_id().as_str(), "second");
+    assert_eq!(switched.config().session_token(), Some("cluster-token"));
+    switched
+        .ask_human(AskHumanRequest {
+            session_id: "session-1".to_owned(),
+            question: "cluster?".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("ask through switched client");
+    let request = server.recorded().pop().expect("recorded request");
+    assert_eq!(request.cluster.as_deref(), Some("second"));
+    assert_eq!(
+        request.authorization.as_deref(),
+        Some("Bearer cluster-token")
+    );
+    server.stop().await;
+}

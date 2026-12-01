@@ -2804,15 +2804,23 @@ dependencies = [
 name = "soramux-sdk"
 version = "0.1.0"
 dependencies = [
+ "agent-client-protocol",
+ "buffa",
  "connectrpc",
+ "futures",
  "http",
+ "hyper",
+ "serde",
+ "serde_json",
  "soramux-core",
  "soramux-proto",
  "soramux-transport",
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
+ "tracing",
 ]
 
 [[package]]

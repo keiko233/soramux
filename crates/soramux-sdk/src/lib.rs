@@ -15,10 +15,16 @@
 mod client;
 mod config;
 mod error;
+mod events;
+mod pty;
+mod transcript;
 
 pub use client::SoramuxClient;
 pub use config::{SoramuxClientConfig, endpoint_from_socket_arg};
 pub use error::SdkError;
+pub use events::{EventStreamConfig, EventStreamSignal, spawn_event_stream};
+pub use pty::PtyConnection;
+pub use transcript::{ContentKind, TranscriptEntry, TranscriptState};
 
 pub use soramux_core::ids::ClusterId;
 pub use soramux_proto::{connect, v1};
