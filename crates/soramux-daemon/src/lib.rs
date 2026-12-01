@@ -25,7 +25,7 @@ mod context;
 pub mod error;
 mod rpc;
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -78,9 +78,14 @@ pub struct DaemonConfig {
     pub mcp_command: Option<PathBuf>,
     /// Grace period for each shutdown phase.
     pub shutdown_grace: Duration,
-    /// Open the hardened `--web` loopback bridge on `127.0.0.1:0` (default `false`: zero TCP
-    /// ports).
+    /// Open the hardened `--web` loopback bridge on `127.0.0.1:<web_port>` (default `false`:
+    /// zero TCP ports).
     pub web_enabled: bool,
+    /// Loopback port for the `--web` bridge (`0` picks an OS-assigned ephemeral port).
+    pub web_port: u16,
+    /// Disable bearer token authentication on the `--web` loopback bridge (local dev only;
+    /// Host/Origin checks still apply). Default `false`.
+    pub web_no_auth: bool,
     /// Built WebUI assets served by the bridge (SPA fallback to `index.html`). `None` serves a
     /// minimal placeholder page on `GET /`.
     pub web_static_dir: Option<PathBuf>,
@@ -114,6 +119,8 @@ impl DaemonConfig {
             mcp_command: None,
             shutdown_grace: Duration::from_secs(10),
             web_enabled: false,
+            web_port: 0,
+            web_no_auth: false,
             web_static_dir: None,
             oci: OciSettings::default(),
             peer_listen: None,
@@ -351,9 +358,11 @@ async fn bind_web(config: &DaemonConfig) -> anyhow::Result<Option<(WebListener, 
         return Ok(None);
     }
     let static_dir = resolve_static_dir(config.web_static_dir.as_deref()).await?;
-    let listener = WebListener::bind(WebBridgeConfig::default())
-        .await
-        .context("binding the --web loopback bridge")?;
+    let listener = WebListener::bind(WebBridgeConfig {
+        bind: SocketAddr::from((Ipv4Addr::LOCALHOST, config.web_port)),
+    })
+    .await
+    .context("binding the --web loopback bridge")?;
     Ok(Some((listener, static_dir)))
 }
 
@@ -417,6 +426,7 @@ impl DaemonHandle {
             hot,
             tokens: SessionTokenAuthority::new()?,
             web_token: web_listener.as_ref().map(|(web, _)| web.token().clone()),
+            web_no_auth: config.web_no_auth,
             driver: HostDriver::new(),
             oci: config.oci.clone(),
             shutdown: CancellationToken::new(),
@@ -483,13 +493,18 @@ impl DaemonHandle {
         self.web.as_ref().map(|web| web.addr)
     }
 
-    /// The operator URL `http://127.0.0.1:<port>/#token=<token>`, or `None` in zero-port mode.
-    /// Contains the bearer token: show it to the operator once, never log it.
+    /// The operator URL `http://127.0.0.1:<port>/#token=<token>` (or `http://127.0.0.1:<port>/`
+    /// under `--web-no-auth`), or `None` in zero-port mode. Contains the bearer token when auth
+    /// is enabled: show it to the operator once, never log it.
     #[must_use]
     pub fn web_url(&self) -> Option<String> {
-        self.web
-            .as_ref()
-            .map(|web| soramux_transport::web::operator_url(web.addr, &web.token))
+        self.web.as_ref().map(|web| {
+            if self.ctx.web_no_auth {
+                format!("http://{}/", web.addr)
+            } else {
+                soramux_transport::web::operator_url(web.addr, &web.token)
+            }
+        })
     }
 
     /// The `--web` bridge's loopback bearer token, or `None` in zero-port mode. Never log it.

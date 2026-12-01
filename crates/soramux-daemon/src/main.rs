@@ -15,10 +15,19 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[derive(Debug, Parser)]
 #[command(name = "soramuxd", version, about = "soramux daemon")]
 struct Args {
-    /// Also serve the hardened loopback web bridge on `127.0.0.1:<ephemeral>` and print its
+    /// Also serve the hardened loopback web bridge on `127.0.0.1:<port>` and print its
     /// `http://127.0.0.1:<port>/#token=…` URL once. Without it, zero TCP ports are opened.
     #[arg(long)]
     web: bool,
+
+    /// Loopback port for `--web` (`0` picks an ephemeral port).
+    #[arg(long, value_name = "PORT", default_value_t = 0, requires = "web")]
+    web_port: u16,
+
+    /// Disable bearer token auth on the `--web` loopback bridge (local development only;
+    /// Host/Origin checks still apply).
+    #[arg(long, requires = "web")]
+    web_no_auth: bool,
 
     /// Built WebUI assets served by `--web` (SPA fallback to `index.html`). Without it, the
     /// bridge serves a placeholder page.
@@ -87,6 +96,8 @@ async fn main() -> anyhow::Result<()> {
         config.mcp_command = Some(mcp);
     }
     config.web_enabled = args.web;
+    config.web_port = args.web_port;
+    config.web_no_auth = args.web_no_auth;
     config.web_static_dir = args.web_dir;
     if let Some(cluster_id) = args.cluster_id {
         config.cluster_id = cluster_id;

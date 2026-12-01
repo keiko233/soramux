@@ -129,6 +129,9 @@ pub struct Ctx {
     /// Loopback bearer token of the `--web` bridge (`None` in zero-port mode). Grants
     /// operator access over the bridge; never logged (`Debug` redacts it).
     pub web_token: Option<WebToken>,
+    /// When `true` (`--web-no-auth`, local development only), unauthenticated loopback requests
+    /// on the `--web` bridge are treated as operator requests. Host/Origin checks still apply.
+    pub web_no_auth: bool,
     /// Phase 1 runtime driver.
     pub driver: HostDriver,
     /// Container runtime settings.

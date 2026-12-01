@@ -7,8 +7,9 @@
 //! 4. prohibited Rust crates and npm packages (docs/SPEC.md §4.2).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
-use std::process::ExitCode;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitCode};
+use std::time::Duration;
 
 use anyhow::Context as _;
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand};
@@ -90,10 +91,17 @@ const PROHIBITED_NPM: &[&str] = &[
 ];
 
 fn main() -> ExitCode {
-    if std::env::args().nth(1).as_deref() != Some("ledger") {
-        eprintln!("usage: cargo xtask ledger");
-        return ExitCode::FAILURE;
+    match std::env::args().nth(1).as_deref() {
+        Some("ledger") => run_ledger(),
+        Some("dev") => run_dev(),
+        _ => {
+            eprintln!("usage: cargo xtask <ledger|dev>");
+            ExitCode::FAILURE
+        }
     }
+}
+
+fn run_ledger() -> ExitCode {
     match ledger() {
         Ok(v) if v.is_empty() => {
             println!("architecture ledger: OK");
@@ -111,6 +119,104 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn run_dev() -> ExitCode {
+    match dev_loop() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("xtask dev failed: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Builds and runs `soramuxd --web --web-port <port> --web-no-auth`, rebuilding and restarting
+/// whenever a Rust source file or manifest under `crates/` or `Cargo.toml` changes.
+fn dev_loop() -> anyhow::Result<()> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let port = std::env::var("SORAMUX_DEV_BACKEND_PORT").unwrap_or_else(|_| "17443".to_owned());
+    let meta = MetadataCommand::new()
+        .no_deps()
+        .exec()
+        .context("cargo metadata")?;
+    let root = meta.workspace_root.into_std_path_buf();
+    let bin = meta
+        .target_directory
+        .into_std_path_buf()
+        .join("debug")
+        .join(if cfg!(windows) {
+            "soramuxd.exe"
+        } else {
+            "soramuxd"
+        });
+
+    let mut child: Option<Child> = None;
+    let mut last_stamp = latest_source_mtime(&root);
+
+    let rebuild_and_restart = |child: &mut Option<Child>| -> anyhow::Result<()> {
+        let status = Command::new(&cargo)
+            .args(["build", "-p", "soramux-daemon"])
+            .current_dir(&root)
+            .status()
+            .context("running cargo build")?;
+        if !status.success() {
+            eprintln!("xtask dev: build failed, waiting for changes...");
+            return Ok(());
+        }
+        if let Some(mut running) = child.take() {
+            let _ = running.kill();
+            let _ = running.wait();
+        }
+        let spawned = Command::new(&bin)
+            .args(["--web", "--web-port", &port, "--web-no-auth"])
+            .current_dir(&root)
+            .spawn()
+            .with_context(|| format!("spawning {}", bin.display()))?;
+        *child = Some(spawned);
+        Ok(())
+    };
+
+    rebuild_and_restart(&mut child)?;
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let stamp = latest_source_mtime(&root);
+        if stamp > last_stamp {
+            last_stamp = stamp;
+            eprintln!("xtask dev: change detected, rebuilding soramuxd...");
+            rebuild_and_restart(&mut child)?;
+        }
+    }
+}
+
+#[expect(
+    clippy::disallowed_types,
+    reason = "std::fs::Metadata::modified returns SystemTime for mtime comparison only"
+)]
+fn latest_source_mtime(root: &Path) -> std::time::SystemTime {
+    let mut latest = std::time::SystemTime::UNIX_EPOCH;
+    let mut stack: Vec<PathBuf> = vec![root.join("Cargo.toml"), root.join("crates")];
+    while let Some(path) = stack.pop() {
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            let Ok(entries) = std::fs::read_dir(&path) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                stack.push(entry.path());
+            }
+        } else if matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("rs" | "toml" | "sql")
+        ) && let Ok(modified) = meta.modified()
+            && modified > latest
+        {
+            latest = modified;
+        }
+    }
+    latest
 }
 
 fn ledger() -> anyhow::Result<Vec<String>> {
@@ -181,7 +287,7 @@ fn check_core_purity(out: &mut Vec<String>) -> anyhow::Result<()> {
 /// compiled) are not reported.
 fn cargo_tree(args: &[&str]) -> anyhow::Result<BTreeSet<(String, String)>> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let output = std::process::Command::new(cargo)
+    let output = Command::new(cargo)
         .arg("tree")
         .args(args)
         .args(["--prefix", "none", "--format", "{p}"])

@@ -152,7 +152,7 @@ async fn authorize(
         let trusted = match transport {
             TransportKind::LocalIpc => true,
             TransportKind::PeerFederation => peer_caller,
-            TransportKind::WebLoopback => false,
+            TransportKind::WebLoopback => ctx.web_no_auth,
         };
         if !trusted {
             return Err((
@@ -359,7 +359,9 @@ fn upstream_auth(
 ) -> Result<Bytes, String> {
     let token = handshake.bearer_token.as_str();
     if token.is_empty() {
-        return if transport == TransportKind::LocalIpc {
+        return if transport == TransportKind::LocalIpc
+            || (transport == TransportKind::WebLoopback && ctx.web_no_auth)
+        {
             Ok(original)
         } else {
             Err("the web bridge requires AuthHandshake.bearer_token".to_owned())

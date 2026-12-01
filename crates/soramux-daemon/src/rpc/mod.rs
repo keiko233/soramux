@@ -280,6 +280,7 @@ fn authenticate(
     let Some(value) = value else {
         return match transport {
             TransportKind::LocalIpc => Ok(Caller::Operator),
+            TransportKind::WebLoopback if ctx.web_no_auth => Ok(Caller::Operator),
             TransportKind::WebLoopback | TransportKind::PeerFederation => {
                 Err(ConnectError::unauthenticated(
                     "the web bridge requires `Authorization: Bearer <token>`",

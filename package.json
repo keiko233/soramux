@@ -9,6 +9,9 @@
     "pnpm": ">=9"
   },
   "scripts": {
+    "dev": "pnpm run '/^dev:/'",
+    "dev:daemon": "cargo build -q -p xtask && ./target/debug/xtask dev",
+    "dev:web": "pnpm --filter @soramux/web-ui dev",
     "proto:lint": "buf lint && buf format --diff --exit-code",
     "proto:format": "buf format -w",
     "proto:breaking": "buf breaking --against '.git#branch=main'",
