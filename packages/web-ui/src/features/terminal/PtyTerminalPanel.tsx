@@ -4,7 +4,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@soramux/proto-ts";
-import { PtyClient } from "../../api/pty-client";
+import { getActiveClusterId, subscribeActiveCluster } from "../../api/cluster-selection";
+import { PtyClient, sessionClusterId } from "../../api/pty-client";
 import { StatusDot } from "../../components/ui/StatusDot";
 
 type PtyStatus = "connecting" | "connected" | "closed";
@@ -60,7 +61,7 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
 
     const client = new PtyClient({
       sessionId: session.sessionId,
-      clusterId: session.clusterId || "local",
+      clusterId: () => sessionClusterId(session.clusterId, getActiveClusterId()),
       onOutput: (data) => terminal.write(data),
       onExit: (code) => setExitCode(code),
       onError: (message) => setError(message),
@@ -75,6 +76,9 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
         }
         setStatus(nextStatus);
       },
+    });
+    const unsubscribeCluster = subscribeActiveCluster(() => {
+      client.switchCluster();
     });
     client.start();
     client.resize(terminal.cols, terminal.rows);
@@ -91,6 +95,7 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
       dataSubscription.dispose();
       resizeSubscription.dispose();
       observer.disconnect();
+      unsubscribeCluster();
       client.stop();
       terminal.dispose();
     };

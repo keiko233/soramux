@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { ChevronRight, File, Folder, RefreshCw } from "lucide-react";
+import { ChevronRight, ExternalLink, File, Folder, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { Session } from "@soramux/proto-ts";
+import type { GetPrStatusResponse, Session } from "@soramux/proto-ts";
 import { describeConnectError } from "../../api/errors";
-import { useGitDiff, useListDirectory, useReadFile } from "../../api/workspace";
+import { useGitDiff, useListDirectory, usePrStatus, useReadFile } from "../../api/workspace";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/Tabs";
 import { cn } from "../../components/ui/cn";
 import { parseUnifiedDiff } from "./diff";
+import { formatPrBadge, prCiLabel, prCiTone, prStateLabel, prStateTone } from "./pr-status";
 
 function joinPath(base: string, name: string): string {
   return base.length === 0 ? name : `${base}/${name}`;
@@ -269,14 +270,37 @@ function DiffViewer({ sessionId }: { readonly sessionId: string }) {
   );
 }
 
+function PrStatusBadge({ status }: { readonly status: GetPrStatusResponse }) {
+  return (
+    <a
+      href={status.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-base px-2 py-1 font-mono text-[10px] text-text-secondary transition-colors hover:border-accent hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+      title={status.title || formatPrBadge(status)}
+    >
+      <span className="font-semibold text-text-primary">#{status.prNumber}</span>
+      <Badge tone={prStateTone(status.state)}>{prStateLabel(status.state)}</Badge>
+      <Badge tone={prCiTone(status.ciStatus)}>{prCiLabel(status.ciStatus)}</Badge>
+      <ExternalLink className="size-3 text-text-muted" aria-hidden="true" />
+      <span className="sr-only">Open pull request in a new tab</span>
+    </a>
+  );
+}
+
 export function WorkspaceInspectorPanel({ session }: { readonly session: Session }) {
+  const pr = usePrStatus(session.sessionId);
+
   return (
     <div className="flex h-full min-h-0 flex-col p-2">
       <Tabs defaultValue="files" className="flex min-h-0 flex-1 flex-col">
-        <TabsList className="self-start">
-          <TabsTrigger value="files">Files</TabsTrigger>
-          <TabsTrigger value="diff">Git Diff</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center gap-2">
+          <TabsList className="self-start">
+            <TabsTrigger value="files">Files</TabsTrigger>
+            <TabsTrigger value="diff">Git Diff</TabsTrigger>
+          </TabsList>
+          {pr.data?.hasPr ? <PrStatusBadge status={pr.data} /> : null}
+        </div>
         <TabsContent value="files" className="flex min-h-0 flex-1 flex-col">
           <FileBrowser sessionId={session.sessionId} />
         </TabsContent>

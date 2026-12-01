@@ -108,7 +108,7 @@ describe("PTY frame codecs", () => {
     );
     const client = new PtyClient({
       sessionId: "session-1",
-      clusterId: "local",
+      clusterId: () => "local",
       onOutput: () => undefined,
       onExit: () => undefined,
       onError: () => undefined,
@@ -131,6 +131,54 @@ describe("PTY frame codecs", () => {
       (frame) => fromBinary(WsClientFrameSchema, new Uint8Array(frame)).payload.case,
     );
     expect(decoded).toEqual(["auth", "resize"]);
+    client.stop();
+  });
+
+  it("ignores frames from a socket replaced by a cluster switch", () => {
+    const sockets: FakeSocket[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        static readonly OPEN = 1;
+        constructor() {
+          const socket = new FakeSocket();
+          sockets.push(socket);
+          return socket;
+        }
+      },
+    );
+    let activeCluster = "local";
+    const output: number[] = [];
+    const client = new PtyClient({
+      sessionId: "session-1",
+      clusterId: () => activeCluster,
+      onOutput: (data) => output.push(data[0] ?? -1),
+      onExit: () => undefined,
+      onError: () => undefined,
+    });
+    client.start();
+    const first = sockets[0];
+    expect(first).toBeDefined();
+
+    const exitFrame = toBinary(
+      WsServerFrameSchema,
+      create(WsServerFrameSchema, {
+        payload: { case: "stdoutData", value: new Uint8Array([65]) },
+      }),
+    );
+    first?.open();
+    first?.onmessage?.({ data: exitFrame.buffer as ArrayBuffer });
+
+    activeCluster = "peer-a";
+    client.switchCluster();
+    const second = sockets[1];
+    expect(second).toBeDefined();
+    first?.onmessage?.({ data: exitFrame.buffer as ArrayBuffer });
+    expect(output).toEqual([65]);
+
+    second?.open();
+    second?.onmessage?.({ data: exitFrame.buffer as ArrayBuffer });
+    expect(output).toEqual([65, 65]);
     client.stop();
   });
 });

@@ -15,16 +15,30 @@ import {
   SessionSchema,
   SessionStatus,
 } from "@soramux/proto-ts";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCAL_CLUSTER_ID, clusterTransportKey, setActiveClusterId } from "./cluster-selection";
 import { EventStreamManager, patchQueryCache, shouldApplyEvent } from "./event-stream";
 
 function queryKey(serviceName: string, methodName: string, input: Record<string, unknown> = {}) {
-  return ["connect-query", { serviceName, methodName, input, cardinality: "finite" }];
+  return [
+    "connect-query",
+    {
+      serviceName,
+      methodName,
+      input,
+      cardinality: "finite",
+      transport: clusterTransportKey("local"),
+    },
+  ];
 }
 
 function queryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
+
+beforeEach(() => {
+  setActiveClusterId(LOCAL_CLUSTER_ID);
+});
 
 describe("shouldApplyEvent", () => {
   it("accepts only strictly newer sequences", () => {
@@ -78,6 +92,47 @@ describe("EventStreamManager", () => {
     expect(client.getQueryData<{ sessions: { title: string }[] }>(key)?.sessions[0]?.title).toBe(
       "after",
     );
+  });
+
+  it("reconnects WatchEvents against the newly selected cluster", async () => {
+    const client = queryClient();
+    const requestedClusters: string[] = [];
+    const manager = new EventStreamManager((clusterId) => {
+      requestedClusters.push(clusterId);
+      return {
+        async stream(
+          method: unknown,
+          _signal: unknown,
+          _timeoutMs: unknown,
+          _headers: unknown,
+          _input: unknown,
+        ) {
+          return {
+            stream: true as const,
+            method,
+            header: new Headers(),
+            trailer: new Headers(),
+            message: (async function* () {
+              yield* [];
+              await new Promise(() => undefined);
+            })(),
+          };
+        },
+        async unary() {
+          throw new Error("unexpected unary call");
+        },
+      } as unknown as Transport;
+    }, client);
+    manager.start();
+    await vi.waitFor(() => expect(requestedClusters.length).toBeGreaterThan(0));
+    expect(requestedClusters[0]).toBe("local");
+
+    setActiveClusterId("peer-a");
+    await vi.waitFor(() => expect(requestedClusters).toContain("peer-a"));
+    expect(requestedClusters[requestedClusters.length - 1]).toBe("peer-a");
+    expect(manager.lastSeq).toBe(0n);
+    manager.stop();
+    setActiveClusterId(LOCAL_CLUSTER_ID);
   });
 });
 

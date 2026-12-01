@@ -2,12 +2,15 @@
 
 import { skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
 import { WorkspaceService } from "@soramux/proto-ts";
+import { useClusterTransport } from "./transport";
 
 export function useProjects() {
-  return useQuery(WorkspaceService.method.listProjects, {});
+  const transport = useClusterTransport();
+  return useQuery(WorkspaceService.method.listProjects, {}, { transport });
 }
 
 export function useListDirectory(sessionId: string | undefined, relativePath: string) {
+  const transport = useClusterTransport();
   return useQuery(
     WorkspaceService.method.listDirectory,
     sessionId === undefined
@@ -16,25 +19,36 @@ export function useListDirectory(sessionId: string | undefined, relativePath: st
           sessionId,
           ...(relativePath.length > 0 ? { relativePath } : {}),
         },
+    { transport },
   );
 }
 
 export function useReadFile(sessionId: string | undefined, relativePath: string | undefined) {
+  const transport = useClusterTransport();
   return useQuery(
     WorkspaceService.method.readFile,
     sessionId === undefined || relativePath === undefined
       ? skipToken
       : { sessionId, relativePath, maxBytes: 1_048_576 },
+    { transport },
   );
 }
 
 export function useGitDiff(sessionId: string | undefined, staged: boolean) {
+  const transport = useClusterTransport();
   return useQuery(
     WorkspaceService.method.getGitDiff,
     sessionId === undefined ? skipToken : { sessionId, staged },
+    { transport },
   );
 }
 
 export function useAnalyzeWorktrees() {
-  return useMutation(WorkspaceService.method.analyzeWorktrees);
+  const transport = useClusterTransport();
+  return useMutation(WorkspaceService.method.analyzeWorktrees, { transport });
+}
+
+export function usePrStatus(sessionId: string) {
+  const transport = useClusterTransport();
+  return useQuery(WorkspaceService.method.getPrStatus, { sessionId }, { transport });
 }

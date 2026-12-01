@@ -2,11 +2,14 @@
 
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { CoordinationService } from "@soramux/proto-ts";
+import { useClusterTransport } from "./transport";
 
 export function usePendingAsks() {
-  return useQuery(CoordinationService.method.listPendingAsks, {});
+  const transport = useClusterTransport();
+  return useQuery(CoordinationService.method.listPendingAsks, {}, { transport });
 }
 
 export function useResolveAsk() {
-  return useMutation(CoordinationService.method.resolveAsk);
+  const transport = useClusterTransport();
+  return useMutation(CoordinationService.method.resolveAsk, { transport });
 }

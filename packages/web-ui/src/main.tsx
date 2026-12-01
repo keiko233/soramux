@@ -5,13 +5,13 @@ import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { TransportProvider } from "@connectrpc/connect-query";
 import { routeTree } from "./routeTree.gen";
 import { queryClient } from "./api/query-client";
-import { transport } from "./api/transport";
+import { getClusterTransport } from "./api/transport";
 import { EventStreamManager } from "./api/event-stream";
 import "./styles.css";
 
 const router = createRouter({ routeTree });
 
-const eventStream = new EventStreamManager(transport, queryClient);
+const eventStream = new EventStreamManager(getClusterTransport, queryClient);
 eventStream.start();
 
 const rootElement = document.getElementById("root");
@@ -21,7 +21,7 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <TransportProvider transport={transport}>
+    <TransportProvider transport={getClusterTransport("local")}>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>

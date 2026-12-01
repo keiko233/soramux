@@ -2,34 +2,43 @@
 
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { AccountService, type AgentProvider } from "@soramux/proto-ts";
+import { useClusterTransport } from "./transport";
 
 export function useAccounts(providerFilter?: AgentProvider) {
+  const transport = useClusterTransport();
   return useQuery(
     AccountService.method.listAccounts,
     providerFilter === undefined || providerFilter === 0 ? {} : { providerFilter },
+    { transport },
   );
 }
 
 export function useQuotaSnapshots(profileIds: readonly string[]) {
+  const transport = useClusterTransport();
   return useQuery(
     AccountService.method.getQuotaSnapshots,
     profileIds.length === 0 ? {} : { profileIds: [...profileIds] },
+    { transport },
   );
 }
 
 export function useRefreshQuota() {
-  return useMutation(AccountService.method.refreshQuota);
+  const transport = useClusterTransport();
+  return useMutation(AccountService.method.refreshQuota, { transport });
 }
 
 export function useUsageSummary(fromUnixMs: bigint, toUnixMs: bigint, profileId?: string) {
+  const transport = useClusterTransport();
   return useQuery(
     AccountService.method.getUsageSummary,
     profileId === undefined || profileId.length === 0
       ? { fromUnixMs, toUnixMs }
       : { fromUnixMs, toUnixMs, profileId },
+    { transport },
   );
 }
 
 export function useCreateAccountProfile() {
-  return useMutation(AccountService.method.createAccountProfile);
+  const transport = useClusterTransport();
+  return useMutation(AccountService.method.createAccountProfile, { transport });
 }

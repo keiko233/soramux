@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useState } from "react";
-import { AgentProvider, type WorktreeInfo } from "@soramux/proto-ts";
-import { useClusterInfo } from "../../api/cluster";
+import { AgentProvider, type PeerNode, type WorktreeInfo } from "@soramux/proto-ts";
+import { useClusterInfo, useListPeers } from "../../api/cluster";
+import {
+  LOCAL_CLUSTER_ID,
+  normalizeClusterId,
+  switchActiveCluster,
+  useActiveClusterId,
+} from "../../api/cluster-selection";
 import { describeConnectError } from "../../api/errors";
+import { queryClient } from "../../api/query-client";
 import { useAnalyzeWorktrees, useProjects } from "../../api/workspace";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Drawer } from "../../components/ui/Drawer";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { NativeSelect } from "../../components/ui/Form";
+import { StatusDot } from "../../components/ui/StatusDot";
 
 const PROVIDER_LABEL: Record<AgentProvider, string> = {
   [AgentProvider.UNSPECIFIED]: "Unknown",
@@ -70,6 +78,128 @@ function WorktreeRow({ worktree }: { readonly worktree: WorktreeInfo }) {
   );
 }
 
+function peerLabel(peer: PeerNode): string {
+  return peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl || "Unnamed peer";
+}
+
+function PeerRow({
+  peer,
+  active,
+  onSelect,
+}: {
+  readonly peer: PeerNode;
+  readonly active: boolean;
+  readonly onSelect: () => void;
+}) {
+  const clusterId = normalizeClusterId(peer.ref?.clusterId);
+  return (
+    <li className="rounded-md border border-border p-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <StatusDot
+            tone={peer.online ? "running" : "failed"}
+            label={peer.online ? "Online" : "Offline"}
+          />
+          <span className="truncate text-xs text-text-primary">{peerLabel(peer)}</span>
+          {active ? <Badge tone="accent">Active</Badge> : null}
+        </div>
+        <Button
+          variant={active ? "ghost" : "secondary"}
+          size="sm"
+          disabled={active || !peer.online}
+          onClick={onSelect}
+        >
+          {active ? "Selected" : "Switch"}
+        </Button>
+      </div>
+      <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px] text-text-muted">
+        <dt>Cluster</dt>
+        <dd className="truncate font-mono text-text-secondary">{clusterId}</dd>
+        <dt>Endpoint</dt>
+        <dd className="truncate font-mono text-text-secondary">{peer.endpointUrl || "—"}</dd>
+        <dt>RTT</dt>
+        <dd className="text-text-secondary">{peer.online ? `${peer.rttMs} ms` : "unreachable"}</dd>
+      </dl>
+    </li>
+  );
+}
+
+function FederatedPeersSection() {
+  const peers = useListPeers();
+  const activeCluster = useClusterInfo();
+  const activeClusterId = useActiveClusterId();
+  const remotePeers = peers.data?.peers ?? [];
+  const activePeerVisible = remotePeers.some(
+    (peer) => normalizeClusterId(peer.ref?.clusterId) === activeClusterId,
+  );
+
+  const selectCluster = (clusterId: string) => {
+    switchActiveCluster(queryClient, clusterId);
+  };
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+          Federated Peers
+        </h3>
+        <NativeSelect
+          aria-label="Active cluster"
+          className="w-auto"
+          value={activeClusterId}
+          onChange={(event) => selectCluster(event.target.value)}
+        >
+          <option value={LOCAL_CLUSTER_ID}>local</option>
+          {!activePeerVisible && activeClusterId !== LOCAL_CLUSTER_ID ? (
+            <option value={activeClusterId}>
+              {activeCluster.data?.self?.displayName || activeClusterId}
+            </option>
+          ) : null}
+          {remotePeers.map((peer) => {
+            const clusterId = normalizeClusterId(peer.ref?.clusterId);
+            return (
+              <option key={clusterId} value={clusterId} disabled={!peer.online}>
+                {peerLabel(peer)}
+                {peer.online ? "" : " (offline)"}
+              </option>
+            );
+          })}
+        </NativeSelect>
+      </div>
+      {peers.isPending ? <p className="text-xs text-text-muted">Loading peers…</p> : null}
+      {peers.isError ? (
+        <p className="text-xs text-status-failed">{describeConnectError(peers.error)}</p>
+      ) : null}
+      {!peers.isPending && !peers.isError && remotePeers.length === 0 ? (
+        <EmptyState
+          title="No federated peers"
+          description="Pair another soramux daemon to switch clusters from here."
+        />
+      ) : null}
+      {remotePeers.length > 0 ? (
+        <ul className="space-y-1.5">
+          {remotePeers.map((peer) => {
+            const clusterId = normalizeClusterId(peer.ref?.clusterId);
+            return (
+              <PeerRow
+                key={`${clusterId}-${peer.endpointUrl}`}
+                peer={peer}
+                active={clusterId === activeClusterId}
+                onSelect={() => selectCluster(clusterId)}
+              />
+            );
+          })}
+        </ul>
+      ) : null}
+      {activeClusterId !== LOCAL_CLUSTER_ID ? (
+        <Button variant="ghost" size="sm" onClick={() => selectCluster(LOCAL_CLUSTER_ID)}>
+          Return to local cluster
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
 export function AdvancedDrawer({
   open,
   onOpenChange,
@@ -104,6 +234,8 @@ export function AdvancedDrawer({
       description="Cluster diagnostics, agent detection, and worktree analysis."
     >
       <div className="space-y-6">
+        <FederatedPeersSection />
+
         <section className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
             Cluster Info

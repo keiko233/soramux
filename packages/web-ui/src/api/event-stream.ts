@@ -15,6 +15,12 @@ import {
   type Session,
 } from "@soramux/proto-ts";
 import { backoffDelay } from "./backoff";
+import {
+  clusterTransportKey,
+  getActiveClusterId,
+  isClusterQueryKey,
+  subscribeActiveCluster,
+} from "./cluster-selection";
 
 export type EventListener = (event: DaemonEvent) => void;
 export type ResyncListener = () => void;
@@ -33,14 +39,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function findQueries(queryClient: QueryClient, serviceName: string, methodName: string) {
+function findQueries(
+  queryClient: QueryClient,
+  serviceName: string,
+  methodName: string,
+  clusterId?: string,
+) {
   return queryClient.getQueryCache().findAll({
     predicate: (query) => {
       const meta = query.queryKey[1];
       return (
         isRecord(meta) &&
         (meta as ConnectQueryMeta).serviceName === serviceName &&
-        (meta as ConnectQueryMeta).methodName === methodName
+        (meta as ConnectQueryMeta).methodName === methodName &&
+        (clusterId === undefined || meta.transport === clusterTransportKey(clusterId))
       );
     },
   });
@@ -64,8 +76,8 @@ function upsertById<T>(items: readonly T[], next: T, id: (item: T) => string): T
   return items.map((item, itemIndex) => (itemIndex === index ? next : item));
 }
 
-function patchSessionCaches(queryClient: QueryClient, session: Session): void {
-  for (const query of findQueries(queryClient, SESSION_SERVICE, "ListSessions")) {
+function patchSessionCaches(queryClient: QueryClient, session: Session, clusterId?: string): void {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "ListSessions", clusterId)) {
     const includeStopped = queryInput(query.queryKey).includeStopped === true;
     queryClient.setQueryData<ListSessionsResponse>(query.queryKey, (previous) => {
       if (previous === undefined) {
@@ -83,7 +95,7 @@ function patchSessionCaches(queryClient: QueryClient, session: Session): void {
       };
     });
   }
-  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetSession")) {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetSession", clusterId)) {
     if (queryInput(query.queryKey).sessionId !== session.sessionId) {
       continue;
     }
@@ -96,17 +108,18 @@ function patchSessionStatus(
   sessionId: string,
   status: SessionStatus,
   updatedUnixMs: bigint,
+  clusterId?: string,
 ): void {
   const update = (session: Session): Session =>
     session.sessionId === sessionId ? { ...session, status, updatedUnixMs } : session;
-  for (const query of findQueries(queryClient, SESSION_SERVICE, "ListSessions")) {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "ListSessions", clusterId)) {
     queryClient.setQueryData<ListSessionsResponse>(query.queryKey, (previous) =>
       previous === undefined
         ? previous
         : { ...previous, sessions: previous.sessions.map((session) => update(session)) },
     );
   }
-  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetSession")) {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetSession", clusterId)) {
     if (queryInput(query.queryKey).sessionId !== sessionId) {
       continue;
     }
@@ -116,8 +129,13 @@ function patchSessionStatus(
   }
 }
 
-function patchAskCreated(queryClient: QueryClient, ask: AskRequest): void {
-  for (const query of findQueries(queryClient, COORDINATION_SERVICE, "ListPendingAsks")) {
+function patchAskCreated(queryClient: QueryClient, ask: AskRequest, clusterId?: string): void {
+  for (const query of findQueries(
+    queryClient,
+    COORDINATION_SERVICE,
+    "ListPendingAsks",
+    clusterId,
+  )) {
     queryClient.setQueryData<ListPendingAsksResponse>(query.queryKey, (previous) => {
       if (previous === undefined) {
         return previous;
@@ -127,8 +145,13 @@ function patchAskCreated(queryClient: QueryClient, ask: AskRequest): void {
   }
 }
 
-function patchAskResolved(queryClient: QueryClient, askId: string): void {
-  for (const query of findQueries(queryClient, COORDINATION_SERVICE, "ListPendingAsks")) {
+function patchAskResolved(queryClient: QueryClient, askId: string, clusterId?: string): void {
+  for (const query of findQueries(
+    queryClient,
+    COORDINATION_SERVICE,
+    "ListPendingAsks",
+    clusterId,
+  )) {
     queryClient.setQueryData<ListPendingAsksResponse>(query.queryKey, (previous) =>
       previous === undefined
         ? previous
@@ -137,8 +160,12 @@ function patchAskResolved(queryClient: QueryClient, askId: string): void {
   }
 }
 
-function patchQuotaUpdated(queryClient: QueryClient, snapshot: QuotaSnapshot): void {
-  for (const query of findQueries(queryClient, ACCOUNT_SERVICE, "GetQuotaSnapshots")) {
+function patchQuotaUpdated(
+  queryClient: QueryClient,
+  snapshot: QuotaSnapshot,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(queryClient, ACCOUNT_SERVICE, "GetQuotaSnapshots", clusterId)) {
     const profileIds = queryInput(query.queryKey).profileIds;
     if (
       Array.isArray(profileIds) &&
@@ -160,8 +187,12 @@ function patchQuotaUpdated(queryClient: QueryClient, snapshot: QuotaSnapshot): v
   }
 }
 
-function patchTranscriptUpdate(queryClient: QueryClient, update: AcpUpdate): void {
-  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetTranscript")) {
+function patchTranscriptUpdate(
+  queryClient: QueryClient,
+  update: AcpUpdate,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetTranscript", clusterId)) {
     if (queryInput(query.queryKey).sessionId !== update.sessionId) {
       continue;
     }
@@ -185,8 +216,12 @@ function patchTranscriptUpdate(queryClient: QueryClient, update: AcpUpdate): voi
   }
 }
 
-function patchSessionRemoved(queryClient: QueryClient, sessionId: string): void {
-  for (const query of findQueries(queryClient, SESSION_SERVICE, "ListSessions")) {
+function patchSessionRemoved(
+  queryClient: QueryClient,
+  sessionId: string,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "ListSessions", clusterId)) {
     queryClient.setQueryData<ListSessionsResponse>(query.queryKey, (previous) =>
       previous === undefined
         ? previous
@@ -196,7 +231,7 @@ function patchSessionRemoved(queryClient: QueryClient, sessionId: string): void 
           },
     );
   }
-  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetSession")) {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetSession", clusterId)) {
     if (queryInput(query.queryKey).sessionId === sessionId) {
       queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
     }
@@ -207,25 +242,29 @@ function patchSessionRemoved(queryClient: QueryClient, sessionId: string): void 
  * Applies one daemon event to the connect-query cache. Exported for focused
  * unit tests; `EventStreamManager` is the production caller.
  */
-export function patchQueryCache(queryClient: QueryClient, event: DaemonEvent): void {
+export function patchQueryCache(
+  queryClient: QueryClient,
+  event: DaemonEvent,
+  clusterId?: string,
+): void {
   switch (event.payload.case) {
     case "sessionUpserted":
-      patchSessionCaches(queryClient, event.payload.value);
+      patchSessionCaches(queryClient, event.payload.value, clusterId);
       break;
     case "sessionRemovedId":
-      patchSessionRemoved(queryClient, event.payload.value);
+      patchSessionRemoved(queryClient, event.payload.value, clusterId);
       break;
     case "askCreated":
-      patchAskCreated(queryClient, event.payload.value);
+      patchAskCreated(queryClient, event.payload.value, clusterId);
       break;
     case "askResolved":
-      patchAskResolved(queryClient, event.payload.value.askId);
+      patchAskResolved(queryClient, event.payload.value.askId, clusterId);
       break;
     case "quotaUpdated":
-      patchQuotaUpdated(queryClient, event.payload.value);
+      patchQuotaUpdated(queryClient, event.payload.value, clusterId);
       break;
     case "acpUpdate":
-      patchTranscriptUpdate(queryClient, event.payload.value);
+      patchTranscriptUpdate(queryClient, event.payload.value, clusterId);
       break;
     case "turnEnded": {
       const status =
@@ -237,6 +276,7 @@ export function patchQueryCache(queryClient: QueryClient, event: DaemonEvent): v
         event.payload.value.sessionId,
         status,
         event.payload.value.unixMs,
+        clusterId,
       );
       break;
     }
@@ -257,26 +297,36 @@ export function shouldApplyEvent(lastSeq: bigint, nextSeq: bigint): boolean {
  * place in `src/` allowed to hold the raw `WatchEvents` client.
  */
 export class EventStreamManager {
-  readonly #client;
-  readonly #clusterClient;
+  readonly #transportForCluster: (clusterId: string) => Transport;
   readonly #queryClient: QueryClient;
   readonly #listeners = new Set<EventListener>();
   readonly #resyncListeners = new Set<ResyncListener>();
-  #lastSeq = 0n;
+  readonly #lastSeqByCluster = new Map<string, bigint>();
   #attempt = 0;
   #running = false;
   #controller: AbortController | undefined;
   #sleepTimer: ReturnType<typeof setTimeout> | undefined;
   #sleepResolve: (() => void) | undefined;
+  readonly #unsubscribeCluster: () => void;
+  #observedClusterId: string = getActiveClusterId();
 
-  constructor(transport: Transport, queryClient: QueryClient) {
+  constructor(transport: Transport | ((clusterId: string) => Transport), queryClient: QueryClient) {
     this.#queryClient = queryClient;
-    this.#client = createClient(SessionService, transport);
-    this.#clusterClient = createClient(ClusterService, transport);
+    this.#transportForCluster = typeof transport === "function" ? transport : () => transport;
+    this.#unsubscribeCluster = subscribeActiveCluster(() => {
+      const nextClusterId = getActiveClusterId();
+      const previousClusterId = this.#observedClusterId;
+      this.#observedClusterId = nextClusterId;
+      this.#restartForCluster(previousClusterId, nextClusterId);
+    });
   }
 
   get lastSeq(): bigint {
-    return this.#lastSeq;
+    return this.#lastSeqByCluster.get(this.#activeClusterId) ?? 0n;
+  }
+
+  get #activeClusterId(): string {
+    return getActiveClusterId();
   }
 
   subscribe(listener: EventListener): () => void {
@@ -307,28 +357,55 @@ export class EventStreamManager {
 
   stop(): void {
     this.#running = false;
+    this.#unsubscribeCluster();
     this.#controller?.abort();
-    if (this.#sleepTimer !== undefined) {
-      clearTimeout(this.#sleepTimer);
-      this.#sleepTimer = undefined;
+    this.#controller = undefined;
+    this.#clearSleep();
+  }
+
+  #restartForCluster(previousClusterId: string, nextClusterId: string): void {
+    this.#attempt = 0;
+    this.#controller?.abort();
+    this.#controller = undefined;
+    this.#clearSleep();
+    if (!this.#running) {
+      return;
     }
-    this.#sleepResolve?.();
-    this.#sleepResolve = undefined;
+    void this.#queryClient
+      .cancelQueries({ predicate: (query) => isClusterQueryKey(query.queryKey, previousClusterId) })
+      .finally(() => {
+        if (this.#observedClusterId === nextClusterId) {
+          this.#queryClient.removeQueries({
+            predicate: (query) => isClusterQueryKey(query.queryKey, previousClusterId),
+          });
+        }
+      });
+    void this.#run();
   }
 
   async #run(): Promise<void> {
     while (this.#running) {
+      const clusterId = this.#activeClusterId;
+      const client = createClient(SessionService, this.#transportForCluster(clusterId));
+      const clusterClient = createClient(ClusterService, this.#transportForCluster(clusterId));
       this.#controller = new AbortController();
       const signal = this.#controller.signal;
       try {
-        const stream = this.#client.watchEvents({ afterSeq: this.#lastSeq }, { signal });
+        const stream = client.watchEvents(
+          { afterSeq: this.#lastSeqByCluster.get(clusterId) ?? 0n },
+          { signal },
+        );
         for await (const event of stream) {
-          if (!shouldApplyEvent(this.#lastSeq, event.seq)) {
+          if (clusterId !== this.#activeClusterId) {
+            return;
+          }
+          const lastSeq = this.#lastSeqByCluster.get(clusterId) ?? 0n;
+          if (!shouldApplyEvent(lastSeq, event.seq)) {
             continue;
           }
-          this.#lastSeq = event.seq;
+          this.#lastSeqByCluster.set(clusterId, event.seq);
           this.#attempt = 0;
-          patchQueryCache(this.#queryClient, event);
+          patchQueryCache(this.#queryClient, event, clusterId);
           for (const listener of this.#listeners) {
             listener(event);
           }
@@ -336,17 +413,19 @@ export class EventStreamManager {
       } catch (error) {
         if (ConnectError.from(error).code === Code.OutOfRange) {
           // Cursor too old: re-snapshot, then resume from the daemon's latest seq.
-          await this.#queryClient.invalidateQueries({ queryKey: ["connect-query"] });
+          await this.#queryClient.invalidateQueries({
+            predicate: (query) => isClusterQueryKey(query.queryKey, clusterId),
+          });
           for (const listener of this.#resyncListeners) {
             listener();
           }
           try {
-            const info = await this.#clusterClient.getClusterInfo({});
-            this.#lastSeq = info.latestEventSeq;
+            const info = await clusterClient.getClusterInfo({});
+            this.#lastSeqByCluster.set(clusterId, info.latestEventSeq);
           } catch {
-            this.#lastSeq = 0n;
+            this.#lastSeqByCluster.set(clusterId, 0n);
           }
-          if (!this.#running) {
+          if (!this.#running || clusterId !== this.#activeClusterId) {
             return;
           }
           // Never hot-loop if the daemon keeps reporting a stale cursor.
@@ -356,12 +435,21 @@ export class EventStreamManager {
         }
         // Network error or abort: fall through to the backoff below.
       }
-      if (!this.#running) {
+      if (!this.#running || clusterId !== this.#activeClusterId) {
         return;
       }
       await this.#sleep(backoffDelay(this.#attempt));
       this.#attempt += 1;
     }
+  }
+
+  #clearSleep(): void {
+    if (this.#sleepTimer !== undefined) {
+      clearTimeout(this.#sleepTimer);
+      this.#sleepTimer = undefined;
+    }
+    this.#sleepResolve?.();
+    this.#sleepResolve = undefined;
   }
 
   #sleep(ms: number): Promise<void> {

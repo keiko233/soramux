@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Settings2 } from "lucide-react";
+import { Boxes, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { AgentTransport, type Session } from "@soramux/proto-ts";
 import { useClusterInfo } from "../api/cluster";
+import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../api/cluster-selection";
 import { useSession, useSessions } from "../api/sessions";
 import { AccountQuotaCompact, AccountQuotaPanel } from "../features/accounts/AccountQuotaPanel";
 import { AdvancedDrawer } from "../features/advanced/AdvancedDrawer";
@@ -31,11 +32,20 @@ const EMPTY_SESSIONS: readonly Session[] = [];
 
 function ClusterStatus() {
   const cluster = useClusterInfo();
+  const activeClusterId = useActiveClusterId();
+  const isRemote = activeClusterId !== LOCAL_CLUSTER_ID;
+  const remoteBadge = isRemote ? (
+    <Badge tone="accent" className="gap-1">
+      <Boxes className="size-2.5" aria-hidden="true" />
+      {activeClusterId}
+    </Badge>
+  ) : null;
   if (cluster.isPending) {
     return (
       <span className="flex items-center gap-1.5 text-[10px] text-text-muted">
         <StatusDot tone="idle" label="Connecting to daemon" />
         Connecting…
+        {remoteBadge}
       </span>
     );
   }
@@ -44,6 +54,7 @@ function ClusterStatus() {
       <span className="flex items-center gap-1.5 text-[10px] text-status-failed">
         <StatusDot tone="failed" label="Daemon offline" />
         Daemon offline
+        {remoteBadge}
       </span>
     );
   }
@@ -54,6 +65,7 @@ function ClusterStatus() {
       {cluster.data?.daemonVersion ? (
         <span className="text-text-muted">v{cluster.data.daemonVersion}</span>
       ) : null}
+      {remoteBadge}
     </span>
   );
 }
@@ -106,9 +118,15 @@ function SessionWorkspace({ session }: { readonly session: Session }) {
 
 function HomePage() {
   const sessionsQuery = useSessions(true);
-  const [selectedSessionId, setSelectedSessionId] = useState<string | undefined>(undefined);
+  const activeClusterId = useActiveClusterId();
+  const [selection, setSelection] = useState<
+    { readonly clusterId: string; readonly sessionId: string } | undefined
+  >(undefined);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+
   const sessions = sessionsQuery.data?.sessions ?? EMPTY_SESSIONS;
+  const selectedSessionId =
+    selection?.clusterId === activeClusterId ? selection.sessionId : undefined;
   const effectiveSessionId =
     selectedSessionId !== undefined &&
     sessions.some((session) => session.sessionId === selectedSessionId)
@@ -144,7 +162,7 @@ function HomePage() {
         <aside className="grid min-h-0 grid-rows-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1fr)] gap-2 overflow-hidden border-r border-border p-2">
           <ActiveSessionsPanel
             selectedSessionId={effectiveSessionId}
-            onSelectSession={setSelectedSessionId}
+            onSelectSession={(sessionId) => setSelection({ clusterId: activeClusterId, sessionId })}
           />
           <NeedsAttentionPanel />
           <AccountQuotaPanel />

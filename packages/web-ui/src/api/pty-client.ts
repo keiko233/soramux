@@ -10,11 +10,12 @@ import {
   type WsServerFrame,
 } from "@soramux/proto-ts";
 import { backoffDelay } from "./backoff";
+import { LOCAL_CLUSTER_ID, normalizeClusterId } from "./cluster-selection";
 import { readBearerToken } from "./transport";
 
 export interface PtyClientOptions {
   readonly sessionId: string;
-  readonly clusterId: string;
+  readonly clusterId: () => string;
   readonly onOutput: (data: Uint8Array) => void;
   readonly onExit: (exitCode: number) => void;
   readonly onError: (message: string) => void;
@@ -57,8 +58,18 @@ export function ptyWebSocketUrl(sessionId: string, clusterId: string): string {
   const url = new URL("/ws/pty", origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("session_id", sessionId);
-  url.searchParams.set("cluster_id", clusterId);
+  url.searchParams.set("cluster_id", normalizeClusterId(clusterId));
   return url.toString();
+}
+
+/**
+ * A session id is only unique within its owning cluster. Locally listed
+ * sessions inherit the active cluster so `/ws/pty` is routed to the same peer
+ * that supplied the session.
+ */
+export function sessionClusterId(ownerClusterId: string, activeClusterId: string): string {
+  const normalized = normalizeClusterId(ownerClusterId);
+  return normalized === LOCAL_CLUSTER_ID ? normalizeClusterId(activeClusterId) : normalized;
 }
 
 const HEARTBEAT_MS = 15_000;
@@ -85,6 +96,7 @@ export class PtyClient {
   #stopped = false;
   #exited = false;
   #pendingResize: { cols: number; rows: number } | undefined;
+  #lastResize: { cols: number; rows: number } | undefined;
 
   constructor(options: PtyClientOptions) {
     this.#options = options;
@@ -96,11 +108,28 @@ export class PtyClient {
     this.#connect();
   }
 
+  /**
+   * Cluster selection is read at socket-open time rather than replayed blindly:
+   * a remote cluster must never inherit a local PTY URL.
+   */
+  switchCluster(): void {
+    if (this.#stopped || this.#exited) {
+      return;
+    }
+    this.#attempt = 0;
+    this.#clearTimers();
+    const previous = this.#socket;
+    this.#socket = undefined;
+    previous?.close(1000, "cluster switched");
+    this.#connect();
+  }
+
   stop(): void {
     this.#stopped = true;
     this.#clearTimers();
-    this.#socket?.close(1000, "client closed");
+    const socket = this.#socket;
     this.#socket = undefined;
+    socket?.close(1000, "client closed");
   }
 
   sendStdin(data: string | Uint8Array): void {
@@ -112,6 +141,7 @@ export class PtyClient {
     if (cols <= 0 || rows <= 0) {
       return;
     }
+    this.#lastResize = { cols, rows };
     if (this.#socket?.readyState !== WebSocket.OPEN) {
       this.#pendingResize = { cols, rows };
       return;
@@ -125,15 +155,22 @@ export class PtyClient {
       return;
     }
     this.#options.onStatusChange?.("connecting");
-    const socket = new WebSocket(ptyWebSocketUrl(this.#options.sessionId, this.#options.clusterId));
+    const clusterId = normalizeClusterId(this.#options.clusterId());
+    const socket = new WebSocket(ptyWebSocketUrl(this.#options.sessionId, clusterId));
     socket.binaryType = "arraybuffer";
     this.#socket = socket;
 
     socket.onopen = () => {
+      if (socket !== this.#socket) {
+        return;
+      }
       socket.send(toArrayBuffer(encodeClientFrame(authHandshakeFrame(readBearerToken() ?? ""))));
     };
 
     socket.onmessage = (message) => {
+      if (socket !== this.#socket) {
+        return;
+      }
       if (!(message.data instanceof ArrayBuffer)) {
         this.#options.onError("Received a non-binary PTY frame");
         socket.close(1003, "binary frames required");
@@ -143,10 +180,16 @@ export class PtyClient {
     };
 
     socket.onerror = () => {
+      if (socket !== this.#socket) {
+        return;
+      }
       this.#options.onError("PTY connection failed");
     };
 
     socket.onclose = () => {
+      if (socket !== this.#socket) {
+        return;
+      }
       this.#clearHeartbeat();
       this.#options.onStatusChange?.("closed");
       if (this.#stopped || this.#exited) {
@@ -172,10 +215,10 @@ export class PtyClient {
         this.#attempt = 0;
         this.#options.onStatusChange?.("connected");
         this.#startHeartbeat(socket);
-        if (this.#pendingResize !== undefined) {
-          const pending = this.#pendingResize;
+        const pendingResize = this.#pendingResize ?? this.#lastResize;
+        if (pendingResize !== undefined) {
           this.#pendingResize = undefined;
-          this.#send(resizeFrame(pending.cols, pending.rows));
+          this.#send(resizeFrame(pendingResize.cols, pendingResize.rows));
         }
         break;
       case "stdoutData":
