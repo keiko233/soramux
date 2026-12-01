@@ -4,6 +4,7 @@
 //! Managed agents use the CLI and `soramux mcp` through `SORAMUX_SOCKET` +
 //! `SORAMUX_SESSION_TOKEN` (docs/standards/agent-prompt-template.md).
 
+pub mod acp;
 pub mod ask;
 pub mod cli;
 pub mod commands;
@@ -29,11 +30,8 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             mcp::serve_stdio(client, session_id).await
         }
         Command::Acp => {
-            println!(
-                "soramux acp: the northbound ACP agent bridge ships in Phase 2; \
-                 use `soramux mcp` for the Phase 1 agent tool surface"
-            );
-            Ok(())
+            let client = client_for(&options)?;
+            acp::serve_stdio(client).await
         }
         command => {
             let client = client_for(&options)?;
