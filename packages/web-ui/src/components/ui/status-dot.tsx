@@ -5,11 +5,11 @@ import { cn } from "./cn";
 export type StatusTone = "running" | "idle" | "waiting" | "rate-limited" | "failed" | "completed";
 
 const TONE_CLASS: Record<StatusTone, string> = {
-  running: "bg-status-running",
-  idle: "bg-status-idle",
-  waiting: "bg-status-waiting-ask",
-  "rate-limited": "bg-status-rate-limited",
-  failed: "bg-status-failed",
+  running: "bg-success",
+  idle: "bg-muted-foreground/50",
+  waiting: "bg-warning",
+  "rate-limited": "bg-warning",
+  failed: "bg-destructive",
   completed: "bg-status-completed",
 };
 

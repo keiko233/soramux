@@ -1,6 +1,20 @@
 @import "tailwindcss";
 @import "@soramux/tokens/theme.css";
 @import "@xterm/xterm/css/xterm.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/*
+ * shadcn/ui (new-york, zinc, dark-default). The semantic variables are sourced
+ * from packages/tokens/tokens.json and exposed through Tailwind's @theme so
+ * utilities such as bg-card and text-muted-foreground stay token-backed.
+ */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.5rem;
+  color-scheme: dark;
+}
 
 html,
 body,
@@ -10,10 +24,43 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-surface-base);
-  color: var(--color-text-primary);
+  background: var(--color-background);
+  color: var(--color-foreground);
   font-family: var(--font-sans);
-  color-scheme: dark;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in oklch, var(--color-primary) 22%, transparent);
+  color: var(--color-foreground);
+}
+
+@keyframes soramux-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@utility pulse-dot {
+  animation: soramux-pulse 1.6s ease-in-out infinite;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

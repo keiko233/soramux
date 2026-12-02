@@ -13,7 +13,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootLayout() {
   return (
-    <div className="min-h-screen bg-surface-base text-text-primary">
+    <div className="min-h-screen bg-background text-foreground">
       <Outlet />
     </div>
   );

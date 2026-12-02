@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 
@@ -8,18 +9,24 @@ export interface EmptyStateProps {
   readonly description?: string;
   readonly action?: ReactNode;
   readonly className?: string;
+  readonly icon?: ReactNode;
 }
 
-export function EmptyState({ title, description, action, className }: EmptyStateProps) {
+export function EmptyState({ title, description, action, className, icon }: EmptyStateProps) {
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-6 py-10 text-center",
+        "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-6 py-10 text-center",
         className,
       )}
     >
-      <p className="text-sm font-medium text-text-secondary">{title}</p>
-      {description ? <p className="max-w-sm text-xs text-text-muted">{description}</p> : null}
+      <span className="flex size-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
+        {icon ?? <Inbox className="size-4" />}
+      </span>
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      {description ? (
+        <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">{description}</p>
+      ) : null}
       {action}
     </div>
   );

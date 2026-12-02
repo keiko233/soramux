@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from "react";
-import { cn } from "./cn";
-
-const CONTROL_CLASS =
-  "w-full rounded-md border border-border bg-surface-base px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50";
+import type { ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { Input } from "./input";
+import { Label } from "./label";
+import { Textarea } from "./textarea";
 
 export interface FieldProps {
   readonly label: string;
@@ -22,45 +16,34 @@ export interface FieldProps {
 export function Field({ label, htmlFor, error, hint, children }: FieldProps) {
   return (
     <div className="space-y-1">
-      <label htmlFor={htmlFor} className="block text-xs font-medium text-text-secondary">
+      <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
         {label}
-      </label>
+      </Label>
       {children}
-      {hint && !error ? <p className="text-[10px] text-text-muted">{hint}</p> : null}
-      {error ? <p className="text-[10px] text-status-failed">{error}</p> : null}
+      {hint && !error ? <p className="text-[10px] text-muted-foreground">{hint}</p> : null}
+      {error ? <p className="text-[10px] text-destructive">{error}</p> : null}
     </div>
   );
 }
 
 export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(CONTROL_CLASS, className)} {...props} />;
+  return <Input className={className} {...props} />;
 }
 
-export function TextArea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn(CONTROL_CLASS, "min-h-20 resize-y", className)} {...props} />;
+export function TextArea({ className, ...props }: ComponentProps<typeof Textarea>) {
+  return <Textarea className={className} {...props} />;
 }
 
 export function NativeSelect({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn(CONTROL_CLASS, className)} {...props} />;
-}
-
-export interface CheckboxRowProps extends InputHTMLAttributes<HTMLInputElement> {
-  readonly label: string;
-}
-
-export function CheckboxRow({ label, className, id, ...props }: CheckboxRowProps) {
   return (
-    <label
-      htmlFor={id}
-      className={cn("flex items-center gap-2 text-xs text-text-secondary", className)}
-    >
-      <input
-        id={id}
-        type="checkbox"
-        className="size-3.5 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-        {...props}
-      />
-      {label}
-    </label>
+    <select
+      className={[
+        "flex h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground shadow-xs outline-none",
+        "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30",
+        className ?? "",
+      ].join(" ")}
+      {...props}
+    />
   );
 }

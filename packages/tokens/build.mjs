@@ -45,15 +45,47 @@ function cssVarName(path) {
   return `--${group}-${rest.map(kebab).join("-")}`;
 }
 
+function shadcnVarName(path) {
+  const kebab = (part) => part.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+  const rest = path[0] === "color" ? path.slice(1) : path;
+  const name = rest.map(kebab).join("-");
+  return name === "surface-base" ? "--background" : `--${name}`;
+}
+
 StyleDictionary.registerFormat({
   name: "soramux/theme-css",
   format({ dictionary }) {
-    const lines = ["@theme {"];
+    const colorTokens = [];
+    const otherTokens = [];
     for (const token of dictionary.allTokens) {
+      if (tokenType(token) === "color") {
+        colorTokens.push(token);
+      } else {
+        otherTokens.push(token);
+      }
+    }
+    const rootLines = [":root {"];
+    for (const token of [
+      ...colorTokens,
+      ...dictionary.allTokens.filter((entry) => entry.path.join(".") === "color.background"),
+    ]) {
+      rootLines.push(
+        `  ${shadcnVarName(token.path)}: ${toCssValue(tokenType(token), rawValue(token))};`,
+      );
+    }
+    rootLines.push("}", "");
+    const themeLines = ["@theme inline {"];
+    for (const token of colorTokens) {
+      const name = shadcnVarName(token.path);
+      themeLines.push(`  --color${name.slice(1)}: var(${name});`);
+    }
+    themeLines.push("}", "");
+    const lines = ["@theme {"];
+    for (const token of otherTokens) {
       lines.push(`  ${cssVarName(token.path)}: ${toCssValue(tokenType(token), rawValue(token))};`);
     }
     lines.push("}", "");
-    return lines.join("\n");
+    return [...rootLines, ...themeLines, ...lines].join("\n");
   },
 });
 

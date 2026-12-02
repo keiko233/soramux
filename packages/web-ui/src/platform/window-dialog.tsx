@@ -14,9 +14,9 @@ interface WindowDialogProps {
 function WindowFrame({ src, title }: { readonly src: string; readonly title: string }) {
   const [loaded, setLoaded] = useState(false);
   return (
-    <div className="relative min-h-0 flex-1 bg-surface-base">
+    <div className="relative min-h-0 flex-1 bg-background">
       {!loaded ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-base text-xs text-text-muted">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background text-xs text-muted-foreground">
           Loading window…
         </div>
       ) : null}
@@ -24,7 +24,7 @@ function WindowFrame({ src, title }: { readonly src: string; readonly title: str
       <iframe
         title={title}
         src={src}
-        className="h-full w-full border-0 bg-surface-base"
+        className="h-full w-full border-0 bg-background"
         onLoad={() => setLoaded(true)}
       />
     </div>
@@ -49,11 +49,11 @@ export function WindowDialog({ target, onClose }: WindowDialogProps) {
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-surface-base/80" />
-        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 flex h-[min(86vh,46rem)] w-[min(94vw,62rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-surface-raised shadow-2xl focus-visible:outline-none">
-          <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface-overlay px-4">
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/70" />
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 flex h-[min(86vh,46rem)] w-[min(94vw,62rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl focus-visible:outline-none">
+          <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="truncate text-sm font-semibold text-text-primary">
+              <DialogPrimitive.Title className="truncate text-sm font-semibold text-foreground">
                 {target?.title ?? "Window"}
               </DialogPrimitive.Title>
               <DialogPrimitive.Description className="sr-only">
