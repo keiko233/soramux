@@ -35,7 +35,7 @@ use ractor::{Actor, ActorRef};
 use soramux_core::ids::ClusterId;
 use soramux_core::proto::ClusterRef;
 use soramux_core::storage::{ClusterRecord, ClusterStore as _};
-use soramux_runtime::capability::CapabilityProbe;
+use soramux_runtime::capability::{CapabilityProbe, HostCapabilityProbe};
 use soramux_runtime::host::HostDriver;
 use soramux_storage::{EVENT_RING_CAPACITY, HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
 use soramux_transport::{
@@ -47,7 +47,6 @@ use tokio_util::sync::CancellationToken;
 
 pub use soramux_transport::LocalEndpoint;
 
-use crate::actors::capability::UnsupportedCapabilityProbe;
 use crate::actors::root::{RootMsg, RootSupervisor};
 use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
 use crate::actors::usage::UsageScannerMsg;
@@ -435,8 +434,7 @@ impl DaemonHandle {
     /// If the endpoint is in use, storage cannot be opened, the web bridge cannot be bound,
     /// or an actor fails to start.
     pub async fn spawn(config: DaemonConfig) -> anyhow::Result<Self> {
-        // replaced by HostCapabilityProbe at integration
-        let capability_probe: Arc<dyn CapabilityProbe> = Arc::new(UnsupportedCapabilityProbe);
+        let capability_probe: Arc<dyn CapabilityProbe> = Arc::new(HostCapabilityProbe::new());
         Self::spawn_with_capability_probe(config, capability_probe).await
     }
 

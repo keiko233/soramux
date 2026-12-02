@@ -24,9 +24,7 @@ use soramux_core::proto::{
     AccountProfile, AgentCapability, AgentProvider, CapabilitySource, DetectedAgent, RuntimeKind,
 };
 use soramux_core::storage::AccountStore as _;
-use soramux_runtime::capability::{
-    CapabilityProbe, CapabilityProbeError, CapabilityProbeRequest, ProbeFuture,
-};
+use soramux_runtime::capability::{CapabilityProbe, CapabilityProbeError, CapabilityProbeRequest};
 use soramux_storage::StorageError;
 use tokio::sync::Semaphore;
 
@@ -36,16 +34,6 @@ use crate::error::{DaemonError, DaemonResult};
 
 /// Maximum number of concurrent background capability probes (spec §4.2).
 pub const MAX_CONCURRENT_CAPABILITY_PROBES: usize = 2;
-
-/// Placeholder probe used until `HostCapabilityProbe` is wired at integration.
-#[derive(Debug, Default)]
-pub struct UnsupportedCapabilityProbe;
-
-impl CapabilityProbe for UnsupportedCapabilityProbe {
-    fn probe(&self, request: CapabilityProbeRequest) -> ProbeFuture<'_> {
-        Box::pin(async move { Err(CapabilityProbeError::UnsupportedProvider(request.provider)) })
-    }
-}
 
 /// Object-safe adapter over [`CapabilityCacheStore`] (which uses RPITIT) so
 /// [`CapabilityRegistryActor`] stays non-generic while remaining testable with any store.
@@ -1230,6 +1218,7 @@ mod tests {
     use soramux_core::proto::__buffa::oneof::daemon_event::Payload;
     use soramux_core::proto::{ClusterRef, DaemonEvent, EffortOption, ModelOption};
     use soramux_core::storage::{ClusterRecord, ClusterStore as _};
+    use soramux_runtime::capability::ProbeFuture;
     use soramux_runtime::host::HostDriver;
     use soramux_storage::{HotStore, SqliteStore};
     use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority};
