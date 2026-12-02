@@ -6028,3 +6028,1060 @@ impl ::serde::Serialize for GetPrStatusResponseOwnedView {
         ::serde::Serialize::serialize(&self.0, __s)
     }
 }
+#[derive(Clone, Debug, Default)]
+pub struct BrowseHostDirectoryRequestView<'a> {
+    /// Absolute path (or "~" / "~/...") on the target host. Empty defaults to the daemon's
+    /// primary browse root (typically the user's home directory). Paths containing ".." or
+    /// escaping configured browse roots (including via symlinks) are rejected.
+    ///
+    /// Field 1: `path`
+    pub path: &'a str,
+    /// Include dot-prefixed directories (e.g. ".config"). Defaults to false.
+    ///
+    /// Field 2: `include_hidden`
+    pub include_hidden: bool,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for BrowseHostDirectoryRequestView<'a> {
+    type Owned = super::super::BrowseHostDirectoryRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.include_hidden = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::BrowseHostDirectoryRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::BrowseHostDirectoryRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::BrowseHostDirectoryRequest {
+            path: self.path.to_string(),
+            include_hidden: self.include_hidden,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for BrowseHostDirectoryRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.path) as u64;
+        }
+        if self.include_hidden {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.path.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.path, buf);
+        }
+        if self.include_hidden {
+            ::buffa::types::put_bool_field(2u32, self.include_hidden, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for BrowseHostDirectoryRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.path) {
+            __map.serialize_entry("path", self.path)?;
+        }
+        if self.include_hidden {
+            __map.serialize_entry("includeHidden", &self.include_hidden)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for BrowseHostDirectoryRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "BrowseHostDirectoryRequest";
+    const FULL_NAME: &'static str = "soramux.v1.BrowseHostDirectoryRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.BrowseHostDirectoryRequest";
+}
+::buffa::impl_default_view_instance!(BrowseHostDirectoryRequestView);
+::buffa::impl_view_reborrow!(BrowseHostDirectoryRequestView);
+/** Self-contained, `'static` owned view of a `BrowseHostDirectoryRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`BrowseHostDirectoryRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`BrowseHostDirectoryRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct BrowseHostDirectoryRequestOwnedView(
+    ::buffa::OwnedView<BrowseHostDirectoryRequestView<'static>>,
+);
+impl BrowseHostDirectoryRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            BrowseHostDirectoryRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            BrowseHostDirectoryRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::BrowseHostDirectoryRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            BrowseHostDirectoryRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`BrowseHostDirectoryRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &BrowseHostDirectoryRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::BrowseHostDirectoryRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Absolute path (or "~" / "~/...") on the target host. Empty defaults to the daemon's
+    /// primary browse root (typically the user's home directory). Paths containing ".." or
+    /// escaping configured browse roots (including via symlinks) are rejected.
+    ///
+    /// Field 1: `path`
+    #[must_use]
+    pub fn path(&self) -> &'_ str {
+        self.0.reborrow().path
+    }
+    /// Include dot-prefixed directories (e.g. ".config"). Defaults to false.
+    ///
+    /// Field 2: `include_hidden`
+    #[must_use]
+    pub fn include_hidden(&self) -> bool {
+        self.0.reborrow().include_hidden
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<BrowseHostDirectoryRequestView<'static>>>
+for BrowseHostDirectoryRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<BrowseHostDirectoryRequestView<'static>>) -> Self {
+        BrowseHostDirectoryRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<BrowseHostDirectoryRequestOwnedView>
+for ::buffa::OwnedView<BrowseHostDirectoryRequestView<'static>> {
+    fn from(wrapper: BrowseHostDirectoryRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<BrowseHostDirectoryRequestView<'static>>>
+for BrowseHostDirectoryRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<BrowseHostDirectoryRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::BrowseHostDirectoryRequest {
+    type View<'a> = BrowseHostDirectoryRequestView<'a>;
+    type ViewHandle = BrowseHostDirectoryRequestOwnedView;
+}
+impl ::serde::Serialize for BrowseHostDirectoryRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct HostDirEntryView<'a> {
+    /// Field 1: `name`
+    pub name: &'a str,
+    /// Canonical absolute path on the target host
+    ///
+    /// Field 2: `path`
+    pub path: &'a str,
+    /// Always true (files are never returned)
+    ///
+    /// Field 3: `is_dir`
+    pub is_dir: bool,
+    /// True when directory contains a valid .git directory or linked worktree
+    ///
+    /// Field 4: `is_git_repo`
+    pub is_git_repo: bool,
+    /// Current branch name (or 7-char SHA if detached); empty if not git
+    ///
+    /// Field 5: `git_branch`
+    pub git_branch: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for HostDirEntryView<'a> {
+    type Owned = super::super::HostDirEntry;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.name = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.is_dir = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.is_git_repo = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.git_branch = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<super::super::HostDirEntry, ::buffa::DecodeError> {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<super::super::HostDirEntry, ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::HostDirEntry {
+            name: self.name.to_string(),
+            path: self.path.to_string(),
+            is_dir: self.is_dir,
+            is_git_repo: self.is_git_repo,
+            git_branch: self.git_branch.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for HostDirEntryView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.path) as u64;
+        }
+        if self.is_dir {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.is_git_repo {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.git_branch.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.git_branch) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.name, buf);
+        }
+        if !self.path.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.path, buf);
+        }
+        if self.is_dir {
+            ::buffa::types::put_bool_field(3u32, self.is_dir, buf);
+        }
+        if self.is_git_repo {
+            ::buffa::types::put_bool_field(4u32, self.is_git_repo, buf);
+        }
+        if !self.git_branch.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.git_branch, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for HostDirEntryView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.name) {
+            __map.serialize_entry("name", self.name)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.path) {
+            __map.serialize_entry("path", self.path)?;
+        }
+        if self.is_dir {
+            __map.serialize_entry("isDir", &self.is_dir)?;
+        }
+        if self.is_git_repo {
+            __map.serialize_entry("isGitRepo", &self.is_git_repo)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.git_branch) {
+            __map.serialize_entry("gitBranch", self.git_branch)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for HostDirEntryView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "HostDirEntry";
+    const FULL_NAME: &'static str = "soramux.v1.HostDirEntry";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.HostDirEntry";
+}
+::buffa::impl_default_view_instance!(HostDirEntryView);
+::buffa::impl_view_reborrow!(HostDirEntryView);
+/** Self-contained, `'static` owned view of a `HostDirEntry` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`HostDirEntryView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`HostDirEntryView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct HostDirEntryOwnedView(::buffa::OwnedView<HostDirEntryView<'static>>);
+impl HostDirEntryOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            HostDirEntryOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            HostDirEntryOwnedView(::buffa::OwnedView::decode_with_options(bytes, opts)?),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::HostDirEntry,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            HostDirEntryOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`HostDirEntryView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &HostDirEntryView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::HostDirEntry {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `name`
+    #[must_use]
+    pub fn name(&self) -> &'_ str {
+        self.0.reborrow().name
+    }
+    /// Canonical absolute path on the target host
+    ///
+    /// Field 2: `path`
+    #[must_use]
+    pub fn path(&self) -> &'_ str {
+        self.0.reborrow().path
+    }
+    /// Always true (files are never returned)
+    ///
+    /// Field 3: `is_dir`
+    #[must_use]
+    pub fn is_dir(&self) -> bool {
+        self.0.reborrow().is_dir
+    }
+    /// True when directory contains a valid .git directory or linked worktree
+    ///
+    /// Field 4: `is_git_repo`
+    #[must_use]
+    pub fn is_git_repo(&self) -> bool {
+        self.0.reborrow().is_git_repo
+    }
+    /// Current branch name (or 7-char SHA if detached); empty if not git
+    ///
+    /// Field 5: `git_branch`
+    #[must_use]
+    pub fn git_branch(&self) -> &'_ str {
+        self.0.reborrow().git_branch
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<HostDirEntryView<'static>>>
+for HostDirEntryOwnedView {
+    fn from(inner: ::buffa::OwnedView<HostDirEntryView<'static>>) -> Self {
+        HostDirEntryOwnedView(inner)
+    }
+}
+impl ::core::convert::From<HostDirEntryOwnedView>
+for ::buffa::OwnedView<HostDirEntryView<'static>> {
+    fn from(wrapper: HostDirEntryOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<HostDirEntryView<'static>>>
+for HostDirEntryOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<HostDirEntryView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::HostDirEntry {
+    type View<'a> = HostDirEntryView<'a>;
+    type ViewHandle = HostDirEntryOwnedView;
+}
+impl ::serde::Serialize for HostDirEntryOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct BrowseHostDirectoryResponseView<'a> {
+    /// Canonical absolute path of the listed directory
+    ///
+    /// Field 1: `current_path`
+    pub current_path: &'a str,
+    /// Parent directory if still within allowed_roots; empty at boundary
+    ///
+    /// Field 2: `parent_path`
+    pub parent_path: &'a str,
+    /// Default starting directory (user home if allowed, else allowed_roots\[0\])
+    ///
+    /// Field 3: `home_path`
+    pub home_path: &'a str,
+    /// Canonical browse roots configured on this daemon
+    ///
+    /// Field 4: `allowed_roots`
+    pub allowed_roots: ::buffa::RepeatedView<'a, &'a str>,
+    /// Immediate child directories, sorted by name
+    ///
+    /// Field 5: `entries`
+    pub entries: ::buffa::RepeatedView<
+        'a,
+        super::super::__buffa::view::HostDirEntryView<'a>,
+    >,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for BrowseHostDirectoryResponseView<'a> {
+    type Owned = super::super::BrowseHostDirectoryResponse;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.current_path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.parent_path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.home_path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::borrow_str(&mut cur)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                view.allowed_roots.push(__elem);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                ctx.register_element_memory(
+                    ::core::mem::size_of::<
+                        super::super::__buffa::view::HostDirEntryView,
+                    >(),
+                )?;
+                view.entries
+                    .push(
+                        <super::super::__buffa::view::HostDirEntryView as ::buffa::MessageView>::decode_view_ctx(
+                            sub,
+                            __sub_ctx,
+                        )?,
+                    );
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::BrowseHostDirectoryResponse,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::BrowseHostDirectoryResponse,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::BrowseHostDirectoryResponse {
+            current_path: self.current_path.to_string(),
+            parent_path: self.parent_path.to_string(),
+            home_path: self.home_path.to_string(),
+            allowed_roots: self.allowed_roots.iter().map(|s| s.to_string()).collect(),
+            entries: self
+                .entries
+                .iter()
+                .map(|v| v.to_owned_from_source(__buffa_src))
+                .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for BrowseHostDirectoryResponseView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.current_path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.current_path) as u64;
+        }
+        if !self.parent_path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.parent_path) as u64;
+        }
+        if !self.home_path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.home_path) as u64;
+        }
+        for v in &self.allowed_roots {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        for v in &self.entries {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.current_path.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.current_path, buf);
+        }
+        if !self.parent_path.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.parent_path, buf);
+        }
+        if !self.home_path.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.home_path, buf);
+        }
+        for v in &self.allowed_roots {
+            ::buffa::types::put_string_field(4u32, v, buf);
+        }
+        for v in &self.entries {
+            ::buffa::types::put_len_delimited_header(
+                5u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for BrowseHostDirectoryResponseView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.current_path) {
+            __map.serialize_entry("currentPath", self.current_path)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.parent_path) {
+            __map.serialize_entry("parentPath", self.parent_path)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.home_path) {
+            __map.serialize_entry("homePath", self.home_path)?;
+        }
+        if !self.allowed_roots.is_empty() {
+            __map.serialize_entry("allowedRoots", &*self.allowed_roots)?;
+        }
+        if !self.entries.is_empty() {
+            __map.serialize_entry("entries", &*self.entries)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for BrowseHostDirectoryResponseView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "BrowseHostDirectoryResponse";
+    const FULL_NAME: &'static str = "soramux.v1.BrowseHostDirectoryResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.BrowseHostDirectoryResponse";
+}
+::buffa::impl_default_view_instance!(BrowseHostDirectoryResponseView);
+::buffa::impl_view_reborrow!(BrowseHostDirectoryResponseView);
+/** Self-contained, `'static` owned view of a `BrowseHostDirectoryResponse` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`BrowseHostDirectoryResponseView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`BrowseHostDirectoryResponseView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct BrowseHostDirectoryResponseOwnedView(
+    ::buffa::OwnedView<BrowseHostDirectoryResponseView<'static>>,
+);
+impl BrowseHostDirectoryResponseOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            BrowseHostDirectoryResponseOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            BrowseHostDirectoryResponseOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::BrowseHostDirectoryResponse,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            BrowseHostDirectoryResponseOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`BrowseHostDirectoryResponseView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &BrowseHostDirectoryResponseView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::BrowseHostDirectoryResponse {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Canonical absolute path of the listed directory
+    ///
+    /// Field 1: `current_path`
+    #[must_use]
+    pub fn current_path(&self) -> &'_ str {
+        self.0.reborrow().current_path
+    }
+    /// Parent directory if still within allowed_roots; empty at boundary
+    ///
+    /// Field 2: `parent_path`
+    #[must_use]
+    pub fn parent_path(&self) -> &'_ str {
+        self.0.reborrow().parent_path
+    }
+    /// Default starting directory (user home if allowed, else allowed_roots\[0\])
+    ///
+    /// Field 3: `home_path`
+    #[must_use]
+    pub fn home_path(&self) -> &'_ str {
+        self.0.reborrow().home_path
+    }
+    /// Canonical browse roots configured on this daemon
+    ///
+    /// Field 4: `allowed_roots`
+    #[must_use]
+    pub fn allowed_roots(&self) -> &::buffa::RepeatedView<'_, &'_ str> {
+        &self.0.reborrow().allowed_roots
+    }
+    /// Immediate child directories, sorted by name
+    ///
+    /// Field 5: `entries`
+    #[must_use]
+    pub fn entries(
+        &self,
+    ) -> &::buffa::RepeatedView<'_, super::super::__buffa::view::HostDirEntryView<'_>> {
+        &self.0.reborrow().entries
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<BrowseHostDirectoryResponseView<'static>>>
+for BrowseHostDirectoryResponseOwnedView {
+    fn from(
+        inner: ::buffa::OwnedView<BrowseHostDirectoryResponseView<'static>>,
+    ) -> Self {
+        BrowseHostDirectoryResponseOwnedView(inner)
+    }
+}
+impl ::core::convert::From<BrowseHostDirectoryResponseOwnedView>
+for ::buffa::OwnedView<BrowseHostDirectoryResponseView<'static>> {
+    fn from(wrapper: BrowseHostDirectoryResponseOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<BrowseHostDirectoryResponseView<'static>>>
+for BrowseHostDirectoryResponseOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<BrowseHostDirectoryResponseView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::BrowseHostDirectoryResponse {
+    type View<'a> = BrowseHostDirectoryResponseView<'a>;
+    type ViewHandle = BrowseHostDirectoryResponseOwnedView;
+}
+impl ::serde::Serialize for BrowseHostDirectoryResponseOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}

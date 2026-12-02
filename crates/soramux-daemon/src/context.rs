@@ -118,6 +118,12 @@ pub struct Ctx {
     pub cluster: ClusterRef,
     /// Root data directory (`soramux.db`, `hot.redb`, `profiles/`, `scratch/`).
     pub data_dir: PathBuf,
+    /// Canonical host directories accessible to `WorkspaceService.BrowseHostDirectory`.
+    /// Empty disables host directory browsing (fail-closed).
+    pub browse_roots: Vec<PathBuf>,
+    /// Canonical user home directory, if determinable, used to resolve `~` in
+    /// `BrowseHostDirectory`.
+    pub home_dir: Option<PathBuf>,
     /// The local IPC endpoint the daemon serves.
     pub endpoint: LocalEndpoint,
     /// Relational store.

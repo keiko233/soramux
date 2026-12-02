@@ -75,6 +75,11 @@ struct Args {
     /// Seconds between peer `Ping` health probes.
     #[arg(long, value_name = "SECS", default_value_t = 30)]
     peer_probe_interval: u64,
+
+    /// Allowed root directory for `WorkspaceService.BrowseHostDirectory` (repeatable).
+    /// Defaults to the user's home directory, or `SORAMUXD_BROWSE_ROOTS` (PATH-separated).
+    #[arg(long = "browse-root", value_name = "DIR", action = clap::ArgAction::Append)]
+    browse_roots: Vec<PathBuf>,
 }
 
 #[tokio::main]
@@ -106,5 +111,8 @@ async fn main() -> anyhow::Result<()> {
     config.peer_advertise_url = args.peer_advertise;
     config.pairing_token = args.pairing_token.filter(|t| !t.is_empty());
     config.peer_probe_interval = Duration::from_secs(args.peer_probe_interval.max(1));
+    if !args.browse_roots.is_empty() {
+        config.browse_roots = args.browse_roots;
+    }
     soramux_daemon::run(config).await
 }

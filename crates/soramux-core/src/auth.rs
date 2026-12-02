@@ -63,13 +63,22 @@ mod tests {
             "/soramux.v1.WorkspaceService/RegisterProject"
         ));
         assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.WorkspaceService/BrowseHostDirectory"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.ClusterService/RegisterPeer"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.ClusterService/ListAgentCapabilities"
         ));
         assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.AccountService/DeleteAccountProfile"
         ));
         assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.SessionService/StopSession"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.SessionService/SetSessionModel"
         ));
     }
 }

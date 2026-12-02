@@ -102,6 +102,9 @@ pub struct DaemonConfig {
     pub pairing_token: Option<String>,
     /// Interval of the peer `ClusterService.Ping` health prober.
     pub peer_probe_interval: Duration,
+    /// Allowed root directories for `WorkspaceService.BrowseHostDirectory` (read-only folder
+    /// picker). Defaults to the current user's home directory; empty disables host browsing.
+    pub browse_roots: Vec<PathBuf>,
 }
 
 impl DaemonConfig {
@@ -127,6 +130,7 @@ impl DaemonConfig {
             peer_advertise_url: None,
             pairing_token: None,
             peer_probe_interval: Duration::from_secs(30),
+            browse_roots: default_browse_roots(),
         }
     }
 
@@ -151,8 +155,43 @@ impl DaemonConfig {
         let mut config = Self::new(data_dir, endpoint);
         config.mcp_command = sibling_cli();
         config.oci = oci_settings_from_env(|k| std::env::var(k).ok());
+        if let Some(raw_roots) = std::env::var_os("SORAMUXD_BROWSE_ROOTS")
+            && !raw_roots.is_empty()
+        {
+            config.browse_roots = std::env::split_paths(&raw_roots)
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect();
+        }
         Ok(config)
     }
+}
+
+/// Default browse root for `WorkspaceService.BrowseHostDirectory`: the current user's home dir.
+#[must_use]
+pub fn default_browse_roots() -> Vec<PathBuf> {
+    directories::BaseDirs::new().map_or_default(|dirs| vec![dirs.home_dir().to_path_buf()])
+}
+
+async fn resolve_browse_roots(
+    configured: &[PathBuf],
+) -> anyhow::Result<(Vec<PathBuf>, Option<PathBuf>)> {
+    let raw = configured.to_vec();
+    let (browse_roots, home_dir) = tokio::task::spawn_blocking(move || {
+        let roots = soramux_runtime::workspace::canonicalize_browse_roots(&raw);
+        let home =
+            directories::BaseDirs::new().and_then(|d| std::fs::canonicalize(d.home_dir()).ok());
+        (roots, home)
+    })
+    .await
+    .context("resolving browse roots")?;
+    if !configured.is_empty() && browse_roots.len() < configured.len() {
+        tracing::warn!(
+            configured = configured.len(),
+            active = browse_roots.len(),
+            "some configured browse_roots do not exist or are not directories and were skipped"
+        );
+    }
+    Ok((browse_roots, home_dir))
 }
 
 /// Container settings from the environment: `SORAMUX_OCI_IMAGE`, `SORAMUX_OCI_ENGINE`
@@ -416,11 +455,14 @@ impl DaemonHandle {
 
         let cluster =
             register_cluster(&sqlite, &config, &identity, peer_listener.is_some()).await?;
+        let (browse_roots, home_dir) = resolve_browse_roots(&config.browse_roots).await?;
 
         let ctx: SharedCtx = Arc::new(Ctx {
             ns: soramux_core::ids::SessionId::new().to_string(),
             cluster,
             data_dir: config.data_dir.clone(),
+            browse_roots,
+            home_dir,
             endpoint: config.endpoint.clone(),
             sqlite,
             hot,

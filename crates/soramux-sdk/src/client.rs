@@ -484,6 +484,12 @@ impl SoramuxClient {
         GetPrStatusRequest,
         GetPrStatusResponse
     );
+    unary_rpc!(
+        browse_host_directory,
+        workspace,
+        BrowseHostDirectoryRequest,
+        BrowseHostDirectoryResponse
+    );
 
     /// Deletes an account profile.
     ///

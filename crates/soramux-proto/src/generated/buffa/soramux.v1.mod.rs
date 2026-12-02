@@ -131,6 +131,9 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_GIT_DIFF_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__GET_PR_STATUS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_PR_STATUS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__BROWSE_HOST_DIRECTORY_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__HOST_DIR_ENTRY_JSON_ANY);
+        reg.register_json_any(super::__BROWSE_HOST_DIRECTORY_RESPONSE_JSON_ANY);
     }
 }
 #[doc(inline)]
@@ -465,5 +468,17 @@ pub use self::__buffa::view::GetPrStatusRequestOwnedView;
 pub use self::__buffa::view::GetPrStatusResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::GetPrStatusResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::BrowseHostDirectoryRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::BrowseHostDirectoryRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::HostDirEntryView;
+#[doc(inline)]
+pub use self::__buffa::view::HostDirEntryOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::BrowseHostDirectoryResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::BrowseHostDirectoryResponseOwnedView;
 #[doc(inline)]
 pub use self::__buffa::register_types;

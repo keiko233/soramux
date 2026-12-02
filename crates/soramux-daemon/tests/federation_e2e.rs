@@ -30,10 +30,11 @@ mod common;
 
 use std::process::ExitCode;
 
-const TESTS: [&str; 3] = [
+const TESTS: [&str; 4] = [
     "default_mode_opens_zero_tcp_ports",
     "pairing_verifies_ed25519_identities_and_rejects_untrusted_peers",
     "delegation_pty_proxy_task_reports_and_routing",
+    "browse_host_directory_routes_to_peer_cluster",
 ];
 
 fn main() -> ExitCode {
@@ -94,6 +95,9 @@ fn main() -> ExitCode {
                             e2e::pairing_verifies_ed25519_identities_and_rejects_untrusted_peers()
                                 .await;
                         }
+                        "browse_host_directory_routes_to_peer_cluster" => {
+                            e2e::browse_host_directory_routes_to_peer_cluster().await;
+                        }
                         _ => e2e::delegation_pty_proxy_task_reports_and_routing().await,
                     }
                 });
@@ -132,16 +136,16 @@ mod e2e {
     use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
     use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
     use soramux_proto::v1::{
-        AgentProvider, AgentTransport, AuthHandshake, CreateSessionRequest, DelegateTaskRequest,
-        Empty, GetSessionRequest, ListMessagesRequest, ListSessionsRequest, PingRequest,
-        RegisterPeerRequest, ReportTaskStatusRequest, SendMessageRequest, Session,
-        WatchEventsRequest, WsClientFrame, WsServerFrame,
+        AgentProvider, AgentTransport, AuthHandshake, BrowseHostDirectoryRequest,
+        CreateSessionRequest, DelegateTaskRequest, Empty, GetSessionRequest, ListMessagesRequest,
+        ListSessionsRequest, PingRequest, RegisterPeerRequest, ReportTaskStatusRequest,
+        SendMessageRequest, Session, WatchEventsRequest, WsClientFrame, WsServerFrame,
     };
     use soramux_transport::{PeerClient, PeerIdentity, PeerPublicKey};
     use tokio_tungstenite::tungstenite::Message as WsMessage;
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-    use crate::common::{TestDaemon, assert_code, wait_for};
+    use crate::common::{TestDaemon, assert_code, git_repo, wait_for};
 
     const TOKEN_A: &str = "pairing-token-a";
     const TOKEN_B: &str = "pairing-token-b";
@@ -948,6 +952,61 @@ mod e2e {
             .into_owned()
             .sessions;
         assert_eq!(local.len(), 1, "only the parent exists on A");
+        a.stop().await;
+    }
+
+    pub async fn browse_host_directory_routes_to_peer_cluster() {
+        let host_b = tempfile::tempdir().unwrap();
+        let b_root = host_b.path().join("b-home");
+        let b_outside = host_b.path().join("b-outside");
+        std::fs::create_dir_all(&b_root).unwrap();
+        std::fs::create_dir_all(&b_outside).unwrap();
+        let b_repo = git_repo(&b_root, "peer-repo");
+        let canonical_b_root = std::fs::canonicalize(&b_root).unwrap();
+
+        let a = federated("cluster-a", TOKEN_A).await;
+        let b_browse_root = canonical_b_root.clone();
+        let b = TestDaemon::start_with(move |config| {
+            "cluster-b".clone_into(&mut config.cluster_id);
+            config.peer_listen = Some("127.0.0.1:0".parse().unwrap());
+            config.pairing_token = Some(TOKEN_B.to_owned());
+            config.peer_probe_interval = Duration::from_millis(300);
+            config.browse_roots = vec![b_browse_root];
+        })
+        .await;
+        pair_a_with_b(&a, &b).await;
+
+        let remote = a
+            .workspace(None)
+            .browse_host_directory_with_options(
+                BrowseHostDirectoryRequest::default(),
+                routed("cluster-b"),
+            )
+            .await
+            .expect("routed BrowseHostDirectory on cluster-b")
+            .into_owned();
+        assert_eq!(remote.current_path, canonical_b_root.to_string_lossy());
+        assert_eq!(remote.entries.len(), 1);
+        assert_eq!(remote.entries[0].name, "peer-repo");
+        assert!(remote.entries[0].is_git_repo);
+        assert_eq!(remote.entries[0].git_branch, "main");
+        assert_eq!(remote.entries[0].path, b_repo.to_string_lossy());
+
+        // Confinement on Cluster B is enforced when routed from Cluster A.
+        assert_code(
+            a.workspace(None)
+                .browse_host_directory_with_options(
+                    BrowseHostDirectoryRequest {
+                        path: b_outside.to_string_lossy().into_owned(),
+                        ..Default::default()
+                    },
+                    routed("cluster-b"),
+                )
+                .await,
+            ErrorCode::PermissionDenied,
+        );
+
+        b.stop().await;
         a.stop().await;
     }
 }

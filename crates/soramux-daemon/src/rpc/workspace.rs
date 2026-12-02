@@ -6,15 +6,15 @@ use std::path::PathBuf;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
-    AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, Empty, GetGitDiffRequest,
-    GetGitDiffResponse, GetPrStatusRequest, GetPrStatusResponse, ListDirectoryRequest,
-    ListDirectoryResponse, ListProjectsResponse, LockWorktreeRequest, Project,
-    PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest, ReadFileResponse,
-    RegisterProjectRequest, UnlockWorktreeRequest, WorktreeInfo,
+    AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, BrowseHostDirectoryRequest,
+    BrowseHostDirectoryResponse, Empty, GetGitDiffRequest, GetGitDiffResponse, GetPrStatusRequest,
+    GetPrStatusResponse, ListDirectoryRequest, ListDirectoryResponse, ListProjectsResponse,
+    LockWorktreeRequest, Project, PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest,
+    ReadFileResponse, RegisterProjectRequest, UnlockWorktreeRequest, WorktreeInfo,
 };
 use soramux_core::storage::{ProjectStore as _, SessionStore as _};
 use soramux_proto::connect::soramux::v1::WorkspaceService;
-use soramux_runtime::workspace;
+use soramux_runtime::{RuntimeError, workspace};
 
 use crate::actors::worktree::WorktreeMsg;
 use crate::context::{SharedCtx, call};
@@ -242,6 +242,29 @@ impl WorkspaceService for WorkspaceRpc {
             Ok(workspace::get_pr_status(&dir).await?)
         }
         .await;
+        rpc(result)
+    }
+
+    async fn browse_host_directory(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, BrowseHostDirectoryRequest>,
+    ) -> ServiceResult<BrowseHostDirectoryResponse> {
+        let request = request.to_owned_message();
+        let result = workspace::browse_host_directory(
+            &self.ctx.browse_roots,
+            self.ctx.home_dir.as_deref(),
+            &request.path,
+            request.include_hidden,
+        )
+        .await
+        .map_err(|err| match err {
+            // Do not echo canonical symlink targets in escape errors.
+            RuntimeError::PathEscape { .. } => {
+                DaemonError::PermissionDenied("path is outside configured browse roots".to_owned())
+            }
+            other => DaemonError::from(other),
+        });
         rpc(result)
     }
 }

@@ -27,13 +27,13 @@ use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload
 use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
 use soramux_proto::v1::{
     AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
-    CancelPromptRequest, CreateAccountProfileRequest, CreateSessionRequest,
-    DeleteAccountProfileRequest, Empty, GetPrStatusRequest, GetQuotaSnapshotsRequest,
-    GetSessionRequest, ListAccountsRequest, ListMessagesRequest, ListSessionsRequest, PingRequest,
-    PtyResize, RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest,
-    ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest,
-    Session, SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-    WatchEventsRequest, WsClientFrame, WsServerFrame,
+    BrowseHostDirectoryRequest, CancelPromptRequest, CreateAccountProfileRequest,
+    CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetPrStatusRequest,
+    GetQuotaSnapshotsRequest, GetSessionRequest, ListAccountsRequest, ListMessagesRequest,
+    ListSessionsRequest, PingRequest, PtyResize, RefreshQuotaRequest, RegisterPeerRequest,
+    RegisterProjectRequest, ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind,
+    SendMessageRequest, SendPromptRequest, Session, SessionStatus, SetSessionModeRequest,
+    SetSessionModelRequest, StopSessionRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -1256,6 +1256,111 @@ async fn agent_capabilities_scratch_session_and_pty_model_preconditions() {
             .await,
         ErrorCode::FailedPrecondition,
     );
+
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn browse_host_directory_is_confined_operator_only_and_feeds_register_project() {
+    let host = tempfile::tempdir().unwrap();
+    let root = host.path().join("workspace-root");
+    let outside = host.path().join("outside-secret");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    let repo = git_repo(&root, "demo-repo");
+    std::fs::create_dir_all(root.join("plain-dir")).unwrap();
+    std::fs::write(root.join("secret.txt"), "do not list").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("escape-link")).unwrap();
+
+    let canonical_root = std::fs::canonicalize(&root).unwrap();
+    let browse_root = canonical_root.clone();
+    let daemon = TestDaemon::start_with(move |config| {
+        config.browse_roots = vec![browse_root];
+    })
+    .await;
+
+    // Default path lists the configured root, omits files and escaping symlinks, and detects git.
+    let listing = daemon
+        .workspace(None)
+        .browse_host_directory(BrowseHostDirectoryRequest::default())
+        .await
+        .expect("BrowseHostDirectory")
+        .into_owned();
+    assert_eq!(listing.current_path, canonical_root.to_string_lossy());
+    assert!(listing.parent_path.is_empty());
+    assert_eq!(
+        listing.allowed_roots,
+        vec![canonical_root.to_string_lossy()]
+    );
+    let names: Vec<_> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["demo-repo", "plain-dir"]);
+    let demo = listing
+        .entries
+        .iter()
+        .find(|e| e.name == "demo-repo")
+        .unwrap();
+    assert!(demo.is_dir);
+    assert!(demo.is_git_repo);
+    assert_eq!(demo.git_branch, "main");
+    assert_eq!(demo.path, repo.to_string_lossy());
+
+    // Escapes (`..`, outside path, symlink escape) fail with PermissionDenied without leaking target.
+    for bad in [
+        format!("{}/../outside-secret", canonical_root.display()),
+        outside.to_string_lossy().into_owned(),
+        canonical_root
+            .join("escape-link")
+            .to_string_lossy()
+            .into_owned(),
+    ] {
+        let err = daemon
+            .workspace(None)
+            .browse_host_directory(BrowseHostDirectoryRequest {
+                path: bad,
+                ..Default::default()
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::PermissionDenied);
+        let msg = err.message.as_deref().unwrap_or("");
+        assert!(
+            !msg.contains("outside-secret"),
+            "error must not echo outside target: {msg}"
+        );
+    }
+
+    // Scoped agent tokens are denied BrowseHostDirectory.
+    let agent_token = daemon.handle().mint_session_token("s-agent", None);
+    assert_code(
+        daemon
+            .workspace(Some(&agent_token))
+            .browse_host_directory(BrowseHostDirectoryRequest::default())
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+
+    // Picker "Open folder…" flow: RegisterProject on the discovered repo path is idempotent.
+    let project = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: demo.path.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("RegisterProject")
+        .into_owned();
+    assert_eq!(project.name, "demo-repo");
+    assert_eq!(project.repo_root, repo.to_string_lossy());
+    let again = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: demo.path.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("idempotent RegisterProject")
+        .into_owned();
+    assert_eq!(again.project_id, project.project_id);
 
     daemon.stop().await;
 }

@@ -2,12 +2,16 @@
 //! `GetGitDiff` / `GetPrStatus`, confined to the session `working_dir` like ACP `fs/*`.
 
 use std::io::{ErrorKind, Read as _};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
 use serde::Deserialize;
-use soramux_core::proto::{DirEntry, GetGitDiffResponse, GetPrStatusResponse, ReadFileResponse};
+use soramux_core::proto::{
+    BrowseHostDirectoryResponse, DirEntry, GetGitDiffResponse, GetPrStatusResponse, HostDirEntry,
+    ReadFileResponse,
+};
+use soramux_core::worktree::is_confined_path;
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
 
@@ -29,6 +33,393 @@ const GH_MAX_STDOUT_BYTES: usize = 16 * 1024 * 1024;
 
 /// Largest stderr snippet retained for error reporting.
 const GH_MAX_STDERR_BYTES: usize = 8 * 1024;
+
+/// Maximum child directories returned by [`browse_host_directory`].
+const MAX_BROWSE_ENTRIES: usize = 4096;
+
+/// Maximum bytes read from `.git/HEAD` when classifying a browsed folder.
+const MAX_GIT_HEAD_BYTES: u64 = 512;
+
+/// Maximum bytes read from a linked-worktree `.git` pointer file.
+const MAX_DOT_GIT_FILE_BYTES: u64 = 1024;
+
+/// Canonicalizes and deduplicates configured browse roots, keeping only existing directories.
+#[must_use]
+pub fn canonicalize_browse_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for root in roots {
+        let Ok(canonical) = std::fs::canonicalize(root) else {
+            continue;
+        };
+        if std::fs::metadata(&canonical).is_ok_and(|m| m.is_dir()) && !out.contains(&canonical) {
+            out.push(canonical);
+        }
+    }
+    out
+}
+
+/// Lists immediate child **directories** on the host for the Project Picker ("Open folder…").
+///
+/// Read-only, directories-only (files and file contents are never returned), confined to
+/// `allowed_roots` (typically the user's home directory). Rejects `..` traversals, relative
+/// paths other than `~` / `~/…`, and symlink escapes outside `allowed_roots`.
+///
+/// # Errors
+/// - [`RuntimeError::Precondition`] if `allowed_roots` contains no existing directory.
+/// - [`RuntimeError::PathEscape`] if `requested_path` uses `..` or escapes `allowed_roots`.
+/// - [`RuntimeError::InvalidSpec`] if `requested_path` is relative (not `~`), contains NUL, or
+///   points to a non-directory.
+/// - [`RuntimeError::NotFound`] if the target directory does not exist inside `allowed_roots`.
+pub async fn browse_host_directory(
+    allowed_roots: &[PathBuf],
+    home_dir: Option<&Path>,
+    requested_path: &str,
+    include_hidden: bool,
+) -> Result<BrowseHostDirectoryResponse, RuntimeError> {
+    let raw_roots = allowed_roots.to_vec();
+    let home = home_dir.map(Path::to_path_buf);
+    let requested = requested_path.to_owned();
+    spawn_blocking(move || {
+        browse_host_directory_sync(&raw_roots, home.as_deref(), &requested, include_hidden)
+    })
+    .await
+}
+
+fn browse_host_directory_sync(
+    raw_roots: &[PathBuf],
+    home_dir: Option<&Path>,
+    requested_path: &str,
+    include_hidden: bool,
+) -> Result<BrowseHostDirectoryResponse, RuntimeError> {
+    let roots = canonicalize_browse_roots(raw_roots);
+    let Some(first_root) = roots.first() else {
+        return Err(RuntimeError::Precondition(
+            "host directory browsing is disabled (no valid browse roots configured)".to_owned(),
+        ));
+    };
+    let canonical_home = home_dir
+        .and_then(|h| std::fs::canonicalize(h).ok())
+        .filter(|h| std::fs::metadata(h).is_ok_and(|m| m.is_dir()));
+    let default_root = canonical_home
+        .as_ref()
+        .filter(|h| is_confined_in_any(h, &roots))
+        .unwrap_or(first_root)
+        .clone();
+
+    let current = resolve_browse_target(
+        &roots,
+        canonical_home.as_deref(),
+        &default_root,
+        requested_path,
+    )?;
+
+    let read = std::fs::read_dir(&current)
+        .map_err(|e| RuntimeError::io(format!("read dir `{}`", current.display()), e))?;
+    let mut entries = Vec::new();
+    for entry in read {
+        if entries.len() >= MAX_BROWSE_ENTRIES {
+            tracing::debug!(
+                dir = %current.display(),
+                limit = MAX_BROWSE_ENTRIES,
+                "browse_host_directory entry cap reached"
+            );
+            break;
+        }
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !include_hidden && name.starts_with('.') {
+            continue;
+        }
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        let target_dir = if ft.is_dir() {
+            current.join(entry.file_name())
+        } else if ft.is_symlink() {
+            let Ok(target) = std::fs::canonicalize(entry.path()) else {
+                continue;
+            };
+            if !is_confined_in_any(&target, &roots)
+                || !std::fs::metadata(&target).is_ok_and(|m| m.is_dir())
+            {
+                continue;
+            }
+            target
+        } else {
+            continue;
+        };
+
+        let (is_git_repo, git_branch) = detect_git_repo(&target_dir, &roots);
+        entries.push(HostDirEntry {
+            name,
+            path: target_dir.to_string_lossy().into_owned(),
+            is_dir: true,
+            is_git_repo,
+            git_branch,
+            ..Default::default()
+        });
+    }
+    entries.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    let parent_path = current
+        .parent()
+        .filter(|parent| is_confined_in_any(parent, &roots))
+        .map_or_default(|parent| parent.to_string_lossy().into_owned());
+
+    Ok(BrowseHostDirectoryResponse {
+        current_path: current.to_string_lossy().into_owned(),
+        parent_path,
+        home_path: default_root.to_string_lossy().into_owned(),
+        allowed_roots: roots
+            .iter()
+            .map(|r| r.to_string_lossy().into_owned())
+            .collect(),
+        entries,
+        ..Default::default()
+    })
+}
+
+fn is_confined_in_any(canonical_candidate: &Path, canonical_roots: &[PathBuf]) -> bool {
+    canonical_roots
+        .iter()
+        .any(|root| is_confined_path(root, canonical_candidate))
+}
+
+fn resolve_browse_target(
+    roots: &[PathBuf],
+    canonical_home: Option<&Path>,
+    default_root: &Path,
+    requested_path: &str,
+) -> Result<PathBuf, RuntimeError> {
+    if requested_path.contains('\0') {
+        return Err(RuntimeError::InvalidSpec(
+            "browse path must not contain NUL bytes".to_owned(),
+        ));
+    }
+    if Path::new(requested_path)
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(RuntimeError::PathEscape {
+            root: default_root.to_path_buf(),
+            requested: PathBuf::from(requested_path),
+        });
+    }
+
+    let candidate = if requested_path.is_empty() {
+        default_root.to_path_buf()
+    } else if requested_path == "~" {
+        canonical_home
+            .ok_or_else(|| {
+                RuntimeError::Precondition("home directory is not available".to_owned())
+            })?
+            .to_path_buf()
+    } else if let Some(tail) = requested_path
+        .strip_prefix("~/")
+        .or_else(|| requested_path.strip_prefix("~\\"))
+    {
+        let home = canonical_home.ok_or_else(|| {
+            RuntimeError::Precondition("home directory is not available".to_owned())
+        })?;
+        let tail_path = Path::new(tail);
+        if tail_path.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        }) {
+            return Err(RuntimeError::PathEscape {
+                root: default_root.to_path_buf(),
+                requested: PathBuf::from(requested_path),
+            });
+        }
+        home.join(tail_path)
+    } else {
+        let p = PathBuf::from(requested_path);
+        if !p.is_absolute() {
+            return Err(RuntimeError::InvalidSpec(
+                "browse path must be absolute or start with `~`".to_owned(),
+            ));
+        }
+        p
+    };
+
+    // Check confinement of the deepest existing ancestor before exposing NotFound so callers
+    // cannot probe whether paths outside `roots` exist.
+    if let Some(ancestor) = deepest_existing_canonical_ancestor(&candidate)
+        && !is_confined_in_any(&ancestor, roots)
+    {
+        return Err(RuntimeError::PathEscape {
+            root: default_root.to_path_buf(),
+            requested: candidate,
+        });
+    }
+
+    match std::fs::canonicalize(&candidate) {
+        Ok(canonical) => {
+            if !is_confined_in_any(&canonical, roots) {
+                return Err(RuntimeError::PathEscape {
+                    root: default_root.to_path_buf(),
+                    requested: candidate,
+                });
+            }
+            if !std::fs::metadata(&canonical).is_ok_and(|m| m.is_dir()) {
+                return Err(RuntimeError::InvalidSpec(format!(
+                    "path `{}` is not a directory",
+                    canonical.display()
+                )));
+            }
+            Ok(canonical)
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            // Avoid a symlink existence oracle if any symlink component along `candidate` failed
+            // to resolve (e.g. a dangling symlink pointing outside `roots`).
+            if has_symlink_component(&candidate) {
+                return Err(RuntimeError::PathEscape {
+                    root: default_root.to_path_buf(),
+                    requested: candidate,
+                });
+            }
+            Err(RuntimeError::NotFound(candidate))
+        }
+        Err(e) => Err(RuntimeError::io(
+            format!("canonicalize `{}`", candidate.display()),
+            e,
+        )),
+    }
+}
+
+fn deepest_existing_canonical_ancestor(path: &Path) -> Option<PathBuf> {
+    let mut cursor = Some(path);
+    while let Some(p) = cursor {
+        if let Ok(canonical) = std::fs::canonicalize(p) {
+            return Some(canonical);
+        }
+        cursor = p.parent();
+    }
+    None
+}
+
+fn has_symlink_component(path: &Path) -> bool {
+    let mut cursor = Some(path);
+    while let Some(p) = cursor {
+        if let Ok(meta) = std::fs::symlink_metadata(p)
+            && meta.file_type().is_symlink()
+        {
+            return true;
+        }
+        cursor = p.parent();
+    }
+    false
+}
+
+/// Fast, read-only check for whether `dir` is a git repository or linked worktree.
+/// Strictly confined to `roots` and never exposes arbitrary file contents.
+fn detect_git_repo(dir: &Path, roots: &[PathBuf]) -> (bool, String) {
+    let dot_git = dir.join(".git");
+    let Ok(meta) = std::fs::symlink_metadata(&dot_git) else {
+        return (false, String::new());
+    };
+    let head_path = if meta.is_dir() {
+        dot_git.join("HEAD")
+    } else if meta.is_file() {
+        let Some(gitdir) = resolve_dot_git_file(dir, &dot_git, roots) else {
+            return (false, String::new());
+        };
+        gitdir.join("HEAD")
+    } else if meta.file_type().is_symlink() {
+        let Ok(target) = std::fs::canonicalize(&dot_git) else {
+            return (false, String::new());
+        };
+        if !is_confined_in_any(&target, roots)
+            || !std::fs::metadata(&target).is_ok_and(|m| m.is_dir())
+        {
+            return (false, String::new());
+        }
+        target.join("HEAD")
+    } else {
+        return (false, String::new());
+    };
+
+    match read_git_head_branch(&head_path, roots) {
+        Some(branch) => (true, branch),
+        None => (false, String::new()),
+    }
+}
+
+fn resolve_dot_git_file(dir: &Path, dot_git: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
+    let file = std::fs::File::open(dot_git).ok()?;
+    let mut raw = String::new();
+    file.take(MAX_DOT_GIT_FILE_BYTES)
+        .read_to_string(&mut raw)
+        .ok()?;
+    let line = raw.lines().next()?.trim();
+    let raw_target = line.strip_prefix("gitdir:")?.trim();
+    if raw_target.is_empty() || raw_target.contains('\0') {
+        return None;
+    }
+    let candidate = if Path::new(raw_target).is_absolute() {
+        PathBuf::from(raw_target)
+    } else {
+        dir.join(raw_target)
+    };
+    let canonical = std::fs::canonicalize(candidate).ok()?;
+    if !is_confined_in_any(&canonical, roots)
+        || !std::fs::metadata(&canonical).is_ok_and(|m| m.is_dir())
+    {
+        return None;
+    }
+    Some(canonical)
+}
+
+fn read_git_head_branch(head_path: &Path, roots: &[PathBuf]) -> Option<String> {
+    let canonical = std::fs::canonicalize(head_path).ok()?;
+    if !is_confined_in_any(&canonical, roots)
+        || !std::fs::metadata(&canonical).is_ok_and(|m| m.is_file())
+    {
+        return None;
+    }
+    let file = std::fs::File::open(&canonical).ok()?;
+    let mut raw = String::new();
+    file.take(MAX_GIT_HEAD_BYTES)
+        .read_to_string(&mut raw)
+        .ok()?;
+    parse_git_head(&raw)
+}
+
+fn parse_git_head(raw: &str) -> Option<String> {
+    let line = raw.lines().next()?.trim();
+    if let Some(branch) = line.strip_prefix("ref: refs/heads/") {
+        if !branch.is_empty()
+            && branch.len() <= 256
+            && !branch.bytes().any(|b| b.is_ascii_control())
+        {
+            return Some(branch.to_owned());
+        }
+        return None;
+    }
+    if let Some(rest) = line.strip_prefix("ref: ") {
+        let trimmed = rest.strip_prefix("refs/").unwrap_or(rest);
+        if !trimmed.is_empty()
+            && trimmed.len() <= 256
+            && !trimmed.bytes().any(|b| b.is_ascii_control())
+        {
+            return Some(trimmed.to_owned());
+        }
+        return None;
+    }
+    if (line.len() == 40 || line.len() == 64) && line.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Some(line[..7].to_ascii_lowercase());
+    }
+    None
+}
 
 /// Lists `relative_path` inside `working_dir` (directories first, then by name). Symlinks are
 /// reported as non-directories and never followed.
@@ -668,6 +1059,193 @@ mod tests {
         assert!(matches!(
             read_file_bounded(&wt, "../wt/../../etc/passwd", 0).await,
             Err(RuntimeError::PathEscape { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn browse_host_directory_lists_dirs_only_and_detects_git_repos() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let code = home.join("code");
+        let repo = code.join("soramux");
+        let detached = code.join("detached-repo");
+        let worktree = code.join("linked-wt");
+        let plain = code.join("notes");
+        let hidden = code.join(".secret-dir");
+        let fake_git = code.join("fake-git");
+
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/feat/ui-v2\n").unwrap();
+
+        std::fs::create_dir_all(detached.join(".git")).unwrap();
+        std::fs::write(
+            detached.join(".git/HEAD"),
+            "0123456789abcdef0123456789abcdef01234567\n",
+        )
+        .unwrap();
+
+        let wt_gitdir = repo.join(".git/worktrees/linked-wt");
+        std::fs::create_dir_all(&wt_gitdir).unwrap();
+        std::fs::write(wt_gitdir.join("HEAD"), "ref: refs/heads/wt-branch\n").unwrap();
+        std::fs::create_dir_all(&worktree).unwrap();
+        std::fs::write(
+            worktree.join(".git"),
+            format!("gitdir: {}\n", wt_gitdir.display()),
+        )
+        .unwrap();
+
+        std::fs::create_dir_all(&plain).unwrap();
+        std::fs::create_dir_all(&hidden).unwrap();
+        std::fs::create_dir_all(fake_git.join(".git")).unwrap();
+        std::fs::write(fake_git.join(".git/HEAD"), "TOP_SECRET_FILE_CONTENT\n").unwrap();
+        std::fs::write(code.join("README.md"), "must never be returned").unwrap();
+
+        let roots = vec![home.clone()];
+
+        // Default path opens home; parent_path is empty at the root boundary.
+        let top = browse_host_directory(&roots, Some(&home), "", false)
+            .await
+            .unwrap();
+        let canonical_home = std::fs::canonicalize(&home).unwrap();
+        assert_eq!(top.current_path, canonical_home.to_string_lossy());
+        assert_eq!(top.home_path, canonical_home.to_string_lossy());
+        assert_eq!(top.parent_path, "");
+        assert_eq!(top.allowed_roots, vec![canonical_home.to_string_lossy()]);
+        assert_eq!(top.entries.len(), 1);
+        assert_eq!(top.entries[0].name, "code");
+        assert!(top.entries[0].is_dir);
+
+        // `~/code` expands cleanly; files and hidden dirs are excluded; git repos detected.
+        let listing = browse_host_directory(&roots, Some(&home), "~/code", false)
+            .await
+            .unwrap();
+        assert_eq!(listing.parent_path, canonical_home.to_string_lossy());
+        let names: Vec<_> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["detached-repo", "fake-git", "linked-wt", "notes", "soramux"]
+        );
+        assert!(listing.entries.iter().all(|e| e.is_dir));
+
+        let by_name = |name: &str| listing.entries.iter().find(|e| e.name == name).unwrap();
+        assert!(by_name("soramux").is_git_repo);
+        assert_eq!(by_name("soramux").git_branch, "feat/ui-v2");
+        assert!(by_name("detached-repo").is_git_repo);
+        assert_eq!(by_name("detached-repo").git_branch, "0123456");
+        assert!(by_name("linked-wt").is_git_repo);
+        assert_eq!(by_name("linked-wt").git_branch, "wt-branch");
+        assert!(!by_name("notes").is_git_repo);
+        assert_eq!(by_name("notes").git_branch, "");
+        // Arbitrary non-git content in .git/HEAD must never leak.
+        assert!(!by_name("fake-git").is_git_repo);
+        assert_eq!(by_name("fake-git").git_branch, "");
+
+        // include_hidden exposes dot-prefixed directories (still no files).
+        let with_hidden = browse_host_directory(&roots, Some(&home), "~/code", true)
+            .await
+            .unwrap();
+        assert!(with_hidden.entries.iter().any(|e| e.name == ".secret-dir"));
+        assert!(!with_hidden.entries.iter().any(|e| e.name == "README.md"));
+    }
+
+    #[tokio::test]
+    async fn browse_host_directory_enforces_confinement_and_rejects_escapes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let outside = tmp.path().join("outside");
+        let inside_target = home.join("inside-target");
+        std::fs::create_dir_all(&inside_target).unwrap();
+        std::fs::create_dir_all(outside.join(".git")).unwrap();
+        std::fs::write(outside.join(".git/HEAD"), "ref: refs/heads/secret\n").unwrap();
+        std::fs::write(home.join("file.txt"), "data").unwrap();
+
+        // Malicious linked-worktree `.git` file pointing outside roots must be ignored.
+        let sneaky_repo = home.join("sneaky-repo");
+        std::fs::create_dir_all(&sneaky_repo).unwrap();
+        std::fs::write(
+            sneaky_repo.join(".git"),
+            format!("gitdir: {}\n", outside.join(".git").display()),
+        )
+        .unwrap();
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, home.join("escape-link")).unwrap();
+            std::os::unix::fs::symlink(&inside_target, home.join("safe-link")).unwrap();
+            std::os::unix::fs::symlink(outside.join("missing"), home.join("dangling-escape"))
+                .unwrap();
+        }
+
+        let roots = vec![home.clone()];
+
+        // Empty roots fail closed.
+        assert!(matches!(
+            browse_host_directory(&[], Some(&home), "", false).await,
+            Err(RuntimeError::Precondition(_))
+        ));
+
+        // Listing omits symlink pointing outside roots, keeps symlink inside roots, and ignores
+        // `.git` file pointing outside roots.
+        let listing = browse_host_directory(&roots, Some(&home), "", false)
+            .await
+            .unwrap();
+        let names: Vec<_> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+        assert!(!names.contains(&"escape-link"));
+        assert!(!names.contains(&"dangling-escape"));
+        #[cfg(unix)]
+        assert!(names.contains(&"safe-link"));
+        let sneaky = listing
+            .entries
+            .iter()
+            .find(|e| e.name == "sneaky-repo")
+            .unwrap();
+        assert!(!sneaky.is_git_repo);
+        assert_eq!(sneaky.git_branch, "");
+
+        // `..`, outside paths, non-existent outside paths (no existence oracle), and symlink
+        // escapes all return PathEscape.
+        assert!(matches!(
+            browse_host_directory(&roots, Some(&home), "~/../outside", false).await,
+            Err(RuntimeError::PathEscape { .. })
+        ));
+        assert!(matches!(
+            browse_host_directory(&roots, Some(&home), &outside.to_string_lossy(), false).await,
+            Err(RuntimeError::PathEscape { .. })
+        ));
+        assert!(matches!(
+            browse_host_directory(
+                &roots,
+                Some(&home),
+                &outside.join("definitely-missing").to_string_lossy(),
+                false
+            )
+            .await,
+            Err(RuntimeError::PathEscape { .. })
+        ));
+        #[cfg(unix)]
+        {
+            assert!(matches!(
+                browse_host_directory(&roots, Some(&home), "~/escape-link", false).await,
+                Err(RuntimeError::PathEscape { .. })
+            ));
+            assert!(matches!(
+                browse_host_directory(&roots, Some(&home), "~/dangling-escape", false).await,
+                Err(RuntimeError::PathEscape { .. })
+            ));
+        }
+
+        // Non-existent path inside roots returns NotFound; relative path and files return InvalidSpec.
+        assert!(matches!(
+            browse_host_directory(&roots, Some(&home), "~/does-not-exist", false).await,
+            Err(RuntimeError::NotFound(_))
+        ));
+        assert!(matches!(
+            browse_host_directory(&roots, Some(&home), "relative/dir", false).await,
+            Err(RuntimeError::InvalidSpec(_))
+        ));
+        assert!(matches!(
+            browse_host_directory(&roots, Some(&home), "~/file.txt", false).await,
+            Err(RuntimeError::InvalidSpec(_))
         ));
     }
 }

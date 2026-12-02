@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/workspace.proto.
  */
 export const file_soramux_v1_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSLdAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIEhkKEWxhc3RfdXNlZF91bml4X21zGAcgASgDEhwKFGNsdXN0ZXJfZGlzcGxheV9uYW1lGAggASgJIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCK5AQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNEgwKBHNsdWcYByABKAkSDgoGbG9ja2VkGAggASgIEhMKC2xvY2tfcmVhc29uGAkgASgJIkcKE0xvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI5ChVVbmxvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIigKEkdldFByU3RhdHVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJInYKE0dldFByU3RhdHVzUmVzcG9uc2USDgoGaGFzX3ByGAEgASgIEhEKCXByX251bWJlchgCIAEoDRINCgV0aXRsZRgDIAEoCRILCgN1cmwYBCABKAkSDQoFc3RhdGUYBSABKAkSEQoJY2lfc3RhdHVzGAYgASgJMq8GChBXb3Jrc3BhY2VTZXJ2aWNlEkoKD1JlZ2lzdGVyUHJvamVjdBIiLnNvcmFtdXgudjEuUmVnaXN0ZXJQcm9qZWN0UmVxdWVzdBoTLnNvcmFtdXgudjEuUHJvamVjdBJDCgxMaXN0UHJvamVjdHMSES5zb3JhbXV4LnYxLkVtcHR5GiAuc29yYW11eC52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJdChBBbmFseXplV29ya3RyZWVzEiMuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVxdWVzdBokLnNvcmFtdXgudjEuQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlElcKDlBydW5lV29ya3RyZWVzEiEuc29yYW11eC52MS5QcnVuZVdvcmt0cmVlc1JlcXVlc3QaIi5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVzcG9uc2USSQoMTG9ja1dvcmt0cmVlEh8uc29yYW11eC52MS5Mb2NrV29ya3RyZWVSZXF1ZXN0Ghguc29yYW11eC52MS5Xb3JrdHJlZUluZm8STQoOVW5sb2NrV29ya3RyZWUSIS5zb3JhbXV4LnYxLlVubG9ja1dvcmt0cmVlUmVxdWVzdBoYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvElQKDUxpc3REaXJlY3RvcnkSIC5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXF1ZXN0GiEuc29yYW11eC52MS5MaXN0RGlyZWN0b3J5UmVzcG9uc2USRQoIUmVhZEZpbGUSGy5zb3JhbXV4LnYxLlJlYWRGaWxlUmVxdWVzdBocLnNvcmFtdXgudjEuUmVhZEZpbGVSZXNwb25zZRJLCgpHZXRHaXREaWZmEh0uc29yYW11eC52MS5HZXRHaXREaWZmUmVxdWVzdBoeLnNvcmFtdXgudjEuR2V0R2l0RGlmZlJlc3BvbnNlEk4KC0dldFByU3RhdHVzEh4uc29yYW11eC52MS5HZXRQclN0YXR1c1JlcXVlc3QaHy5zb3JhbXV4LnYxLkdldFByU3RhdHVzUmVzcG9uc2ViBnByb3RvMw", [file_soramux_v1_common]);
+  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSLdAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIEhkKEWxhc3RfdXNlZF91bml4X21zGAcgASgDEhwKFGNsdXN0ZXJfZGlzcGxheV9uYW1lGAggASgJIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCK5AQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNEgwKBHNsdWcYByABKAkSDgoGbG9ja2VkGAggASgIEhMKC2xvY2tfcmVhc29uGAkgASgJIkcKE0xvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI5ChVVbmxvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIigKEkdldFByU3RhdHVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJInYKE0dldFByU3RhdHVzUmVzcG9uc2USDgoGaGFzX3ByGAEgASgIEhEKCXByX251bWJlchgCIAEoDRINCgV0aXRsZRgDIAEoCRILCgN1cmwYBCABKAkSDQoFc3RhdGUYBSABKAkSEQoJY2lfc3RhdHVzGAYgASgJIkIKGkJyb3dzZUhvc3REaXJlY3RvcnlSZXF1ZXN0EgwKBHBhdGgYASABKAkSFgoOaW5jbHVkZV9oaWRkZW4YAiABKAgiYwoMSG9zdERpckVudHJ5EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIOCgZpc19kaXIYAyABKAgSEwoLaXNfZ2l0X3JlcG8YBCABKAgSEgoKZ2l0X2JyYW5jaBgFIAEoCSKdAQobQnJvd3NlSG9zdERpcmVjdG9yeVJlc3BvbnNlEhQKDGN1cnJlbnRfcGF0aBgBIAEoCRITCgtwYXJlbnRfcGF0aBgCIAEoCRIRCglob21lX3BhdGgYAyABKAkSFQoNYWxsb3dlZF9yb290cxgEIAMoCRIpCgdlbnRyaWVzGAUgAygLMhguc29yYW11eC52MS5Ib3N0RGlyRW50cnkylwcKEFdvcmtzcGFjZVNlcnZpY2USSgoPUmVnaXN0ZXJQcm9qZWN0EiIuc29yYW11eC52MS5SZWdpc3RlclByb2plY3RSZXF1ZXN0GhMuc29yYW11eC52MS5Qcm9qZWN0EkMKDExpc3RQcm9qZWN0cxIRLnNvcmFtdXgudjEuRW1wdHkaIC5zb3JhbXV4LnYxLkxpc3RQcm9qZWN0c1Jlc3BvbnNlEl0KEEFuYWx5emVXb3JrdHJlZXMSIy5zb3JhbXV4LnYxLkFuYWx5emVXb3JrdHJlZXNSZXF1ZXN0GiQuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVzcG9uc2USVwoOUHJ1bmVXb3JrdHJlZXMSIS5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVxdWVzdBoiLnNvcmFtdXgudjEuUHJ1bmVXb3JrdHJlZXNSZXNwb25zZRJJCgxMb2NrV29ya3RyZWUSHy5zb3JhbXV4LnYxLkxvY2tXb3JrdHJlZVJlcXVlc3QaGC5zb3JhbXV4LnYxLldvcmt0cmVlSW5mbxJNCg5VbmxvY2tXb3JrdHJlZRIhLnNvcmFtdXgudjEuVW5sb2NrV29ya3RyZWVSZXF1ZXN0Ghguc29yYW11eC52MS5Xb3JrdHJlZUluZm8SVAoNTGlzdERpcmVjdG9yeRIgLnNvcmFtdXgudjEuTGlzdERpcmVjdG9yeVJlcXVlc3QaIS5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXNwb25zZRJFCghSZWFkRmlsZRIbLnNvcmFtdXgudjEuUmVhZEZpbGVSZXF1ZXN0Ghwuc29yYW11eC52MS5SZWFkRmlsZVJlc3BvbnNlEksKCkdldEdpdERpZmYSHS5zb3JhbXV4LnYxLkdldEdpdERpZmZSZXF1ZXN0Gh4uc29yYW11eC52MS5HZXRHaXREaWZmUmVzcG9uc2USTgoLR2V0UHJTdGF0dXMSHi5zb3JhbXV4LnYxLkdldFByU3RhdHVzUmVxdWVzdBofLnNvcmFtdXgudjEuR2V0UHJTdGF0dXNSZXNwb25zZRJmChNCcm93c2VIb3N0RGlyZWN0b3J5EiYuc29yYW11eC52MS5Ccm93c2VIb3N0RGlyZWN0b3J5UmVxdWVzdBonLnNvcmFtdXgudjEuQnJvd3NlSG9zdERpcmVjdG9yeVJlc3BvbnNlYgZwcm90bzM", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.Project
@@ -573,6 +573,126 @@ export const GetPrStatusResponseSchema: GenMessage<GetPrStatusResponse> = /*@__P
   messageDesc(file_soramux_v1_workspace, 18);
 
 /**
+ * @generated from message soramux.v1.BrowseHostDirectoryRequest
+ */
+export type BrowseHostDirectoryRequest = Message<"soramux.v1.BrowseHostDirectoryRequest"> & {
+  /**
+   * Absolute path (or "~" / "~/...") on the target host. Empty defaults to the daemon's
+   * primary browse root (typically the user's home directory). Paths containing ".." or
+   * escaping configured browse roots (including via symlinks) are rejected.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Include dot-prefixed directories (e.g. ".config"). Defaults to false.
+   *
+   * @generated from field: bool include_hidden = 2;
+   */
+  includeHidden: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.BrowseHostDirectoryRequest.
+ * Use `create(BrowseHostDirectoryRequestSchema)` to create a new message.
+ */
+export const BrowseHostDirectoryRequestSchema: GenMessage<BrowseHostDirectoryRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 19);
+
+/**
+ * @generated from message soramux.v1.HostDirEntry
+ */
+export type HostDirEntry = Message<"soramux.v1.HostDirEntry"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Canonical absolute path on the target host
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * Always true (files are never returned)
+   *
+   * @generated from field: bool is_dir = 3;
+   */
+  isDir: boolean;
+
+  /**
+   * True when directory contains a valid .git directory or linked worktree
+   *
+   * @generated from field: bool is_git_repo = 4;
+   */
+  isGitRepo: boolean;
+
+  /**
+   * Current branch name (or 7-char SHA if detached); empty if not git
+   *
+   * @generated from field: string git_branch = 5;
+   */
+  gitBranch: string;
+};
+
+/**
+ * Describes the message soramux.v1.HostDirEntry.
+ * Use `create(HostDirEntrySchema)` to create a new message.
+ */
+export const HostDirEntrySchema: GenMessage<HostDirEntry> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 20);
+
+/**
+ * @generated from message soramux.v1.BrowseHostDirectoryResponse
+ */
+export type BrowseHostDirectoryResponse = Message<"soramux.v1.BrowseHostDirectoryResponse"> & {
+  /**
+   * Canonical absolute path of the listed directory
+   *
+   * @generated from field: string current_path = 1;
+   */
+  currentPath: string;
+
+  /**
+   * Parent directory if still within allowed_roots; empty at boundary
+   *
+   * @generated from field: string parent_path = 2;
+   */
+  parentPath: string;
+
+  /**
+   * Default starting directory (user home if allowed, else allowed_roots[0])
+   *
+   * @generated from field: string home_path = 3;
+   */
+  homePath: string;
+
+  /**
+   * Canonical browse roots configured on this daemon
+   *
+   * @generated from field: repeated string allowed_roots = 4;
+   */
+  allowedRoots: string[];
+
+  /**
+   * Immediate child directories, sorted by name
+   *
+   * @generated from field: repeated soramux.v1.HostDirEntry entries = 5;
+   */
+  entries: HostDirEntry[];
+};
+
+/**
+ * Describes the message soramux.v1.BrowseHostDirectoryResponse.
+ * Use `create(BrowseHostDirectoryResponseSchema)` to create a new message.
+ */
+export const BrowseHostDirectoryResponseSchema: GenMessage<BrowseHostDirectoryResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 21);
+
+/**
  * @generated from service soramux.v1.WorkspaceService
  */
 export const WorkspaceService: GenService<{
@@ -661,6 +781,18 @@ export const WorkspaceService: GenService<{
     methodKind: "unary";
     input: typeof GetPrStatusRequestSchema;
     output: typeof GetPrStatusResponseSchema;
+  },
+  /**
+   * Read-Only Host Directory Browser for the Project Picker ("Open folder…").
+   * Operator-only (denied to agent tokens), directories-only, confined to configured browse roots.
+   * Routes through ClusterRouterLayer via x-cluster-id so operators can browse paired peers.
+   *
+   * @generated from rpc soramux.v1.WorkspaceService.BrowseHostDirectory
+   */
+  browseHostDirectory: {
+    methodKind: "unary";
+    input: typeof BrowseHostDirectoryRequestSchema;
+    output: typeof BrowseHostDirectoryResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_soramux_v1_workspace, 0);

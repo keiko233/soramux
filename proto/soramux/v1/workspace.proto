@@ -24,6 +24,11 @@ service WorkspaceService {
   rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
   rpc GetGitDiff(GetGitDiffRequest) returns (GetGitDiffResponse);
   rpc GetPrStatus(GetPrStatusRequest) returns (GetPrStatusResponse);
+
+  // Read-Only Host Directory Browser for the Project Picker ("Open folder…").
+  // Operator-only (denied to agent tokens), directories-only, confined to configured browse roots.
+  // Routes through ClusterRouterLayer via x-cluster-id so operators can browse paired peers.
+  rpc BrowseHostDirectory(BrowseHostDirectoryRequest) returns (BrowseHostDirectoryResponse);
 }
 
 message Project {
@@ -143,4 +148,29 @@ message GetPrStatusResponse {
   string url = 4;
   string state = 5;
   string ci_status = 6;
+}
+
+message BrowseHostDirectoryRequest {
+  // Absolute path (or "~" / "~/...") on the target host. Empty defaults to the daemon's
+  // primary browse root (typically the user's home directory). Paths containing ".." or
+  // escaping configured browse roots (including via symlinks) are rejected.
+  string path = 1;
+  // Include dot-prefixed directories (e.g. ".config"). Defaults to false.
+  bool include_hidden = 2;
+}
+
+message HostDirEntry {
+  string name = 1;
+  string path = 2; // Canonical absolute path on the target host
+  bool is_dir = 3; // Always true (files are never returned)
+  bool is_git_repo = 4; // True when directory contains a valid .git directory or linked worktree
+  string git_branch = 5; // Current branch name (or 7-char SHA if detached); empty if not git
+}
+
+message BrowseHostDirectoryResponse {
+  string current_path = 1; // Canonical absolute path of the listed directory
+  string parent_path = 2; // Parent directory if still within allowed_roots; empty at boundary
+  string home_path = 3; // Default starting directory (user home if allowed, else allowed_roots[0])
+  repeated string allowed_roots = 4; // Canonical browse roots configured on this daemon
+  repeated HostDirEntry entries = 5; // Immediate child directories, sorted by name
 }

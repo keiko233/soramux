@@ -44,18 +44,19 @@ use soramux_sdk::v1::__buffa::oneof::daemon_event::Payload;
 use soramux_sdk::v1::{
     AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AnalyzeWorktreesRequest,
     AnalyzeWorktreesResponse, AskHumanRequest, AskKind, AskOption, AskRequest, AskResolution,
-    CancelPromptRequest, ClusterInfoResponse, CreateSessionRequest, DaemonEvent,
-    DelegateTaskRequest, DelegateTaskResponse, DetectedAgent, Empty, GetGitDiffRequest,
-    GetGitDiffResponse, GetPrStatusRequest, GetPrStatusResponse, GetSessionRequest,
-    GetTranscriptRequest, GetTranscriptResponse, ListDirectoryRequest, ListDirectoryResponse,
-    ListMessagesRequest, ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse,
-    ListProjectsResponse, ListSessionsRequest, ListSessionsResponse, LockWorktreeRequest, PeerNode,
-    PermissionOptionKind, PingRequest, PingResponse, Project, PromptStopReason, PromptTurnEnded,
-    PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest, ReadFileResponse,
-    RegisterPeerRequest, RegisterProjectRequest, RemovePeerRequest, ReportTaskStatusRequest,
-    ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest, Session, SessionStatus,
-    StopSessionRequest, SwitchSessionAccountRequest, TaskReport, UnlockWorktreeRequest,
-    WatchEventsRequest, WorktreeInfo,
+    BrowseHostDirectoryRequest, BrowseHostDirectoryResponse, CancelPromptRequest,
+    ClusterInfoResponse, CreateSessionRequest, DaemonEvent, DelegateTaskRequest,
+    DelegateTaskResponse, DetectedAgent, Empty, GetGitDiffRequest, GetGitDiffResponse,
+    GetPrStatusRequest, GetPrStatusResponse, GetSessionRequest, GetTranscriptRequest,
+    GetTranscriptResponse, ListDirectoryRequest, ListDirectoryResponse, ListMessagesRequest,
+    ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse, ListProjectsResponse,
+    ListSessionsRequest, ListSessionsResponse, LockWorktreeRequest, PeerNode, PermissionOptionKind,
+    PingRequest, PingResponse, Project, PromptStopReason, PromptTurnEnded, PruneWorktreesRequest,
+    PruneWorktreesResponse, ReadFileRequest, ReadFileResponse, RegisterPeerRequest,
+    RegisterProjectRequest, RemovePeerRequest, ReportTaskStatusRequest, ResolveAskRequest,
+    RuntimeKind, SendMessageRequest, SendPromptRequest, Session, SessionStatus, StopSessionRequest,
+    SwitchSessionAccountRequest, TaskReport, UnlockWorktreeRequest, WatchEventsRequest,
+    WorktreeInfo,
 };
 use soramux_sdk::{ClusterId, LocalEndpoint, SoramuxClient, SoramuxClientConfig};
 use soramux_sdk::{LocalListener, TransportError};
@@ -393,6 +394,14 @@ impl WorkspaceService for MockDaemon {
         _request: ServiceRequest<'_, GetPrStatusRequest>,
     ) -> ServiceResult<GetPrStatusResponse> {
         accepted(GetPrStatusResponse::default())
+    }
+
+    async fn browse_host_directory(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, BrowseHostDirectoryRequest>,
+    ) -> ServiceResult<BrowseHostDirectoryResponse> {
+        accepted(BrowseHostDirectoryResponse::default())
     }
 }
 
