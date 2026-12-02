@@ -347,13 +347,14 @@ fn encode_capability_envelope(entry: &CachedCapabilityEnvelopeV1) -> Result<Vec<
 }
 
 fn decode_capability_envelope(bytes: &[u8]) -> Result<CachedCapabilityEnvelopeV1, StorageError> {
-    let envelope: CachedCapabilityEnvelopeV1 = serde_json::from_slice(bytes)?;
+    let mut envelope: CachedCapabilityEnvelopeV1 = serde_json::from_slice(bytes)?;
     if envelope.schema_version != CAPABILITY_ENVELOPE_SCHEMA_VERSION {
         return Err(StorageError::InvalidData(format!(
             "unsupported capability cache envelope schema_version {}",
             envelope.schema_version
         )));
     }
+    envelope.normalize_provider_id();
     Ok(envelope)
 }
 
@@ -361,8 +362,9 @@ fn get_capability_cache(
     db: &Database,
     profile_id: &str,
     runtime_kind: RuntimeKind,
+    provider_id: &str,
 ) -> Result<Option<CachedCapabilityEnvelopeV1>, StorageError> {
-    let key = capability_cache_key(profile_id, runtime_kind);
+    let key = capability_cache_key(profile_id, runtime_kind, provider_id);
     let read = db.begin_read()?;
     let table = read.open_table(CAPABILITIES_TABLE)?;
     table
@@ -525,10 +527,15 @@ impl CapabilityCacheStore for HotStore {
         &self,
         profile_id: &str,
         runtime_kind: RuntimeKind,
+        provider_id: &str,
     ) -> impl Future<Output = Result<Option<CachedCapabilityEnvelopeV1>, Self::Error>> + Send {
         let db = Arc::clone(&self.db);
         let profile_id = profile_id.to_owned();
-        async move { run_blocking(move || get_capability_cache(&db, &profile_id, runtime_kind)).await }
+        let provider_id = provider_id.to_owned();
+        async move {
+            run_blocking(move || get_capability_cache(&db, &profile_id, runtime_kind, &provider_id))
+                .await
+        }
     }
 
     fn put_capability_cache(
@@ -773,7 +780,7 @@ mod tests {
             let store = HotStore::open(&path).unwrap();
             assert_eq!(
                 store
-                    .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST)
+                    .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST, "codex")
                     .await
                     .unwrap(),
                 None
@@ -789,14 +796,14 @@ mod tests {
         let reopened = HotStore::open(&path).unwrap();
         assert_eq!(
             reopened
-                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST)
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST, "codex")
                 .await
                 .unwrap(),
             Some(primary_host)
         );
         assert_eq!(
             reopened
-                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_PODMAN)
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_PODMAN, "codex")
                 .await
                 .unwrap(),
             Some(primary_podman)
@@ -808,14 +815,14 @@ mod tests {
             .unwrap();
         assert_eq!(
             reopened
-                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST)
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST, "codex")
                 .await
                 .unwrap(),
             None
         );
         assert_eq!(
             reopened
-                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_PODMAN)
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_PODMAN, "codex")
                 .await
                 .unwrap(),
             None
@@ -824,5 +831,157 @@ mod tests {
             reopened.list_capability_cache().await.unwrap(),
             vec![sibling_host]
         );
+    }
+
+    #[tokio::test]
+    async fn capability_cache_reads_legacy_two_part_rows_and_normalizes_provider_id() {
+        use soramux_core::proto::AgentProvider;
+
+        let (_dir, store) = temp_store(8);
+
+        // Simulate a pre-ADR-0010 row written under the two-part key without `provider_id`.
+        let mut legacy = sample_envelope(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            "prof-legacy",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            1_700_000_000_000,
+        );
+        legacy.provider_id.clear();
+        let mut raw_json: serde_json::Value = serde_json::to_value(&legacy).unwrap();
+        raw_json.as_object_mut().unwrap().remove("provider_id");
+        let raw_bytes = serde_json::to_vec(&raw_json).unwrap();
+        {
+            let write = store.db.begin_write().unwrap();
+            {
+                let mut table = write.open_table(CAPABILITIES_TABLE).unwrap();
+                table
+                    .insert("prof-legacy:RUNTIME_KIND_HOST", raw_bytes.as_slice())
+                    .unwrap();
+            }
+            write.commit().unwrap();
+        }
+
+        // Reading by built-in provider_id or empty provider_id hits the two-part key and
+        // normalizes `provider_id` to `"codex"`.
+        let fetched = store
+            .get_capability_cache("prof-legacy", RuntimeKind::RUNTIME_KIND_HOST, "codex")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fetched.provider_id, "codex");
+        assert_eq!(fetched.schema_version, CAPABILITY_ENVELOPE_SCHEMA_VERSION);
+
+        let fetched_empty = store
+            .get_capability_cache("prof-legacy", RuntimeKind::RUNTIME_KIND_HOST, "")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fetched_empty.provider_id, "codex");
+
+        let listed = store.list_capability_cache().await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].provider_id, "codex");
+    }
+
+    #[tokio::test]
+    async fn capability_cache_three_part_keys_round_trip_and_prefix_delete() {
+        use soramux_core::proto::AgentProvider;
+
+        let (_dir, store) = temp_store(8);
+
+        let mut goose = CachedCapabilityEnvelopeV1::new_for_provider_id(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            "registry:goose",
+            "prof-custom",
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        goose.default_model_id = "goose-1".to_owned();
+        goose.generation = 1;
+        goose.recompute_catalog_hash();
+
+        let mut internal = CachedCapabilityEnvelopeV1::new_for_provider_id(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            "custom:internal-agent",
+            "prof-custom",
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        internal.default_model_id = "internal-1".to_owned();
+        internal.generation = 2;
+        internal.recompute_catalog_hash();
+
+        let sibling = CachedCapabilityEnvelopeV1::new_for_provider_id(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            "registry:goose",
+            "prof-custom-2",
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+
+        store.put_capability_cache(&goose).await.unwrap();
+        store.put_capability_cache(&internal).await.unwrap();
+        store.put_capability_cache(&sibling).await.unwrap();
+
+        // Both custom/registry agents share "prof-custom" without colliding.
+        assert_eq!(
+            store
+                .get_capability_cache(
+                    "prof-custom",
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    "registry:goose"
+                )
+                .await
+                .unwrap(),
+            Some(goose)
+        );
+        assert_eq!(
+            store
+                .get_capability_cache(
+                    "prof-custom",
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    "custom:internal-agent"
+                )
+                .await
+                .unwrap(),
+            Some(internal)
+        );
+        assert_eq!(
+            store
+                .get_capability_cache(
+                    "prof-custom",
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    "custom:other"
+                )
+                .await
+                .unwrap(),
+            None
+        );
+
+        // Prefix delete removes all three-part keys for "prof-custom" without touching "prof-custom-2".
+        store
+            .delete_capabilities_cache_for_profile("prof-custom")
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .get_capability_cache(
+                    "prof-custom",
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    "registry:goose"
+                )
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            store
+                .get_capability_cache(
+                    "prof-custom",
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    "custom:internal-agent"
+                )
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(store.list_capability_cache().await.unwrap(), vec![sibling]);
     }
 }
