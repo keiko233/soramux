@@ -106,6 +106,11 @@ pub enum RuntimeError {
     /// The ACP connection is closed (agent exited or [`crate::acp::AcpSessionHandle::shutdown`]).
     #[error("ACP connection closed")]
     ConnectionClosed,
+
+    /// Safe adapter archive extraction failed (unsupported format, Zip-Slip, symlink escape, or
+    /// size/entry cap exceeded; ADR 0010 §4.2).
+    #[error("archive extraction failed: {0}")]
+    Archive(String),
 }
 
 impl RuntimeError {

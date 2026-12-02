@@ -14,15 +14,18 @@ soramux-core.workspace = true
 soramux-proto.workspace = true
 agent-client-protocol.workspace = true
 bollard.workspace = true
+flate2.workspace = true
 futures.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tar.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["compat"] }
 tracing.workspace = true
 uuid = { workspace = true, features = ["v7"] }
+zip.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 pty-process.workspace = true

@@ -15,6 +15,7 @@
 
 pub mod acp;
 pub mod apple_container;
+pub mod archive;
 pub mod capability;
 mod error;
 pub mod fs_sandbox;

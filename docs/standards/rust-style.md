@@ -100,6 +100,7 @@ Verified versions for upcoming work (add to the workspace catalogue when first u
 | Federation | `ed25519-dalek` (`pkcs8`, `pem`; peer identity)                                           | 3.0.0               |
 |            | `rustls` / `tokio-rustls` (`ring` provider only, TLS 1.3 mTLS; never `aws_lc_rs`)         | 0.23.46 / 0.26.6    |
 |            | `rcgen` (`ring`; self-signed Ed25519 peer certificates)                                   | 0.14.10             |
+| Archives   | `tar` (`default-features = false`), `flate2`, `zip` (`default-features = false`, `deflate`) | 0.4.46 / 1.1.11 / 9.9.0 |
 | Misc       | `foldhash` 0.2.0, `mimalloc` 0.1.52, `directories` 6.0.0, `toml` 1.2.3, `tempfile` 3.27.0 |                     |
 
 ## Documentation
