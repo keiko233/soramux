@@ -170,7 +170,28 @@ pub fn build_sanitized_env(
             env.insert("CODEX_HOME".to_owned(), config_dir);
         }
         AgentProvider::AGENT_PROVIDER_OPENCODE | AgentProvider::AGENT_PROVIDER_CURSOR => {
-            env.insert("XDG_CONFIG_HOME".to_owned(), config_dir);
+            env.insert("XDG_CONFIG_HOME".to_owned(), config_dir.clone());
+            env.insert(
+                "XDG_DATA_HOME".to_owned(),
+                spec.isolated_config_dir
+                    .join("data")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            env.insert(
+                "XDG_STATE_HOME".to_owned(),
+                spec.isolated_config_dir
+                    .join("state")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            env.insert(
+                "XDG_CACHE_HOME".to_owned(),
+                spec.isolated_config_dir
+                    .join("cache")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
         AgentProvider::AGENT_PROVIDER_ANTIGRAVITY
         | AgentProvider::AGENT_PROVIDER_CUSTOM
@@ -300,5 +321,47 @@ mod tests {
                 "/profiles/agy1/antigravity-cli",
             ]
         );
+    }
+
+    #[test]
+    fn opencode_and_cursor_isolate_all_xdg_roots() {
+        let host = |k: &str| match k {
+            "PATH" => Some("/usr/bin".to_owned()),
+            "XDG_CONFIG_HOME" => Some("/home/user/.config".to_owned()),
+            "XDG_DATA_HOME" => Some("/home/user/.local/share".to_owned()),
+            "XDG_STATE_HOME" => Some("/home/user/.local/state".to_owned()),
+            "XDG_CACHE_HOME" => Some("/home/user/.cache".to_owned()),
+            _ => None,
+        };
+        let extra = BTreeMap::new();
+        for provider in [
+            AgentProvider::AGENT_PROVIDER_OPENCODE,
+            AgentProvider::AGENT_PROVIDER_CURSOR,
+        ] {
+            let spec = AccountEnvSpec {
+                provider,
+                isolated_config_dir: Path::new("/data/profiles/work"),
+                extra_env: &extra,
+                soramux_env: None,
+                is_macos: false,
+            };
+            let env = build_sanitized_env(&spec, host);
+            assert_eq!(
+                env.get("XDG_CONFIG_HOME").map(String::as_str),
+                Some("/data/profiles/work")
+            );
+            assert_eq!(
+                env.get("XDG_DATA_HOME").map(String::as_str),
+                Some("/data/profiles/work/data")
+            );
+            assert_eq!(
+                env.get("XDG_STATE_HOME").map(String::as_str),
+                Some("/data/profiles/work/state")
+            );
+            assert_eq!(
+                env.get("XDG_CACHE_HOME").map(String::as_str),
+                Some("/data/profiles/work/cache")
+            );
+        }
     }
 }
