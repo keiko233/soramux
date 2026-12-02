@@ -9,47 +9,9 @@
 //! detection results (`ClusterInfoResponse.detected_agents`) on top of them.
 
 use crate::CoreError;
-use crate::proto::{AgentProvider, AgentTransport, EffortOption, ModelOption};
+use crate::proto::{AgentProvider, AgentTransport};
 
-/// Static model or reasoning-effort option entry for a built-in provider.
-///
-/// Serves as the pre-session catalog before a live ACP `session/new` response reports
-/// dynamic `configOptions` for that provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StaticOption {
-    /// Wire identifier passed in `model_id` / `reasoning_effort`.
-    pub id: &'static str,
-    /// Human-readable display label.
-    pub name: &'static str,
-    /// Optional short summary.
-    pub description: &'static str,
-}
-
-impl StaticOption {
-    /// Converts this entry into a wire [`ModelOption`].
-    #[must_use]
-    pub fn to_model_option(&self) -> ModelOption {
-        ModelOption {
-            id: self.id.to_owned(),
-            name: self.name.to_owned(),
-            description: self.description.to_owned(),
-            ..Default::default()
-        }
-    }
-
-    /// Converts this entry into a wire [`EffortOption`].
-    #[must_use]
-    pub fn to_effort_option(&self) -> EffortOption {
-        EffortOption {
-            id: self.id.to_owned(),
-            name: self.name.to_owned(),
-            description: self.description.to_owned(),
-            ..Default::default()
-        }
-    }
-}
-
-/// How to launch a provider over each transport, plus static model/effort defaults.
+/// How to launch a provider over each transport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AgentLaunchSpec {
     /// Provider this spec belongs to.
@@ -60,128 +22,7 @@ pub struct AgentLaunchSpec {
     pub acp_command: Option<&'static [&'static str]>,
     /// Interactive TUI entrypoint for the PTY fallback.
     pub tui_command: Option<&'static [&'static str]>,
-    /// Static model hints shown before ACP reports live `configOptions`.
-    pub models: &'static [StaticOption],
-    /// Suggested default model id (empty = agent default).
-    pub default_model_id: &'static str,
-    /// Static reasoning/thought effort hints shown before ACP reports live `configOptions`.
-    pub efforts: &'static [StaticOption],
-    /// Suggested default reasoning effort (empty = agent default).
-    pub default_reasoning_effort: &'static str,
 }
-
-const CLAUDE_MODELS: &[StaticOption] = &[
-    StaticOption {
-        id: "opus",
-        name: "Opus",
-        description: "Most capable, for complex work",
-    },
-    StaticOption {
-        id: "sonnet",
-        name: "Sonnet",
-        description: "Balanced speed and quality",
-    },
-    StaticOption {
-        id: "haiku",
-        name: "Haiku",
-        description: "Fastest, for quick edits",
-    },
-];
-
-const CLAUDE_EFFORTS: &[StaticOption] = &[
-    StaticOption {
-        id: "low",
-        name: "Low",
-        description: "Minimal reasoning for fast responses",
-    },
-    StaticOption {
-        id: "medium",
-        name: "Medium",
-        description: "Balanced reasoning depth",
-    },
-    StaticOption {
-        id: "high",
-        name: "High",
-        description: "Deeper reasoning for complex changes",
-    },
-    StaticOption {
-        id: "max",
-        name: "Max",
-        description: "Maximum reasoning budget",
-    },
-];
-
-const CODEX_MODELS: &[StaticOption] = &[
-    StaticOption {
-        id: "gpt-5-codex",
-        name: "GPT-5 Codex",
-        description: "Flagship coding model",
-    },
-    StaticOption {
-        id: "gpt-5",
-        name: "GPT-5",
-        description: "General-purpose reasoning model",
-    },
-    StaticOption {
-        id: "o4-mini",
-        name: "o4-mini",
-        description: "Fast reasoning model",
-    },
-];
-
-const CODEX_EFFORTS: &[StaticOption] = &[
-    StaticOption {
-        id: "low",
-        name: "Low",
-        description: "Fast responses with light reasoning",
-    },
-    StaticOption {
-        id: "medium",
-        name: "Medium",
-        description: "Balanced reasoning depth",
-    },
-    StaticOption {
-        id: "high",
-        name: "High",
-        description: "Deep reasoning for harder tasks",
-    },
-];
-
-const ANTIGRAVITY_MODELS: &[StaticOption] = &[
-    StaticOption {
-        id: "gemini-2.5-pro",
-        name: "Gemini 2.5 Pro",
-        description: "Most capable reasoning and coding",
-    },
-    StaticOption {
-        id: "gemini-2.5-flash",
-        name: "Gemini 2.5 Flash",
-        description: "Fast, low-latency responses",
-    },
-];
-
-const ANTIGRAVITY_EFFORTS: &[StaticOption] = &[
-    StaticOption {
-        id: "low",
-        name: "Low",
-        description: "Light reasoning",
-    },
-    StaticOption {
-        id: "medium",
-        name: "Medium",
-        description: "Balanced reasoning",
-    },
-    StaticOption {
-        id: "high",
-        name: "High",
-        description: "Deeper reasoning",
-    },
-    StaticOption {
-        id: "max",
-        name: "Max",
-        description: "Maximum reasoning budget",
-    },
-];
 
 /// Built-in launch specs. Every entry is overridable in daemon config.
 pub const DEFAULT_AGENTS: &[AgentLaunchSpec] = &[
@@ -191,10 +32,6 @@ pub const DEFAULT_AGENTS: &[AgentLaunchSpec] = &[
         // Adapter: npm `@agentclientprotocol/claude-agent-acp`.
         acp_command: Some(&["claude-agent-acp"]),
         tui_command: Some(&["claude"]),
-        models: CLAUDE_MODELS,
-        default_model_id: "sonnet",
-        efforts: CLAUDE_EFFORTS,
-        default_reasoning_effort: "high",
     },
     AgentLaunchSpec {
         provider: AgentProvider::AGENT_PROVIDER_CODEX,
@@ -202,10 +39,6 @@ pub const DEFAULT_AGENTS: &[AgentLaunchSpec] = &[
         // Adapter: npm `@agentclientprotocol/codex-acp`.
         acp_command: Some(&["codex-acp"]),
         tui_command: Some(&["codex"]),
-        models: CODEX_MODELS,
-        default_model_id: "gpt-5-codex",
-        efforts: CODEX_EFFORTS,
-        default_reasoning_effort: "high",
     },
     AgentLaunchSpec {
         provider: AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
@@ -213,20 +46,12 @@ pub const DEFAULT_AGENTS: &[AgentLaunchSpec] = &[
         // Native ACP stdio server (`agy acp`); Google's agent CLI, superseding Gemini CLI.
         acp_command: Some(&["agy", "acp"]),
         tui_command: Some(&["agy"]),
-        models: ANTIGRAVITY_MODELS,
-        default_model_id: "",
-        efforts: ANTIGRAVITY_EFFORTS,
-        default_reasoning_effort: "high",
     },
     AgentLaunchSpec {
         provider: AgentProvider::AGENT_PROVIDER_OPENCODE,
         display_name: "OpenCode",
         acp_command: Some(&["opencode", "acp"]),
         tui_command: Some(&["opencode"]),
-        models: &[],
-        default_model_id: "",
-        efforts: &[],
-        default_reasoning_effort: "",
     },
     AgentLaunchSpec {
         provider: AgentProvider::AGENT_PROVIDER_CURSOR,
@@ -234,10 +59,6 @@ pub const DEFAULT_AGENTS: &[AgentLaunchSpec] = &[
         // ACP entrypoint unverified; configure explicitly until detection confirms it.
         acp_command: None,
         tui_command: Some(&["cursor-agent"]),
-        models: &[],
-        default_model_id: "",
-        efforts: &[],
-        default_reasoning_effort: "",
     },
 ];
 

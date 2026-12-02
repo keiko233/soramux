@@ -27,14 +27,14 @@ use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload
 use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
 use soramux_proto::v1::{
     AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
-    BrowseHostDirectoryRequest, CancelPromptRequest, CreateAccountProfileRequest,
+    BrowseHostDirectoryRequest, CancelPromptRequest, CapabilitySource, CreateAccountProfileRequest,
     CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetGitStatusRequest,
-    GetPrStatusRequest, GetQuotaSnapshotsRequest, GetSessionRequest, ListAccountsRequest,
-    ListMessagesRequest, ListSessionsRequest, PingRequest, PtyResize, RefreshQuotaRequest,
-    RegisterPeerRequest, RegisterProjectRequest, ReportTaskStatusRequest, ResolveAskRequest,
-    RuntimeKind, SendMessageRequest, SendPromptRequest, Session, SessionStatus,
-    SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest, WatchEventsRequest,
-    WsClientFrame, WsServerFrame,
+    GetPrStatusRequest, GetProfileCapabilitiesRequest, GetQuotaSnapshotsRequest, GetSessionRequest,
+    ListAccountsRequest, ListMessagesRequest, ListSessionsRequest, PingRequest, PtyResize,
+    RefreshAgentCapabilitiesRequest, RefreshQuotaRequest, RegisterPeerRequest,
+    RegisterProjectRequest, ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind,
+    SendMessageRequest, SendPromptRequest, Session, SessionStatus, SetSessionModeRequest,
+    SetSessionModelRequest, StopSessionRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -1217,18 +1217,77 @@ async fn agent_capabilities_scratch_session_and_pty_model_preconditions() {
         .iter()
         .find(|a| a.provider == AgentProvider::AGENT_PROVIDER_CLAUDE_CODE)
         .expect("Claude capability entry");
-    assert_eq!(claude.source, "static");
-    assert!(!claude.models.is_empty());
-    assert!(!claude.efforts.is_empty());
-    assert_eq!(claude.default_model_id, "sonnet");
-    assert_eq!(claude.default_reasoning_effort, "high");
+    assert_eq!(claude.source, "none");
+    assert_eq!(claude.source_kind, CapabilitySource::CAPABILITY_SOURCE_NONE);
+    assert!(claude.models.is_empty());
+    assert!(claude.efforts.is_empty());
+    assert_eq!(claude.default_model_id, "");
+    assert_eq!(claude.default_reasoning_effort, "");
+    assert_eq!(claude.profile_id, "");
     let custom = caps
         .agents
         .iter()
         .find(|a| a.provider == AgentProvider::AGENT_PROVIDER_CUSTOM)
         .expect("Custom capability entry");
     assert_eq!(custom.source, "none");
+    assert_eq!(custom.source_kind, CapabilitySource::CAPABILITY_SOURCE_NONE);
     assert!(custom.models.is_empty());
+
+    // Reading capabilities must never auto-create missing default profiles.
+    let profiles = daemon
+        .account(None)
+        .list_accounts(ListAccountsRequest::default())
+        .await
+        .expect("ListAccounts")
+        .into_owned();
+    assert!(profiles.accounts.is_empty());
+
+    // GetProfileCapabilities & RefreshAgentCapabilities validation + non-blocking response.
+    let single = daemon
+        .cluster(None)
+        .get_profile_capabilities(GetProfileCapabilitiesRequest {
+            provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetProfileCapabilities")
+        .into_owned();
+    assert_eq!(single.agents.len(), 1);
+    assert_eq!(
+        single.agents[0].provider,
+        AgentProvider::AGENT_PROVIDER_CODEX
+    );
+    assert_eq!(
+        single.agents[0].source_kind,
+        CapabilitySource::CAPABILITY_SOURCE_NONE
+    );
+
+    assert_code(
+        daemon
+            .cluster(None)
+            .get_profile_capabilities(GetProfileCapabilitiesRequest {
+                profile_id: "nonexistent-profile".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::NotFound,
+    );
+
+    let refreshed = daemon
+        .cluster(None)
+        .refresh_agent_capabilities(RefreshAgentCapabilitiesRequest {
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            force: true,
+            ..Default::default()
+        })
+        .await
+        .expect("RefreshAgentCapabilities")
+        .into_owned();
+    assert_eq!(refreshed.agents.len(), 1);
+    assert_eq!(
+        refreshed.agents[0].provider,
+        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE
+    );
 
     // Invalid model / effort values (leading '-' flag injection) are rejected up front.
     assert_code(
