@@ -7,7 +7,9 @@ import { EmptyState } from "../../../../components/ui/empty-state";
 import { PtyTerminalPanel } from "../../../../features/terminal/pty-terminal-panel";
 import { AcpTranscriptPanel } from "../../../../features/transcript/acp-transcript-panel";
 import { useMainShell } from "./main-shell";
+import { SessionInspectorSlot } from "./session-inspector-slot";
 import { SessionStrip } from "./session-strip";
+import { useSessionInspector } from "./use-session-inspector";
 
 export function SessionView({
   session,
@@ -18,25 +20,32 @@ export function SessionView({
 }) {
   const shell = useMainShell();
   const projects = useProjects();
+  const inspector = useSessionInspector();
   const projectName = projects.data?.projects.find(
     (project) => project.projectId === session.projectId,
   )?.name;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <SessionStrip
-        session={session}
-        {...(projectName === undefined ? {} : { projectName })}
-        onToggleSidebar={shell.toggleSidebar}
-        onNewSession={onNewSession}
-      />
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {session.transport === AgentTransport.PTY ? (
-          <PtyTerminalPanel session={session} />
-        ) : (
-          <AcpTranscriptPanel session={session} />
-        )}
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <SessionStrip
+          session={session}
+          {...(projectName === undefined ? {} : { projectName })}
+          sidebarCollapsed={shell.sidebarCollapsed}
+          inspectorOpen={inspector.inspectorOpen}
+          onToggleSidebar={shell.toggleSidebar}
+          onToggleInspector={inspector.toggleInspector}
+          onNewSession={onNewSession}
+        />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {session.transport === AgentTransport.PTY ? (
+            <PtyTerminalPanel session={session} />
+          ) : (
+            <AcpTranscriptPanel session={session} />
+          )}
+        </div>
       </div>
+      {inspector.inspectorOpen ? <SessionInspectorSlot sessionId={session.sessionId} /> : null}
     </div>
   );
 }

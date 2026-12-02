@@ -11,7 +11,7 @@ import type {
 import type { AcpUpdate } from "@soramux/proto-ts";
 
 interface MessageTranscriptItem {
-  readonly kind: "message" | "thought";
+  readonly kind: "message" | "thought" | "user";
   readonly id: string;
   readonly messageId: string | undefined;
   readonly text: string;
@@ -25,6 +25,7 @@ export interface ToolTranscriptItem {
   readonly toolKind: string | undefined;
   readonly status: string | undefined;
   readonly content: readonly ToolCallContent[];
+  readonly locations: readonly string[];
 }
 
 interface PlanTranscriptItem {
@@ -74,6 +75,7 @@ export function parseSessionUpdate(rawJson: string): SessionUpdate | undefined {
   }
   switch (value.sessionUpdate) {
     case "agent_message_chunk":
+    case "user_message_chunk":
     case "agent_thought_chunk":
       if (!isRecord(value.content) || typeof value.content.type !== "string") {
         return undefined;
@@ -153,6 +155,7 @@ function toolItem(update: ToolCall | ToolCallUpdate, id: string): ToolTranscript
     toolKind: update.kind ?? undefined,
     status: update.status ?? undefined,
     content: update.content ?? [],
+    locations: (update.locations ?? []).map((location) => location.path),
   };
 }
 
@@ -166,6 +169,10 @@ function applyToolUpdate(
     toolKind: update.kind ?? item.toolKind,
     status: update.status ?? item.status,
     content: update.content ?? item.content,
+    locations:
+      update.locations === undefined || update.locations === null
+        ? item.locations
+        : update.locations.map((location) => location.path),
   };
 }
 
@@ -188,8 +195,14 @@ export function foldTranscript(updates: readonly AcpUpdate[]): TranscriptItem[] 
 
     switch (parsed.sessionUpdate) {
       case "agent_message_chunk":
+      case "user_message_chunk":
       case "agent_thought_chunk": {
-        const kind = parsed.sessionUpdate === "agent_message_chunk" ? "message" : "thought";
+        const kind =
+          parsed.sessionUpdate === "agent_thought_chunk"
+            ? "thought"
+            : parsed.sessionUpdate === "user_message_chunk"
+              ? "user"
+              : "message";
         const text = contentText(parsed.content);
         const last = items.at(-1);
         if (last?.kind === kind && last.messageId === parsed.messageId) {

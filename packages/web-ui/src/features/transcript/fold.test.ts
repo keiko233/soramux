@@ -99,6 +99,24 @@ describe("foldTranscript", () => {
     expect(items[1]).toMatchObject({ kind: "message", messageId: undefined, text: "Second" });
   });
 
+  it("renders user_message_chunk as a right-aligned user item", () => {
+    const items = foldTranscript([
+      update(1, {
+        sessionUpdate: "user_message_chunk",
+        messageId: "u1",
+        content: { type: "text", text: "Build the thing" },
+      }),
+      update(2, {
+        sessionUpdate: "agent_message_chunk",
+        messageId: "a1",
+        content: { type: "text", text: "On it" },
+      }),
+    ]);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ kind: "user", text: "Build the thing" });
+    expect(items[1]).toMatchObject({ kind: "message", text: "On it" });
+  });
+
   it("handles a tool_call_update arriving before its tool_call", () => {
     const items = foldTranscript([
       update(1, {

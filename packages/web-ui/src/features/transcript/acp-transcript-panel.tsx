@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { CornerDownLeft, Square } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { SessionStatus, type Session } from "@soramux/proto-ts";
+import {
+  AgentProvider,
+  AskKind,
+  PermissionOptionKind,
+  SessionStatus,
+  type AskOption,
+  type AskRequest,
+  type Session,
+} from "@soramux/proto-ts";
+import { ArrowDown, ChevronRight, CornerDownLeft, Plus, Square } from "lucide-react";
+import { useMemo, useState } from "react";
+import { usePendingAsks, useResolveAsk } from "../../api/asks";
 import { describeConnectError } from "../../api/errors";
 import {
   useCancelPrompt,
@@ -10,12 +19,21 @@ import {
   useSetSessionMode,
   useTranscript,
 } from "../../api/sessions";
-import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { EmptyState } from "../../components/ui/empty-state";
-import { NativeSelect, TextArea } from "../../components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/ui/select";
+import { Textarea } from "../../components/ui/textarea";
 import { cn } from "../../components/ui/cn";
-import { foldTranscript, toolItemText, type TranscriptItem } from "./fold";
+import { diffCards, type DiffSummary } from "./diff";
+import { foldTranscript, type TranscriptItem, type ToolTranscriptItem } from "./fold";
+import { groupToolCalls, type ToolGroupCategory } from "./tool-groups";
+import { useScrollFollow } from "./use-scroll-follow";
 
 interface ModeOption {
   readonly id: string;
@@ -60,50 +78,205 @@ function parseModes(acpInitJson: string): {
   }
 }
 
-function agentName(acpInitJson: string): string {
-  try {
-    const value: unknown = JSON.parse(acpInitJson);
-    if (typeof value !== "object" || value === null || !("agentInfo" in value)) {
+function providerLabel(provider: AgentProvider): string {
+  switch (provider) {
+    case AgentProvider.CLAUDE_CODE:
+      return "Claude Code";
+    case AgentProvider.CODEX:
+      return "Codex";
+    case AgentProvider.ANTIGRAVITY:
+      return "Antigravity";
+    case AgentProvider.OPENCODE:
+      return "OpenCode";
+    case AgentProvider.CURSOR:
+      return "Cursor";
+    case AgentProvider.CUSTOM:
+      return "Custom agent";
+    default:
       return "ACP Agent";
-    }
-    const info = (value as { agentInfo: unknown }).agentInfo;
-    if (
-      typeof info === "object" &&
-      info !== null &&
-      "name" in info &&
-      typeof (info as { name: unknown }).name === "string"
-    ) {
-      return (info as { name: string }).name;
-    }
-  } catch {
-    // Fall through to the generic label.
   }
-  return "ACP Agent";
 }
 
-function ToolItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "tool" }> }) {
-  const tone =
-    item.status === "completed"
-      ? "success"
-      : item.status === "failed"
-        ? "destructive"
-        : item.status === "in_progress"
-          ? "secondary"
-          : "muted";
-  const body = toolItemText(item);
+function isTerminal(status: SessionStatus): boolean {
   return (
-    <div className="rounded-lg border border-border bg-card/50 p-2.5">
-      <div className="flex items-center gap-2">
-        <Badge variant={tone}>{item.status ?? "pending"}</Badge>
-        <span className="truncate text-xs font-medium text-foreground">{item.title}</span>
-        {item.toolKind ? (
-          <span className="text-[10px] text-muted-foreground">{item.toolKind}</span>
-        ) : null}
+    status === SessionStatus.STOPPED ||
+    status === SessionStatus.COMPLETED ||
+    status === SessionStatus.FAILED
+  );
+}
+
+function InlineCode({ text }: { readonly text: string }) {
+  const parts = text.split(/(`[^`\n]+`)/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
+          <code
+            key={`${part}-${index}`}
+            className="rounded border border-border bg-card px-1 py-px font-mono text-[0.92em] text-foreground"
+          >
+            {part.slice(1, -1)}
+          </code>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+function MarkdownishText({ text }: { readonly text: string }) {
+  const segments = text.split(/```/);
+  return (
+    <>
+      {segments.map((segment, index) =>
+        index % 2 === 1 ? (
+          <pre
+            key={`code-${index}`}
+            className="my-2 overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-[12px] leading-relaxed text-foreground/85"
+          >
+            {segment.replace(/^\w*\n/, "")}
+          </pre>
+        ) : (
+          <InlineCode key={`text-${index}`} text={segment} />
+        ),
+      )}
+    </>
+  );
+}
+
+function AgentProse({ text }: { readonly text: string }) {
+  const paragraphs = text.split(/\n{2,}/);
+  return (
+    <div className="space-y-2.5 text-[14px] leading-[1.7] text-foreground/90">
+      {paragraphs.map((paragraph, index) => {
+        const heading = /^(#{1,3})\s+(.+)$/.exec(paragraph);
+        if (heading !== null) {
+          return (
+            <p key={index} className="font-medium text-foreground">
+              {heading[2]}
+            </p>
+          );
+        }
+        const list = paragraph.split("\n").every((line) => /^\s*([-*]|\d+\.)\s+/.test(line));
+        if (list) {
+          return (
+            <ul key={index} className="ml-4 list-disc space-y-0.5">
+              {paragraph.split("\n").map((line, lineIndex) => (
+                <li key={lineIndex}>
+                  <MarkdownishText text={line.replace(/^\s*([-*]|\d+\.)\s+/, "")} />
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <p key={index} className="whitespace-pre-wrap break-words">
+            <MarkdownishText text={paragraph} />
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function DiffCard({ summary }: { readonly summary: DiffSummary }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-border bg-[#0c0c0e]">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-[12px]">
+        <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
+          {summary.path}
+        </span>
+        <span className="text-diff-added">+{summary.additions}</span>
+        <span className="text-diff-removed">−{summary.removals}</span>
       </div>
-      {body.length > 0 ? (
-        <pre className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-muted-foreground">
-          {body}
-        </pre>
+      <div className="max-h-72 overflow-auto py-1.5 font-mono text-[12px] leading-[1.65]">
+        {summary.lines.map((line, index) => (
+          <div
+            key={`${line.kind}-${index}`}
+            className={cn(
+              "flex min-h-5 gap-2 px-3",
+              line.kind === "add" && "bg-diff-added-bg/70 text-diff-added",
+              line.kind === "remove" && "bg-diff-removed-bg/70 text-diff-removed",
+              line.kind === "context" && "text-muted-foreground",
+            )}
+          >
+            <span className="w-2 shrink-0 select-none opacity-80" aria-hidden="true">
+              {line.kind === "add" ? "+" : line.kind === "remove" ? "−" : " "}
+            </span>
+            <span className="whitespace-pre-wrap break-all">{line.text || " "}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function toolSubtitle(tool: ToolTranscriptItem): string | undefined {
+  const location = tool.locations[0];
+  if (location === undefined || tool.title.includes(location)) {
+    return undefined;
+  }
+  return location;
+}
+
+function ToolCallGroup({
+  category,
+  label,
+  tools,
+}: {
+  readonly category: ToolGroupCategory;
+  readonly label: string;
+  readonly tools: readonly ToolTranscriptItem[];
+}) {
+  const [open, setOpen] = useState(category === "edit");
+  const diffCount = tools.reduce((count, tool) => count + diffCards(tool.content).length, 0);
+  return (
+    <div className="overflow-hidden rounded-[10px] border border-border">
+      <button
+        type="button"
+        className="flex h-9 w-full items-center gap-2 px-3 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <ChevronRight
+          className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
+        />
+        <span className="flex-1">{label}</span>
+        {diffCount > 0 ? (
+          <span className="text-[11px] text-muted-foreground/70">
+            {diffCount} diff{diffCount === 1 ? "" : "s"}
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <div className="space-y-2 border-t border-border px-3 py-2">
+          {tools.map((tool) => {
+            const subtitle = toolSubtitle(tool);
+            const diffs = diffCards(tool.content);
+            return (
+              <div key={tool.toolCallId} className="space-y-2">
+                <div className="flex items-start gap-2 font-mono text-[12px] text-muted-foreground">
+                  <span className="w-[54px] shrink-0 text-[11px] text-muted-foreground/70">
+                    {tool.toolKind ?? "tool"}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">
+                    <span className="text-foreground/80">{tool.title}</span>
+                    {subtitle === undefined ? null : (
+                      <span className="block truncate text-muted-foreground/60">{subtitle}</span>
+                    )}
+                  </span>
+                  {tool.status === "failed" ? (
+                    <span className="text-[11px] text-destructive">failed</span>
+                  ) : null}
+                </div>
+                {diffs.map((diff, index) => (
+                  <DiffCard key={`${diff.path}-${index}`} summary={diff} />
+                ))}
+              </div>
+            );
+          })}
+        </div>
       ) : null}
     </div>
   );
@@ -111,16 +284,19 @@ function ToolItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "to
 
 function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "plan" }> }) {
   return (
-    <div className="rounded-lg border border-border bg-card/50 p-2.5">
-      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="space-y-1.5 border-l-2 border-border pl-3 text-xs">
+      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
         Plan
       </p>
       <ul className="space-y-1">
         {item.entries.map((entry, index) => (
-          <li key={`${entry.content}-${index}`} className="flex items-start gap-2 text-xs">
+          <li
+            key={`${entry.content}-${index}`}
+            className="flex items-start gap-2 text-muted-foreground"
+          >
             <span
               className={cn(
-                "mt-1 inline-block size-2 shrink-0 rounded-full",
+                "mt-1 inline-block size-1.5 shrink-0 rounded-full",
                 entry.status === "completed"
                   ? "bg-success"
                   : entry.status === "in_progress"
@@ -128,12 +304,7 @@ function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "pl
                     : "bg-muted-foreground/40",
               )}
             />
-            <span
-              className={cn(
-                "text-muted-foreground",
-                entry.status === "completed" && "line-through opacity-70",
-              )}
-            >
+            <span className={cn(entry.status === "completed" && "line-through opacity-60")}>
               {entry.content}
             </span>
           </li>
@@ -143,89 +314,220 @@ function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "pl
   );
 }
 
-function TranscriptRow({ item }: { readonly item: TranscriptItem }) {
+function UsageItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "usage" }> }) {
+  const usedPercent = item.size > 0 ? Math.min(100, (item.used / item.size) * 100) : 0;
+  return (
+    <div className="space-y-1 text-[10px] text-muted-foreground">
+      <div className="flex items-center justify-between">
+        <span>Context</span>
+        <span>
+          {item.used.toLocaleString()} / {item.size.toLocaleString()} tokens
+          {item.costUsd !== undefined ? ` · $${item.costUsd.toFixed(4)}` : ""}
+        </span>
+      </div>
+      <div className="h-1 overflow-hidden rounded-full bg-muted">
+        <div className="h-full rounded-full bg-primary" style={{ width: `${usedPercent}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function PermissionButton({
+  option,
+  disabled,
+  onSelect,
+}: {
+  readonly option: AskOption;
+  readonly disabled: boolean;
+  readonly onSelect: () => void;
+}) {
+  const allow =
+    option.permissionKind === PermissionOptionKind.ALLOW_ONCE ||
+    option.permissionKind === PermissionOptionKind.ALLOW_ALWAYS;
+  const always = option.permissionKind === PermissionOptionKind.ALLOW_ALWAYS;
+  return (
+    <Button
+      variant={allow && !always ? "default" : allow ? "outline" : "ghost"}
+      size="sm"
+      disabled={disabled}
+      onClick={onSelect}
+    >
+      {option.label}
+    </Button>
+  );
+}
+
+function AskCard({ ask }: { readonly ask: AskRequest }) {
+  const resolveAsk = useResolveAsk();
+  const [answer, setAnswer] = useState("");
+  const busy = resolveAsk.isPending;
+
+  const resolve = async (request: { selectedOptionId?: string; answer?: string }) => {
+    try {
+      await resolveAsk.mutateAsync({
+        askId: ask.askId,
+        selectedOptionId: request.selectedOptionId ?? "",
+        answer: request.answer ?? "",
+        resolvedByClient: "web-ui",
+      });
+    } catch {
+      // The mutation error is rendered below.
+    }
+  };
+
+  return (
+    <section
+      aria-label="Permission request"
+      className="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/5 p-3.5"
+    >
+      <div className="flex items-start gap-2.5">
+        <ShieldIcon />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="text-sm font-medium text-foreground">{ask.question || "Approval needed"}</p>
+          {ask.acpToolCallJson.length > 0 ? (
+            <p className="truncate font-mono text-[11px] text-muted-foreground">
+              {toolCallTitle(ask.acpToolCallJson)}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      {ask.options.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {ask.options.map((option) => (
+            <PermissionButton
+              key={option.optionId}
+              option={option}
+              disabled={busy}
+              onSelect={() => void resolve({ selectedOptionId: option.optionId })}
+            />
+          ))}
+        </div>
+      ) : ask.suggestedOptions.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {ask.suggestedOptions.map((option) => (
+            <Button
+              key={option}
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => void resolve({ answer: option })}
+            >
+              {option}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (answer.trim().length > 0) {
+              void resolve({ answer: answer.trim() });
+            }
+          }}
+        >
+          <input
+            aria-label="Answer"
+            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
+            placeholder={ask.kind === AskKind.ELICITATION ? "JSON response…" : "Type an answer…"}
+            value={answer}
+            onChange={(event) => setAnswer(event.target.value)}
+          />
+          <Button type="submit" size="sm" disabled={busy || answer.trim().length === 0}>
+            Answer
+          </Button>
+        </form>
+      )}
+
+      {resolveAsk.error ? (
+        <p className="text-[11px] text-destructive">{describeConnectError(resolveAsk.error)}</p>
+      ) : null}
+    </section>
+  );
+}
+
+function toolCallTitle(rawJson: string): string {
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (typeof value === "object" && value !== null && "title" in value) {
+      const title = (value as { title: unknown }).title;
+      if (typeof title === "string") {
+        return title;
+      }
+    }
+  } catch {
+    // Fall through to the generic label.
+  }
+  return "Tool call details";
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="mt-0.5 shrink-0 text-warning"
+      aria-hidden="true"
+    >
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+    </svg>
+  );
+}
+
+function AssistantRow({ item }: { readonly item: TranscriptItem }) {
   switch (item.kind) {
-    case "message":
+    case "user":
       return (
-        <div className="flex gap-2">
-          <span className="mt-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Agent
-          </span>
-          <p className="min-w-0 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+        <div className="flex justify-end">
+          <div className="max-w-[80%] rounded-2xl bg-secondary px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words">
             {item.text}
-          </p>
+          </div>
         </div>
       );
+    case "message":
+      return <AgentProse text={item.text} />;
     case "thought":
       return (
-        <div className="border-l-2 border-border pl-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Thinking
-          </span>
-          <p className="whitespace-pre-wrap break-words text-xs italic leading-relaxed text-muted-foreground">
-            {item.text}
-          </p>
-        </div>
+        <p className="border-l-2 border-border pl-2.5 text-xs italic leading-relaxed whitespace-pre-wrap text-muted-foreground/80">
+          {item.text}
+        </p>
       );
-    case "tool":
-      return <ToolItem item={item} />;
     case "plan":
       return <PlanItem item={item} />;
     case "mode":
       return (
-        <p className="text-[10px] text-muted-foreground">
-          Mode changed to <span className="text-foreground/80">{item.modeId}</span>
+        <p className="text-[10px] text-muted-foreground/70">
+          Mode changed to <span className="text-foreground/70">{item.modeId}</span>
         </p>
       );
-    case "usage": {
-      const usedPercent = item.size > 0 ? Math.min(100, (item.used / item.size) * 100) : 0;
-      return (
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-            <span>Context</span>
-            <span>
-              {item.used.toLocaleString()} / {item.size.toLocaleString()} tokens
-              {item.costUsd !== undefined ? ` · $${item.costUsd.toFixed(4)}` : ""}
-            </span>
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${usedPercent}%` }} />
-          </div>
-        </div>
-      );
-    }
+    case "usage":
+      return <UsageItem item={item} />;
+    case "tool":
+      return null;
   }
 }
 
-interface AcpTranscriptPanelProps {
-  readonly session: Session;
-}
-
-export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
-  const transcriptQuery = useTranscript(session.sessionId);
+function Composer({ session }: { readonly session: Session }) {
   const sendPrompt = useSendPrompt();
   const cancelPrompt = useCancelPrompt();
   const setMode = useSetSessionMode();
   const [prompt, setPrompt] = useState("");
-  const scrollRef = useRef<HTMLDivElement>(null);
   const modeInfo = useMemo(() => parseModes(session.acpInitJson), [session.acpInitJson]);
-  const items = useMemo(
-    () => foldTranscript(transcriptQuery.data?.updates ?? []),
-    [transcriptQuery.data?.updates],
-  );
-
-  useEffect(() => {
-    const element = scrollRef.current;
-    const lastItem = items.at(-1);
-    if (element !== null && lastItem !== undefined) {
-      element.scrollTop = element.scrollHeight;
-    }
-  }, [items]);
-
   const running = session.status === SessionStatus.RUNNING;
+  const terminal = isTerminal(session.status);
+  const provider = providerLabel(session.provider);
+  const modeValue = session.currentModeId || modeInfo.currentModeId || "";
+
   const submit = async () => {
     const text = prompt.trim();
-    if (text.length === 0) {
+    if (text.length === 0 || terminal || running) {
       return;
     }
     try {
@@ -237,98 +539,193 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-foreground">
-            {agentName(session.acpInitJson)}
+    <div className="shrink-0 px-6 pb-4">
+      <div className="mx-auto w-full max-w-[760px] rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)]">
+        <label htmlFor="session-followup" className="sr-only">
+          Follow-up message
+        </label>
+        <Textarea
+          id="session-followup"
+          rows={1}
+          value={prompt}
+          disabled={terminal}
+          placeholder={
+            terminal
+              ? "This session has stopped."
+              : running
+                ? "Agent is working…"
+                : "Reply, or steer the agent…"
+          }
+          className="min-h-11 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-0.5 text-[14px] leading-relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
+          onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void submit();
+            }
+          }}
+        />
+        <div className="flex items-center gap-1 px-2 pt-1 pb-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Attach files"
+            title="Attachments coming soon"
+            disabled
+            className="text-muted-foreground"
+          >
+            <Plus className="size-4" />
+          </Button>
+          <span className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[13px] text-foreground/85">
+            <span className="flex size-5 items-center justify-center rounded-[5px] bg-primary text-[11px] font-semibold text-primary-foreground">
+              {provider.slice(0, 1)}
+            </span>
+            <span className="max-w-36 truncate">{provider}</span>
           </span>
-          {session.currentModeId ? <Badge variant="muted">{session.currentModeId}</Badge> : null}
-        </div>
-        <div className="flex items-center gap-2">
           {modeInfo.modes.length > 0 ? (
-            <NativeSelect
-              aria-label="Agent mode"
-              className="w-36 py-1"
-              value={session.currentModeId || modeInfo.currentModeId || ""}
-              disabled={setMode.isPending}
-              onChange={(event) => {
-                if (event.target.value.length > 0) {
-                  void setMode.mutateAsync({
-                    sessionId: session.sessionId,
-                    modeId: event.target.value,
-                  });
-                }
+            <Select
+              value={modeValue.length > 0 ? modeValue : undefined}
+              disabled={setMode.isPending || terminal}
+              onValueChange={(modeId) => {
+                void setMode.mutateAsync({ sessionId: session.sessionId, modeId });
               }}
             >
-              {modeInfo.modes.map((mode) => (
-                <option key={mode.id} value={mode.id}>
-                  {mode.name}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                size="sm"
+                aria-label="Agent mode"
+                className="h-8 w-auto gap-1 border-0 bg-transparent px-2 text-[13px] shadow-none dark:bg-transparent"
+              >
+                <SelectValue placeholder="Mode" />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {modeInfo.modes.map((mode) => (
+                  <SelectItem key={mode.id} value={mode.id}>
+                    {mode.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ) : null}
+          <span className="flex-1" />
           {running ? (
             <Button
-              variant="ghost"
-              size="sm"
+              size="icon-sm"
+              aria-label="Stop agent"
+              title="Stop (Esc)"
               disabled={cancelPrompt.isPending}
+              className="rounded-full"
               onClick={() => void cancelPrompt.mutateAsync({ sessionId: session.sessionId })}
             >
-              <Square className="size-3" />
-              Cancel
+              <Square className="size-3 fill-current" />
             </Button>
-          ) : null}
+          ) : (
+            <Button
+              size="icon-sm"
+              aria-label="Send"
+              disabled={terminal || sendPrompt.isPending || prompt.trim().length === 0}
+              className="rounded-full"
+              onClick={() => void submit()}
+            >
+              <CornerDownLeft className="size-3.5" />
+            </Button>
+          )}
         </div>
       </div>
+      {sendPrompt.error ? (
+        <p className="mx-auto mt-1.5 max-w-[760px] text-[10px] text-destructive">
+          {describeConnectError(sendPrompt.error)}
+        </p>
+      ) : null}
+      {cancelPrompt.error ? (
+        <p className="mx-auto mt-1.5 max-w-[760px] text-[10px] text-destructive">
+          {describeConnectError(cancelPrompt.error)}
+        </p>
+      ) : null}
+      {setMode.error ? (
+        <p className="mx-auto mt-1.5 max-w-[760px] text-[10px] text-destructive">
+          {describeConnectError(setMode.error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
-      <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
-        {transcriptQuery.isPending ? (
-          <p className="text-xs text-muted-foreground">Loading transcript…</p>
-        ) : null}
-        {transcriptQuery.isError ? (
-          <p className="text-xs text-destructive">{describeConnectError(transcriptQuery.error)}</p>
-        ) : null}
-        {!transcriptQuery.isPending && !transcriptQuery.isError && items.length === 0 ? (
-          <EmptyState
-            title="No transcript yet"
-            description="Send the first prompt to start the ACP conversation."
-          />
-        ) : null}
-        {items.map((item) => (
-          <TranscriptRow key={item.id} item={item} />
-        ))}
-      </div>
+interface AcpTranscriptPanelProps {
+  readonly session: Session;
+}
 
-      <div className="px-4 pb-4">
-        <div className="mx-auto flex w-full max-w-[760px] items-end gap-2">
-          <TextArea
-            aria-label="Prompt"
-            className="min-h-16 rounded-2xl bg-card"
-            placeholder={running ? "Agent is working…" : "Send a prompt to the agent…"}
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-          />
-          <Button
-            size="default"
-            disabled={running || sendPrompt.isPending || prompt.trim().length === 0}
-            onClick={() => void submit()}
-          >
-            <CornerDownLeft className="size-3.5" />
-            Send
-          </Button>
+export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
+  const transcriptQuery = useTranscript(session.sessionId);
+  const asks = usePendingAsks();
+  const items = useMemo(
+    () => foldTranscript(transcriptQuery.data?.updates ?? []),
+    [transcriptQuery.data?.updates],
+  );
+  const rows = useMemo(() => groupToolCalls(items), [items]);
+  const sessionAsks = useMemo(
+    () => (asks.data?.asks ?? []).filter((ask) => ask.sessionId === session.sessionId),
+    [asks.data?.asks, session.sessionId],
+  );
+  const scroll = useScrollFollow();
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scroll.ref}
+          onScroll={scroll.onScroll}
+          className="h-full overflow-auto px-6 pt-2 pb-6"
+        >
+          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
+            {transcriptQuery.isPending ? (
+              <p className="text-xs text-muted-foreground">Loading transcript…</p>
+            ) : null}
+            {transcriptQuery.isError ? (
+              <p className="text-xs text-destructive">
+                {describeConnectError(transcriptQuery.error)}
+              </p>
+            ) : null}
+            {rows.length === 0 && sessionAsks.length === 0 && !transcriptQuery.isPending ? (
+              <EmptyState
+                title="No transcript yet"
+                description="Send the first prompt to start the ACP conversation."
+              />
+            ) : null}
+
+            {rows.map((row) =>
+              row.kind === "tool-group" ? (
+                <ToolCallGroup
+                  key={row.id}
+                  category={row.category}
+                  label={row.label}
+                  tools={row.tools}
+                />
+              ) : (
+                <AssistantRow key={row.item.id} item={row.item} />
+              ),
+            )}
+
+            {sessionAsks.map((ask) => (
+              <AskCard key={ask.askId} ask={ask} />
+            ))}
+          </div>
         </div>
-        {sendPrompt.error ? (
-          <p className="mt-1.5 text-[10px] text-destructive">
-            {describeConnectError(sendPrompt.error)}
-          </p>
-        ) : null}
-        {setMode.error ? (
-          <p className="mt-1.5 text-[10px] text-destructive">
-            {describeConnectError(setMode.error)}
-          </p>
+
+        {!scroll.pinned ? (
+          <div className="pointer-events-none absolute right-0 bottom-2 left-0 flex justify-center">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="pointer-events-auto rounded-full border border-border shadow-lg"
+              onClick={scroll.jumpToLatest}
+            >
+              <ArrowDown className="size-3.5" />
+              Jump to latest
+            </Button>
+          </div>
         ) : null}
       </div>
+      <Composer session={session} />
     </div>
   );
 }

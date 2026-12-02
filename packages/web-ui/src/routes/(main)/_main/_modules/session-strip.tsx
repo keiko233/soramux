@@ -3,86 +3,128 @@
 import { PanelRight, SquarePen } from "lucide-react";
 import type { Session } from "@soramux/proto-ts";
 import { Button } from "../../../../components/ui/button";
-import { Badge } from "../../../../components/ui/badge";
 import { cn } from "../../../../components/ui/cn";
-import { STATUS_LABEL, statusTone } from "../../../../features/sessions/labels";
-import { StatusDot } from "../../../../components/ui/status-dot";
+import {
+  sessionStatusPresentation,
+  type SessionStatusPill,
+} from "../../../../features/sessions/session-status";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
 
-const STATUS_TONE_STYLES = {
-  running: { badge: "border-success/40 bg-success/10 text-success" },
-  waiting: { badge: "border-warning/40 bg-warning/10 text-warning" },
-  "rate-limited": { badge: "border-warning/40 bg-warning/10 text-warning" },
-  failed: { badge: "border-destructive/40 bg-destructive/10 text-destructive" },
-  completed: {
-    badge: "border-status-completed/40 bg-status-completed/10 text-status-completed",
-  },
-  idle: { badge: "border-border bg-muted text-muted-foreground" },
-} as const;
+const PILL_STYLES: Record<SessionStatusPill, string> = {
+  running: "border-success/40 bg-success/10 text-success",
+  attention: "border-warning/40 bg-warning/10 text-warning",
+  stopped: "border-border bg-muted text-muted-foreground",
+  error: "border-destructive/40 bg-destructive/10 text-destructive",
+};
+
+const DOT_STYLES: Record<SessionStatusPill, string> = {
+  running: "bg-success",
+  attention: "bg-warning",
+  stopped: "bg-status-idle",
+  error: "bg-destructive",
+};
 
 export function SessionStrip({
   session,
   projectName,
+  sidebarCollapsed,
+  inspectorOpen,
   onToggleSidebar,
+  onToggleInspector,
   onNewSession,
 }: {
   readonly session: Session;
   readonly projectName?: string;
+  readonly sidebarCollapsed: boolean;
+  readonly inspectorOpen: boolean;
   readonly onToggleSidebar: () => void;
+  readonly onToggleInspector: () => void;
   readonly onNewSession: () => void;
 }) {
-  const tone = STATUS_TONE_STYLES[statusTone(session.status)];
+  const status = sessionStatusPresentation(session.status);
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 px-3">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Projects (⌘B)"
-        onClick={onToggleSidebar}
-        className="text-muted-foreground hover:text-foreground"
-      >
-        <SidebarToggleIcon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="New session (⌘N)"
-        onClick={onNewSession}
-        className="text-muted-foreground hover:text-foreground"
-      >
-        <SquarePen className="size-4" />
-      </Button>
+      {sidebarCollapsed ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Open projects sidebar"
+              onClick={onToggleSidebar}
+              className="text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <SidebarToggleIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            Projects <span className="ml-1 font-mono text-[10px] opacity-70">⌘B</span>
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New session"
+            onClick={onNewSession}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <SquarePen className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          New session <span className="ml-1 font-mono text-[10px] opacity-70">⌘N</span>
+        </TooltipContent>
+      </Tooltip>
       <div className="flex min-w-0 flex-1 items-center justify-center gap-2 text-[13px]">
         {projectName !== undefined ? (
           <>
-            <span className="truncate text-muted-foreground">{projectName}</span>
+            <span className="max-w-48 truncate text-muted-foreground">{projectName}</span>
             <span className="text-muted-foreground/40">/</span>
           </>
         ) : null}
         <span className="min-w-0 truncate font-medium text-foreground">
           {session.title || session.sessionId}
         </span>
-        <Badge
-          variant="outline"
-          className={cn("h-[22px] gap-1.5 rounded-full px-2 text-xs font-normal", tone.badge)}
+        <span
+          className={cn(
+            "inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs font-normal",
+            PILL_STYLES[status.pill],
+          )}
         >
-          <StatusDot
-            tone={statusTone(session.status)}
-            label={STATUS_LABEL[session.status]}
-            className="size-1.5"
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              DOT_STYLES[status.pill],
+              status.pulse && "pulse-dot",
+            )}
+            aria-hidden="true"
           />
-          {STATUS_LABEL[session.status]}
-        </Badge>
+          {status.label}
+        </span>
       </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Inspector (⌘I)"
-        title="Inspector arrives in wave 2"
-        disabled
-        className="text-muted-foreground"
-      >
-        <PanelRight className="size-4" />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Toggle inspector"
+            aria-pressed={inspectorOpen}
+            onClick={onToggleInspector}
+            className={cn(
+              "text-muted-foreground hover:bg-accent hover:text-foreground",
+              inspectorOpen && "text-foreground",
+            )}
+          >
+            <PanelRight className="size-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          Inspector <span className="ml-1 font-mono text-[10px] opacity-70">⌘I</span>
+        </TooltipContent>
+      </Tooltip>
     </header>
   );
 }
