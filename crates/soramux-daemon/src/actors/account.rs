@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use buffa::Message as _;
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
+use soramux_core::capability::CapabilityCacheStore as _;
 use soramux_core::ids::ProfileId;
 use soramux_core::proto::{
     AccountProfile, AgentProvider, CreateAccountProfileRequest, QuotaSnapshot, QuotaWindow,
@@ -114,6 +115,14 @@ pub enum AccountQuotaMsg {
         provider: AgentProvider,
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<AccountProfile>>,
+    },
+    /// Return the existing profile named `default` for `provider` without creating rows or dirs.
+    #[allow(dead_code, reason = "constructed by CapabilityRegistryActor")]
+    FindDefaultProfile {
+        /// Provider.
+        provider: AgentProvider,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<Option<AccountProfile>>>,
     },
     /// Delete a profile.
     DeleteProfile {
@@ -261,14 +270,19 @@ async fn create_profile(
     Ok(profile)
 }
 
-async fn default_profile(ctx: &SharedCtx, provider: AgentProvider) -> DaemonResult<AccountProfile> {
-    if let Some(found) = ctx
-        .sqlite
+async fn find_default_profile(
+    sqlite: &SqliteStore,
+    provider: AgentProvider,
+) -> DaemonResult<Option<AccountProfile>> {
+    Ok(sqlite
         .list_profiles(Some(provider))
         .await?
         .into_iter()
-        .find(|p| p.name == "default")
-    {
+        .find(|p| p.name == "default"))
+}
+
+async fn default_profile(ctx: &SharedCtx, provider: AgentProvider) -> DaemonResult<AccountProfile> {
+    if let Some(found) = find_default_profile(&ctx.sqlite, provider).await? {
         return Ok(found);
     }
     create_profile(
@@ -282,14 +296,16 @@ async fn default_profile(ctx: &SharedCtx, provider: AgentProvider) -> DaemonResu
     .await
 }
 
-async fn delete_profile(ctx: &SharedCtx, profile_id: &str, wipe: bool) -> DaemonResult<()> {
-    let profile = ctx
-        .sqlite
+async fn delete_profile_stores(
+    sqlite: &SqliteStore,
+    hot: &HotStore,
+    profile_id: &str,
+) -> DaemonResult<AccountProfile> {
+    let profile = sqlite
         .get_profile(profile_id)
         .await?
         .ok_or_else(|| DaemonError::not_found(format!("profile `{profile_id}` not found")))?;
-    let referenced = ctx
-        .sqlite
+    let referenced = sqlite
         .list_sessions(true)
         .await?
         .iter()
@@ -299,8 +315,15 @@ async fn delete_profile(ctx: &SharedCtx, profile_id: &str, wipe: bool) -> Daemon
             "profile is referenced by sessions; stop and archive them first",
         ));
     }
-    ctx.sqlite.delete_profile(profile_id).await?;
-    ctx.hot.delete_quota_cache(profile_id).await?;
+    sqlite.delete_profile(profile_id).await?;
+    hot.delete_quota_cache(profile_id).await?;
+    hot.delete_capabilities_cache_for_profile(profile_id)
+        .await?;
+    Ok(profile)
+}
+
+async fn delete_profile(ctx: &SharedCtx, profile_id: &str, wipe: bool) -> DaemonResult<()> {
+    let profile = delete_profile_stores(&ctx.sqlite, &ctx.hot, profile_id).await?;
     if wipe {
         let dir = PathBuf::from(&profile.isolated_config_dir);
         // Only ever delete directories the daemon created under `<data_dir>/profiles/`.
@@ -548,6 +571,12 @@ impl Actor for AccountQuotaActor {
             } => {
                 reply(port, default_profile(ctx, provider).await);
             }
+            AccountQuotaMsg::FindDefaultProfile {
+                provider,
+                reply: port,
+            } => {
+                reply(port, find_default_profile(&ctx.sqlite, provider).await);
+            }
             AccountQuotaMsg::DeleteProfile {
                 profile_id,
                 wipe_config_dir,
@@ -620,7 +649,7 @@ impl Actor for AccountQuotaActor {
     }
 }
 
-const CREDENTIAL_ENV_KEYS: [&str; 9] = [
+pub(crate) const CREDENTIAL_ENV_KEYS: [&str; 9] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "OPENAI_API_KEY",
@@ -1276,5 +1305,124 @@ mod tests {
             }
             other => panic!("expected RateLimited, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn find_default_profile_is_read_only_and_never_creates_rows_or_dirs() {
+        let harness = harness().await;
+        // `harness.profile` is named `"test"`, not `"default"`.
+        let found =
+            find_default_profile(&harness.sqlite, AgentProvider::AGENT_PROVIDER_CLAUDE_CODE)
+                .await
+                .unwrap();
+        assert!(found.is_none());
+        // Still only the single seeded profile exists; no new default profile was created.
+        assert_eq!(harness.sqlite.list_profiles(None).await.unwrap().len(), 1);
+
+        let default_profile = AccountProfile {
+            profile_id: "profile-default".to_owned(),
+            cluster_id: "local".to_owned(),
+            name: "default".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            isolated_config_dir: harness
+                ._dir
+                .path()
+                .join(PROFILES_DIR)
+                .join("profile-default")
+                .to_string_lossy()
+                .into_owned(),
+            ..Default::default()
+        };
+        harness
+            .sqlite
+            .upsert_profile(&default_profile, 0)
+            .await
+            .unwrap();
+        let found =
+            find_default_profile(&harness.sqlite, AgentProvider::AGENT_PROVIDER_CLAUDE_CODE)
+                .await
+                .unwrap();
+        assert_eq!(
+            found.as_ref().map(|p| p.profile_id.as_str()),
+            Some("profile-default")
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_profile_clears_capability_cache_entries_for_that_profile() {
+        use soramux_core::capability::CachedCapabilityEnvelopeV1;
+        use soramux_core::proto::RuntimeKind;
+
+        let harness = harness().await;
+        let sibling = AccountProfile {
+            profile_id: "profile-2".to_owned(),
+            cluster_id: "local".to_owned(),
+            name: "sibling".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+            isolated_config_dir: harness
+                ._dir
+                .path()
+                .join(PROFILES_DIR)
+                .join("profile-2")
+                .to_string_lossy()
+                .into_owned(),
+            ..Default::default()
+        };
+        harness.sqlite.upsert_profile(&sibling, 0).await.unwrap();
+
+        let env_host = CachedCapabilityEnvelopeV1::new(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            &harness.profile.profile_id,
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        let env_podman = CachedCapabilityEnvelopeV1::new(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            &harness.profile.profile_id,
+            RuntimeKind::RUNTIME_KIND_PODMAN,
+        );
+        let env_sibling = CachedCapabilityEnvelopeV1::new(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            &sibling.profile_id,
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        harness.hot.put_capability_cache(&env_host).await.unwrap();
+        harness.hot.put_capability_cache(&env_podman).await.unwrap();
+        harness
+            .hot
+            .put_capability_cache(&env_sibling)
+            .await
+            .unwrap();
+
+        delete_profile_stores(&harness.sqlite, &harness.hot, &harness.profile.profile_id)
+            .await
+            .unwrap();
+
+        assert!(
+            harness
+                .hot
+                .get_capability_cache(&harness.profile.profile_id, RuntimeKind::RUNTIME_KIND_HOST)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            harness
+                .hot
+                .get_capability_cache(
+                    &harness.profile.profile_id,
+                    RuntimeKind::RUNTIME_KIND_PODMAN
+                )
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            harness
+                .hot
+                .get_capability_cache(&sibling.profile_id, RuntimeKind::RUNTIME_KIND_HOST)
+                .await
+                .unwrap(),
+            Some(env_sibling)
+        );
     }
 }
