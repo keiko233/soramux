@@ -56,6 +56,26 @@ pub struct Project {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub share_rust_build_cache: bool,
+    /// Last session creation or registration timestamp (ms)
+    ///
+    /// Field 7: `last_used_unix_ms`
+    #[serde(
+        rename = "lastUsedUnixMs",
+        alias = "last_used_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub last_used_unix_ms: i64,
+    /// Human-readable machine/cluster name hosting this project
+    ///
+    /// Field 8: `cluster_display_name`
+    #[serde(
+        rename = "clusterDisplayName",
+        alias = "cluster_display_name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub cluster_display_name: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -69,6 +89,8 @@ impl ::core::fmt::Debug for Project {
             .field("repo_root", &self.repo_root)
             .field("default_runtime", &self.default_runtime)
             .field("share_rust_build_cache", &self.share_rust_build_cache)
+            .field("last_used_unix_ms", &self.last_used_unix_ms)
+            .field("cluster_display_name", &self.cluster_display_name)
             .finish()
     }
 }
@@ -120,6 +142,17 @@ impl ::buffa::Message for Project {
         if self.share_rust_build_cache {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if self.last_used_unix_ms != 0i64 {
+            size
+                += 1u64
+                    + ::buffa::types::int64_encoded_len(self.last_used_unix_ms) as u64;
+        }
+        if !self.cluster_display_name.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.cluster_display_name)
+                        as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -150,6 +183,12 @@ impl ::buffa::Message for Project {
         }
         if self.share_rust_build_cache {
             ::buffa::types::put_bool_field(6u32, self.share_rust_build_cache, buf);
+        }
+        if self.last_used_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(7u32, self.last_used_unix_ms, buf);
+        }
+        if !self.cluster_display_name.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.cluster_display_name, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -208,6 +247,20 @@ impl ::buffa::Message for Project {
                 )?;
                 self.share_rust_build_cache = ::buffa::types::decode_bool(buf)?;
             }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.last_used_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.cluster_display_name, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -222,6 +275,8 @@ impl ::buffa::Message for Project {
         self.repo_root.clear();
         self.default_runtime = ::buffa::EnumValue::from(0);
         self.share_rust_build_cache = false;
+        self.last_used_unix_ms = 0i64;
+        self.cluster_display_name.clear();
         self.__buffa_unknown_fields.clear();
     }
 }

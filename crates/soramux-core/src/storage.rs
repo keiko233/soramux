@@ -184,11 +184,18 @@ pub trait ProjectStore: Send + Sync {
         repo_root: &str,
     ) -> impl Future<Output = Result<Option<Project>, Self::Error>> + Send;
 
-    /// Lists all projects for `cluster_id`.
+    /// Lists all projects for `cluster_id`, most recently used first.
     fn list_projects(
         &self,
         cluster_id: &str,
     ) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
+
+    /// Records `last_used_unix_ms` on `project_id` (monotonic: never moves backward).
+    fn touch_project_last_used(
+        &self,
+        project_id: &str,
+        last_used_unix_ms: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 /// Relational record for a managed git worktree.

@@ -33,6 +33,8 @@ message Project {
   string repo_root = 4; // Canonical path; worktrees live in <repo_root>/.worktree/
   RuntimeKind default_runtime = 5;
   bool share_rust_build_cache = 6; // Enables sccache / shared target cache
+  int64 last_used_unix_ms = 7; // Last session creation or registration timestamp (ms)
+  string cluster_display_name = 8; // Human-readable machine/cluster name hosting this project
 }
 
 message RegisterProjectRequest {

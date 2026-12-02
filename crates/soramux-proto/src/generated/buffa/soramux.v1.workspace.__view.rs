@@ -19,6 +19,14 @@ pub struct ProjectView<'a> {
     ///
     /// Field 6: `share_rust_build_cache`
     pub share_rust_build_cache: bool,
+    /// Last session creation or registration timestamp (ms)
+    ///
+    /// Field 7: `last_used_unix_ms`
+    pub last_used_unix_ms: i64,
+    /// Human-readable machine/cluster name hosting this project
+    ///
+    /// Field 8: `cluster_display_name`
+    pub cluster_display_name: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for ProjectView<'a> {
@@ -95,6 +103,20 @@ impl<'a> ::buffa::MessageView<'a> for ProjectView<'a> {
                 )?;
                 view.share_rust_build_cache = ::buffa::types::decode_bool(&mut cur)?;
             }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.last_used_unix_ms = ::buffa::types::decode_int64(&mut cur)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.cluster_display_name = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -123,6 +145,8 @@ impl<'a> ::buffa::MessageView<'a> for ProjectView<'a> {
             repo_root: self.repo_root.to_string(),
             default_runtime: self.default_runtime,
             share_rust_build_cache: self.share_rust_build_cache,
+            last_used_unix_ms: self.last_used_unix_ms,
+            cluster_display_name: self.cluster_display_name.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -155,6 +179,17 @@ impl<'a> ::buffa::ViewEncode<'a> for ProjectView<'a> {
         if self.share_rust_build_cache {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if self.last_used_unix_ms != 0i64 {
+            size
+                += 1u64
+                    + ::buffa::types::int64_encoded_len(self.last_used_unix_ms) as u64;
+        }
+        if !self.cluster_display_name.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.cluster_display_name)
+                        as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -186,6 +221,12 @@ impl<'a> ::buffa::ViewEncode<'a> for ProjectView<'a> {
         }
         if self.share_rust_build_cache {
             ::buffa::types::put_bool_field(6u32, self.share_rust_build_cache, buf);
+        }
+        if self.last_used_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(7u32, self.last_used_unix_ms, buf);
+        }
+        if !self.cluster_display_name.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.cluster_display_name, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -227,6 +268,16 @@ impl<'__a> ::serde::Serialize for ProjectView<'__a> {
         }
         if self.share_rust_build_cache {
             __map.serialize_entry("shareRustBuildCache", &self.share_rust_build_cache)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_i64(&self.last_used_unix_ms) {
+            __map
+                .serialize_entry(
+                    "lastUsedUnixMs",
+                    &::buffa::json_helpers::ProtoJson(&self.last_used_unix_ms),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.cluster_display_name) {
+            __map.serialize_entry("clusterDisplayName", self.cluster_display_name)?;
         }
         __map.end()
     }
@@ -350,6 +401,20 @@ impl ProjectOwnedView {
     #[must_use]
     pub fn share_rust_build_cache(&self) -> bool {
         self.0.reborrow().share_rust_build_cache
+    }
+    /// Last session creation or registration timestamp (ms)
+    ///
+    /// Field 7: `last_used_unix_ms`
+    #[must_use]
+    pub fn last_used_unix_ms(&self) -> i64 {
+        self.0.reborrow().last_used_unix_ms
+    }
+    /// Human-readable machine/cluster name hosting this project
+    ///
+    /// Field 8: `cluster_display_name`
+    #[must_use]
+    pub fn cluster_display_name(&self) -> &'_ str {
+        self.0.reborrow().cluster_display_name
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<ProjectView<'static>>>

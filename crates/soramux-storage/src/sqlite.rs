@@ -210,6 +210,8 @@ fn project_from_row(row: &SqliteRow) -> Result<Project, StorageError> {
         repo_root: required_text(row, "repo_root")?,
         default_runtime: parse_runtime_kind(&required_text(row, "default_runtime")?)?.into(),
         share_rust_build_cache: required_bool(row, "share_rust_build_cache")?,
+        last_used_unix_ms: required_integer(row, "last_used_unix_ms")?,
+        cluster_display_name: optional_text(row, "cluster_display_name")?.unwrap_or_default(),
         ..Default::default()
     })
 }
@@ -491,11 +493,17 @@ impl ProjectStore for SqliteStore {
         build_cache_mode: Option<&str>,
         now_unix_ms: i64,
     ) -> Result<(), Self::Error> {
+        let last_used = if project.last_used_unix_ms > 0 {
+            project.last_used_unix_ms
+        } else {
+            now_unix_ms
+        };
         sqlx::query(
             "INSERT INTO projects (
                 project_id, cluster_id, name, repo_root, default_runtime,
-                share_rust_build_cache, build_cache_mode, created_unix_ms, updated_unix_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                share_rust_build_cache, build_cache_mode, created_unix_ms, updated_unix_ms,
+                last_used_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (project_id) DO UPDATE SET
                 cluster_id = excluded.cluster_id,
                 name = excluded.name,
@@ -503,7 +511,8 @@ impl ProjectStore for SqliteStore {
                 default_runtime = excluded.default_runtime,
                 share_rust_build_cache = excluded.share_rust_build_cache,
                 build_cache_mode = excluded.build_cache_mode,
-                updated_unix_ms = excluded.updated_unix_ms",
+                updated_unix_ms = excluded.updated_unix_ms,
+                last_used_unix_ms = MAX(projects.last_used_unix_ms, excluded.last_used_unix_ms)",
         )
         .bind(&project.project_id)
         .bind(&project.cluster_id)
@@ -514,16 +523,22 @@ impl ProjectStore for SqliteStore {
         .bind(build_cache_mode)
         .bind(now_unix_ms)
         .bind(now_unix_ms)
+        .bind(last_used)
         .execute(&self.pool)
         .await?;
         Ok(())
     }
 
     async fn get_project(&self, project_id: &str) -> Result<Option<Project>, Self::Error> {
-        let row = sqlx::query("SELECT * FROM projects WHERE project_id = ?")
-            .bind(project_id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(
+            "SELECT p.*, c.display_name AS cluster_display_name
+             FROM projects p
+             LEFT JOIN clusters c ON c.cluster_id = p.cluster_id
+             WHERE p.project_id = ?",
+        )
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?;
         row.as_ref().map(project_from_row).transpose()
     }
 
@@ -532,21 +547,50 @@ impl ProjectStore for SqliteStore {
         cluster_id: &str,
         repo_root: &str,
     ) -> Result<Option<Project>, Self::Error> {
-        let row = sqlx::query("SELECT * FROM projects WHERE cluster_id = ? AND repo_root = ?")
-            .bind(cluster_id)
-            .bind(repo_root)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(
+            "SELECT p.*, c.display_name AS cluster_display_name
+             FROM projects p
+             LEFT JOIN clusters c ON c.cluster_id = p.cluster_id
+             WHERE p.cluster_id = ? AND p.repo_root = ?",
+        )
+        .bind(cluster_id)
+        .bind(repo_root)
+        .fetch_optional(&self.pool)
+        .await?;
         row.as_ref().map(project_from_row).transpose()
     }
 
     async fn list_projects(&self, cluster_id: &str) -> Result<Vec<Project>, Self::Error> {
-        let rows =
-            sqlx::query("SELECT * FROM projects WHERE cluster_id = ? ORDER BY name, project_id")
-                .bind(cluster_id)
-                .fetch_all(&self.pool)
-                .await?;
+        let rows = sqlx::query(
+            "SELECT p.*, c.display_name AS cluster_display_name
+             FROM projects p
+             LEFT JOIN clusters c ON c.cluster_id = p.cluster_id
+             WHERE p.cluster_id = ?
+             ORDER BY p.last_used_unix_ms DESC, p.name ASC, p.project_id ASC",
+        )
+        .bind(cluster_id)
+        .fetch_all(&self.pool)
+        .await?;
         rows.iter().map(project_from_row).collect()
+    }
+
+    async fn touch_project_last_used(
+        &self,
+        project_id: &str,
+        last_used_unix_ms: i64,
+    ) -> Result<(), Self::Error> {
+        sqlx::query(
+            "UPDATE projects
+             SET last_used_unix_ms = MAX(last_used_unix_ms, ?),
+                 updated_unix_ms = MAX(updated_unix_ms, ?)
+             WHERE project_id = ?",
+        )
+        .bind(last_used_unix_ms)
+        .bind(last_used_unix_ms)
+        .bind(project_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }
 
@@ -1248,6 +1292,8 @@ mod tests {
             repo_root: "/tmp/soramux".to_owned(),
             default_runtime: RuntimeKind::RUNTIME_KIND_HOST.into(),
             share_rust_build_cache: true,
+            last_used_unix_ms: 2_000,
+            cluster_display_name: "Local daemon".to_owned(),
             ..Default::default()
         }
     }
@@ -1352,6 +1398,7 @@ mod tests {
     #[tokio::test]
     async fn migrations_apply_from_empty_and_reopen_is_idempotent() {
         let dir = TempDir::new().unwrap();
+        let expected_migrations = i64::try_from(MIGRATOR.iter().count()).unwrap();
         {
             let store = open_store(&dir).await;
             seed_cluster(&store).await;
@@ -1359,7 +1406,7 @@ mod tests {
                 .fetch_one(&store.pool)
                 .await
                 .unwrap();
-            assert_eq!(migrations, 1);
+            assert_eq!(migrations, expected_migrations);
             store.close().await.unwrap();
         }
 
@@ -1368,7 +1415,7 @@ mod tests {
             .fetch_one(&reopened.pool)
             .await
             .unwrap();
-        assert_eq!(migrations, 1);
+        assert_eq!(migrations, expected_migrations);
         assert_eq!(
             reopened.get_cluster("local").await.unwrap(),
             Some(sample_cluster())
@@ -1476,10 +1523,48 @@ mod tests {
         let mut renamed = sample_project();
         renamed.name = "renamed".to_owned();
         store.upsert_project(&renamed, None, 3_000).await.unwrap();
+        let stored = store.get_project("project-1").await.unwrap().unwrap();
+        assert_eq!(stored.name, "renamed");
+        assert_eq!(stored.cluster_display_name, "Local daemon");
+        assert_eq!(stored.last_used_unix_ms, 2_000);
+
+        let second = Project {
+            project_id: "project-2".to_owned(),
+            cluster_id: "local".to_owned(),
+            name: "alpha".to_owned(),
+            repo_root: "/tmp/alpha".to_owned(),
+            default_runtime: RuntimeKind::RUNTIME_KIND_HOST.into(),
+            last_used_unix_ms: 5_000,
+            ..Default::default()
+        };
+        store.upsert_project(&second, None, 5_000).await.unwrap();
+        let ordered = store.list_projects("local").await.unwrap();
         assert_eq!(
-            store.get_project("project-1").await.unwrap().unwrap().name,
-            "renamed"
+            ordered
+                .iter()
+                .map(|p| p.project_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["project-2", "project-1"]
         );
+
+        // Touching project-1 moves it to the top; older timestamps never move it backward.
+        store
+            .touch_project_last_used("project-1", 9_000)
+            .await
+            .unwrap();
+        store
+            .touch_project_last_used("project-1", 1_000)
+            .await
+            .unwrap();
+        let ordered = store.list_projects("local").await.unwrap();
+        assert_eq!(
+            ordered
+                .iter()
+                .map(|p| p.project_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["project-1", "project-2"]
+        );
+        assert_eq!(ordered[0].last_used_unix_ms, 9_000);
 
         store.close().await.unwrap();
     }

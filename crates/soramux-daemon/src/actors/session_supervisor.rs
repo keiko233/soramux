@@ -365,6 +365,11 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         ..Default::default()
     };
     ctx.sqlite.upsert_session(&session, None, None).await?;
+    if !session.project_id.is_empty() {
+        ctx.sqlite
+            .touch_project_last_used(&session.project_id, now)
+            .await?;
+    }
     if let Some(path) = worktree_path {
         let worktrees = ctx.worktrees()?;
         call(

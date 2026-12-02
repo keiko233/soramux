@@ -137,29 +137,53 @@ async fn register_project(
         .sqlite
         .get_project_by_repo_root(&ctx.cluster.cluster_id, &repo_root)
         .await?;
-    let name = if request.name.trim().is_empty() {
-        root.file_name()
-            .map_or_else(|| repo_root.clone(), |n| n.to_string_lossy().into_owned())
+    let now = now_ms();
+    let project = if let Some(prev) = existing {
+        let name = if request.name.trim().is_empty() {
+            prev.name
+        } else {
+            request.name.trim().to_owned()
+        };
+        let default_runtime = match request.default_runtime.as_known() {
+            None | Some(RuntimeKind::RUNTIME_KIND_UNSPECIFIED) => prev.default_runtime,
+            Some(kind) => kind.into(),
+        };
+        Project {
+            project_id: prev.project_id,
+            cluster_id: ctx.cluster.cluster_id.clone(),
+            name,
+            repo_root,
+            default_runtime,
+            share_rust_build_cache: prev.share_rust_build_cache || request.share_rust_build_cache,
+            last_used_unix_ms: now.max(prev.last_used_unix_ms),
+            cluster_display_name: ctx.cluster.display_name.clone(),
+            ..Default::default()
+        }
     } else {
-        request.name.trim().to_owned()
-    };
-    let default_runtime = match request.default_runtime.as_known() {
-        None | Some(RuntimeKind::RUNTIME_KIND_UNSPECIFIED) => RuntimeKind::RUNTIME_KIND_HOST,
-        Some(kind) => kind,
-    };
-    let project = Project {
-        project_id: existing.map_or_else(|| ProjectId::new().to_string(), |p| p.project_id),
-        cluster_id: ctx.cluster.cluster_id.clone(),
-        name,
-        repo_root,
-        default_runtime: default_runtime.into(),
-        share_rust_build_cache: request.share_rust_build_cache,
-        ..Default::default()
+        let name = if request.name.trim().is_empty() {
+            root.file_name()
+                .map_or_else(|| repo_root.clone(), |n| n.to_string_lossy().into_owned())
+        } else {
+            request.name.trim().to_owned()
+        };
+        let default_runtime = match request.default_runtime.as_known() {
+            None | Some(RuntimeKind::RUNTIME_KIND_UNSPECIFIED) => RuntimeKind::RUNTIME_KIND_HOST,
+            Some(kind) => kind,
+        };
+        Project {
+            project_id: ProjectId::new().to_string(),
+            cluster_id: ctx.cluster.cluster_id.clone(),
+            name,
+            repo_root,
+            default_runtime: default_runtime.into(),
+            share_rust_build_cache: request.share_rust_build_cache,
+            last_used_unix_ms: now,
+            cluster_display_name: ctx.cluster.display_name.clone(),
+            ..Default::default()
+        }
     };
     let cache_mode = project.share_rust_build_cache.then_some("sccache");
-    ctx.sqlite
-        .upsert_project(&project, cache_mode, now_ms())
-        .await?;
+    ctx.sqlite.upsert_project(&project, cache_mode, now).await?;
     tracing::info!(project_id = %project.project_id, repo_root = %project.repo_root, "registered project");
     Ok(project)
 }

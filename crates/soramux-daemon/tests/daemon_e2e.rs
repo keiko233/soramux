@@ -242,6 +242,7 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         .register_project(RegisterProjectRequest {
             name: "demo".to_owned(),
             repo_root: repo.to_string_lossy().into_owned(),
+            share_rust_build_cache: true,
             ..Default::default()
         })
         .await
@@ -249,13 +250,15 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         .into_owned();
     assert_eq!(project.repo_root, repo.to_string_lossy());
     assert_eq!(project.default_runtime, RuntimeKind::RUNTIME_KIND_HOST);
+    assert!(project.last_used_unix_ms > 0);
+    assert!(!project.cluster_display_name.is_empty());
     let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
     assert!(
         exclude.lines().any(|l| l.trim() == "/.worktree/"),
         "{exclude}"
     );
     assert!(!repo.join(".gitignore").exists());
-    // Re-registering is idempotent.
+    // Re-registering by repo_root is idempotent and preserves existing project settings.
     let again = daemon
         .workspace(None)
         .register_project(RegisterProjectRequest {
@@ -266,6 +269,25 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         .unwrap()
         .into_owned();
     assert_eq!(again.project_id, project.project_id);
+    assert_eq!(again.name, "demo");
+    assert!(again.share_rust_build_cache);
+    assert!(again.last_used_unix_ms >= project.last_used_unix_ms);
+    let listed_projects = daemon
+        .workspace(None)
+        .list_projects(Empty::default())
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(listed_projects.projects.len(), 1);
+    assert_eq!(listed_projects.projects[0].project_id, project.project_id);
+    assert_eq!(
+        listed_projects.projects[0].cluster_display_name,
+        project.cluster_display_name
+    );
+    assert_eq!(
+        listed_projects.projects[0].last_used_unix_ms,
+        again.last_used_unix_ms
+    );
     let not_git = daemon.dir.path().join("plain");
     std::fs::create_dir_all(&not_git).unwrap();
     assert_code(
