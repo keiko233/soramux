@@ -9,7 +9,7 @@ import {
   type QueryInvalidationScope,
 } from "../api/query-client";
 import { getClusterTransport } from "../api/transport";
-import { getWindowBus } from "./window-bus";
+import { getWindowBus, postToParentWindow } from "./window-bus";
 
 const windowEventListeners = new Set<EventListener>();
 const windowResyncListeners = new Set<ResyncListener>();
@@ -107,17 +107,19 @@ export function invalidateAcrossWindows(scope: QueryInvalidationScope): void {
 }
 
 /**
- * Posts a prompt action from an embedded inspector window to the hosting main
- * window over `WindowBus`, where the main session view dispatches `SendPrompt`.
+ * Posts a prompt action from an embedded inspector window point-to-point to its
+ * hosting window, where the session view dispatches `SendPrompt`. Deliberately
+ * not broadcast over `WindowBus`: other tabs showing the same session must not
+ * send the prompt a second time. Returns false when there is no host window.
  */
-export function postInspectorPrompt(sessionId: string, text: string): void {
+export function postInspectorPrompt(sessionId: string, text: string): boolean {
   const trimmedSessionId = sessionId.trim();
   const trimmedText = text.trim();
   if (trimmedSessionId.length === 0 || trimmedText.length === 0) {
-    return;
+    return false;
   }
   const bus = getWindowBus();
-  bus.publish({
+  return postToParentWindow({
     type: "inspector:send-prompt",
     sessionId: trimmedSessionId,
     text: trimmedText,

@@ -171,6 +171,38 @@ export class WindowBus {
   }
 }
 
+/**
+ * Messages that are commands for exactly one host window (the embedding parent
+ * of an iframe pane) rather than broadcast state. They must never travel over
+ * `BroadcastChannel`: with the same session open in two tabs, both hosts would
+ * act on the command (e.g. sending a commit prompt twice).
+ */
+export type DirectedWindowMessage = Extract<WindowBusMessage, { type: "inspector:send-prompt" }>;
+
+export function isDirectedWindowMessage(
+  message: WindowBusMessage,
+): message is DirectedWindowMessage {
+  return message.type === "inspector:send-prompt";
+}
+
+/**
+ * Posts a directed command point-to-point to this window's embedding parent
+ * (same origin only). Returns false when the window is not embedded, so the
+ * caller can surface that the action has no host to act on it.
+ */
+export function postToParentWindow(message: DirectedWindowMessage): boolean {
+  if (
+    typeof globalThis.window === "undefined" ||
+    typeof globalThis.location === "undefined" ||
+    globalThis.window.parent === globalThis.window
+  ) {
+    return false;
+  }
+  const envelope: PostMessageEnvelope = { tag: POST_MESSAGE_ENVELOPE_TAG, message };
+  globalThis.window.parent.postMessage(envelope, globalThis.location.origin);
+  return true;
+}
+
 let sharedBus: WindowBus | undefined;
 
 export function getWindowBus(): WindowBus {

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from "vitest";
-import { isWindowBusEnvelope, WindowBus, type ChannelLike } from "./window-bus";
+import {
+  isDirectedWindowMessage,
+  isWindowBusEnvelope,
+  postToParentWindow,
+  WindowBus,
+  type ChannelLike,
+} from "./window-bus";
 
 class MockChannel implements ChannelLike {
   onmessage: ((event: MessageEvent<unknown>) => unknown) | null = null;
@@ -159,5 +165,26 @@ describe("WindowBus", () => {
     expect(listener).not.toHaveBeenCalled();
     receiver.close();
     sender.close();
+  });
+});
+
+describe("directed window messages", () => {
+  const prompt = {
+    type: "inspector:send-prompt",
+    sessionId: "s1",
+    text: "Commit the changes",
+    clusterId: "c1",
+    sourceId: "inspector-1",
+  } as const;
+
+  it("classifies inspector prompts as directed, not broadcast", () => {
+    expect(isDirectedWindowMessage(prompt)).toBe(true);
+    expect(
+      isDirectedWindowMessage({ type: "cluster:changed", clusterId: "c1", sourceId: "x" }),
+    ).toBe(false);
+  });
+
+  it("refuses to post when there is no embedding parent window", () => {
+    expect(postToParentWindow(prompt)).toBe(false);
   });
 });

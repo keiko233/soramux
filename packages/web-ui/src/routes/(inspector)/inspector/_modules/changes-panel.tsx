@@ -207,14 +207,22 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
     void invalidateSessionWorkspace(sessionId);
   };
 
+  const NO_HOST_FEEDBACK = "Open this inspector from a session to send requests to the agent";
+
   const handleCommit = () => {
-    postInspectorPrompt(sessionId, buildCommitPrompt(commitMessage));
+    if (!postInspectorPrompt(sessionId, buildCommitPrompt(commitMessage))) {
+      showPromptFeedback(NO_HOST_FEEDBACK);
+      return;
+    }
     setCommitMessage("");
     showPromptFeedback("Sent commit request to agent");
   };
 
   const handleCreatePr = () => {
-    postInspectorPrompt(sessionId, buildCreatePrPrompt(gitStatus.data?.branch));
+    if (!postInspectorPrompt(sessionId, buildCreatePrPrompt(gitStatus.data?.branch))) {
+      showPromptFeedback(NO_HOST_FEEDBACK);
+      return;
+    }
     showPromptFeedback("Sent pull request prompt to agent");
   };
 

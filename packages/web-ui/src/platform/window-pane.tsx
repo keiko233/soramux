@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../components/ui/cn";
-import { getWindowBus, isWindowBusEnvelope, type WindowBusMessage } from "./window-bus";
+import {
+  getWindowBus,
+  isDirectedWindowMessage,
+  isWindowBusEnvelope,
+  type WindowBusMessage,
+} from "./window-bus";
 import {
   buildWebWindowUrl,
   DEFAULT_INSPECTOR_TAB,
@@ -85,7 +90,10 @@ export function WindowPane({
   useEffect(() => {
     const bus = getWindowBus();
     const unsubscribeBus = bus.subscribe((message) => {
-      onMessageRef.current?.(message);
+      // Directed commands are only honoured from this pane's own iframe below.
+      if (!isDirectedWindowMessage(message)) {
+        onMessageRef.current?.(message);
+      }
     });
 
     const onWindowMessage = (event: MessageEvent<unknown>) => {
@@ -98,9 +106,15 @@ export function WindowPane({
       if (iframeRef.current === null || event.source !== iframeRef.current.contentWindow) {
         return;
       }
-      if (isWindowBusEnvelope(event.data)) {
-        bus.receiveExternal(event.data.message);
+      if (!isWindowBusEnvelope(event.data)) {
+        return;
       }
+      const message = event.data.message;
+      if (isDirectedWindowMessage(message)) {
+        onMessageRef.current?.(message);
+        return;
+      }
+      bus.receiveExternal(message);
     };
 
     globalThis.window?.addEventListener("message", onWindowMessage);
