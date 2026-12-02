@@ -10,9 +10,13 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde.workspace = true
 soramux-proto.workspace = true
 thiserror.workspace = true
 uuid = { workspace = true, features = ["v7"] }
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

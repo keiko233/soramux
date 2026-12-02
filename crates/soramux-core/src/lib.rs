@@ -8,6 +8,7 @@
 
 pub mod agent;
 pub mod auth;
+pub mod capability;
 pub mod error;
 pub mod ids;
 pub mod prompt;

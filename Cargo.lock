@@ -2725,6 +2725,8 @@ dependencies = [
 name = "soramux-core"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "soramux-proto",
  "thiserror",
  "uuid",
