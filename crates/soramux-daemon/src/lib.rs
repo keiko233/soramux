@@ -21,6 +21,7 @@
 //! ```
 
 mod actors;
+pub mod adapter_installer;
 pub mod agent_config;
 mod context;
 pub mod error;
@@ -451,6 +452,22 @@ impl DaemonHandle {
         config: DaemonConfig,
         capability_probe: Arc<dyn CapabilityProbe>,
     ) -> anyhow::Result<Self> {
+        let fetcher: Arc<dyn registry::RegistryHttpFetcher> =
+            Arc::new(registry::WebPkiRegistryFetcher::new()?);
+        Self::spawn_with_capability_probe_and_fetcher(config, capability_probe, fetcher).await
+    }
+
+    /// Like [`Self::spawn_with_capability_probe`], also injecting a custom
+    /// [`registry::RegistryHttpFetcher`] (used by tests with local registry/archive fixtures).
+    ///
+    /// # Errors
+    /// If the endpoint is in use, storage cannot be opened, the web bridge cannot be bound,
+    /// or an actor fails to start.
+    pub async fn spawn_with_capability_probe_and_fetcher(
+        config: DaemonConfig,
+        capability_probe: Arc<dyn CapabilityProbe>,
+        registry_fetcher: Arc<dyn registry::RegistryHttpFetcher>,
+    ) -> anyhow::Result<Self> {
         // Bind first: a second daemon must fail before touching shared state.
         let listener = LocalListener::bind(config.endpoint.clone())
             .await
@@ -481,6 +498,7 @@ impl DaemonHandle {
         let (_initial_toml, initial_catalog) =
             load_initial_catalog(&config.data_dir, &sqlite).await;
         let (catalog_tx, catalog_rx) = tokio::sync::watch::channel(Arc::new(initial_catalog));
+        let adapter_installer = Arc::new(adapter_installer::AdapterInstaller::new(registry_fetcher));
 
         let ctx: SharedCtx = Arc::new(Ctx {
             ns: soramux_core::ids::SessionId::new().to_string(),
@@ -510,6 +528,7 @@ impl DaemonHandle {
                 probe_interval: config.peer_probe_interval,
             },
             catalog_rx,
+            adapter_installer,
         });
 
         let recovered = recover_stale_sessions(&ctx).await?;

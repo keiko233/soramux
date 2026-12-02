@@ -57,10 +57,11 @@ uuid = { workspace = true, features = ["v7"] }
 webpki-roots.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
+tar.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-std", "net"] }
 tokio-tungstenite.workspace = true
-rustls.workspace = true
 tokio-rustls.workspace = true
 tokio-util = { workspace = true, features = ["compat"] }
 

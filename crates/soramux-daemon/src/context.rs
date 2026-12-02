@@ -35,6 +35,7 @@ use crate::actors::peer::PeerRegistryMsg;
 use crate::actors::session_supervisor::SessionSupervisorMsg;
 use crate::actors::usage::UsageScannerMsg;
 use crate::actors::worktree::WorktreeMsg;
+use crate::adapter_installer::AdapterInstaller;
 use crate::error::{DaemonError, DaemonResult};
 
 /// Default timeout for request/reply calls into actors.
@@ -156,6 +157,8 @@ pub struct Ctx {
     /// Lock-free receiver for immutable [`AgentCatalog`] snapshots published by
     /// `AgentCatalogActor` (ADR 0010 §3.2).
     pub catalog_rx: watch::Receiver<Arc<AgentCatalog>>,
+    /// Async ACP Registry sync & Tier 3 adapter installer (ADR 0010 §4.2).
+    pub adapter_installer: Arc<AdapterInstaller>,
 }
 
 impl std::fmt::Debug for Ctx {

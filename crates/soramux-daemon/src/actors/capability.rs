@@ -2005,6 +2005,9 @@ mod tests {
                 probe_interval: Duration::from_secs(30),
             },
             catalog_rx,
+            adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(
+                Arc::new(crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap()),
+            )),
         });
         (ctx, catalog_tx)
     }
