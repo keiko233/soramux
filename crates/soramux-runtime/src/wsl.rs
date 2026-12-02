@@ -546,7 +546,7 @@ impl WslDriver {
                 Self::spawn_piped(&self.config, &self.wsl_cwd, &spec.env, &spec.argv)
                     .map(WslProcess::Acp)
             }
-            AgentTransport::AGENT_TRANSPORT_PTY => {
+            AgentTransport::AGENT_TRANSPORT_PTY | AgentTransport::AGENT_TRANSPORT_TERMINAL => {
                 if spec.pty_size.0 == 0 || spec.pty_size.1 == 0 {
                     return Err(RuntimeError::InvalidSpec(format!(
                         "pty size must be non-zero, got {}x{}",
@@ -558,16 +558,13 @@ impl WslDriver {
                     argv: wsl_argv,
                     cwd: self.windows_cwd.clone(),
                     env: windows_env(),
-                    transport: AgentTransport::AGENT_TRANSPORT_PTY,
+                    transport: spec.transport,
                     pty_size: spec.pty_size,
                 };
                 PtyHandle::spawn(&pty_spec).map(WslProcess::Pty)
             }
-            AgentTransport::AGENT_TRANSPORT_TERMINAL => Err(RuntimeError::Core(
-                soramux_core::CoreError::TerminalModeUnsupported,
-            )),
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => Err(RuntimeError::InvalidSpec(
-                "transport must be resolved (ACP or PTY) before spawn".to_owned(),
+                "transport must be resolved (ACP, PTY, or TERMINAL) before spawn".to_owned(),
             )),
         }
     }

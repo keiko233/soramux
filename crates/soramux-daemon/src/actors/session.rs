@@ -829,7 +829,7 @@ impl SessionState {
             provider: self.provider(),
             worktree_path: self.working_dir(),
             common_git_dir: launch.common_git_dir.clone(),
-            profile_dir,
+            profile_dir: Some(profile_dir),
             proxy_socket,
             caches: launch.caches.clone(),
             admin_socket: match &self.ctx.endpoint {
@@ -946,7 +946,7 @@ impl SessionState {
                 provider: self.provider(),
                 worktree_path: self.working_dir(),
                 common_git_dir: launch.common_git_dir.clone(),
-                profile_dir,
+                profile_dir: Some(profile_dir),
                 proxy_socket,
                 caches: OciCacheMounts::default(),
                 admin_socket: match &self.ctx.endpoint {

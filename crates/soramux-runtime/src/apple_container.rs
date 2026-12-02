@@ -723,15 +723,12 @@ impl AppleContainerDriver {
         self.prepare_env_on(&spec, macos).await?;
         let transport = match spec.transport {
             AgentTransport::AGENT_TRANSPORT_ACP => AppleTransport::Acp,
-            AgentTransport::AGENT_TRANSPORT_PTY => AppleTransport::Pty,
-            AgentTransport::AGENT_TRANSPORT_TERMINAL => {
-                return Err(RuntimeError::Core(
-                    soramux_core::CoreError::TerminalModeUnsupported,
-                ));
+            AgentTransport::AGENT_TRANSPORT_PTY | AgentTransport::AGENT_TRANSPORT_TERMINAL => {
+                AppleTransport::Pty
             }
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => {
                 return Err(RuntimeError::InvalidSpec(
-                    "transport must be resolved (ACP or PTY) before spawn".to_owned(),
+                    "transport must be resolved (ACP, PTY, or TERMINAL) before spawn".to_owned(),
                 ));
             }
         };

@@ -239,12 +239,11 @@ impl RuntimeDriver for HostDriver {
         self.prepare_env(&spec).await?;
         match spec.transport {
             AgentTransport::AGENT_TRANSPORT_ACP => Self::spawn_piped(&spec).map(HostProcess::Acp),
-            AgentTransport::AGENT_TRANSPORT_PTY => PtyHandle::spawn(&spec).map(HostProcess::Pty),
-            AgentTransport::AGENT_TRANSPORT_TERMINAL => Err(RuntimeError::Core(
-                soramux_core::CoreError::TerminalModeUnsupported,
-            )),
+            AgentTransport::AGENT_TRANSPORT_PTY | AgentTransport::AGENT_TRANSPORT_TERMINAL => {
+                PtyHandle::spawn(&spec).map(HostProcess::Pty)
+            }
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => Err(RuntimeError::InvalidSpec(
-                "transport must be resolved (ACP or PTY) before spawn".to_owned(),
+                "transport must be resolved (ACP, PTY, or TERMINAL) before spawn".to_owned(),
             )),
         }
     }
@@ -568,6 +567,34 @@ mod tests {
             p.child.wait().await.unwrap();
         }
         driver.teardown(proc).await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spawn_agent_terminal_transport_opens_pty() {
+        let tmp = tempfile::tempdir().unwrap();
+        let driver = HostDriver::new();
+        let mut s = spec(&["sh", "-c", "printf terminal-ok"], tmp.path());
+        s.transport = AgentTransport::AGENT_TRANSPORT_TERMINAL;
+        let proc = driver.spawn_agent(s).await.unwrap();
+        let HostProcess::Pty(mut pty) = proc else {
+            panic!("expected HostProcess::Pty for AGENT_TRANSPORT_TERMINAL");
+        };
+        let mut buf = [0u8; 256];
+        let mut out = Vec::new();
+        loop {
+            let n = pty.read(&mut buf).await.unwrap();
+            if n == 0 {
+                break;
+            }
+            out.extend_from_slice(&buf[..n]);
+        }
+        assert!(
+            String::from_utf8_lossy(&out).contains("terminal-ok"),
+            "unexpected PTY output: {:?}",
+            String::from_utf8_lossy(&out)
+        );
+        assert_eq!(pty.wait().await.unwrap(), 0);
     }
 
     #[cfg(unix)]

@@ -32,7 +32,7 @@ fn oci_mount_spec(profile: &str) -> oci::OciMountSpec {
         provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
         worktree_path: PathBuf::from(format!("{REPO}/.worktree/fix-login")),
         common_git_dir: Some(PathBuf::from(format!("{REPO}/.git"))),
-        profile_dir: PathBuf::from(format!("{DATA}/profiles/{profile}")),
+        profile_dir: Some(PathBuf::from(format!("{DATA}/profiles/{profile}"))),
         proxy_socket: PathBuf::from(format!("{DATA}/run/session.sock")),
         caches: oci::OciCacheMounts::default(),
         admin_socket: Some(PathBuf::from("/tmp/soramux.sock")),
@@ -210,7 +210,7 @@ fn apple_mount_plan_enforces_the_oci_security_invariants() {
         "/Users/alice/.ssh",
     ] {
         let mut spec = apple_spec();
-        spec.mount_spec.profile_dir = PathBuf::from(bad);
+        spec.mount_spec.profile_dir = Some(PathBuf::from(bad));
         assert!(spec.build().is_err(), "profile {bad} must be rejected");
     }
 
@@ -219,9 +219,15 @@ fn apple_mount_plan_enforces_the_oci_security_invariants() {
     assert!(relative.build().is_err());
 
     let mut traversal = apple_spec();
-    traversal.mount_spec.profile_dir =
-        PathBuf::from(format!("{DATA}/profiles/../../../../.claude"));
+    traversal.mount_spec.profile_dir = Some(PathBuf::from(format!(
+        "{DATA}/profiles/../../../../.claude"
+    )));
     assert!(traversal.build().is_err());
+
+    // Profile-less standalone Terminal spec succeeds without mounting a profile directory.
+    let mut profileless = apple_spec();
+    profileless.mount_spec.profile_dir = None;
+    assert!(profileless.build().is_ok());
 }
 
 #[test]

@@ -261,7 +261,7 @@ async fn live_rootless_podman_container_lifecycle() {
         provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
         worktree_path: worktree.clone(),
         common_git_dir: None,
-        profile_dir: profile.clone(),
+        profile_dir: Some(profile.clone()),
         proxy_socket: proxy.path().to_path_buf(),
         caches: OciCacheMounts::default(),
         admin_socket: Some(daemon.endpoint_path().into()),

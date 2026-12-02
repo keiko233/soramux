@@ -383,8 +383,9 @@ pub struct OciMountSpec {
     pub worktree_path: PathBuf,
     /// Common git dir (`<repo_root>/.git`) when the session runs in a linked worktree.
     pub common_git_dir: Option<PathBuf>,
-    /// Isolated profile directory (`<data_dir>/profiles/<profile_id>`).
-    pub profile_dir: PathBuf,
+    /// Isolated profile directory (`<data_dir>/profiles/<profile_id>`). `None` for profile-less
+    /// standalone Terminal sessions (ADR 0010 §5.1).
+    pub profile_dir: Option<PathBuf>,
     /// Per-session restricted proxy socket (`<data_dir>/run/<session_id>.sock`).
     pub proxy_socket: PathBuf,
     /// Shared caches.
@@ -588,22 +589,24 @@ pub fn build_container_mounts(spec: &OciMountSpec) -> Result<Vec<OciMount>, Runt
         });
     }
 
-    validate_host_path("profile dir", &spec.profile_dir, spec)?;
-    if spec.profile_dir.starts_with(&spec.worktree_path)
-        || spec.worktree_path.starts_with(&spec.profile_dir)
-    {
-        return Err(reject(
-            "profile dir",
-            &spec.profile_dir,
-            "it overlaps the worktree",
-        ));
+    if let Some(profile_dir) = &spec.profile_dir {
+        validate_host_path("profile dir", profile_dir, spec)?;
+        if profile_dir.starts_with(&spec.worktree_path)
+            || spec.worktree_path.starts_with(profile_dir)
+        {
+            return Err(reject(
+                "profile dir",
+                profile_dir,
+                "it overlaps the worktree",
+            ));
+        }
+        mounts.push(OciMount {
+            kind: OciMountKind::Profile,
+            host: profile_dir.clone(),
+            container: container_config_dir(spec.provider).to_owned(),
+            read_only: false,
+        });
     }
-    mounts.push(OciMount {
-        kind: OciMountKind::Profile,
-        host: spec.profile_dir.clone(),
-        container: container_config_dir(spec.provider).to_owned(),
-        read_only: false,
-    });
 
     validate_host_path("agent proxy socket", &spec.proxy_socket, spec)?;
     if spec.admin_socket.as_deref() == Some(spec.proxy_socket.as_path()) {
@@ -652,7 +655,9 @@ fn push_cache_mounts(spec: &OciMountSpec, mounts: &mut Vec<OciMount>) -> Result<
     for (kind, what, host, container) in caches {
         let Some(host) = host else { continue };
         validate_host_path(what, host, spec)?;
-        if host.starts_with(&spec.profile_dir) || spec.profile_dir.starts_with(host) {
+        if let Some(profile_dir) = &spec.profile_dir
+            && (host.starts_with(profile_dir) || profile_dir.starts_with(host))
+        {
             return Err(reject(
                 what,
                 host,
@@ -1867,7 +1872,7 @@ impl RuntimeDriver for OciDriver {
                     pump,
                 }))
             }
-            AgentTransport::AGENT_TRANSPORT_PTY => {
+            AgentTransport::AGENT_TRANSPORT_PTY | AgentTransport::AGENT_TRANSPORT_TERMINAL => {
                 let (cols, rows) = spec.pty_size;
                 if cols == 0 || rows == 0 {
                     return Err(RuntimeError::InvalidSpec(format!(
@@ -1883,11 +1888,8 @@ impl RuntimeDriver for OciDriver {
                     exit: None,
                 })))
             }
-            AgentTransport::AGENT_TRANSPORT_TERMINAL => Err(RuntimeError::Core(
-                soramux_core::CoreError::TerminalModeUnsupported,
-            )),
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => Err(RuntimeError::InvalidSpec(
-                "transport must be resolved (ACP or PTY) before spawn".to_owned(),
+                "transport must be resolved (ACP, PTY, or TERMINAL) before spawn".to_owned(),
             )),
         }
     }

@@ -23,7 +23,7 @@ fn spec(profile: &str) -> OciMountSpec {
         provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
         worktree_path: PathBuf::from(format!("{REPO}/.worktree/fix-login")),
         common_git_dir: Some(PathBuf::from(format!("{REPO}/.git"))),
-        profile_dir: PathBuf::from(format!("{DATA}/profiles/{profile}")),
+        profile_dir: Some(PathBuf::from(format!("{DATA}/profiles/{profile}"))),
         proxy_socket: PathBuf::from(format!("{DATA}/run/0190-session.sock")),
         caches: OciCacheMounts::default(),
         admin_socket: Some(PathBuf::from("/run/user/1000/soramux.sock")),
@@ -84,6 +84,18 @@ fn plan_mounts_worktree_git_profile_and_proxy() {
             .all(|m| !matches!(m.kind, OciMountKind::Sccache | OciMountKind::PnpmStore))
     );
     assert!(cache_env(&OciCacheMounts::default()).is_empty());
+}
+
+#[test]
+fn plan_without_profile_dir_skips_profile_mount_for_terminal_sessions() {
+    let mut s = spec("unused");
+    s.profile_dir = None;
+    let mounts = build_container_mounts(&s).unwrap();
+    assert_eq!(mounts.len(), 3, "{mounts:#?}");
+    assert!(mounts.iter().all(|m| m.kind != OciMountKind::Profile));
+    find(&mounts, OciMountKind::Workspace);
+    find(&mounts, OciMountKind::CommonGitDir);
+    find(&mounts, OciMountKind::AgentSocket);
 }
 
 #[test]
@@ -204,7 +216,7 @@ fn host_home_and_credential_dirs_are_never_mounted() {
         let mut s = spec("work");
         let p = PathBuf::from(path);
         match field {
-            "profile" => s.profile_dir = p,
+            "profile" => s.profile_dir = Some(p),
             "worktree" => {
                 s.worktree_path = p;
                 s.common_git_dir = None;
@@ -241,7 +253,9 @@ fn rejects_relative_unnormalized_and_repo_root_paths() {
     assert_rejected(build_container_mounts(&s), "absolute");
 
     let mut s = spec("work");
-    s.profile_dir = PathBuf::from(format!("{DATA}/profiles/../../../../.claude"));
+    s.profile_dir = Some(PathBuf::from(format!(
+        "{DATA}/profiles/../../../../.claude"
+    )));
     assert_rejected(build_container_mounts(&s), "normalized");
 
     // The "common git dir" must never be the repo root (it would contain the worktree).
