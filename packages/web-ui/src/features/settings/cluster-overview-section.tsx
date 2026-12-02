@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useClusterInfo } from "../../api/cluster";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../api/cluster-selection";
 import { describeConnectError } from "../../api/errors";
@@ -108,7 +108,7 @@ function Detail({
   );
 }
 
-export function SettingRow({
+function SettingRow({
   title,
   description,
   children,

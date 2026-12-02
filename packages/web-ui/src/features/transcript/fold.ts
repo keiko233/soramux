@@ -129,23 +129,6 @@ function contentText(content: ContentBlock): string {
   }
 }
 
-function toolText(content: readonly ToolCallContent[]): string {
-  return content
-    .map((item) => {
-      if (item.type === "content") {
-        return contentText(item.content);
-      }
-      if (item.type === "diff") {
-        return `${item.path} (diff)`;
-      }
-      if (item.type === "terminal") {
-        return `[terminal ${item.terminalId}]`;
-      }
-      return "[session]";
-    })
-    .join("\n");
-}
-
 function toolItem(update: ToolCall | ToolCallUpdate, id: string): ToolTranscriptItem {
   return {
     kind: "tool",
@@ -277,8 +260,4 @@ export function foldTranscript(updates: readonly AcpUpdate[]): TranscriptItem[] 
   }
 
   return items;
-}
-
-export function toolItemText(item: ToolTranscriptItem): string {
-  return toolText(item.content);
 }

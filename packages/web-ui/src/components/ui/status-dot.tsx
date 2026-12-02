@@ -2,7 +2,7 @@
 
 import { cn } from "./cn";
 
-export type StatusTone = "running" | "idle" | "waiting" | "rate-limited" | "failed" | "completed";
+type StatusTone = "running" | "idle" | "waiting" | "rate-limited" | "failed" | "completed";
 
 const TONE_CLASS: Record<StatusTone, string> = {
   running: "bg-success",

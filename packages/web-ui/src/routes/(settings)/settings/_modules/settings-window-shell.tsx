@@ -15,7 +15,6 @@ interface NavItem {
   readonly to: SettingsPath;
   readonly label: string;
   readonly icon: ComponentType<{ readonly className?: string }>;
-  readonly description: string;
   readonly exact?: boolean;
 }
 
@@ -24,32 +23,27 @@ const NAV_ITEMS: readonly NavItem[] = [
     to: "/settings",
     label: "General",
     icon: Server,
-    description: "Cluster overview, daemon health, and runtime availability.",
     exact: true,
   },
   {
     to: "/settings/accounts",
     label: "Accounts",
     icon: UserCog,
-    description: "Provider accounts and credentials isolated per profile.",
   },
   {
     to: "/settings/agents",
     label: "Agents",
     icon: Cpu,
-    description: "ACP entrypoints and PTY fallbacks detected on this machine.",
   },
   {
     to: "/settings/peers",
     label: "Peers",
     icon: Boxes,
-    description: "Federated daemons and the active cluster connection.",
   },
   {
     to: "/settings/worktrees",
     label: "Worktrees",
     icon: FolderGit2,
-    description: "Disk footprint, dirty state, and orphaned worktrees.",
   },
 ];
 

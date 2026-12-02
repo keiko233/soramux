@@ -3,7 +3,7 @@
 import { diffLines } from "diff";
 import type { Diff, ToolCallContent } from "@agentclientprotocol/sdk";
 
-export interface DiffLine {
+interface DiffLine {
   readonly kind: "add" | "remove" | "context";
   readonly text: string;
 }

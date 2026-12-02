@@ -105,6 +105,10 @@ function isTerminal(status: SessionStatus): boolean {
   );
 }
 
+function isTurnActive(status: SessionStatus): boolean {
+  return status === SessionStatus.RUNNING || status === SessionStatus.WAITING_ASK;
+}
+
 function InlineCode({ text }: { readonly text: string }) {
   const parts = text.split(/(`[^`\n]+`)/g);
   return (
@@ -182,7 +186,7 @@ function AgentProse({ text }: { readonly text: string }) {
 
 function DiffCard({ summary }: { readonly summary: DiffSummary }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-[#0c0c0e]">
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-[12px]">
         <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
           {summary.path}
@@ -520,7 +524,7 @@ function Composer({ session }: { readonly session: Session }) {
   const setMode = useSetSessionMode();
   const [prompt, setPrompt] = useState("");
   const modeInfo = useMemo(() => parseModes(session.acpInitJson), [session.acpInitJson]);
-  const running = session.status === SessionStatus.RUNNING;
+  const running = isTurnActive(session.status);
   const terminal = isTerminal(session.status);
   const provider = providerLabel(session.provider);
   const modeValue = session.currentModeId || modeInfo.currentModeId || "";

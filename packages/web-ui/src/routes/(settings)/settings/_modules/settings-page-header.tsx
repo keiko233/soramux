@@ -29,7 +29,7 @@ const SETTINGS_PAGE_META: Record<string, { title: string; description: string }>
   },
 };
 
-export function settingsPageMeta(pathname: string): { title: string; description: string } {
+function settingsPageMeta(pathname: string): { title: string; description: string } {
   return (
     SETTINGS_PAGE_META[pathname] ?? {
       title: "Settings",

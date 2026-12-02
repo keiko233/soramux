@@ -64,12 +64,42 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Minimalist UX
 
-Primary screen: a chat-first **Home** composer plus a collapsible **Project Sidebar** (project →
-session tree, running/attention status, new session, project picker entry) and the selected
-session's **Transcript / Terminal**. The bottom-left utility bar exposes **Settings**, **Usage &
-Quota**, and cluster status. The session inspector (Changes / Context / Terminal / Files) is scoped
-to the session surface as it lands. Cluster peers, agent diagnostics, account management, and
-worktree analysis live in the dedicated **Settings** window (`(settings)/`) or in the CLI/MCP.
+Primary screen: a chat-first **Home** composer plus a collapsible **Project Sidebar** (every
+project, including projects with no sessions, with an empty hint and a project-scoped new-session
+action; running/attention status on sessions) and the selected session's **Transcript / Terminal**.
+The bottom-left utility bar exposes **Settings**, **Usage & Quota**, and cluster status. Cluster
+peers, agent diagnostics, account management, and worktree analysis live in the dedicated
+**Settings** window (`(settings)/`) or in the CLI/MCP.
+
+- **Settings window**: the Web host is a responsive shadcn `Dialog` (approx. `960×640`, Esc/close)
+  containing the same-origin `(settings)` iframe. Inside the frame, use a two-column layout:
+  a `220px` sidebar-coloured nav (`General`, `Accounts`, `Agents`, `Peers`, `Worktrees`) with
+  TanStack `<Link>` active highlighting, plus a scrollable content column whose page title and
+  one-line description come from the route. On narrow widths the nav becomes a horizontal scroll
+  row. Sections use shadcn Cards, form controls, tables, and Switches rather than bespoke panels.
+- **Session strip**: the top strip carries the collapsed-sidebar toggle (only when collapsed), new
+  session, a centred `project / session title` with a status pill, and the inspector toggle.
+  Map session state to `Running`, `Needs approval` (amber, pulsing), `Stopped`, or `Error`; keep the
+  composer's Stop control available while a turn is in flight, including `WAITING_ASK`.
+- **Session inspector**: scoped to the session surface and toggled per window by
+  `useSessionInspector` (`localStorage` with `try/catch`, ⌘I). It occupies a bordered right column;
+  the current placeholder is `SessionInspectorSlot({ sessionId })`, with the real
+  Changes/Context/Terminal/Files iframe mounted there later.
+- **Transcript**: centred at `max-width: 760px`. User messages are right-aligned muted bubbles;
+  agent text is rendered as plain markdown-ish prose without adding a markdown dependency. Fold
+  consecutive tool calls into collapsible `Explored N files` / `Ran N commands` / `Edited N files`
+  groups that show each tool's kind and title/path. Edit calls with ACP diffs render as diff cards
+  with a file path, `+/-` counts, and coloured lines. Plans/thoughts/usage stay visually subtle.
+  Auto-scroll to the bottom only while the reader is near it; otherwise show **Jump to latest**.
+- **Asks and composer**: render pending asks/permission requests for the session inline at the end
+  of the transcript as an amber card wired to `ResolveAsk` (permission options as buttons,
+  elicitation/custom answers as form controls). The composer supports Enter to send and
+  Shift+Enter for a newline, disables sending for stopped sessions, shows a provider chip, exposes
+  ACP modes from `session.acpInitJson` via `SetSessionMode`, and swaps its round Send button for
+  Stop (`CancelPrompt`) while the agent is running. The attachment control is a placeholder until
+  the daemon exposes an upload/attachment RPC.
+- **PTY sessions** keep the existing xterm panel as the main body; the ACP transcript/composer is
+  only for ACP sessions.
 
 ## Styling
 
