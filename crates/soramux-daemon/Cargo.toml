@@ -33,7 +33,11 @@ directories.workspace = true
 futures.workspace = true
 http.workspace = true
 http-body-util.workspace = true
-hyper = { workspace = true, features = ["client", "http2"] }
+hyper = { workspace = true, features = ["client", "http1", "http2"] }
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2", "tokio"] }
+rustls = { workspace = true, features = ["tls12"] }
+sha2.workspace = true
 subtle.workspace = true
 tokio-tungstenite = { workspace = true, default-features = false, features = ["handshake"] }
 jiff.workspace = true
@@ -44,10 +48,13 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util"] }
 tokio-util = { workspace = true, features = ["rt"] }
+toml.workspace = true
 tower = { workspace = true, features = ["util"] }
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+webpki-roots.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

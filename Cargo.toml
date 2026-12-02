@@ -64,6 +64,7 @@ anyhow = "1.0.105"
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+toml = "1.2.3"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
@@ -88,6 +89,10 @@ ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast
 rustls = { version = "0.23.46", default-features = false, features = ["std", "ring", "logging"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
+
+# ACP Registry HTTPS client (ADR 0010 §4.2): WebPKI on the `ring` provider only (never `aws-lc-rs`).
+hyper-rustls = { version = "0.27.10", default-features = false, features = ["ring", "http1", "http2", "tls12", "webpki-tokio"] }
+webpki-roots = "1.0.12"
 
 # Session-token cryptography (HMAC-SHA256)
 hmac = "0.12.1"

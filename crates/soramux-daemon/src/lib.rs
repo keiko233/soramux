@@ -21,6 +21,7 @@
 //! ```
 
 mod actors;
+pub mod agent_config;
 mod context;
 pub mod error;
 mod rpc;
