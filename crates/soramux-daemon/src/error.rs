@@ -97,7 +97,8 @@ fn runtime_to_connect(err: &RuntimeError) -> ConnectError {
         | RuntimeError::AcpAuthRequired(_)
         | RuntimeError::Acp { .. }
         | RuntimeError::Precondition(_)
-        | RuntimeError::Unavailable(_) => ConnectError::failed_precondition(msg),
+        | RuntimeError::Unavailable(_)
+        | RuntimeError::Archive(_) => ConnectError::failed_precondition(msg),
         RuntimeError::Core(_) | RuntimeError::InvalidSpec(_) | RuntimeError::PathEscape { .. } => {
             ConnectError::invalid_argument(msg)
         }
