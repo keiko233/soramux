@@ -414,13 +414,18 @@ fn resolve_launch(
 
     // Legacy ad-hoc `custom_command` (when `provider_id` did not select a catalog entry or the
     // caller explicitly passed a raw command override without `provider_id`).
+    // Milestone 2 (ADR 0010 §5.2): UNSPECIFIED without an ACP custom entry fails closed.
     if !custom_command.trim().is_empty() && target.provider_slug.is_none() {
         let argv = custom_command
             .split_whitespace()
             .map(str::to_owned)
             .collect();
         let transport = match requested {
-            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => AgentTransport::AGENT_TRANSPORT_PTY,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => {
+                return Err(DaemonError::precondition(
+                    "specify AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL for custom commands",
+                ));
+            }
             other => other,
         };
         return Ok(ResolvedLaunch {
@@ -1509,9 +1514,9 @@ mod tests {
     #[test]
     #[expect(
         clippy::too_many_lines,
-        reason = "covers the entire ADR 0010 Milestone 1 transport matrix, provider_id precedence, and 6-layer env assembly"
+        reason = "covers the entire ADR 0010 Milestone 2 transport matrix, provider_id precedence, and 6-layer env assembly"
     )]
-    fn milestone1_matrix_provider_id_precedence_and_runner_resolution() {
+    fn milestone2_matrix_provider_id_precedence_and_runner_resolution() {
         let tmp = tempfile::tempdir().unwrap();
         let bin_dir = tmp.path().join("bin");
         let data_dir = tmp.path().join("data");
@@ -1918,7 +1923,8 @@ command = ["/bin/sh"]
             Err(DaemonError::InvalidArgument(_))
         ));
 
-        // 8. Legacy custom_command without provider_id defaults to PTY in Milestone 1.
+        // 8. Milestone 2: ad-hoc custom_command + UNSPECIFIED without an ACP custom entry fails
+        // with FAILED_PRECONDITION; explicit ACP/PTY/TERMINAL succeed.
         let legacy_req = CreateSessionRequest {
             custom_command: "/bin/sh -i".to_owned(),
             ..Default::default()
@@ -1931,7 +1937,7 @@ command = ["/bin/sh"]
         )
         .unwrap();
         assert_eq!(legacy_target.provider_id, "");
-        let legacy_launch = resolve_launch(
+        let legacy_err = resolve_launch(
             &catalog,
             &legacy_target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
@@ -1942,15 +1948,58 @@ command = ["/bin/sh"]
             &env,
             Some("/bin/bash"),
         )
+        .unwrap_err();
+        assert!(
+            matches!(legacy_err, DaemonError::FailedPrecondition(_)),
+            "{legacy_err}"
+        );
+        assert!(
+            legacy_err
+                .to_string()
+                .contains("specify AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL"),
+            "{legacy_err}"
+        );
+        let legacy_pty = resolve_launch(
+            &catalog,
+            &legacy_target,
+            AgentTransport::AGENT_TRANSPORT_PTY,
+            "/bin/sh -i",
+            Some("/profiles/c"),
+            legacy_target.provider,
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+            Some("/bin/bash"),
+        )
         .unwrap();
-        assert_eq!(legacy_launch.transport, AgentTransport::AGENT_TRANSPORT_PTY);
-        assert_eq!(legacy_launch.argv, vec!["/bin/sh", "-i"]);
+        assert_eq!(legacy_pty.transport, AgentTransport::AGENT_TRANSPORT_PTY);
+        assert_eq!(legacy_pty.argv, vec!["/bin/sh", "-i"]);
+        let legacy_acp = resolve_launch(
+            &catalog,
+            &legacy_target,
+            AgentTransport::AGENT_TRANSPORT_ACP,
+            "/opt/my-acp --acp",
+            Some("/profiles/c"),
+            legacy_target.provider,
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+            Some("/bin/bash"),
+        )
+        .unwrap();
+        assert_eq!(legacy_acp.transport, AgentTransport::AGENT_TRANSPORT_ACP);
+        assert_eq!(legacy_acp.argv, vec!["/opt/my-acp", "--acp"]);
 
-        // 9. When allow_pty_fallback = false, Cursor UNSPECIFIED fails with remediation hint.
-        let mut no_pty = AgentsTomlConfig::default();
-        no_pty.acp.allow_pty_fallback = false;
-        let strict_catalog =
-            build_agent_catalog_for_target(2, &no_pty, &[], &[], &BTreeMap::new(), "linux-x86_64");
+        // 9. Milestone 2 default (`allow_pty_fallback = false`): Cursor UNSPECIFIED fails with
+        // remediation hint, while explicit AGENT_TRANSPORT_PTY still works (deprecated opt-in).
+        let default_toml = AgentsTomlConfig::default();
+        assert!(!default_toml.acp.allow_pty_fallback);
+        let strict_catalog = build_agent_catalog_for_target(
+            2,
+            &default_toml,
+            &[],
+            &[],
+            &BTreeMap::new(),
+            "linux-x86_64",
+        );
         let strict_target = resolve_provider_target(
             &strict_catalog,
             &cursor_req,
@@ -1975,6 +2024,20 @@ command = ["/bin/sh"]
             "{strict_err}"
         );
         assert!(strict_err.to_string().contains("runner_available="));
+        let explicit_pty = resolve_launch(
+            &strict_catalog,
+            &strict_target,
+            AgentTransport::AGENT_TRANSPORT_PTY,
+            "",
+            Some("/profiles/cursor"),
+            strict_target.provider,
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+            Some("/bin/bash"),
+        )
+        .unwrap();
+        assert_eq!(explicit_pty.transport, AgentTransport::AGENT_TRANSPORT_PTY);
+        assert_eq!(explicit_pty.argv, vec!["cursor-agent"]);
     }
 }
 

@@ -97,7 +97,7 @@ impl Default for RawAcpSection {
         Self {
             registry_url: DEFAULT_ACP_REGISTRY_URL.to_owned(),
             auto_runner_fallback: true,
-            allow_pty_fallback: true,
+            allow_pty_fallback: false,
             node_bin_dir: None,
             npm_registry: None,
         }
@@ -605,12 +605,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_agents_toml_returns_milestone1_defaults() {
+    fn missing_agents_toml_returns_milestone2_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let cfg = load_agents_toml(dir.path()).unwrap();
         assert_eq!(cfg.acp.registry_url, DEFAULT_ACP_REGISTRY_URL);
         assert!(cfg.acp.auto_runner_fallback);
-        assert!(cfg.acp.allow_pty_fallback);
+        assert!(!cfg.acp.allow_pty_fallback);
         assert!(cfg.acp.node_bin_dir.is_none());
         assert!(cfg.acp.npm_registry.is_none());
         assert!(!cfg.acp.source_rc_files);

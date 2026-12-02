@@ -350,7 +350,7 @@ pub struct AcpCatalogSettings {
     pub registry_url: String,
     /// Allow Tier 4 pinned `npx` / `uvx` runner fallback when Tier 3 cache is absent.
     pub auto_runner_fallback: bool,
-    /// Allow `AGENT_TRANSPORT_UNSPECIFIED` to fall back to PTY (true in Milestone 1, false in M2).
+    /// Allow `AGENT_TRANSPORT_UNSPECIFIED` to fall back to PTY (defaults to `false` in Milestone 2+).
     pub allow_pty_fallback: bool,
     /// Optional Node bin directory prepended to child `PATH` on `HostDriver`.
     pub node_bin_dir: Option<PathBuf>,
@@ -365,7 +365,7 @@ impl Default for AcpCatalogSettings {
         Self {
             registry_url: DEFAULT_ACP_REGISTRY_URL.to_owned(),
             auto_runner_fallback: true,
-            allow_pty_fallback: true,
+            allow_pty_fallback: false,
             node_bin_dir: None,
             npm_registry: None,
             source_rc_files: false,
@@ -1038,7 +1038,7 @@ mod tests {
         let catalog = AgentCatalog::builtin_default();
         assert_eq!(catalog.catalog_generation, 0);
         assert!(catalog.acp.auto_runner_fallback);
-        assert!(catalog.acp.allow_pty_fallback);
+        assert!(!catalog.acp.allow_pty_fallback);
         assert!(!catalog.acp.source_rc_files);
         assert_eq!(catalog.entries.len(), 5);
 

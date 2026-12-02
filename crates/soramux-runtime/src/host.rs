@@ -398,12 +398,12 @@ fn detect_single_entry(
             .unwrap_or_default(),
     };
 
-    // Milestone 1 default_transport semantics (ADR 0010 §5.1, §8.2):
-    // - Terminal-transport custom entries -> UNSPECIFIED in M1 (Terminal mode ships in M2).
-    // - Agent entries -> ACP when resolvable; PTY when `allow_pty_fallback` and a TUI exists;
-    //   otherwise UNSPECIFIED.
+    // Milestone 2 default_transport semantics (ADR 0010 §5.1, §5.2):
+    // - Terminal-transport custom entries -> TERMINAL.
+    // - Agent entries -> ACP when resolvable; PTY only when `allow_pty_fallback = true` and a
+    //   TUI exists; otherwise UNSPECIFIED.
     let default_transport = if is_terminal_entry {
-        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED
+        AgentTransport::AGENT_TRANSPORT_TERMINAL
     } else if acp_available {
         AgentTransport::AGENT_TRANSPORT_ACP
     } else if catalog.acp.allow_pty_fallback && pty_available {
@@ -653,7 +653,7 @@ mod tests {
         assert_eq!(claude.display_name, "Claude Code");
         assert_eq!(
             claude.default_transport.as_known(),
-            Some(AgentTransport::AGENT_TRANSPORT_PTY)
+            Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
         );
 
         let codex = by(P::AGENT_PROVIDER_CODEX);
@@ -671,13 +671,13 @@ mod tests {
         assert_eq!(cursor.provider_id, "cursor");
         assert_eq!(
             cursor.default_transport.as_known(),
-            Some(AgentTransport::AGENT_TRANSPORT_PTY)
+            Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
         );
     }
 
     #[cfg(unix)]
     #[test]
-    fn catalog_detection_fills_fields_6_to_13_and_milestone1_default_transport() {
+    fn catalog_detection_fills_fields_6_to_13_and_milestone2_default_transport() {
         use std::os::unix::fs::PermissionsExt as _;
 
         let tmp = tempfile::tempdir().unwrap();
@@ -755,21 +755,30 @@ mod tests {
         );
         assert_eq!(
             custom_shell.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_TERMINAL)
+        );
+
+        // Milestone 2 default (`allow_pty_fallback = false`): Cursor with unverified ACP reports
+        // UNSPECIFIED; opting into `allow_pty_fallback = true` reports PTY.
+        let cursor_m2 = by_id("cursor");
+        assert!(!cursor_m2.acp_available && cursor_m2.cli_installed);
+        assert_eq!(
+            cursor_m2.default_transport.as_known(),
             Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
         );
 
-        let mut no_pty_catalog = catalog;
-        no_pty_catalog.acp.allow_pty_fallback = false;
-        let detected_no_pty =
-            detect_agents_with_catalog(&no_pty_catalog, RuntimeKind::RUNTIME_KIND_HOST, &env);
-        let cursor = detected_no_pty
+        let mut pty_fallback_catalog = catalog;
+        pty_fallback_catalog.acp.allow_pty_fallback = true;
+        let detected_with_pty =
+            detect_agents_with_catalog(&pty_fallback_catalog, RuntimeKind::RUNTIME_KIND_HOST, &env);
+        let cursor_pty = detected_with_pty
             .iter()
             .find(|d| d.provider_id == "cursor")
             .unwrap();
-        assert!(!cursor.acp_available && cursor.cli_installed);
+        assert!(!cursor_pty.acp_available && cursor_pty.cli_installed);
         assert_eq!(
-            cursor.default_transport.as_known(),
-            Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
+            cursor_pty.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_PTY)
         );
     }
 

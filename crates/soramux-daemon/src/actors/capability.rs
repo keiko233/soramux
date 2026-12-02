@@ -1813,9 +1813,13 @@ mod tests {
                     runner_available: is_runner,
                     install_hint,
                     display_name: entry.display_name.clone(),
-                    default_transport: if acp_available {
+                    default_transport: if entry.transport
+                        == AgentTransport::AGENT_TRANSPORT_TERMINAL
+                    {
+                        AgentTransport::AGENT_TRANSPORT_TERMINAL.into()
+                    } else if acp_available {
                         AgentTransport::AGENT_TRANSPORT_ACP.into()
-                    } else if pty_available {
+                    } else if catalog.acp.allow_pty_fallback && pty_available {
                         AgentTransport::AGENT_TRANSPORT_PTY.into()
                     } else {
                         AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into()
