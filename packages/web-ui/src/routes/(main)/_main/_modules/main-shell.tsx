@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { TooltipProvider } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../components/ui/cn";
-import { AddProjectDialog } from "./add-project-dialog";
+import { AddProjectDialog, type ProjectPickerMode } from "./add-project-dialog";
 import { ProjectSidebar } from "./project-sidebar";
 import { QuotaDialog } from "./quota-dialog";
 import { useSidebarCollapsed } from "./use-sidebar-collapsed";
@@ -11,7 +11,7 @@ import { useSidebarCollapsed } from "./use-sidebar-collapsed";
 interface MainShellContextValue {
   readonly sidebarCollapsed: boolean;
   readonly toggleSidebar: () => void;
-  readonly openProjectPicker: () => void;
+  readonly openProjectPicker: (mode?: ProjectPickerMode) => void;
 }
 
 const MainShellContext = createContext<MainShellContextValue | undefined>(undefined);
@@ -37,14 +37,19 @@ export function MainShell({
 }) {
   const sidebar = useSidebarCollapsed();
   const [addProjectOpen, setAddProjectOpen] = useState(false);
+  const [projectPickerMode, setProjectPickerMode] = useState<ProjectPickerMode>("list");
   const [quotaOpen, setQuotaOpen] = useState(false);
+  const openProjectPicker = useCallback((mode: ProjectPickerMode = "list") => {
+    setProjectPickerMode(mode);
+    setAddProjectOpen(true);
+  }, []);
   const context = useMemo<MainShellContextValue>(
     () => ({
       sidebarCollapsed: sidebar.collapsed,
       toggleSidebar: sidebar.toggle,
-      openProjectPicker: () => setAddProjectOpen(true),
+      openProjectPicker,
     }),
-    [sidebar.collapsed, sidebar.toggle],
+    [openProjectPicker, sidebar.collapsed, sidebar.toggle],
   );
 
   return (
@@ -57,14 +62,18 @@ export function MainShell({
             collapsed={sidebar.collapsed}
             onToggle={sidebar.toggle}
             onNewSession={onNewSession}
-            onAddProject={() => setAddProjectOpen(true)}
+            onAddProject={() => openProjectPicker("list")}
             onOpenQuota={() => setQuotaOpen(true)}
             {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
           />
           <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
         </div>
       </MainShellContext.Provider>
-      <AddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+      <AddProjectDialog
+        open={addProjectOpen}
+        initialMode={projectPickerMode}
+        onOpenChange={setAddProjectOpen}
+      />
       <QuotaDialog open={quotaOpen} onOpenChange={setQuotaOpen} />
     </TooltipProvider>
   );
