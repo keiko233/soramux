@@ -6,6 +6,7 @@
 
 use std::future::Future;
 
+use crate::agent::{CustomAgentConfig, InstalledAdapterRecord};
 use crate::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AskRequest, AskResolution, ClusterRef,
     PeerNode, Project, Session, SessionStatus, TaskReport, UsageSummaryResponse, WorktreeInfo,
@@ -501,4 +502,53 @@ pub trait UsageStore: Send + Sync {
         to_unix_ms: i64,
         profile_id: Option<&str>,
     ) -> impl Future<Output = Result<UsageSummaryResponse, Self::Error>> + Send;
+}
+
+/// Relational store for RPC-managed agent configuration: SQLite `custom_agents` and
+/// `installed_adapters` (ADR 0010 §4.1, §4.2).
+///
+/// `agents.toml` is read-only to the daemon and layered above this store; implementations must
+/// validate every path- or key-forming segment with
+/// [`validate_identifier_segment`](crate::agent::validate_identifier_segment) before writing.
+pub trait AgentConfigStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Lists all custom agents, ordered by slug.
+    fn list_custom_agents(
+        &self,
+    ) -> impl Future<Output = Result<Vec<CustomAgentConfig>, Self::Error>> + Send;
+
+    /// Inserts or updates a custom agent keyed by `slug`, preserving the stored creation time.
+    fn upsert_custom_agent(
+        &self,
+        agent: &CustomAgentConfig,
+        now_unix_ms: i64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Removes a custom agent by `slug`. Returns `true` if a row was deleted.
+    fn remove_custom_agent(
+        &self,
+        slug: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Lists all installed Tier 3 adapters, ordered by `(agent_id, version, target)`.
+    fn list_installed_adapters(
+        &self,
+    ) -> impl Future<Output = Result<Vec<InstalledAdapterRecord>, Self::Error>> + Send;
+
+    /// Inserts or updates an installed adapter keyed by `(agent_id, version, target)`.
+    fn upsert_installed_adapter(
+        &self,
+        adapter: &InstalledAdapterRecord,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Removes an installed adapter by its `(agent_id, version, target)` key.
+    /// Returns `true` if a row was deleted.
+    fn remove_installed_adapter(
+        &self,
+        agent_id: &str,
+        version: &str,
+        target: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }
