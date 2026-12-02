@@ -213,11 +213,11 @@ Index: `(provider, profile_id, model, timestamp_unix_ms)` for 24h/7d/30d/90d rol
 
 redb tables are versioned by name suffix. The current tables are:
 
-| Table                   | Key                             | Value                                                               | Bound                                        |
-| ----------------------- | ------------------------------- | ------------------------------------------------------------------- | -------------------------------------------- |
-| `events_v1`             | `u64` monotonic `seq`           | `DaemonEvent` protobuf bytes                                        | Latest 50,000 events                         |
-| `pty_scrollback_v1`     | `&str` session ID               | Raw terminal bytes                                                  | 256 KiB per session                          |
-| `quota_cache_v1`        | `&str` profile ID               | `QuotaSnapshot` protobuf plus backoff metadata                      | One entry per profile                        |
+| Table                   | Key                             | Value                                                              | Bound                                                 |
+| ----------------------- | ------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------- |
+| `events_v1`             | `u64` monotonic `seq`           | `DaemonEvent` protobuf bytes                                       | Latest 50,000 events                                  |
+| `pty_scrollback_v1`     | `&str` session ID               | Raw terminal bytes                                                 | 256 KiB per session                                   |
+| `quota_cache_v1`        | `&str` profile ID               | `QuotaSnapshot` protobuf plus backoff metadata                     | One entry per profile                                 |
 | `capabilities_cache_v1` | `"{profile_id}:{runtime_kind}"` | Versioned JSON `CachedCapabilityEnvelopeV1` (models, efforts, CAS) | One entry per `(resolved_profile_uuid, runtime_kind)` |
 
 The event table is a capped ring: after insertion, prune the smallest keys until the count is at most 50,000. `WatchEvents(after_seq)` replays from the smallest available key and reports a gap if the requested cursor is older than the retained window. Scrollback writes replace the previous snapshot atomically, truncating from the front when over 256 KiB. Quota cache values carry `fetched_unix_ms`, failure count, and next-allowed-probe time alongside the protobuf payload as a small versioned envelope. Capability cache values store `CachedCapabilityEnvelopeV1` (see `docs/architecture/agent-capability-discovery.md` §4.1) keyed by resolved profile UUID and `RuntimeKind`; `AccountQuotaActor::delete_profile` sweeps all runtime entries for a deleted profile via prefix removal (`"{profile_id}:"`) directly through `HotStore` (`CapabilityCacheStore::delete_capabilities_cache_for_profile`).
