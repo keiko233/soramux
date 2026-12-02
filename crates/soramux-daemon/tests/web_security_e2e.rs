@@ -362,9 +362,33 @@ async fn static_dir_is_confined_with_spa_fallback() {
     assert_eq!(status, 200, "SPA fallback");
     assert!(body.contains("SPA-INDEX"), "{body}");
 
+    for inspector_route in [
+        "/inspector/sess-1/changes",
+        "/inspector/sess-1/context",
+        "/inspector/sess-1/terminal",
+        "/inspector/sess-1/files",
+    ] {
+        let response = http_response(addr, "GET", inspector_route, &[("Host", &host)], "").await;
+        assert_eq!(
+            response.status, 200,
+            "inspector deep link {inspector_route}"
+        );
+        assert!(
+            response.body.contains("SPA-INDEX"),
+            "{inspector_route}: {}",
+            response.body
+        );
+        assert_eq!(
+            response.header("X-FRAME-OPTIONS"),
+            Some("SAMEORIGIN"),
+            "inspector deep link {inspector_route} framing policy"
+        );
+    }
+
     for traversal in [
         "/../secret.txt",
         "/assets/../../secret.txt",
+        "/inspector/../../secret.txt",
         "/..%2fsecret.txt",
         "/%2e%2e/secret.txt",
         "/assets/%2e%2e/%2e%2e/secret.txt",

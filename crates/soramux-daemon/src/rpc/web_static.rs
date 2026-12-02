@@ -41,9 +41,9 @@ const PLACEHOLDER: &str = "<!doctype html>
 ";
 
 /// Response headers applied to every asset on the bridge. `SAMEORIGIN` lets the WebUI embed
-/// same-origin sub-routes (such as `/settings`) in multi-window iframe dialogs, while cross-origin
-/// framing remains blocked. The placeholder below instead pins `frame-ancestors 'none'` because it
-/// has no sub-routes to embed.
+/// same-origin sub-routes (such as `/settings` dialogs and `/inspector/...` embedded panes) in
+/// multi-window iframes, while cross-origin framing remains blocked. The placeholder below instead
+/// pins `frame-ancestors 'none'` because it has no sub-routes to embed.
 const HARDENING: [(HeaderName, &str); 3] = [
     (http::header::REFERRER_POLICY, "no-referrer"),
     (http::header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
