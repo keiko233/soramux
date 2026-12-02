@@ -7,15 +7,19 @@ use std::path::Path;
 
 use buffa::Enumeration as _;
 use buffa::MessageField;
+use soramux_core::agent::{
+    AdapterDistributionKind, CustomAgentConfig, InstalledAdapterRecord, ProviderId,
+    validate_identifier_segment,
+};
 use soramux_core::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AskKind, AskRequest,
     AskResolution, ClusterRef, ModelUsageRow, PeerNode, Project, RuntimeKind, Session,
     SessionStatus, TaskReport, UsageSummaryResponse,
 };
 use soramux_core::storage::{
-    AccountStore, AskStore, ClusterRecord, ClusterStore, MessageStore, ProjectStore, SessionStore,
-    TaskReportStore, TranscriptPage, TranscriptStore, UsageStore, UsageTurnRecord, WorktreeRecord,
-    WorktreeStore,
+    AccountStore, AgentConfigStore, AskStore, ClusterRecord, ClusterStore, MessageStore,
+    ProjectStore, SessionStore, TaskReportStore, TranscriptPage, TranscriptStore, UsageStore,
+    UsageTurnRecord, WorktreeRecord, WorktreeStore,
 };
 use sqlx::ConnectOptions as _;
 use sqlx::Connection as _;
@@ -1309,6 +1313,241 @@ impl UsageStore for SqliteStore {
         };
         Ok(summary)
     }
+}
+
+/// Maps a stored `AgentTransport` proto name to a custom-agent transport, rejecting
+/// `UNSPECIFIED` (a stored custom agent must always declare how it launches).
+fn parse_custom_agent_transport(value: &str) -> Result<AgentTransport, StorageError> {
+    match parse_transport(value)? {
+        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => Err(StorageError::InvalidData(
+            "custom_agents.transport must not be AGENT_TRANSPORT_UNSPECIFIED".to_owned(),
+        )),
+        transport => Ok(transport),
+    }
+}
+
+fn custom_agent_from_row(row: &SqliteRow) -> Result<CustomAgentConfig, StorageError> {
+    let command: Vec<String> = serde_json::from_str(&required_text(row, "command_json")?)?;
+    let env: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&required_text(row, "env_json")?)?;
+    Ok(CustomAgentConfig {
+        slug: required_text(row, "slug")?,
+        display_name: required_text(row, "display_name")?,
+        transport: parse_custom_agent_transport(&required_text(row, "transport")?)?,
+        command,
+        env,
+        config_dir_env: optional_text(row, "config_dir_env")?,
+        from_config_file: false,
+    })
+}
+
+fn installed_adapter_from_row(row: &SqliteRow) -> Result<InstalledAdapterRecord, StorageError> {
+    let distribution_kind = required_text(row, "distribution_kind")?;
+    let distribution_kind =
+        AdapterDistributionKind::parse(&distribution_kind).ok_or_else(|| {
+            StorageError::InvalidData(format!(
+                "unknown adapter distribution kind `{distribution_kind}`"
+            ))
+        })?;
+    let args: Vec<String> = serde_json::from_str(&required_text(row, "args_json")?)?;
+    let env: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&required_text(row, "env_json")?)?;
+    Ok(InstalledAdapterRecord {
+        agent_id: required_text(row, "agent_id")?,
+        provider_id: required_text(row, "provider_id")?,
+        display_name: required_text(row, "display_name")?,
+        version: required_text(row, "version")?,
+        distribution_kind,
+        target: required_text(row, "target")?,
+        entry_rel_path: required_text(row, "entry_rel_path")?,
+        args,
+        env,
+        sha256: optional_text(row, "sha256")?,
+        installed_unix_ms: required_integer(row, "installed_unix_ms")?,
+    })
+}
+
+impl AgentConfigStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn list_custom_agents(&self) -> Result<Vec<CustomAgentConfig>, Self::Error> {
+        let rows = sqlx::query("SELECT * FROM custom_agents ORDER BY slug")
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(custom_agent_from_row).collect()
+    }
+
+    async fn upsert_custom_agent(
+        &self,
+        agent: &CustomAgentConfig,
+        now_unix_ms: i64,
+    ) -> Result<(), Self::Error> {
+        validate_identifier_segment("custom agent", &agent.slug)?;
+        if agent.display_name.trim().is_empty() {
+            return Err(StorageError::InvalidData(
+                "custom agent display_name must not be empty".to_owned(),
+            ));
+        }
+        if agent.command.is_empty() {
+            return Err(StorageError::InvalidData(
+                "custom agent command must not be empty".to_owned(),
+            ));
+        }
+        if agent.transport == AgentTransport::AGENT_TRANSPORT_UNSPECIFIED {
+            return Err(StorageError::InvalidData(
+                "custom agent transport must be ACP or TERMINAL".to_owned(),
+            ));
+        }
+        let command_json = serde_json::to_string(&agent.command)?;
+        let env_json = serde_json::to_string(&agent.env)?;
+        sqlx::query(
+            "INSERT INTO custom_agents (
+                slug, display_name, transport, command_json, env_json, config_dir_env,
+                created_unix_ms, updated_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (slug) DO UPDATE SET
+                display_name = excluded.display_name,
+                transport = excluded.transport,
+                command_json = excluded.command_json,
+                env_json = excluded.env_json,
+                config_dir_env = excluded.config_dir_env,
+                updated_unix_ms = excluded.updated_unix_ms",
+        )
+        .bind(&agent.slug)
+        .bind(&agent.display_name)
+        .bind(agent.transport.proto_name())
+        .bind(command_json)
+        .bind(env_json)
+        .bind(nullable(
+            agent.config_dir_env.as_deref().unwrap_or_default(),
+        ))
+        .bind(now_unix_ms)
+        .bind(now_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn remove_custom_agent(&self, slug: &str) -> Result<bool, Self::Error> {
+        validate_identifier_segment("custom agent", slug)?;
+        let result = sqlx::query("DELETE FROM custom_agents WHERE slug = ?")
+            .bind(slug)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn list_installed_adapters(&self) -> Result<Vec<InstalledAdapterRecord>, Self::Error> {
+        let rows =
+            sqlx::query("SELECT * FROM installed_adapters ORDER BY agent_id, version, target")
+                .fetch_all(&self.pool)
+                .await?;
+        rows.iter().map(installed_adapter_from_row).collect()
+    }
+
+    async fn upsert_installed_adapter(
+        &self,
+        adapter: &InstalledAdapterRecord,
+    ) -> Result<(), Self::Error> {
+        validate_identifier_segment("adapter agent", &adapter.agent_id)?;
+        validate_identifier_segment("adapter version", &adapter.version)?;
+        // `npx` / `uvx` installs may persist an empty platform target; a present target must be a
+        // safe segment because it keys the install directory.
+        if !adapter.target.is_empty() {
+            validate_identifier_segment("adapter target", &adapter.target)?;
+        }
+        validate_installed_adapter_provider_id(&adapter.provider_id)?;
+        validate_relative_install_path("entry_rel_path", &adapter.entry_rel_path)?;
+        let args_json = serde_json::to_string(&adapter.args)?;
+        let env_json = serde_json::to_string(&adapter.env)?;
+        sqlx::query(
+            "INSERT INTO installed_adapters (
+                agent_id, provider_id, display_name, version, target, distribution_kind,
+                entry_rel_path, args_json, env_json, sha256, installed_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (agent_id, version, target) DO UPDATE SET
+                provider_id = excluded.provider_id,
+                display_name = excluded.display_name,
+                distribution_kind = excluded.distribution_kind,
+                entry_rel_path = excluded.entry_rel_path,
+                args_json = excluded.args_json,
+                env_json = excluded.env_json,
+                sha256 = excluded.sha256,
+                installed_unix_ms = excluded.installed_unix_ms",
+        )
+        .bind(&adapter.agent_id)
+        .bind(&adapter.provider_id)
+        .bind(&adapter.display_name)
+        .bind(&adapter.version)
+        .bind(&adapter.target)
+        .bind(adapter.distribution_kind.as_str())
+        .bind(&adapter.entry_rel_path)
+        .bind(args_json)
+        .bind(env_json)
+        .bind(&adapter.sha256)
+        .bind(adapter.installed_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn remove_installed_adapter(
+        &self,
+        agent_id: &str,
+        version: &str,
+        target: &str,
+    ) -> Result<bool, Self::Error> {
+        validate_identifier_segment("adapter agent", agent_id)?;
+        validate_identifier_segment("adapter version", version)?;
+        if !target.is_empty() {
+            validate_identifier_segment("adapter target", target)?;
+        }
+        let result = sqlx::query(
+            "DELETE FROM installed_adapters WHERE agent_id = ? AND version = ? AND target = ?",
+        )
+        .bind(agent_id)
+        .bind(version)
+        .bind(target)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+/// Installed adapters belong to built-in providers (`claude_code`, `codex`) or registry agents
+/// (`registry:<id>`); custom agents are Tier 1 overrides, not installed adapters.
+fn validate_installed_adapter_provider_id(provider_id: &str) -> Result<(), StorageError> {
+    let parsed = ProviderId::parse(provider_id)?;
+    if parsed.is_registry() || parsed.is_builtin() {
+        Ok(())
+    } else {
+        Err(StorageError::InvalidData(format!(
+            "installed adapter provider_id `{provider_id}` must be a built-in or registry id"
+        )))
+    }
+}
+
+/// Adapter paths are persisted relative to `<data_dir>/tools/`; absolute paths, `..`, and `.`
+/// components would escape that root (ADR 0010 §4.2).
+fn validate_relative_install_path(field: &'static str, value: &str) -> Result<(), StorageError> {
+    let path = Path::new(value);
+    let escapes = value.is_empty()
+        || path.is_absolute()
+        || path.components().any(|component| {
+            matches!(
+                component,
+                std::path::Component::ParentDir
+                    | std::path::Component::CurDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        });
+    if escapes {
+        return Err(StorageError::InvalidData(format!(
+            "installed adapter {field} `{value}` must be a normalized relative path"
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
