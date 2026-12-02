@@ -3,13 +3,12 @@
 import type { Session } from "@soramux/proto-ts";
 import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { useAgentCapabilities } from "../../api/cluster";
 import { describeConnectError } from "../../api/errors";
 import { useSetSessionModel } from "../../api/sessions";
 import { cn } from "../../components/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
-import { describeSessionModel } from "./session-model";
+import { describeSessionModel, parseSessionModelConfig } from "./session-model";
 
 /**
  * Composer chip showing `agent · model · effort` for a running session. When
@@ -25,11 +24,10 @@ export function SessionModelPicker({
   readonly providerName: string;
   readonly disabled: boolean;
 }) {
-  const capabilities = useAgentCapabilities();
   const setModel = useSetSessionModel();
   const [open, setOpen] = useState(false);
-  const capability = capabilities.data?.agents.find((agent) => agent.provider === session.provider);
-  const chip = describeSessionModel(session, capability);
+  const config = parseSessionModelConfig(session.acpInitJson);
+  const chip = describeSessionModel(session);
 
   const label = (
     <>
@@ -46,7 +44,7 @@ export function SessionModelPicker({
     </>
   );
 
-  if (!chip.switchable || capability === undefined) {
+  if (!chip.switchable) {
     return (
       <span className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[13px] text-foreground/85">
         {label}
@@ -73,11 +71,11 @@ export function SessionModelPicker({
         <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-72 p-1.5">
-        {capability.models.length > 0 ? (
+        {(config.model?.choices.length ?? 0) > 0 ? (
           <div role="listbox" aria-label="Model" className="flex flex-col gap-0.5">
             <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Model</div>
-            {capability.models.map((model) => {
-              const selected = model.id === session.modelId;
+            {config.model?.choices.map((model) => {
+              const selected = model.id === config.model?.currentValue;
               return (
                 <button
                   key={model.id}
@@ -109,20 +107,20 @@ export function SessionModelPicker({
             })}
           </div>
         ) : null}
-        {capability.efforts.length > 0 ? (
+        {(config.effort?.choices.length ?? 0) > 0 ? (
           <div className="mt-1 flex items-center gap-3 border-t border-border px-2 pt-2.5 pb-1">
             <span className="text-xs text-muted-foreground">Effort</span>
             <ToggleGroup
               type="single"
               aria-label="Reasoning effort"
-              value={session.reasoningEffort}
+              value={config.effort?.currentValue ?? ""}
               onValueChange={(effort) => {
-                if (effort.length > 0 && effort !== session.reasoningEffort) {
+                if (effort.length > 0 && effort !== config.effort?.currentValue) {
                   apply({ reasoningEffort: effort });
                 }
               }}
             >
-              {capability.efforts.map((effort) => (
+              {config.effort?.choices.map((effort) => (
                 <ToggleGroupItem key={effort.id} value={effort.id}>
                   {effort.name || effort.id}
                 </ToggleGroupItem>
