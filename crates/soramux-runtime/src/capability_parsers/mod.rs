@@ -7,6 +7,7 @@
 
 pub mod codex;
 pub mod opencode;
+pub mod redact;
 
 /// One model advertised by a provider catalog source.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
