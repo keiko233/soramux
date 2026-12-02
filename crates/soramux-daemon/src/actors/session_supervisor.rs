@@ -12,8 +12,8 @@ use std::time::Duration;
 use futures::future::join_all;
 use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
 use soramux_core::agent::{
-    AcpResolution, AgentCatalog, AgentCatalogEntry, ProviderId, builtin_provider_id,
-    is_valid_option_value, pty_model_effort_args,
+    AcpResolution, AgentCatalog, AgentCatalogEntry, ProviderId, TERMINAL_PROVIDER_ID,
+    builtin_provider_id, is_valid_option_value, pty_model_effort_args,
 };
 use soramux_core::ids::SessionId;
 use soramux_core::proto::{
@@ -24,6 +24,7 @@ use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
 use soramux_runtime::apple_container::AppleContainerDriver;
 use soramux_runtime::host::find_on_path;
+use soramux_runtime::pty::{ShellSynthesisOptions, resolve_shell_argv};
 use soramux_runtime::resolver::{ResolverEnv, is_container_runtime, resolve_acp_entrypoint};
 use soramux_runtime::wsl::WslDriver;
 
@@ -136,20 +137,91 @@ struct ResolvedLaunch {
     resolution_source: Option<ResolutionSource>,
 }
 
+/// Resolves the provider target when `CreateSessionRequest.transport == AGENT_TRANSPORT_TERMINAL`.
+/// Accepts `provider_id` `""` (with `UNSPECIFIED`/`CUSTOM` provider), `"terminal"`, or a
+/// terminal-transport `custom:<slug>`; rejects all other ids (ADR 0010 §5.1–§5.2).
+fn resolve_terminal_provider_target(
+    catalog: &AgentCatalog,
+    request: &CreateSessionRequest,
+    raw_pid: &str,
+) -> DaemonResult<ProviderTarget> {
+    if raw_pid.is_empty() {
+        return match request.provider.as_known() {
+            None
+            | Some(
+                AgentProvider::AGENT_PROVIDER_UNSPECIFIED | AgentProvider::AGENT_PROVIDER_CUSTOM,
+            ) => Ok(ProviderTarget {
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                provider_id: TERMINAL_PROVIDER_ID.to_owned(),
+                provider_slug: None,
+                entry: None,
+            }),
+            Some(other) => Err(DaemonError::invalid(format!(
+                "provider {other:?} is not valid for AGENT_TRANSPORT_TERMINAL; use provider_id \"\", \"terminal\", or a terminal-transport custom:<slug>"
+            ))),
+        };
+    }
+    let parsed = ProviderId::parse(raw_pid)?;
+    match parsed {
+        ProviderId::Terminal => Ok(ProviderTarget {
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+            provider_id: TERMINAL_PROVIDER_ID.to_owned(),
+            provider_slug: None,
+            entry: None,
+        }),
+        ProviderId::Custom(_) => {
+            let canonical = parsed.as_canonical();
+            let entry = catalog.get(&canonical).cloned().ok_or_else(|| {
+                DaemonError::not_found(format!(
+                    "agent `{canonical}` is not registered in the agent catalog"
+                ))
+            })?;
+            if entry.transport != AgentTransport::AGENT_TRANSPORT_TERMINAL {
+                return Err(DaemonError::invalid(format!(
+                    "agent `{canonical}` is not configured for Terminal transport"
+                )));
+            }
+            Ok(ProviderTarget {
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                provider_id: canonical,
+                provider_slug: Some(parsed.provider_slug()),
+                entry: Some(entry),
+            })
+        }
+        ProviderId::Builtin(_) | ProviderId::Registry(_) => Err(DaemonError::invalid(format!(
+            "provider_id `{raw_pid}` is not valid for AGENT_TRANSPORT_TERMINAL; use \"\", \"terminal\", or a terminal-transport custom:<slug>"
+        ))),
+    }
+}
+
 /// Resolves the canonical provider target, giving `CreateSessionRequest.provider_id` strict
-/// precedence over `provider` (ADR 0010 §3.1).
+/// precedence over `provider` (ADR 0010 §3.1, §5.1, §5.2).
 fn resolve_provider_target(
     catalog: &AgentCatalog,
     request: &CreateSessionRequest,
+    requested_transport: AgentTransport,
     custom_command: &str,
 ) -> DaemonResult<ProviderTarget> {
     let raw_pid = request.provider_id.trim();
+
+    if requested_transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+        return resolve_terminal_provider_target(catalog, request, raw_pid);
+    }
+
     if !raw_pid.is_empty() {
         let parsed = ProviderId::parse(raw_pid)?;
         if parsed.is_terminal() {
-            return Err(DaemonError::unimplemented(
-                "Terminal mode ships in Milestone 2",
-            ));
+            if requested_transport == AgentTransport::AGENT_TRANSPORT_UNSPECIFIED {
+                return Ok(ProviderTarget {
+                    provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                    provider_id: TERMINAL_PROVIDER_ID.to_owned(),
+                    provider_slug: None,
+                    entry: None,
+                });
+            }
+            return Err(DaemonError::invalid(format!(
+                "provider_id `terminal` requires AGENT_TRANSPORT_TERMINAL or AGENT_TRANSPORT_UNSPECIFIED, not {requested_transport:?}"
+            )));
         }
         let canonical = parsed.as_canonical();
         let entry = catalog.get(&canonical).cloned().ok_or_else(|| {
@@ -157,10 +229,12 @@ fn resolve_provider_target(
                 "agent `{canonical}` is not registered in the agent catalog"
             ))
         })?;
-        if entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
-            return Err(DaemonError::unimplemented(
-                "Terminal mode ships in Milestone 2",
-            ));
+        if entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL
+            && requested_transport != AgentTransport::AGENT_TRANSPORT_UNSPECIFIED
+        {
+            return Err(DaemonError::invalid(format!(
+                "custom agent `{canonical}` uses Terminal transport, not {requested_transport:?}"
+            )));
         }
         let provider_slug = (!parsed.is_builtin()).then(|| parsed.provider_slug());
         return Ok(ProviderTarget {
@@ -199,6 +273,85 @@ fn resolve_provider_target(
     })
 }
 
+fn is_terminal_target(target: &ProviderTarget, requested: AgentTransport) -> bool {
+    requested == AgentTransport::AGENT_TRANSPORT_TERMINAL
+        || target.provider_id == TERMINAL_PROVIDER_ID
+        || target
+            .entry
+            .as_ref()
+            .is_some_and(|e| e.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "pure helper taking explicit shell_env/is_windows inputs for deterministic unit testing"
+)]
+fn resolve_terminal_launch(
+    catalog: &AgentCatalog,
+    target: &ProviderTarget,
+    custom_command: &str,
+    effective_provider: AgentProvider,
+    profile_bound: bool,
+    runtime: RuntimeKind,
+    shell_env: Option<&str>,
+    is_windows: bool,
+) -> ResolvedLaunch {
+    let in_container = is_container_runtime(runtime);
+    let host_node_bin_dir = (!in_container)
+        .then(|| catalog.acp.node_bin_dir.clone())
+        .flatten();
+    let explicit_argv: Option<Vec<String>> = if custom_command.trim().is_empty() {
+        target
+            .entry
+            .as_ref()
+            .and_then(|e| e.override_command.clone())
+            .filter(|cmd| cmd.first().is_some_and(|p| !p.is_empty()))
+    } else {
+        Some(
+            custom_command
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+        )
+    };
+    let argv = resolve_shell_argv(
+        explicit_argv.as_deref(),
+        ShellSynthesisOptions {
+            shell_env: (!in_container).then_some(shell_env).flatten(),
+            is_windows: !in_container && is_windows,
+            profile_bound,
+            source_rc_files: catalog.acp.source_rc_files,
+        },
+    );
+    // Apply custom-agent per-slug XDG isolation only when the effective provider is CUSTOM; when
+    // bound to a built-in profile (e.g. codex/claude_code), leave provider_slug empty so
+    // build_sanitized_env applies that provider's isolation (CODEX_HOME / CLAUDE_CONFIG_DIR).
+    let (provider_slug, config_dir_env) =
+        if effective_provider == AgentProvider::AGENT_PROVIDER_CUSTOM {
+            (
+                target.provider_slug.clone(),
+                target.entry.as_ref().and_then(|e| e.config_dir_env.clone()),
+            )
+        } else {
+            (None, None)
+        };
+    ResolvedLaunch {
+        transport: AgentTransport::AGENT_TRANSPORT_TERMINAL,
+        argv,
+        launch_env: LaunchEnv {
+            runner_env: BTreeMap::new(),
+            override_env: target
+                .entry
+                .as_ref()
+                .map_or_default(|e| e.override_env.clone()),
+            node_bin_dir: host_node_bin_dir,
+            provider_slug,
+            config_dir_env,
+        },
+        resolution_source: None,
+    }
+}
+
 fn find_tui_binary(
     entry: &AgentCatalogEntry,
     node_bin_dir: Option<&Path>,
@@ -224,23 +377,33 @@ fn find_tui_binary(
 }
 
 /// Resolves `(transport, argv, launch_env)` for a new session using the four-tier runtime resolver
-/// on `catalog` and Milestone 1 transport semantics (ADR 0010 §3.2, §3.3.5, §5.2).
+/// on `catalog` (ADR 0010 §3.2, §3.3.5, §5.1, §5.2).
 #[expect(
     clippy::too_many_lines,
-    reason = "implements Milestone 1 transport matrix (UNSPECIFIED, ACP, PTY, TERMINAL) with remediation hints"
+    clippy::too_many_arguments,
+    reason = "implements the full transport matrix (UNSPECIFIED, ACP, PTY, TERMINAL) with remediation hints"
 )]
 fn resolve_launch(
     catalog: &AgentCatalog,
     target: &ProviderTarget,
     requested: AgentTransport,
     custom_command: &str,
-    profile_dir: &str,
+    profile_dir: Option<&str>,
+    effective_provider: AgentProvider,
     runtime: RuntimeKind,
     resolver_env: &ResolverEnv,
+    shell_env: Option<&str>,
 ) -> DaemonResult<ResolvedLaunch> {
-    if requested == AgentTransport::AGENT_TRANSPORT_TERMINAL {
-        return Err(DaemonError::unimplemented(
-            "Terminal mode ships in Milestone 2",
+    if is_terminal_target(target, requested) {
+        return Ok(resolve_terminal_launch(
+            catalog,
+            target,
+            custom_command,
+            effective_provider,
+            profile_dir.is_some(),
+            runtime,
+            shell_env,
+            resolver_env.is_windows,
         ));
     }
 
@@ -276,11 +439,6 @@ fn resolve_launch(
             "provider has no catalog launch spec; set provider_id or custom_command",
         )
     })?;
-    if entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
-        return Err(DaemonError::unimplemented(
-            "Terminal mode ships in Milestone 2",
-        ));
-    }
 
     let resolution = resolve_acp_entrypoint(entry, &catalog.acp, runtime, resolver_env);
     let pty_ok = entry.tui_command.as_ref().is_some_and(|c| !c.is_empty())
@@ -364,16 +522,16 @@ fn resolve_launch(
             }
         }
         (AgentTransport::AGENT_TRANSPORT_TERMINAL, _) => {
-            return Err(DaemonError::unimplemented(
-                "Terminal mode ships in Milestone 2",
-            ));
+            unreachable!("terminal targets are handled above")
         }
     };
 
-    if target.provider == AgentProvider::AGENT_PROVIDER_ANTIGRAVITY {
+    if target.provider == AgentProvider::AGENT_PROVIDER_ANTIGRAVITY
+        && let Some(dir) = profile_dir
+    {
         resolved
             .argv
-            .extend(antigravity_isolation_args(Path::new(profile_dir)));
+            .extend(antigravity_isolation_args(Path::new(dir)));
     }
     Ok(resolved)
 }
@@ -417,15 +575,17 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         .transport
         .as_known()
         .unwrap_or(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED);
-    if requested_transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
-        return Err(DaemonError::unimplemented(
-            "Terminal mode ships in Milestone 2",
-        ));
-    }
 
     let catalog = ctx.catalog();
-    let target = resolve_provider_target(&catalog, &request, &custom)?;
-    let provider = target.provider;
+    let target = resolve_provider_target(&catalog, &request, requested_transport, &custom)?;
+    let is_terminal = is_terminal_target(&target, requested_transport);
+    if is_terminal
+        && (!request.initial_prompt.trim().is_empty() || request.inject_orchestrator_prompt)
+    {
+        return Err(DaemonError::invalid(
+            "initial_prompt and inject_orchestrator_prompt are not allowed for Terminal sessions",
+        ));
+    }
 
     let project: Option<Project> = if request.project_id.is_empty() {
         None
@@ -495,22 +655,51 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         ));
     }
 
-    let profile = resolve_profile(ctx, provider, &request.profile_id).await?;
-    let launch_profile_dir = if launch.is_some() {
-        soramux_runtime::oci::container_config_dir(provider).to_owned()
+    let (profile, provider) = if is_terminal {
+        if request.profile_id.trim().is_empty() {
+            (None, AgentProvider::AGENT_PROVIDER_CUSTOM)
+        } else {
+            let prof = ctx
+                .sqlite
+                .get_profile(&request.profile_id)
+                .await?
+                .ok_or_else(|| {
+                    DaemonError::not_found(format!("profile `{}` not found", request.profile_id))
+                })?;
+            let prof_provider = prof
+                .provider
+                .as_known()
+                .unwrap_or(AgentProvider::AGENT_PROVIDER_CUSTOM);
+            (Some(prof), prof_provider)
+        }
     } else {
-        profile.isolated_config_dir.clone()
+        let prof = resolve_profile(ctx, target.provider, &request.profile_id).await?;
+        (Some(prof), target.provider)
     };
+    let launch_profile_dir = profile.as_ref().map(|p| {
+        if launch.is_some() {
+            soramux_runtime::oci::container_config_dir(provider).to_owned()
+        } else {
+            p.isolated_config_dir.clone()
+        }
+    });
     let resolver_env = ResolverEnv::from_system(ctx.data_dir.clone())
         .with_verified_tier2(catalog.verified_tier2_binaries.clone());
+    let shell_env = if cfg!(windows) {
+        std::env::var("COMSPEC").ok()
+    } else {
+        std::env::var("SHELL").ok()
+    };
     let resolved = resolve_launch(
         &catalog,
         &target,
         requested_transport,
         &custom,
-        &launch_profile_dir,
+        launch_profile_dir.as_deref(),
+        provider,
         runtime,
         &resolver_env,
+        shell_env.as_deref(),
     )?;
     if resolved.resolution_source == Some(ResolutionSource::RESOLUTION_SOURCE_RUNNER)
         && resolved
@@ -581,7 +770,10 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
 
     let session_id = SessionId::new().to_string();
     let title = if request.title.trim().is_empty() {
-        if provider == AgentProvider::AGENT_PROVIDER_CUSTOM && !target.provider_id.is_empty() {
+        if (transport == AgentTransport::AGENT_TRANSPORT_TERMINAL
+            || provider == AgentProvider::AGENT_PROVIDER_CUSTOM)
+            && !target.provider_id.is_empty()
+        {
             format!("{} session", target.provider_id)
         } else {
             format!("{provider:?} session")
@@ -635,7 +827,9 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         title,
         provider: provider.into(),
         provider_id: target.provider_id,
-        profile_id: profile.profile_id.clone(),
+        profile_id: profile
+            .as_ref()
+            .map_or_else(String::new, |p| p.profile_id.clone()),
         runtime_kind: runtime.into(),
         project_id: request.project_id.clone(),
         working_dir,
@@ -1388,7 +1582,13 @@ command = ["/bin/sh"]
             transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
             ..Default::default()
         };
-        let target = resolve_provider_target(&catalog, &req, "").unwrap();
+        let target = resolve_provider_target(
+            &catalog,
+            &req,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
         assert_eq!(target.provider, AgentProvider::AGENT_PROVIDER_CLAUDE_CODE);
         assert_eq!(target.provider_id, "claude_code");
         let launch = resolve_launch(
@@ -1396,9 +1596,11 @@ command = ["/bin/sh"]
             &target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
             "",
-            "/profiles/p1",
+            Some("/profiles/p1"),
+            target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap();
         assert_eq!(launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
@@ -1430,15 +1632,23 @@ command = ["/bin/sh"]
             provider_id: "codex".to_owned(),
             ..Default::default()
         };
-        let codex_target = resolve_provider_target(&catalog, &codex_req, "").unwrap();
+        let codex_target = resolve_provider_target(
+            &catalog,
+            &codex_req,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
         let codex_launch = resolve_launch(
             &catalog,
             &codex_target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
             "",
-            "/profiles/p2",
+            Some("/profiles/p2"),
+            codex_target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap();
         assert_eq!(codex_launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
@@ -1462,7 +1672,13 @@ command = ["/bin/sh"]
             provider_id: "custom:my-acp".to_owned(),
             ..Default::default()
         };
-        let custom_target = resolve_provider_target(&catalog, &custom_req, "").unwrap();
+        let custom_target = resolve_provider_target(
+            &catalog,
+            &custom_req,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
         assert_eq!(custom_target.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
         assert_eq!(
             custom_target.provider_slug.as_deref(),
@@ -1473,9 +1689,11 @@ command = ["/bin/sh"]
             &custom_target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
             "",
-            "/profiles/custom",
+            Some("/profiles/custom"),
+            custom_target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap();
         assert_eq!(custom_launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
@@ -1494,7 +1712,13 @@ command = ["/bin/sh"]
             provider_id: "registry:goose".to_owned(),
             ..Default::default()
         };
-        let reg_target = resolve_provider_target(&catalog, &reg_req, "").unwrap();
+        let reg_target = resolve_provider_target(
+            &catalog,
+            &reg_req,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
         assert_eq!(reg_target.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
         assert_eq!(reg_target.provider_slug.as_deref(), Some("registry-goose"));
         let reg_launch = resolve_launch(
@@ -1502,9 +1726,11 @@ command = ["/bin/sh"]
             &reg_target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
             "",
-            "/profiles/custom",
+            Some("/profiles/custom"),
+            reg_target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap();
         assert_eq!(reg_launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
@@ -1513,20 +1739,28 @@ command = ["/bin/sh"]
             Some(ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE)
         );
 
-        // 5. Cursor with unverified ACP falls back to PTY in M1 (allow_pty_fallback = true).
+        // 5. Cursor with unverified ACP falls back to PTY when allow_pty_fallback = true.
         let cursor_req = CreateSessionRequest {
             provider: AgentProvider::AGENT_PROVIDER_CURSOR.into(),
             ..Default::default()
         };
-        let cursor_target = resolve_provider_target(&catalog, &cursor_req, "").unwrap();
+        let cursor_target = resolve_provider_target(
+            &catalog,
+            &cursor_req,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
         let cursor_launch = resolve_launch(
             &catalog,
             &cursor_target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
             "",
-            "/profiles/cursor",
+            Some("/profiles/cursor"),
+            cursor_target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap();
         assert_eq!(cursor_launch.transport, AgentTransport::AGENT_TRANSPORT_PTY);
@@ -1537,66 +1771,176 @@ command = ["/bin/sh"]
             &cursor_target,
             AgentTransport::AGENT_TRANSPORT_ACP,
             "",
-            "/profiles/cursor",
+            Some("/profiles/cursor"),
+            cursor_target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap_err();
         assert!(matches!(err, DaemonError::FailedPrecondition(_)), "{err}");
         assert!(err.to_string().contains("runner_available="), "{err}");
 
-        // 7. Terminal transport, "terminal" provider_id, and terminal-transport custom:<slug>
-        // are rejected in Milestone 1 with UNIMPLEMENTED.
+        // 7. Standalone Terminal transport accepts "", "terminal", and terminal-transport
+        // custom:<slug>; rejects built-ins, registry:*, and ACP custom:<slug>.
+        let term_empty_target = resolve_provider_target(
+            &catalog,
+            &CreateSessionRequest::default(),
+            AgentTransport::AGENT_TRANSPORT_TERMINAL,
+            "",
+        )
+        .unwrap();
+        assert_eq!(term_empty_target.provider_id, "terminal");
+        let term_profileless = resolve_launch(
+            &catalog,
+            &term_empty_target,
+            AgentTransport::AGENT_TRANSPORT_TERMINAL,
+            "",
+            None,
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+            Some("/bin/bash"),
+        )
+        .unwrap();
+        assert_eq!(
+            term_profileless.transport,
+            AgentTransport::AGENT_TRANSPORT_TERMINAL
+        );
+        assert_eq!(term_profileless.argv, vec!["/bin/bash"]);
+
+        let term_profile_bound = resolve_launch(
+            &catalog,
+            &term_empty_target,
+            AgentTransport::AGENT_TRANSPORT_TERMINAL,
+            "",
+            Some("/profiles/codex"),
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+            Some("/bin/bash"),
+        )
+        .unwrap();
+        assert_eq!(
+            term_profile_bound.argv,
+            vec!["/bin/bash", "--norc", "--noprofile"]
+        );
+        assert_eq!(term_profile_bound.launch_env.provider_slug, None);
+
+        let term_pid_target = resolve_provider_target(
+            &catalog,
+            &CreateSessionRequest {
+                provider_id: "terminal".to_owned(),
+                ..Default::default()
+            },
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
+        assert_eq!(term_pid_target.provider_id, "terminal");
+        let term_unspec = resolve_launch(
+            &catalog,
+            &term_pid_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            None,
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+            Some("/bin/bash"),
+        )
+        .unwrap();
+        assert_eq!(
+            term_unspec.transport,
+            AgentTransport::AGENT_TRANSPORT_TERMINAL
+        );
+
+        let custom_term_target = resolve_provider_target(
+            &catalog,
+            &CreateSessionRequest {
+                provider_id: "custom:my-term".to_owned(),
+                ..Default::default()
+            },
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
+        assert_eq!(custom_term_target.provider_id, "custom:my-term");
+        let custom_term_launch = resolve_launch(
+            &catalog,
+            &custom_term_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            Some("/profiles/custom"),
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+            Some("/bin/bash"),
+        )
+        .unwrap();
+        assert_eq!(
+            custom_term_launch.transport,
+            AgentTransport::AGENT_TRANSPORT_TERMINAL
+        );
+        assert_eq!(custom_term_launch.argv, vec!["/bin/sh"]);
+        assert_eq!(
+            custom_term_launch.launch_env.provider_slug.as_deref(),
+            Some("custom-my-term")
+        );
+
+        for bad_pid in ["claude_code", "registry:goose", "custom:my-acp"] {
+            assert!(
+                matches!(
+                    resolve_provider_target(
+                        &catalog,
+                        &CreateSessionRequest {
+                            provider_id: bad_pid.to_owned(),
+                            ..Default::default()
+                        },
+                        AgentTransport::AGENT_TRANSPORT_TERMINAL,
+                        "",
+                    ),
+                    Err(DaemonError::InvalidArgument(_))
+                ),
+                "expected {bad_pid} to be rejected for AGENT_TRANSPORT_TERMINAL"
+            );
+        }
         assert!(matches!(
-            resolve_launch(
+            resolve_provider_target(
                 &catalog,
-                &cursor_target,
+                &CreateSessionRequest {
+                    provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                    ..Default::default()
+                },
                 AgentTransport::AGENT_TRANSPORT_TERMINAL,
                 "",
-                "/profiles/cursor",
-                RuntimeKind::RUNTIME_KIND_HOST,
-                &env,
             ),
-            Err(DaemonError::Unimplemented(_))
-        ));
-        assert!(matches!(
-            resolve_provider_target(
-                &catalog,
-                &CreateSessionRequest {
-                    provider_id: "terminal".to_owned(),
-                    ..Default::default()
-                },
-                "",
-            ),
-            Err(DaemonError::Unimplemented(_))
-        ));
-        assert!(matches!(
-            resolve_provider_target(
-                &catalog,
-                &CreateSessionRequest {
-                    provider_id: "custom:my-term".to_owned(),
-                    ..Default::default()
-                },
-                "",
-            ),
-            Err(DaemonError::Unimplemented(_))
+            Err(DaemonError::InvalidArgument(_))
         ));
 
-        // 8. Legacy custom_command without provider_id defaults to PTY.
+        // 8. Legacy custom_command without provider_id defaults to PTY in Milestone 1.
         let legacy_req = CreateSessionRequest {
             custom_command: "/bin/sh -i".to_owned(),
             ..Default::default()
         };
-        let legacy_target = resolve_provider_target(&catalog, &legacy_req, "/bin/sh -i").unwrap();
+        let legacy_target = resolve_provider_target(
+            &catalog,
+            &legacy_req,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "/bin/sh -i",
+        )
+        .unwrap();
         assert_eq!(legacy_target.provider_id, "");
         let legacy_launch = resolve_launch(
             &catalog,
             &legacy_target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
             "/bin/sh -i",
-            "/profiles/c",
+            Some("/profiles/c"),
+            legacy_target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap();
         assert_eq!(legacy_launch.transport, AgentTransport::AGENT_TRANSPORT_PTY);
@@ -1607,15 +1951,23 @@ command = ["/bin/sh"]
         no_pty.acp.allow_pty_fallback = false;
         let strict_catalog =
             build_agent_catalog_for_target(2, &no_pty, &[], &[], &BTreeMap::new(), "linux-x86_64");
-        let strict_target = resolve_provider_target(&strict_catalog, &cursor_req, "").unwrap();
+        let strict_target = resolve_provider_target(
+            &strict_catalog,
+            &cursor_req,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+        )
+        .unwrap();
         let strict_err = resolve_launch(
             &strict_catalog,
             &strict_target,
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
             "",
-            "/profiles/cursor",
+            Some("/profiles/cursor"),
+            strict_target.provider,
             RuntimeKind::RUNTIME_KIND_HOST,
             &env,
+            Some("/bin/bash"),
         )
         .unwrap_err();
         assert!(

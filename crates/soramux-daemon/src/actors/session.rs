@@ -290,8 +290,9 @@ pub struct SessionArgs {
     pub argv: Vec<String>,
     /// Resolved environment layers (ADR 0010 §3.3.5).
     pub launch_env: LaunchEnv,
-    /// Account profile.
-    pub profile: AccountProfile,
+    /// Account profile (`None` is permitted only for standalone `AGENT_TRANSPORT_TERMINAL`
+    /// sessions, ADR 0010 §5.1).
+    pub profile: Option<AccountProfile>,
     /// Project, if any.
     pub project: Option<Project>,
     /// First task text.
@@ -335,7 +336,7 @@ pub struct SessionState {
     session: Session,
     argv: Vec<String>,
     launch_env: LaunchEnv,
-    profile: AccountProfile,
+    profile: Option<AccountProfile>,
     project: Option<Project>,
     initial_prompt: String,
     inject_orchestrator_prompt: bool,
@@ -552,19 +553,32 @@ impl SessionState {
         self.ctx.publish(self.session.clone().into());
     }
 
+    fn is_terminal_transport(&self) -> bool {
+        self.transport() == AgentTransport::AGENT_TRANSPORT_TERMINAL
+    }
+
+    fn profile_id_str(&self) -> &str {
+        self.profile
+            .as_ref()
+            .map_or(self.session.profile_id.as_str(), |p| p.profile_id.as_str())
+    }
+
     fn provider(&self) -> AgentProvider {
         self.profile
-            .provider
-            .as_known()
+            .as_ref()
+            .and_then(|p| p.provider.as_known())
+            .or_else(|| self.session.provider.as_known())
             .unwrap_or(AgentProvider::AGENT_PROVIDER_CUSTOM)
     }
 
     fn extra_env(&self) -> BTreeMap<String, String> {
-        self.profile
-            .extra_env
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect()
+        self.profile.as_ref().map_or_default(|profile| {
+            profile
+                .extra_env
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        })
     }
 
     fn injected_env(&self, socket_path: String) -> InjectedSessionEnv {
@@ -581,22 +595,31 @@ impl SessionState {
 
     fn agent_env(&self) -> BTreeMap<String, String> {
         let extra_env = self.extra_env();
-        let injected = self.injected_env(self.ctx.endpoint.display());
-        build_sanitized_env(
+        let is_terminal = self.is_terminal_transport();
+        let injected = (!is_terminal).then(|| self.injected_env(self.ctx.endpoint.display()));
+        let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider: self.provider(),
-                isolated_config_dir: Some(Path::new(&self.profile.isolated_config_dir)),
+                isolated_config_dir: self
+                    .profile
+                    .as_ref()
+                    .map(|p| Path::new(p.isolated_config_dir.as_str())),
                 runner_env: &self.launch_env.runner_env,
                 override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
-                soramux_env: Some(&injected),
+                soramux_env: injected.as_ref(),
                 node_bin_dir: self.launch_env.node_bin_dir.as_deref(),
                 provider_slug: self.launch_env.provider_slug.as_deref(),
                 config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos: cfg!(target_os = "macos"),
             },
             |key| std::env::var(key).ok(),
-        )
+        );
+        if is_terminal {
+            // Defense-in-depth (ADR 0010 §5.1, §5.3.4): never expose a session token in a shell.
+            env.remove("SORAMUX_SESSION_TOKEN");
+        }
+        env
     }
 
     /// Container environment: provider config points at the mounted profile, the soramux
@@ -605,15 +628,19 @@ impl SessionState {
     fn container_env(&self, launch: &ContainerLaunch) -> BTreeMap<String, String> {
         let provider = self.provider();
         let extra_env = self.extra_env();
-        let injected = self.injected_env(CONTAINER_AGENT_SOCKET.to_owned());
+        let is_terminal = self.is_terminal_transport();
+        let injected = (!is_terminal).then(|| self.injected_env(CONTAINER_AGENT_SOCKET.to_owned()));
         let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider,
-                isolated_config_dir: Some(Path::new(container_config_dir(provider))),
+                isolated_config_dir: self
+                    .profile
+                    .as_ref()
+                    .map(|_| Path::new(container_config_dir(provider))),
                 runner_env: &self.launch_env.runner_env,
                 override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
-                soramux_env: Some(&injected),
+                soramux_env: injected.as_ref(),
                 node_bin_dir: None,
                 provider_slug: self.launch_env.provider_slug.as_deref(),
                 config_dir_env: self.launch_env.config_dir_env.as_deref(),
@@ -628,6 +655,9 @@ impl SessionState {
         );
         env.insert("HOME".to_owned(), CONTAINER_HOME.to_owned());
         env.extend(cache_env(&launch.caches));
+        if is_terminal {
+            env.remove("SORAMUX_SESSION_TOKEN");
+        }
         env
     }
 
@@ -638,13 +668,17 @@ impl SessionState {
     fn wsl_env(&self, driver: &WslDriver) -> DaemonResult<BTreeMap<String, String>> {
         let provider = self.provider();
         let extra_env = self.extra_env();
-        let profile_dir = driver
-            .container_path(Path::new(&self.profile.isolated_config_dir))
+        let is_terminal = self.is_terminal_transport();
+        let profile_dir = self
+            .profile
+            .as_ref()
+            .map(|p| driver.container_path(Path::new(&p.isolated_config_dir)))
+            .transpose()
             .map_err(|error| DaemonError::precondition(error.to_string()))?;
-        Ok(build_sanitized_env(
+        let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider,
-                isolated_config_dir: Some(Path::new(&profile_dir)),
+                isolated_config_dir: profile_dir.as_deref().map(Path::new),
                 runner_env: &self.launch_env.runner_env,
                 override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
@@ -660,7 +694,11 @@ impl SessionState {
                     .then(|| std::env::var(key).ok())
                     .flatten()
             },
-        ))
+        );
+        if is_terminal {
+            env.remove("SORAMUX_SESSION_TOKEN");
+        }
+        Ok(env)
     }
 
     /// Environment for platform runtimes that mount the profile at the same standard paths.
@@ -673,15 +711,19 @@ impl SessionState {
     ) -> BTreeMap<String, String> {
         let provider = self.provider();
         let extra_env = self.extra_env();
-        let injected = self.injected_env(socket_path.to_owned());
+        let is_terminal = self.is_terminal_transport();
+        let injected = (!is_terminal).then(|| self.injected_env(socket_path.to_owned()));
         let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider,
-                isolated_config_dir: Some(Path::new(container_config_dir(provider))),
+                isolated_config_dir: self
+                    .profile
+                    .as_ref()
+                    .map(|_| Path::new(container_config_dir(provider))),
                 runner_env: &self.launch_env.runner_env,
                 override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
-                soramux_env: Some(&injected),
+                soramux_env: injected.as_ref(),
                 node_bin_dir: None,
                 provider_slug: self.launch_env.provider_slug.as_deref(),
                 config_dir_env: self.launch_env.config_dir_env.as_deref(),
@@ -697,6 +739,9 @@ impl SessionState {
         env.insert("HOME".to_owned(), home.to_owned());
         if let Some(caches) = caches {
             env.extend(cache_env(caches));
+        }
+        if is_terminal {
+            env.remove("SORAMUX_SESSION_TOKEN");
         }
         env
     }
@@ -821,15 +866,20 @@ impl SessionState {
         proxy_socket: PathBuf,
         resume: Option<String>,
     ) -> DaemonResult<()> {
-        let profile_dir = PathBuf::from(&self.profile.isolated_config_dir);
-        tokio::fs::create_dir_all(&profile_dir)
-            .await
-            .map_err(|e| DaemonError::Internal(format!("create profile dir: {e}")))?;
+        let profile_dir = if let Some(profile) = &self.profile {
+            let dir = PathBuf::from(&profile.isolated_config_dir);
+            tokio::fs::create_dir_all(&dir)
+                .await
+                .map_err(|e| DaemonError::Internal(format!("create profile dir: {e}")))?;
+            Some(dir)
+        } else {
+            None
+        };
         let mounts = build_container_mounts(&OciMountSpec {
             provider: self.provider(),
             worktree_path: self.working_dir(),
             common_git_dir: launch.common_git_dir.clone(),
-            profile_dir: Some(profile_dir),
+            profile_dir,
             proxy_socket,
             caches: launch.caches.clone(),
             admin_socket: match &self.ctx.endpoint {
@@ -931,10 +981,15 @@ impl SessionState {
         proxy_socket: PathBuf,
         resume: Option<String>,
     ) -> DaemonResult<()> {
-        let profile_dir = PathBuf::from(&self.profile.isolated_config_dir);
-        tokio::fs::create_dir_all(&profile_dir)
-            .await
-            .map_err(|e| DaemonError::Internal(format!("create profile dir: {e}")))?;
+        let profile_dir = if let Some(profile) = &self.profile {
+            let dir = PathBuf::from(&profile.isolated_config_dir);
+            tokio::fs::create_dir_all(&dir)
+                .await
+                .map_err(|e| DaemonError::Internal(format!("create profile dir: {e}")))?;
+            Some(dir)
+        } else {
+            None
+        };
         let driver = AppleContainerDriver::from_mount_spec(AppleContainerSpec {
             image: launch.image.clone(),
             name: format!(
@@ -946,7 +1001,7 @@ impl SessionState {
                 provider: self.provider(),
                 worktree_path: self.working_dir(),
                 common_git_dir: launch.common_git_dir.clone(),
-                profile_dir: Some(profile_dir),
+                profile_dir,
                 proxy_socket,
                 caches: OciCacheMounts::default(),
                 admin_socket: match &self.ctx.endpoint {
@@ -1142,7 +1197,7 @@ impl SessionState {
                 return Err(match error {
                     RuntimeError::AcpAuthRequired(msg) => DaemonError::precondition(format!(
                         "the agent requires a login for profile `{}` ({msg}); authenticate in that profile's config dir first",
-                        self.profile.profile_id
+                        self.profile_id_str()
                     )),
                     other => other.into(),
                 });
@@ -1241,7 +1296,7 @@ impl SessionState {
                 && let Ok(registry) = self.ctx.capabilities()
             {
                 let _ = registry.send_message(CapabilityRegistryMsg::RecordLiveCapabilities {
-                    profile_id: self.profile.profile_id.clone(),
+                    profile_id: self.profile_id_str().to_owned(),
                     provider: self.provider(),
                     provider_id: self.session.provider_id.clone(),
                     runtime_kind: self.runtime_kind(),
@@ -1403,6 +1458,11 @@ impl SessionState {
     }
 
     async fn send_prompt(&mut self, request: SendPromptRequest) -> DaemonResult<()> {
+        if self.is_terminal_transport() {
+            return Err(DaemonError::precondition(
+                "SendPrompt is not supported for Terminal sessions; attach over /ws/pty",
+            ));
+        }
         match &self.channel {
             Channel::None => Err(DaemonError::precondition("session is not running")),
             Channel::Pty { io } => {
@@ -1707,7 +1767,9 @@ impl Actor for SessionActor {
         match message {
             SessionMsg::Start { reply: port } => match state.start_channel(&myself, None).await {
                 Ok(()) => {
-                    if let Some(text) = state.initial_text() {
+                    if !state.is_terminal_transport()
+                        && let Some(text) = state.initial_text()
+                    {
                         let request = SendPromptRequest {
                             session_id: state.session.session_id.clone(),
                             text: if state.transport() == AgentTransport::AGENT_TRANSPORT_PTY {
@@ -1933,6 +1995,15 @@ impl Actor for SessionActor {
                 auto_resume,
                 reply: port,
             } => {
+                if state.is_terminal_transport() {
+                    reply(
+                        port,
+                        Err(DaemonError::precondition(
+                            "SwitchSessionAccount is not supported for Terminal sessions",
+                        )),
+                    );
+                    return Ok(());
+                }
                 if state.turn_in_flight {
                     reply(
                         port,
@@ -1952,7 +2023,7 @@ impl Actor for SessionActor {
                 }
                 state.teardown_channel().await;
                 state.session.profile_id.clone_from(&profile.profile_id);
-                state.profile = profile;
+                state.profile = Some(profile);
                 state
                     .set_status(SessionStatus::SESSION_STATUS_STARTING)
                     .await;
@@ -2024,7 +2095,7 @@ impl Actor for SessionActor {
                     state.stopping = true;
                     state.channel = Channel::None;
                     state.release_runtime().await;
-                    if exit_code == 0 {
+                    if exit_code == 0 || state.is_terminal_transport() {
                         state
                             .set_status(SessionStatus::SESSION_STATUS_STOPPED)
                             .await;

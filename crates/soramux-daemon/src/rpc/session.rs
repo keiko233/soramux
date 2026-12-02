@@ -10,10 +10,10 @@ use connectrpc::{
 use futures::StreamExt as _;
 use ractor::ActorRef;
 use soramux_core::proto::{
-    CancelPromptRequest, CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest,
-    GetTranscriptRequest, GetTranscriptResponse, ListSessionsRequest, ListSessionsResponse,
-    SendPromptRequest, Session, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-    SwitchSessionAccountRequest, WatchEventsRequest,
+    AgentTransport, CancelPromptRequest, CreateSessionRequest, DaemonEvent, Empty,
+    GetSessionRequest, GetTranscriptRequest, GetTranscriptResponse, ListSessionsRequest,
+    ListSessionsResponse, SendPromptRequest, Session, SetSessionModeRequest,
+    SetSessionModelRequest, StopSessionRequest, SwitchSessionAccountRequest, WatchEventsRequest,
 };
 use soramux_core::storage::{AccountStore as _, SessionStore as _, TranscriptStore as _};
 use soramux_proto::connect::soramux::v1::SessionService;
@@ -282,6 +282,13 @@ impl SessionService for SessionRpc {
         let request = request.to_owned_message();
         let result = async {
             let session = live_session(&self.ctx, &request.session_id).await?;
+            let snapshot =
+                call_infallible(&session, |r| SessionMsg::Snapshot { reply: r }, None).await?;
+            if snapshot.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+                return Err(DaemonError::precondition(
+                    "SwitchSessionAccount is not supported for Terminal sessions",
+                ));
+            }
             let profile = self
                 .ctx
                 .sqlite
@@ -293,8 +300,6 @@ impl SessionService for SessionRpc {
                         request.new_profile_id
                     ))
                 })?;
-            let snapshot =
-                call_infallible(&session, |r| SessionMsg::Snapshot { reply: r }, None).await?;
             if profile.provider != snapshot.provider {
                 return Err(DaemonError::invalid(
                     "the new profile belongs to a different provider",
