@@ -17,6 +17,8 @@ use soramux_core::storage::{
     TaskReportStore, TranscriptPage, TranscriptStore, UsageStore, UsageTurnRecord, WorktreeRecord,
     WorktreeStore,
 };
+use sqlx::ConnectOptions as _;
+use sqlx::Connection as _;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Row as _, SqlitePool};
 
@@ -52,18 +54,29 @@ impl SqliteStore {
             tokio::fs::create_dir_all(parent).await?;
         }
 
-        let options = SqliteConnectOptions::new()
-            .filename(path)
-            .create_if_missing(true)
-            .journal_mode(SqliteJournalMode::Wal)
-            .synchronous(SqliteSynchronous::Normal)
-            .foreign_keys(true);
+        let options = Self::connect_options(path);
+
+        // Migrations run on a dedicated connection, never on the pool: migration 0004 disables
+        // `PRAGMA foreign_keys` and manages its own transaction (ADR 0010 §4.3), so a failure must
+        // never hand a connection with enforcement off or an open transaction to the pool.
+        let mut migration_conn = options.clone().connect().await?;
+        match Self::migrate_and_verify(&mut migration_conn).await {
+            Ok(()) => migration_conn.close().await?,
+            Err(error) => {
+                if let Err(close_error) = migration_conn.close().await {
+                    tracing::debug!(
+                        error = %close_error,
+                        "closing migration connection after a failed migration"
+                    );
+                }
+                return Err(error);
+            }
+        }
+
         let pool = SqlitePoolOptions::new()
             .max_connections(5)
             .connect_with(options)
             .await?;
-
-        MIGRATOR.run(&pool).await?;
 
         let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
             .fetch_one(&pool)
@@ -76,6 +89,42 @@ impl SqliteStore {
 
         tracing::debug!(path = %path.display(), "opened sqlite store");
         Ok(Self { pool })
+    }
+
+    fn connect_options(path: &Path) -> SqliteConnectOptions {
+        SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true)
+    }
+
+    /// Applies pending migrations on `conn` and verifies foreign-key integrity before the
+    /// connection is allowed to be replaced by the pool (ADR 0010 §4.3).
+    async fn migrate_and_verify(conn: &mut sqlx::SqliteConnection) -> Result<(), StorageError> {
+        MIGRATOR.run(&mut *conn).await?;
+
+        let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&mut *conn)
+            .await?;
+        if foreign_keys != 1 {
+            return Err(StorageError::InvalidData(
+                "SQLite foreign_keys pragma is not ON after migrations".to_owned(),
+            ));
+        }
+
+        let violations = sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&mut *conn)
+            .await?;
+        if !violations.is_empty() {
+            return Err(StorageError::InvalidData(format!(
+                "SQLite foreign_key_check reported {} violation(s) after migrations",
+                violations.len()
+            )));
+        }
+
+        Ok(())
     }
 
     /// Checkpoints the WAL and closes the pool.
@@ -273,7 +322,9 @@ fn session_from_row(row: &SqliteRow) -> Result<Session, StorageError> {
         cluster_id: required_text(row, "cluster_id")?,
         title: required_text(row, "title")?,
         provider: parse_provider(&required_text(row, "provider")?)?.into(),
-        profile_id: required_text(row, "profile_id")?,
+        provider_id: optional_text(row, "provider_id")?.unwrap_or_default(),
+        // SQL NULL (standalone Terminal sessions) maps to the empty wire string.
+        profile_id: optional_text(row, "profile_id")?.unwrap_or_default(),
         runtime_kind: parse_runtime_kind(&required_text(row, "runtime_kind")?)?.into(),
         container_id: optional_text(row, "container_id")?.unwrap_or_default(),
         project_id: optional_text(row, "project_id")?.unwrap_or_default(),
@@ -763,16 +814,17 @@ impl SessionStore for SqliteStore {
     ) -> Result<(), Self::Error> {
         sqlx::query(
             "INSERT INTO sessions (
-                session_id, cluster_id, title, provider, profile_id, runtime_kind,
-                container_id, project_id, working_dir, git_branch, is_worktree,
-                status, parent_session_id, failure_reason, transport, acp_session_id,
-                current_mode_id, acp_init_json, model_id, reasoning_effort,
-                created_unix_ms, updated_unix_ms, stopped_unix_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                session_id, cluster_id, title, provider, provider_id, profile_id,
+                runtime_kind, container_id, project_id, working_dir, git_branch,
+                is_worktree, status, parent_session_id, failure_reason, transport,
+                acp_session_id, current_mode_id, acp_init_json, model_id,
+                reasoning_effort, created_unix_ms, updated_unix_ms, stopped_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (session_id) DO UPDATE SET
                 cluster_id = excluded.cluster_id,
                 title = excluded.title,
                 provider = excluded.provider,
+                provider_id = excluded.provider_id,
                 profile_id = excluded.profile_id,
                 runtime_kind = excluded.runtime_kind,
                 container_id = excluded.container_id,
@@ -796,7 +848,9 @@ impl SessionStore for SqliteStore {
         .bind(&session.cluster_id)
         .bind(&session.title)
         .bind(session.provider.to_string())
-        .bind(&session.profile_id)
+        .bind(&session.provider_id)
+        // Empty `profile_id` means "no profile" (standalone Terminal sessions) and is stored NULL.
+        .bind(nullable(&session.profile_id))
         .bind(session.runtime_kind.to_string())
         .bind(nullable(&session.container_id))
         .bind(nullable(&session.project_id))
