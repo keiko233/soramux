@@ -27,17 +27,17 @@ use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ClientCapabilities, ContentBlock, CreateTerminalRequest,
-    CreateTerminalResponse, FileSystemCapabilities, Implementation, InitializeRequest,
-    KillTerminalRequest, KillTerminalResponse, LoadSessionRequest, McpServer, NewSessionRequest,
-    PermissionOptionKind, PromptRequest, ReadTextFileRequest, ReadTextFileResponse,
-    ReleaseTerminalRequest, ReleaseTerminalResponse, RequestPermissionOutcome,
-    RequestPermissionRequest, RequestPermissionResponse, ResourceLink, SelectedPermissionOutcome,
-    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
-    SessionConfigSelectOptions, SessionId, SetSessionConfigOptionRequest, SetSessionModeRequest,
-    StopReason, TerminalExitStatus, TerminalOutputRequest, TerminalOutputResponse, TextContent,
-    WaitForTerminalExitRequest, WaitForTerminalExitResponse, WriteTextFileRequest,
-    WriteTextFileResponse,
+    AuthMethod, CancelNotification, ClientCapabilities, CloseSessionRequest, ContentBlock,
+    CreateTerminalRequest, CreateTerminalResponse, FileSystemCapabilities, Implementation,
+    InitializeRequest, InitializeResponse, KillTerminalRequest, KillTerminalResponse,
+    LoadSessionRequest, McpServer, NewSessionRequest, PermissionOptionKind, PromptRequest,
+    ReadTextFileRequest, ReadTextFileResponse, ReleaseTerminalRequest, ReleaseTerminalResponse,
+    RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, ResourceLink,
+    SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigOptionValue, SessionConfigSelectOptions, SessionId, SetSessionConfigOptionRequest,
+    SetSessionModeRequest, StopReason, TerminalExitStatus, TerminalOutputRequest,
+    TerminalOutputResponse, TextContent, WaitForTerminalExitRequest, WaitForTerminalExitResponse,
+    WriteTextFileRequest, WriteTextFileResponse,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Agent, ByteStreams, Client, ErrorCode, JsonRpcNotification};
@@ -47,7 +47,11 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
-use soramux_core::proto::{AcpUpdate, PromptStopReason, PromptTurnEnded, SendPromptRequest};
+use soramux_core::capability::CapabilityProbeOutcome;
+use soramux_core::proto::{
+    AcpUpdate, CapabilitySource, EffortOption, ModelOption, PromptStopReason, PromptTurnEnded,
+    SendPromptRequest,
+};
 
 use crate::fs_sandbox::{
     read_text_file_confined, resolve_confined_path, spawn_blocking, write_text_file_confined,
@@ -70,6 +74,8 @@ use terminal::TerminalManager;
 
 /// How long [`AcpSessionHandle::shutdown`] waits for the connection task.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long [`AcpSessionHandle::probe`] waits for an optional `session/close` roundtrip.
+const PROBE_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Everything needed to open one ACP session over an already-spawned agent.
 #[derive(Debug, Clone)]
@@ -96,6 +102,11 @@ pub struct AcpSessionConfig {
     pub client_name: String,
     /// `clientInfo.version` sent in `initialize`.
     pub client_version: String,
+    /// Probe-only mode (docs/architecture/agent-capability-discovery.md §3.2, §7.3):
+    /// advertises `fs.readTextFile = false`, `fs.writeTextFile = false`, `terminal = false`,
+    /// always sends `mcp_servers = []`, never calls `session/load` or `session/prompt`, and
+    /// rejects any client-capability callback invoked by the agent.
+    pub probe_only: bool,
 }
 
 impl AcpSessionConfig {
@@ -117,6 +128,21 @@ impl AcpSessionConfig {
             helper_exec: None,
             client_name: "soramuxd".to_owned(),
             client_version: env!("CARGO_PKG_VERSION").to_owned(),
+            probe_only: false,
+        }
+    }
+
+    /// Restricted config for non-prompting capability probes
+    /// (docs/architecture/agent-capability-discovery.md §3.2, §7.3).
+    ///
+    /// Advertises `fs.readTextFile = false`, `fs.writeTextFile = false`, `terminal = false`,
+    /// passes `mcp_servers = []`, and refuses `session/prompt` as well as all `fs/*` and
+    /// `terminal/*` requests.
+    #[must_use]
+    pub fn probe_only(session_id: impl Into<String>, working_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            probe_only: true,
+            ..Self::new(session_id, working_dir, BTreeMap::new())
         }
     }
 }
@@ -132,6 +158,10 @@ pub struct AcpInitInfo {
     pub agent_version: Option<String>,
     /// `agentCapabilities.loadSession`.
     pub load_session_supported: bool,
+    /// `agentCapabilities.sessionCapabilities.close.is_some()`.
+    pub close_session_supported: bool,
+    /// Typed `authMethods` advertised in `initialize`.
+    pub auth_methods: Vec<AuthMethod>,
     /// Verbatim `authMethods` JSON array.
     pub auth_methods_json: String,
     /// The ACP session id (persist it to resume later).
@@ -146,6 +176,40 @@ pub struct AcpInitInfo {
     pub config_options: Vec<SessionConfigOption>,
     /// Verbatim `configOptions` JSON array, if the agent advertises config options.
     pub config_options_json: Option<String>,
+}
+
+/// Output of a non-prompting ACP capability probe ([`AcpSessionHandle::probe`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcpProbeResult {
+    /// Handshake and `session/new` metadata when session setup succeeded; `None` when the agent
+    /// returned ACP `AUTH_REQUIRED` (`-32000`).
+    pub init_info: Option<AcpInitInfo>,
+    /// Typed `authMethods` advertised in `initialize`.
+    pub auth_methods: Vec<AuthMethod>,
+    /// Verbatim `authMethods` JSON array from `initialize`.
+    pub auth_methods_json: String,
+    /// `true` when `initialize` or `session/new` failed with ACP `AUTH_REQUIRED` (`-32000`).
+    pub auth_required: bool,
+    /// Structured error message from `AUTH_REQUIRED` (callers must redact before surfacing).
+    pub auth_error: Option<String>,
+    /// `true` when `session/close` was sent and acknowledged (only possible when the agent
+    /// advertised `sessionCapabilities.close`).
+    pub session_closed: bool,
+}
+
+impl AcpProbeResult {
+    /// Returns the human-readable names of advertised ACP authentication methods.
+    #[must_use]
+    pub fn auth_method_names(&self) -> Vec<&str> {
+        self.auth_methods
+            .iter()
+            .filter_map(|method| match method {
+                AuthMethod::Agent(m) => Some(m.name.as_str()),
+                AuthMethod::Terminal(m) => Some(m.name.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 /// One flattened choice extracted from a select-type ACP [`SessionConfigOption`].
@@ -244,6 +308,89 @@ pub fn extract_model_and_effort(
     (model, effort)
 }
 
+/// Maps ACP `configOptions` (`model` and `thought_level` select options) into a
+/// [`CapabilityProbeOutcome`] attributed to `source`.
+///
+/// Returns `None` when neither a select-kind model option nor a select-kind effort option is
+/// present.
+///
+/// When both model and effort options are present, the observed `thought_level` options are
+/// attached to the currently selected model entry inside `models` and mirrored into
+/// `efforts` / `default_reasoning_effort` with `active_model_id` populated, allowing
+/// [`soramux_core::capability::merge_capability_outcome`] to merge per-model efforts cleanly
+/// for both pre-session probes (`CAPABILITY_SOURCE_ACP_PROBE`) and live sessions
+/// (`CAPABILITY_SOURCE_ACP_LIVE`).
+#[must_use]
+pub fn config_options_to_probe_outcome(
+    options: &[SessionConfigOption],
+    source: CapabilitySource,
+) -> Option<CapabilityProbeOutcome> {
+    let model_select = find_model_config_option(options).and_then(extract_select_choices);
+    let effort_select = find_effort_config_option(options).and_then(extract_select_choices);
+    if model_select.is_none() && effort_select.is_none() {
+        return None;
+    }
+
+    let (default_reasoning_effort, efforts) = effort_select.map_or_else(
+        || (String::new(), Vec::new()),
+        |(current, choices)| {
+            let efforts = choices
+                .into_iter()
+                .map(|c| EffortOption {
+                    id: c.id,
+                    name: c.name,
+                    description: c.description,
+                    ..Default::default()
+                })
+                .collect();
+            (current, efforts)
+        },
+    );
+
+    let (default_model_id, models) = model_select.map_or_else(
+        || (String::new(), Vec::new()),
+        |(current, choices)| {
+            let models = choices
+                .into_iter()
+                .map(|c| {
+                    let is_active = !current.is_empty() && c.id == current;
+                    ModelOption {
+                        id: c.id,
+                        name: c.name,
+                        description: c.description,
+                        supported_efforts: if is_active {
+                            efforts.clone()
+                        } else {
+                            Vec::new()
+                        },
+                        default_effort: if is_active {
+                            default_reasoning_effort.clone()
+                        } else {
+                            String::new()
+                        },
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            (current, models)
+        },
+    );
+
+    let active_model_id = (!default_model_id.is_empty()).then(|| default_model_id.clone());
+
+    Some(CapabilityProbeOutcome {
+        models,
+        default_model_id,
+        efforts,
+        default_reasoning_effort,
+        active_model_id,
+        supports_live_model_switch: true,
+        source,
+        auth_required: false,
+        error_message: String::new(),
+    })
+}
+
 /// Events emitted by an ACP connection, in arrival order.
 #[derive(Debug)]
 pub enum AcpClientEvent {
@@ -338,6 +485,7 @@ struct ClientState {
     session_id: String,
     working_dir: PathBuf,
     agent_root: Option<PathBuf>,
+    probe_only: bool,
     events: mpsc::UnboundedSender<AcpClientEvent>,
     next_index: AtomicU64,
     /// Bumped on every `session/cancel`; pending permission prompts resolve as cancelled.
@@ -416,12 +564,24 @@ impl ClientState {
         }
     }
 
+    fn probe_disabled_error() -> agent_client_protocol::Error {
+        agent_client_protocol::Error::new(
+            ErrorCode::METHOD_NOT_FOUND,
+            "client capability disabled in ACP probe-only mode",
+        )
+    }
+
     fn on_request_permission(
         &self,
         request: &RequestPermissionRequest,
         responder: Responder<RequestPermissionResponse>,
         cx: &ConnectionTo<Agent>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond(RequestPermissionResponse::new(
+                RequestPermissionOutcome::Cancelled,
+            ));
+        }
         let (reply_tx, reply_rx) = oneshot::channel();
         let prompt = AcpPermissionPrompt {
             session_id: self.session_id.clone(),
@@ -475,6 +635,9 @@ impl ClientState {
         request: ReadTextFileRequest,
         responder: Responder<ReadTextFileResponse>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond_with_error(Self::probe_disabled_error());
+        }
         let result = read_text_file_confined(
             &self.working_dir,
             &self.host_path(&request.path),
@@ -491,6 +654,9 @@ impl ClientState {
         request: WriteTextFileRequest,
         responder: Responder<WriteTextFileResponse>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond_with_error(Self::probe_disabled_error());
+        }
         let path = self.host_path(&request.path);
         let result = write_text_file_confined(&self.working_dir, &path, request.content)
             .await
@@ -503,6 +669,9 @@ impl ClientState {
         request: CreateTerminalRequest,
         responder: Responder<CreateTerminalResponse>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond_with_error(Self::probe_disabled_error());
+        }
         let env = request.env.into_iter().map(|v| (v.name, v.value)).collect();
         let result = self
             .terminals
@@ -523,6 +692,9 @@ impl ClientState {
         request: &TerminalOutputRequest,
         responder: Responder<TerminalOutputResponse>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond_with_error(Self::probe_disabled_error());
+        }
         let result = self.terminals.output(&request.terminal_id.0).map(|snap| {
             TerminalOutputResponse::new(snap.output, snap.truncated)
                 .exit_status(snap.exit.map(to_acp_exit))
@@ -536,6 +708,9 @@ impl ClientState {
         responder: Responder<WaitForTerminalExitResponse>,
         cx: &ConnectionTo<Agent>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond_with_error(Self::probe_disabled_error());
+        }
         match self.terminals.wait_for_exit(&request.terminal_id.0) {
             Err(err) => respond_result(responder, Err(err)),
             Ok(wait) => cx.spawn(async move {
@@ -552,6 +727,9 @@ impl ClientState {
         request: &KillTerminalRequest,
         responder: Responder<KillTerminalResponse>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond_with_error(Self::probe_disabled_error());
+        }
         let result = self
             .terminals
             .kill(&request.terminal_id.0)
@@ -564,6 +742,9 @@ impl ClientState {
         request: &ReleaseTerminalRequest,
         responder: Responder<ReleaseTerminalResponse>,
     ) -> Result<(), agent_client_protocol::Error> {
+        if self.probe_only {
+            return responder.respond_with_error(Self::probe_disabled_error());
+        }
         let result = self
             .terminals
             .release(&request.terminal_id.0)
@@ -584,29 +765,24 @@ fn to_acp_exit(info: terminal::ExitInfo) -> TerminalExitStatus {
 pub struct AcpSessionHandle {
     cx: ConnectionTo<Agent>,
     acp_session_id: SessionId,
+    close_session_supported: bool,
     state: Arc<ClientState>,
     shutdown_tx: Mutex<Option<oneshot::Sender<()>>>,
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl AcpSessionHandle {
-    /// Opens the ACP connection over `writer` (agent stdin) / `reader` (agent stdout), runs
-    /// `initialize` (advertising `fs` + `terminal`), then `session/load` when resuming and
-    /// supported, otherwise `session/new` with `cwd = working_dir` and the MCP servers.
-    ///
-    /// # Errors
-    /// [`RuntimeError::AcpAuthRequired`] if the agent needs a login,
-    /// [`RuntimeError::Acp`] for other agent errors, [`RuntimeError::ConnectionClosed`] if the
-    /// agent exits, or [`RuntimeError::InvalidSpec`] for a protocol-version mismatch.
+    /// Spawns the underlying `agent-client-protocol` client task and returns an uninitialized
+    /// handle before `initialize` / `session/new`.
     #[expect(
         clippy::too_many_lines,
         reason = "one handler registration per ACP client method keeps the method table in one place"
     )]
-    pub async fn connect<W, R>(
+    async fn start_connection<W, R>(
         writer: W,
         reader: R,
-        config: AcpSessionConfig,
-    ) -> Result<(Self, AcpInitInfo, mpsc::UnboundedReceiver<AcpClientEvent>), RuntimeError>
+        config: &AcpSessionConfig,
+    ) -> Result<(Self, mpsc::UnboundedReceiver<AcpClientEvent>), RuntimeError>
     where
         W: AsyncWrite + Send + Unpin + 'static,
         R: AsyncRead + Send + Unpin + 'static,
@@ -616,6 +792,7 @@ impl AcpSessionHandle {
             session_id: config.session_id.clone(),
             working_dir: config.working_dir.clone(),
             agent_root: config.agent_root.clone(),
+            probe_only: config.probe_only,
             events: events_tx.clone(),
             next_index: AtomicU64::new(config.first_index),
             cancel_gen: watch::Sender::new(0),
@@ -726,16 +903,49 @@ impl AcpSessionHandle {
             });
         };
 
-        let mut handle = Self {
-            cx,
-            acp_session_id: SessionId::new(""),
-            state,
-            shutdown_tx: Mutex::new(Some(shutdown_tx)),
-            task: Mutex::new(Some(task)),
+        Ok((
+            Self {
+                cx,
+                acp_session_id: SessionId::new(""),
+                close_session_supported: false,
+                state,
+                shutdown_tx: Mutex::new(Some(shutdown_tx)),
+                task: Mutex::new(Some(task)),
+            },
+            events_rx,
+        ))
+    }
+
+    /// Opens the ACP connection over `writer` (agent stdin) / `reader` (agent stdout), runs
+    /// `initialize` (advertising `fs` + `terminal`, or all `false` when `config.probe_only`),
+    /// then `session/load` when resuming and supported (never in probe-only mode), otherwise
+    /// `session/new` with `cwd = working_dir` and the MCP servers (empty in probe-only mode).
+    ///
+    /// # Errors
+    /// [`RuntimeError::AcpAuthRequired`] if the agent needs a login,
+    /// [`RuntimeError::Acp`] for other agent errors, [`RuntimeError::ConnectionClosed`] if the
+    /// agent exits, or [`RuntimeError::InvalidSpec`] for a protocol-version mismatch.
+    pub async fn connect<W, R>(
+        writer: W,
+        reader: R,
+        config: AcpSessionConfig,
+    ) -> Result<(Self, AcpInitInfo, mpsc::UnboundedReceiver<AcpClientEvent>), RuntimeError>
+    where
+        W: AsyncWrite + Send + Unpin + 'static,
+        R: AsyncRead + Send + Unpin + 'static,
+    {
+        let (mut handle, events_rx) = Self::start_connection(writer, reader, &config).await?;
+        let init = match handle.handshake_initialize(&config).await {
+            Ok(init) => init,
+            Err(err) => {
+                handle.shutdown().await;
+                return Err(err);
+            }
         };
-        match handle.handshake(&config).await {
+        match handle.handshake_session(&config, init).await {
             Ok((acp_session_id, info)) => {
                 handle.acp_session_id = acp_session_id;
+                handle.close_session_supported = info.close_session_supported;
                 Ok((handle, info, events_rx))
             }
             Err(err) => {
@@ -745,21 +955,124 @@ impl AcpSessionHandle {
         }
     }
 
-    async fn handshake(
+    /// Runs a non-prompting ACP capability probe over `writer` / `reader`
+    /// (docs/architecture/agent-capability-discovery.md §3.2, §7.3).
+    ///
+    /// Advertises `fs.readTextFile = false`, `fs.writeTextFile = false`, `terminal = false`,
+    /// runs `initialize` -> `session/new` with `mcp_servers = []`, captures `configOptions`
+    /// and `authMethods` / `AUTH_REQUIRED` errors, sends `session/close` **only if** the agent
+    /// advertised `sessionCapabilities.close`, and shuts down cleanly without ever sending
+    /// `session/prompt`.
+    ///
+    /// # Errors
+    /// [`RuntimeError::Acp`] for non-auth agent errors, [`RuntimeError::ConnectionClosed`] if
+    /// the agent exits unexpectedly, or [`RuntimeError::InvalidSpec`] for a protocol mismatch.
+    /// Structured ACP `AUTH_REQUIRED` (`-32000`) responses are returned in
+    /// [`AcpProbeResult::auth_required`] alongside `authMethods` from `initialize`.
+    pub async fn probe<W, R>(
+        writer: W,
+        reader: R,
+        working_dir: impl Into<PathBuf>,
+    ) -> Result<AcpProbeResult, RuntimeError>
+    where
+        W: AsyncWrite + Send + Unpin + 'static,
+        R: AsyncRead + Send + Unpin + 'static,
+    {
+        let config = AcpSessionConfig::probe_only("probe", working_dir);
+        let (mut handle, _events_rx) = Self::start_connection(writer, reader, &config).await?;
+
+        let init = match handle.handshake_initialize(&config).await {
+            Ok(init) => init,
+            Err(RuntimeError::AcpAuthRequired(msg)) => {
+                handle.shutdown().await;
+                return Ok(AcpProbeResult {
+                    init_info: None,
+                    auth_methods: Vec::new(),
+                    auth_methods_json: "[]".to_owned(),
+                    auth_required: true,
+                    auth_error: Some(msg),
+                    session_closed: false,
+                });
+            }
+            Err(err) => {
+                handle.shutdown().await;
+                return Err(err);
+            }
+        };
+
+        let auth_methods = init.auth_methods.clone();
+        let auth_methods_json = serde_json::to_string(&auth_methods)
+            .map_err(|e| RuntimeError::InvalidSpec(format!("auth methods: {e}")))?;
+
+        let (acp_session_id, info) = match handle.handshake_session(&config, init).await {
+            Ok(pair) => pair,
+            Err(RuntimeError::AcpAuthRequired(msg)) => {
+                handle.shutdown().await;
+                return Ok(AcpProbeResult {
+                    init_info: None,
+                    auth_methods,
+                    auth_methods_json,
+                    auth_required: true,
+                    auth_error: Some(msg),
+                    session_closed: false,
+                });
+            }
+            Err(err) => {
+                handle.shutdown().await;
+                return Err(err);
+            }
+        };
+
+        handle.acp_session_id = acp_session_id;
+        handle.close_session_supported = info.close_session_supported;
+
+        let mut session_closed = false;
+        if info.close_session_supported {
+            match tokio::time::timeout(PROBE_CLOSE_TIMEOUT, handle.close_session()).await {
+                Ok(Ok(())) => session_closed = true,
+                Ok(Err(err)) => {
+                    tracing::debug!(error = %err, "ACP probe session/close failed");
+                }
+                Err(_) => {
+                    tracing::debug!("ACP probe session/close timed out");
+                }
+            }
+        }
+
+        handle.shutdown().await;
+
+        Ok(AcpProbeResult {
+            init_info: Some(info),
+            auth_methods,
+            auth_methods_json,
+            auth_required: false,
+            auth_error: None,
+            session_closed,
+        })
+    }
+
+    async fn handshake_initialize(
         &self,
         config: &AcpSessionConfig,
-    ) -> Result<(SessionId, AcpInitInfo), RuntimeError> {
+    ) -> Result<InitializeResponse, RuntimeError> {
+        let client_capabilities = if config.probe_only {
+            ClientCapabilities::new()
+                .fs(FileSystemCapabilities::new()
+                    .read_text_file(false)
+                    .write_text_file(false))
+                .terminal(false)
+        } else {
+            ClientCapabilities::new()
+                .fs(FileSystemCapabilities::new()
+                    .read_text_file(true)
+                    .write_text_file(true))
+                .terminal(true)
+        };
         let init = self
             .cx
             .send_request(
                 InitializeRequest::new(ProtocolVersion::V1)
-                    .client_capabilities(
-                        ClientCapabilities::new()
-                            .fs(FileSystemCapabilities::new()
-                                .read_text_file(true)
-                                .write_text_file(true))
-                            .terminal(true),
-                    )
+                    .client_capabilities(client_capabilities)
                     .client_info(Implementation::new(
                         config.client_name.clone(),
                         config.client_version.clone(),
@@ -773,17 +1086,30 @@ impl AcpSessionHandle {
                 init.protocol_version
             )));
         }
+        Ok(init)
+    }
+
+    async fn handshake_session(
+        &self,
+        config: &AcpSessionConfig,
+        init: InitializeResponse,
+    ) -> Result<(SessionId, AcpInitInfo), RuntimeError> {
         let load_session_supported = init.agent_capabilities.load_session;
+        let close_session_supported = init.agent_capabilities.session_capabilities.close.is_some();
         let cwd = config.agent_root.as_ref().unwrap_or(&config.working_dir);
+        let mcp_servers = if config.probe_only {
+            Vec::new()
+        } else {
+            config.mcp_servers.clone()
+        };
 
         let (acp_session_id, modes, config_options, resumed) = match &config.resume_acp_session_id {
-            Some(id) if load_session_supported => {
+            Some(id) if !config.probe_only && load_session_supported => {
                 let id = SessionId::new(id.as_str());
                 let resp = self
                     .cx
                     .send_request(
-                        LoadSessionRequest::new(id.clone(), cwd.clone())
-                            .mcp_servers(config.mcp_servers.clone()),
+                        LoadSessionRequest::new(id.clone(), cwd.clone()).mcp_servers(mcp_servers),
                     )
                     .block_task()
                     .await?;
@@ -792,9 +1118,7 @@ impl AcpSessionHandle {
             _ => {
                 let resp = self
                     .cx
-                    .send_request(
-                        NewSessionRequest::new(cwd.clone()).mcp_servers(config.mcp_servers.clone()),
-                    )
+                    .send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(mcp_servers))
                     .block_task()
                     .await?;
                 (resp.session_id, resp.modes, resp.config_options, false)
@@ -807,13 +1131,17 @@ impl AcpSessionHandle {
             .transpose()
             .map_err(|e| RuntimeError::InvalidSpec(format!("config_options: {e}")))?;
 
+        let auth_methods_json = serde_json::to_string(&init.auth_methods)
+            .map_err(|e| RuntimeError::InvalidSpec(format!("auth methods: {e}")))?;
+
         let info = AcpInitInfo {
             protocol_version: ACP_PROTOCOL_VERSION,
             agent_name: init.agent_info.as_ref().map(|i| i.name.clone()),
             agent_version: init.agent_info.as_ref().map(|i| i.version.clone()),
             load_session_supported,
-            auth_methods_json: serde_json::to_string(&init.auth_methods)
-                .map_err(|e| RuntimeError::InvalidSpec(format!("auth methods: {e}")))?,
+            close_session_supported,
+            auth_methods: init.auth_methods,
+            auth_methods_json,
             acp_session_id: acp_session_id.0.to_string(),
             resumed,
             modes_json: modes
@@ -834,6 +1162,41 @@ impl AcpSessionHandle {
         &self.acp_session_id.0
     }
 
+    /// Whether the agent advertised `sessionCapabilities.close` during `initialize`.
+    #[must_use]
+    pub const fn close_session_supported(&self) -> bool {
+        self.close_session_supported
+    }
+
+    /// Sends `session/close` for this session.
+    ///
+    /// Callers should only invoke this when [`Self::close_session_supported`] is `true`
+    /// (or use [`Self::close_if_supported`]).
+    ///
+    /// # Errors
+    /// Agent errors or [`RuntimeError::ConnectionClosed`].
+    pub async fn close_session(&self) -> Result<(), RuntimeError> {
+        self.cx
+            .send_request(CloseSessionRequest::new(self.acp_session_id.clone()))
+            .block_task()
+            .await
+            .map(|_| ())
+            .map_err(RuntimeError::from)
+    }
+
+    /// Sends `session/close` only if the agent advertised `sessionCapabilities.close`.
+    /// Returns `Ok(true)` if `session/close` was sent and succeeded, `Ok(false)` if unsupported.
+    ///
+    /// # Errors
+    /// Agent errors or [`RuntimeError::ConnectionClosed`] when `session/close` is supported
+    /// and fails.
+    pub async fn close_if_supported(&self) -> Result<bool, RuntimeError> {
+        if !self.close_session_supported {
+            return Ok(false);
+        }
+        self.close_session().await.map(|()| true)
+    }
+
     /// Sends `session/prompt` and waits for the turn to end. Agent-side JSON-RPC errors end
     /// the turn with [`PromptStopReason::PROMPT_STOP_REASON_ERROR`].
     ///
@@ -842,13 +1205,18 @@ impl AcpSessionHandle {
     /// `working_dir`).
     ///
     /// # Errors
-    /// [`RuntimeError::InvalidSpec`] for malformed `content_json` or an empty prompt,
-    /// [`RuntimeError::PathEscape`] for resource paths outside the worktree,
-    /// [`RuntimeError::ConnectionClosed`] if the agent is gone.
+    /// [`RuntimeError::InvalidSpec`] for malformed `content_json`, an empty prompt, or when
+    /// called on a probe-only handle; [`RuntimeError::PathEscape`] for resource paths outside
+    /// the worktree; [`RuntimeError::ConnectionClosed`] if the agent is gone.
     pub async fn prompt(
         &self,
         request: &SendPromptRequest,
     ) -> Result<PromptTurnEnded, RuntimeError> {
+        if self.state.probe_only {
+            return Err(RuntimeError::InvalidSpec(
+                "session/prompt is disabled in ACP probe-only mode".to_owned(),
+            ));
+        }
         let blocks = self.prompt_blocks(request).await?;
         let response = self
             .cx
@@ -1127,5 +1495,33 @@ mod tests {
         assert_eq!(model_choices.len(), 2);
         assert_eq!(model_choices[0].id, "opus");
         assert_eq!(model_choices[0].description, "Most capable");
+
+        let outcome = config_options_to_probe_outcome(
+            &options,
+            CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE,
+        )
+        .unwrap();
+        assert_eq!(
+            outcome.source,
+            CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE
+        );
+        assert_eq!(outcome.default_model_id, "opus");
+        assert_eq!(outcome.active_model_id.as_deref(), Some("opus"));
+        assert_eq!(outcome.default_reasoning_effort, "high");
+        assert!(outcome.supports_live_model_switch);
+        assert!(!outcome.auth_required);
+        assert_eq!(outcome.efforts.len(), 2);
+        assert_eq!(outcome.models.len(), 2);
+        assert_eq!(outcome.models[0].id, "opus");
+        assert_eq!(outcome.models[0].default_effort, "high");
+        assert_eq!(outcome.models[0].supported_efforts.len(), 2);
+        assert_eq!(outcome.models[1].id, "sonnet");
+        assert_eq!(outcome.models[1].default_effort, "");
+        assert_eq!(outcome.models[1].supported_efforts, Vec::new());
+
+        assert!(
+            config_options_to_probe_outcome(&[], CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE)
+                .is_none()
+        );
     }
 }

@@ -12,22 +12,25 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{
-    AgentCapabilities, ContentBlock, ContentChunk, CreateTerminalRequest, Implementation,
-    InitializeRequest, InitializeResponse, NewSessionRequest, NewSessionResponse, PermissionOption,
+    AgentCapabilities, AuthMethod, AuthMethodAgent, CloseSessionRequest, CloseSessionResponse,
+    ContentBlock, ContentChunk, CreateTerminalRequest, Implementation, InitializeRequest,
+    InitializeResponse, NewSessionRequest, NewSessionResponse, PermissionOption,
     PermissionOptionKind, PromptRequest, PromptResponse, ReadTextFileRequest,
-    RequestPermissionOutcome, RequestPermissionRequest, SessionMode, SessionModeState,
-    SessionNotification, SessionUpdate, SetSessionModeRequest, SetSessionModeResponse, StopReason,
-    TerminalOutputRequest, TextContent, ToolCallUpdate, ToolCallUpdateFields,
-    WaitForTerminalExitRequest, WriteTextFileRequest,
+    RequestPermissionOutcome, RequestPermissionRequest, SessionCapabilities,
+    SessionCloseCapabilities, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigSelectOption, SessionMode, SessionModeState, SessionNotification, SessionUpdate,
+    SetSessionModeRequest, SetSessionModeResponse, StopReason, TerminalOutputRequest, TextContent,
+    ToolCallUpdate, ToolCallUpdateFields, WaitForTerminalExitRequest, WriteTextFileRequest,
 };
-use agent_client_protocol::{Agent, ByteStreams};
+use agent_client_protocol::{Agent, ByteStreams, ErrorCode};
 use tokio::io::{DuplexStream, ReadHalf, WriteHalf};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
-use soramux_core::proto::{PromptStopReason, SendPromptRequest};
+use soramux_core::proto::{CapabilitySource, PromptStopReason, SendPromptRequest};
 use soramux_runtime::acp::{
     AcpClientEvent, AcpPermissionDecision, AcpPermissionPrompt, AcpSessionConfig, AcpSessionHandle,
+    config_options_to_probe_outcome,
 };
 
 const ACP_SESSION: &str = "acp-sess-1";
@@ -430,4 +433,315 @@ async fn prompt_permission_fs_and_terminal_roundtrip() {
         }
     }
     tokio::time::timeout(TIMEOUT, agent).await.unwrap().unwrap();
+}
+
+#[derive(Debug, Default)]
+struct ProbeAgentLog {
+    fs_read: Option<bool>,
+    fs_write: Option<bool>,
+    terminal: Option<bool>,
+    cwd: Option<PathBuf>,
+    mcp_servers_len: Option<usize>,
+    init_calls: u32,
+    new_session_calls: u32,
+    close_session_calls: u32,
+    prompt_calls: u32,
+}
+
+async fn run_probe_mock_agent(
+    reader: ReadHalf<DuplexStream>,
+    writer: WriteHalf<DuplexStream>,
+    advertise_close: bool,
+    require_auth: bool,
+    log: Arc<Mutex<ProbeAgentLog>>,
+) {
+    let (l1, l2, l3, l4) = (
+        Arc::clone(&log),
+        Arc::clone(&log),
+        Arc::clone(&log),
+        Arc::clone(&log),
+    );
+    let _ = Agent
+        .v1()
+        .name("mock-probe-agent")
+        .on_receive_request(
+            async move |req: InitializeRequest, responder, _cx| {
+                {
+                    let mut g = l1.lock().unwrap();
+                    g.init_calls += 1;
+                    g.fs_read = Some(req.client_capabilities.fs.read_text_file);
+                    g.fs_write = Some(req.client_capabilities.fs.write_text_file);
+                    g.terminal = Some(req.client_capabilities.terminal);
+                }
+                let mut session_caps = SessionCapabilities::new();
+                if advertise_close {
+                    session_caps = session_caps.close(SessionCloseCapabilities::new());
+                }
+                let caps = AgentCapabilities::new().session_capabilities(session_caps);
+                let mut resp = InitializeResponse::new(req.protocol_version)
+                    .agent_capabilities(caps)
+                    .agent_info(Implementation::new("mock-probe-agent", "0.9.0"));
+                if require_auth {
+                    resp = resp.auth_methods(vec![AuthMethod::Agent(AuthMethodAgent::new(
+                        "oauth",
+                        "Sign in with OAuth",
+                    ))]);
+                }
+                responder.respond(resp)
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |req: NewSessionRequest, responder, _cx| {
+                {
+                    let mut g = l2.lock().unwrap();
+                    g.new_session_calls += 1;
+                    g.cwd = Some(req.cwd.clone());
+                    g.mcp_servers_len = Some(req.mcp_servers.len());
+                }
+                if require_auth {
+                    return responder.respond_with_error(agent_client_protocol::Error::new(
+                        ErrorCode::AUTH_REQUIRED,
+                        "login required before creating a session",
+                    ));
+                }
+                let config_options = vec![
+                    SessionConfigOption::select(
+                        "model",
+                        "Model",
+                        "claude-sonnet-4",
+                        vec![
+                            SessionConfigSelectOption::new("claude-sonnet-4", "Claude Sonnet 4")
+                                .description("Balanced coding model"),
+                            SessionConfigSelectOption::new("claude-opus-4", "Claude Opus 4")
+                                .description("Deep reasoning model"),
+                        ],
+                    )
+                    .category(SessionConfigOptionCategory::Model),
+                    SessionConfigOption::select(
+                        "thought_level",
+                        "Effort",
+                        "medium",
+                        vec![
+                            SessionConfigSelectOption::new("low", "Low"),
+                            SessionConfigSelectOption::new("medium", "Medium"),
+                            SessionConfigSelectOption::new("high", "High"),
+                        ],
+                    )
+                    .category(SessionConfigOptionCategory::ThoughtLevel),
+                ];
+                responder
+                    .respond(NewSessionResponse::new(ACP_SESSION).config_options(config_options))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |_req: CloseSessionRequest, responder, _cx| {
+                l3.lock().unwrap().close_session_calls += 1;
+                responder.respond(CloseSessionResponse::new())
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |_req: PromptRequest, responder, _cx| {
+                l4.lock().unwrap().prompt_calls += 1;
+                responder.respond(PromptResponse::new(StopReason::EndTurn))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .connect_to(ByteStreams::new(writer.compat_write(), reader.compat()))
+        .await;
+}
+
+#[tokio::test]
+async fn probe_only_mode_advertises_disabled_capabilities_closes_when_supported_and_never_prompts()
+{
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = tmp.path().canonicalize().unwrap();
+
+    let (client_io, agent_io) = tokio::io::duplex(64 * 1024);
+    let (agent_r, agent_w) = tokio::io::split(agent_io);
+    let log = Arc::new(Mutex::new(ProbeAgentLog::default()));
+    let agent = tokio::spawn(run_probe_mock_agent(
+        agent_r,
+        agent_w,
+        true,
+        false,
+        Arc::clone(&log),
+    ));
+
+    let (client_r, client_w) = tokio::io::split(client_io);
+    let report = tokio::time::timeout(
+        TIMEOUT,
+        AcpSessionHandle::probe(client_w, client_r, &scratch),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert!(!report.auth_required);
+    assert!(report.session_closed);
+    let info = report.init_info.as_ref().expect("init info present");
+    assert!(info.close_session_supported);
+
+    let outcome = config_options_to_probe_outcome(
+        &info.config_options,
+        CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE,
+    )
+    .expect("config options map to outcome");
+    assert_eq!(
+        outcome.source,
+        CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE
+    );
+    assert_eq!(outcome.default_model_id, "claude-sonnet-4");
+    assert_eq!(outcome.default_reasoning_effort, "medium");
+    assert!(outcome.supports_live_model_switch);
+    assert_eq!(outcome.models.len(), 2);
+    assert_eq!(outcome.models[0].supported_efforts.len(), 3);
+    assert_eq!(outcome.models[0].default_effort, "medium");
+    assert_eq!(outcome.models[1].supported_efforts, Vec::new());
+
+    tokio::time::timeout(TIMEOUT, agent).await.unwrap().unwrap();
+    let observed = log.lock().unwrap();
+    assert_eq!(observed.init_calls, 1);
+    assert_eq!(observed.new_session_calls, 1);
+    assert_eq!(observed.close_session_calls, 1);
+    assert_eq!(observed.prompt_calls, 0);
+    assert_eq!(observed.fs_read, Some(false));
+    assert_eq!(observed.fs_write, Some(false));
+    assert_eq!(observed.terminal, Some(false));
+    assert_eq!(observed.mcp_servers_len, Some(0));
+    assert_eq!(observed.cwd.as_deref(), Some(scratch.as_path()));
+}
+
+#[tokio::test]
+async fn probe_only_mode_skips_session_close_when_unsupported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = tmp.path().canonicalize().unwrap();
+
+    let (client_io, agent_io) = tokio::io::duplex(64 * 1024);
+    let (agent_r, agent_w) = tokio::io::split(agent_io);
+    let log = Arc::new(Mutex::new(ProbeAgentLog::default()));
+    let agent = tokio::spawn(run_probe_mock_agent(
+        agent_r,
+        agent_w,
+        false,
+        false,
+        Arc::clone(&log),
+    ));
+
+    let (client_r, client_w) = tokio::io::split(client_io);
+    let report = tokio::time::timeout(
+        TIMEOUT,
+        AcpSessionHandle::probe(client_w, client_r, &scratch),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert!(!report.auth_required);
+    assert!(!report.session_closed);
+    assert!(
+        !report
+            .init_info
+            .as_ref()
+            .expect("init info")
+            .close_session_supported
+    );
+
+    tokio::time::timeout(TIMEOUT, agent).await.unwrap().unwrap();
+    let observed = log.lock().unwrap();
+    assert_eq!(observed.init_calls, 1);
+    assert_eq!(observed.new_session_calls, 1);
+    assert_eq!(observed.close_session_calls, 0);
+    assert_eq!(observed.prompt_calls, 0);
+}
+
+#[tokio::test]
+async fn probe_only_mode_captures_auth_required_and_auth_methods() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = tmp.path().canonicalize().unwrap();
+
+    let (client_io, agent_io) = tokio::io::duplex(64 * 1024);
+    let (agent_r, agent_w) = tokio::io::split(agent_io);
+    let log = Arc::new(Mutex::new(ProbeAgentLog::default()));
+    let agent = tokio::spawn(run_probe_mock_agent(
+        agent_r,
+        agent_w,
+        true,
+        true,
+        Arc::clone(&log),
+    ));
+
+    let (client_r, client_w) = tokio::io::split(client_io);
+    let report = tokio::time::timeout(
+        TIMEOUT,
+        AcpSessionHandle::probe(client_w, client_r, &scratch),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert!(report.auth_required);
+    assert!(report.init_info.is_none());
+    assert!(!report.session_closed);
+    assert_eq!(report.auth_method_names(), ["Sign in with OAuth"]);
+    assert!(
+        report
+            .auth_error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("login required")
+    );
+
+    tokio::time::timeout(TIMEOUT, agent).await.unwrap().unwrap();
+    let observed = log.lock().unwrap();
+    assert_eq!(observed.init_calls, 1);
+    assert_eq!(observed.new_session_calls, 1);
+    assert_eq!(observed.close_session_calls, 0);
+    assert_eq!(observed.prompt_calls, 0);
+}
+
+#[tokio::test]
+async fn probe_only_connect_refuses_session_prompt() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = tmp.path().canonicalize().unwrap();
+
+    let (client_io, agent_io) = tokio::io::duplex(64 * 1024);
+    let (agent_r, agent_w) = tokio::io::split(agent_io);
+    let log = Arc::new(Mutex::new(ProbeAgentLog::default()));
+    let agent = tokio::spawn(run_probe_mock_agent(
+        agent_r,
+        agent_w,
+        false,
+        false,
+        Arc::clone(&log),
+    ));
+
+    let (client_r, client_w) = tokio::io::split(client_io);
+    let (handle, _info, _events) = tokio::time::timeout(
+        TIMEOUT,
+        AcpSessionHandle::connect(
+            client_w,
+            client_r,
+            AcpSessionConfig::probe_only("probe-direct", &scratch),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert!(
+        handle
+            .prompt(&SendPromptRequest {
+                text: "must be rejected".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .is_err()
+    );
+    assert!(!handle.close_if_supported().await.unwrap());
+    handle.shutdown().await;
+    tokio::time::timeout(TIMEOUT, agent).await.unwrap().unwrap();
+    assert_eq!(log.lock().unwrap().prompt_calls, 0);
 }
