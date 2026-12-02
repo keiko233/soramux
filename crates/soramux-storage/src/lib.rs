@@ -1,6 +1,6 @@
 //! Hybrid persistence (docs/architecture/storage-hybrid.md):
 //! SQLite via `sqlx` (WAL) for relational state and usage analytics, `redb` for the
-//! hot `events` ring, `pty_scrollback` and `quota_cache`.
+//! hot `events` ring, `pty_scrollback`, `quota_cache`, and `capabilities_cache`.
 //!
 //! Ledger: depends only on `soramux-core` / `soramux-proto`.
 

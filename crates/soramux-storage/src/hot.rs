@@ -14,6 +14,11 @@ use redb::{
     Database, KeyRange, ReadableDatabase as _, ReadableTable as _, ReadableTableMetadata as _,
     TableDefinition,
 };
+use soramux_core::capability::{
+    CAPABILITY_ENVELOPE_SCHEMA_VERSION, CachedCapabilityEnvelopeV1, CapabilityCacheStore,
+    capability_cache_key, capability_cache_profile_prefix,
+};
+use soramux_core::proto::RuntimeKind;
 use soramux_core::storage::{
     EventLog, QuotaCacheEntry, QuotaCacheStore, ReplayBatch, ScrollbackStore,
 };
@@ -29,6 +34,9 @@ const SCROLLBACK_TABLE: TableDefinition<'static, &'static str, &'static [u8]> =
 /// Versioned quota cache envelope keyed by profile id.
 const QUOTA_TABLE: TableDefinition<'static, &'static str, &'static [u8]> =
     TableDefinition::new("quota_cache_v1");
+/// Versioned capability cache envelope keyed by `"{profile_id}:{runtime_kind}"`.
+const CAPABILITIES_TABLE: TableDefinition<'static, &'static str, &'static [u8]> =
+    TableDefinition::new("capabilities_cache_v1");
 
 /// Current quota cache envelope version.
 const QUOTA_ENVELOPE_VERSION: u8 = 1;
@@ -37,8 +45,9 @@ const QUOTA_HEADER_LEN_BYTES: usize = 4;
 
 /// redb-backed hot store (`hot.redb`).
 ///
-/// Holds the `events_v1` replay ring, per-session PTY scrollback snapshots and
-/// the quota probe cache. Cloning is cheap: all clones share one database.
+/// Holds the `events_v1` replay ring, per-session PTY scrollback snapshots,
+/// the quota probe cache, and the agent capability cache. Cloning is cheap: all
+/// clones share one database.
 #[derive(Clone)]
 pub struct HotStore {
     db: Arc<Database>,
@@ -86,6 +95,7 @@ impl HotStore {
             write.open_table(EVENTS_TABLE)?;
             write.open_table(SCROLLBACK_TABLE)?;
             write.open_table(QUOTA_TABLE)?;
+            write.open_table(CAPABILITIES_TABLE)?;
         }
         write.commit()?;
 
@@ -326,6 +336,95 @@ fn delete_quota_cache(db: &Database, profile_id: &str) -> Result<(), StorageErro
     Ok(())
 }
 
+fn encode_capability_envelope(entry: &CachedCapabilityEnvelopeV1) -> Result<Vec<u8>, StorageError> {
+    if entry.schema_version != CAPABILITY_ENVELOPE_SCHEMA_VERSION {
+        return Err(StorageError::InvalidData(format!(
+            "unsupported capability cache envelope schema_version {}",
+            entry.schema_version
+        )));
+    }
+    Ok(serde_json::to_vec(entry)?)
+}
+
+fn decode_capability_envelope(bytes: &[u8]) -> Result<CachedCapabilityEnvelopeV1, StorageError> {
+    let envelope: CachedCapabilityEnvelopeV1 = serde_json::from_slice(bytes)?;
+    if envelope.schema_version != CAPABILITY_ENVELOPE_SCHEMA_VERSION {
+        return Err(StorageError::InvalidData(format!(
+            "unsupported capability cache envelope schema_version {}",
+            envelope.schema_version
+        )));
+    }
+    Ok(envelope)
+}
+
+fn get_capability_cache(
+    db: &Database,
+    profile_id: &str,
+    runtime_kind: RuntimeKind,
+) -> Result<Option<CachedCapabilityEnvelopeV1>, StorageError> {
+    let key = capability_cache_key(profile_id, runtime_kind);
+    let read = db.begin_read()?;
+    let table = read.open_table(CAPABILITIES_TABLE)?;
+    table
+        .get(key.as_str())?
+        .map(|value| decode_capability_envelope(value.value()))
+        .transpose()
+}
+
+fn put_capability_cache(
+    db: &Database,
+    entry: &CachedCapabilityEnvelopeV1,
+) -> Result<(), StorageError> {
+    let key = entry.cache_key();
+    let encoded = encode_capability_envelope(entry)?;
+    let write = db.begin_write()?;
+    {
+        let mut table = write.open_table(CAPABILITIES_TABLE)?;
+        table.insert(key.as_str(), encoded.as_slice())?;
+    }
+    write.commit()?;
+    Ok(())
+}
+
+fn delete_capabilities_cache_for_profile(
+    db: &Database,
+    profile_id: &str,
+) -> Result<(), StorageError> {
+    let prefix = capability_cache_profile_prefix(profile_id);
+    let write = db.begin_write()?;
+    {
+        let mut table = write.open_table(CAPABILITIES_TABLE)?;
+        let keys_to_remove: Vec<String> = {
+            let mut matched = Vec::new();
+            for item in table.range(prefix.as_str()..)? {
+                let (key, _) = item?;
+                let key_str = key.value();
+                if !key_str.starts_with(&prefix) {
+                    break;
+                }
+                matched.push(key_str.to_owned());
+            }
+            matched
+        };
+        for key in keys_to_remove {
+            table.remove(key.as_str())?;
+        }
+    }
+    write.commit()?;
+    Ok(())
+}
+
+fn list_capability_cache(db: &Database) -> Result<Vec<CachedCapabilityEnvelopeV1>, StorageError> {
+    let read = db.begin_read()?;
+    let table = read.open_table(CAPABILITIES_TABLE)?;
+    let mut entries = Vec::new();
+    for item in table.iter()? {
+        let (_, value) = item?;
+        entries.push(decode_capability_envelope(value.value())?);
+    }
+    Ok(entries)
+}
+
 impl EventLog for HotStore {
     type Error = StorageError;
 
@@ -416,6 +515,47 @@ impl QuotaCacheStore for HotStore {
         let db = Arc::clone(&self.db);
         let profile_id = profile_id.to_owned();
         async move { run_blocking(move || delete_quota_cache(&db, &profile_id)).await }
+    }
+}
+
+impl CapabilityCacheStore for HotStore {
+    type Error = StorageError;
+
+    fn get_capability_cache(
+        &self,
+        profile_id: &str,
+        runtime_kind: RuntimeKind,
+    ) -> impl Future<Output = Result<Option<CachedCapabilityEnvelopeV1>, Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        let profile_id = profile_id.to_owned();
+        async move { run_blocking(move || get_capability_cache(&db, &profile_id, runtime_kind)).await }
+    }
+
+    fn put_capability_cache(
+        &self,
+        entry: &CachedCapabilityEnvelopeV1,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        let entry = entry.clone();
+        async move { run_blocking(move || put_capability_cache(&db, &entry)).await }
+    }
+
+    fn delete_capabilities_cache_for_profile(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        let profile_id = profile_id.to_owned();
+        async move {
+            run_blocking(move || delete_capabilities_cache_for_profile(&db, &profile_id)).await
+        }
+    }
+
+    fn list_capability_cache(
+        &self,
+    ) -> impl Future<Output = Result<Vec<CachedCapabilityEnvelopeV1>, Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        async move { run_blocking(move || list_capability_cache(&db)).await }
     }
 }
 
@@ -571,5 +711,118 @@ mod tests {
         store.put_quota_cache("profile", &entry).await.unwrap();
         store.delete_quota_cache("profile").await.unwrap();
         assert_eq!(store.get_quota_cache("profile").await.unwrap(), None);
+    }
+
+    fn sample_envelope(
+        provider: soramux_core::proto::AgentProvider,
+        profile_id: &str,
+        runtime_kind: RuntimeKind,
+        fetched_unix_ms: i64,
+    ) -> CachedCapabilityEnvelopeV1 {
+        let mut env = CachedCapabilityEnvelopeV1::new(provider, profile_id, runtime_kind);
+        env.generation = 1;
+        env.fetched_unix_ms = fetched_unix_ms;
+        env.recompute_catalog_hash();
+        env
+    }
+
+    #[tokio::test]
+    async fn capability_cache_round_trip_reopen_and_delete_for_profile() {
+        use soramux_core::proto::{AgentProvider, CapabilitySource, EffortOption, ModelOption};
+
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("hot.redb");
+
+        let mut primary_host = sample_envelope(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            "prof-1",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            1_700_000_000_000,
+        );
+        primary_host.models = vec![ModelOption {
+            id: "gpt-5.3-codex".to_owned(),
+            name: "GPT-5.3 Codex".to_owned(),
+            supported_efforts: vec![EffortOption {
+                id: "high".to_owned(),
+                name: "High".to_owned(),
+                ..Default::default()
+            }],
+            default_effort: "high".to_owned(),
+            ..Default::default()
+        }];
+        primary_host.default_model_id = "gpt-5.3-codex".to_owned();
+        primary_host.models_source = CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE;
+        primary_host.efforts_source = CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE;
+        primary_host.generation = 2;
+        primary_host.recompute_catalog_hash();
+
+        let primary_podman = sample_envelope(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            "prof-1",
+            RuntimeKind::RUNTIME_KIND_PODMAN,
+            1_700_000_000_100,
+        );
+        let sibling_host = sample_envelope(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            "prof-10",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            1_700_000_000_200,
+        );
+
+        {
+            let store = HotStore::open(&path).unwrap();
+            assert_eq!(
+                store
+                    .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST)
+                    .await
+                    .unwrap(),
+                None
+            );
+            store.put_capability_cache(&primary_host).await.unwrap();
+            store.put_capability_cache(&primary_podman).await.unwrap();
+            store.put_capability_cache(&sibling_host).await.unwrap();
+            assert_eq!(store.list_capability_cache().await.unwrap().len(), 3);
+        }
+
+        // Survives reopen, and deleting "prof-1" removes every runtime for "prof-1"
+        // without touching "prof-10".
+        let reopened = HotStore::open(&path).unwrap();
+        assert_eq!(
+            reopened
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST)
+                .await
+                .unwrap(),
+            Some(primary_host)
+        );
+        assert_eq!(
+            reopened
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_PODMAN)
+                .await
+                .unwrap(),
+            Some(primary_podman)
+        );
+
+        reopened
+            .delete_capabilities_cache_for_profile("prof-1")
+            .await
+            .unwrap();
+        assert_eq!(
+            reopened
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_HOST)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            reopened
+                .get_capability_cache("prof-1", RuntimeKind::RUNTIME_KIND_PODMAN)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            reopened.list_capability_cache().await.unwrap(),
+            vec![sibling_host]
+        );
     }
 }
