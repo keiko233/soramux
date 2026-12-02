@@ -716,74 +716,38 @@ pub fn default_spec(provider: AgentProvider) -> Option<&'static AgentLaunchSpec>
     DEFAULT_AGENTS.iter().find(|s| s.provider == provider)
 }
 
-impl AgentLaunchSpec {
-    /// Resolves the transport for a new session: `UNSPECIFIED` prefers ACP and
-    /// falls back to PTY; an explicit request must be satisfiable.
-    ///
-    /// # Errors
-    /// Returns [`CoreError::TransportUnavailable`] if the requested (or any) transport is missing.
-    pub fn resolve_transport(
-        &self,
-        requested: AgentTransport,
-    ) -> Result<AgentTransport, CoreError> {
-        let unavailable = |transport| CoreError::TransportUnavailable {
-            provider: self.display_name,
-            transport,
-        };
-        match requested {
-            AgentTransport::AGENT_TRANSPORT_ACP => self
-                .acp_command
-                .map(|_| AgentTransport::AGENT_TRANSPORT_ACP)
-                .ok_or_else(|| unavailable("ACP")),
-            AgentTransport::AGENT_TRANSPORT_PTY => self
-                .tui_command
-                .map(|_| AgentTransport::AGENT_TRANSPORT_PTY)
-                .ok_or_else(|| unavailable("PTY")),
-            AgentTransport::AGENT_TRANSPORT_TERMINAL => Err(CoreError::TerminalModeUnsupported),
-            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => {
-                match (self.acp_command, self.tui_command) {
-                    (Some(_), _) => Ok(AgentTransport::AGENT_TRANSPORT_ACP),
-                    (None, Some(_)) => Ok(AgentTransport::AGENT_TRANSPORT_PTY),
-                    (None, None) => Err(unavailable("ACP or PTY")),
-                }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn unspecified_prefers_acp() {
-        let spec = default_spec(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY).unwrap();
-        assert_eq!(
-            spec.resolve_transport(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED),
-            Ok(AgentTransport::AGENT_TRANSPORT_ACP)
-        );
-    }
-
-    #[test]
-    fn falls_back_to_pty_without_acp() {
-        let spec = default_spec(AgentProvider::AGENT_PROVIDER_CURSOR).unwrap();
-        assert_eq!(
-            spec.resolve_transport(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED),
-            Ok(AgentTransport::AGENT_TRANSPORT_PTY)
-        );
-        assert!(
-            spec.resolve_transport(AgentTransport::AGENT_TRANSPORT_ACP)
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn every_builtin_provider_is_launchable() {
+    fn every_builtin_provider_has_canonical_id_and_cli_spec() {
         for spec in DEFAULT_AGENTS {
             assert!(
-                spec.resolve_transport(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
-                    .is_ok(),
-                "{}",
+                builtin_provider_id(spec.provider).is_some(),
+                "{} missing canonical provider_id",
+                spec.display_name
+            );
+            assert!(
+                spec.tui_command.is_some_and(|cmd| !cmd.is_empty()),
+                "{} missing tui_command",
+                spec.display_name
+            );
+        }
+        // Cursor starts without an unverified native ACP command; all other built-ins declare one.
+        let cursor = default_spec(AgentProvider::AGENT_PROVIDER_CURSOR).unwrap();
+        assert_eq!(cursor.acp_command, None);
+        assert_eq!(cursor.tui_command, Some(&["cursor-agent"][..]));
+        for provider in [
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+            AgentProvider::AGENT_PROVIDER_OPENCODE,
+        ] {
+            let spec = default_spec(provider).unwrap();
+            assert!(
+                spec.acp_command.is_some_and(|cmd| !cmd.is_empty()),
+                "{} should declare a default acp_command",
                 spec.display_name
             );
         }
@@ -843,18 +807,6 @@ mod tests {
         assert!(!is_valid_option_value("opus\n--evil"));
         assert!(!is_valid_option_value("opus\r--evil"));
         assert!(!is_valid_option_value("opus\0"));
-    }
-
-    #[test]
-    fn resolve_transport_rejects_terminal_in_milestone_1() {
-        for spec in DEFAULT_AGENTS {
-            assert_eq!(
-                spec.resolve_transport(AgentTransport::AGENT_TRANSPORT_TERMINAL),
-                Err(CoreError::TerminalModeUnsupported),
-                "{}",
-                spec.display_name
-            );
-        }
     }
 
     #[test]

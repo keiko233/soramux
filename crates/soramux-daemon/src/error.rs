@@ -89,7 +89,6 @@ impl DaemonError {
 fn runtime_to_connect(err: &RuntimeError) -> ConnectError {
     let msg = err.to_string();
     match err {
-        RuntimeError::Core(CoreError::TerminalModeUnsupported) => ConnectError::unimplemented(msg),
         RuntimeError::Core(CoreError::TransportUnavailable { .. })
         | RuntimeError::Git { .. }
         | RuntimeError::Gh { .. }
@@ -159,7 +158,6 @@ impl From<DaemonError> for ConnectError {
             }
             DaemonError::Storage(StorageError::Core(e)) | DaemonError::Core(e) => match e {
                 CoreError::TransportUnavailable { .. } => Self::failed_precondition(e.to_string()),
-                CoreError::TerminalModeUnsupported => Self::unimplemented(e.to_string()),
                 CoreError::InvalidId { .. } | CoreError::InvalidSlug { .. } => {
                     Self::invalid_argument(e.to_string())
                 }
