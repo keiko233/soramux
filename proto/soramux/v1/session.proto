@@ -9,6 +9,7 @@ package soramux.v1;
 
 import "soramux/v1/account.proto";
 import "soramux/v1/acp.proto";
+import "soramux/v1/cluster.proto";
 import "soramux/v1/common.proto";
 import "soramux/v1/coordination.proto";
 
@@ -150,5 +151,6 @@ message DaemonEvent {
     TaskReport task_reported = 16;
     AcpUpdate acp_update = 17;
     PromptTurnEnded turn_ended = 18;
+    AgentCapability capability_updated = 19;
   }
 }

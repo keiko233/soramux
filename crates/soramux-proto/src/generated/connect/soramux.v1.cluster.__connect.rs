@@ -6,6 +6,16 @@ pub type OwnedClusterInfoResponseView = ::buffa::view::OwnedView<
 pub type OwnedListAgentCapabilitiesResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<'static>,
 >;
+///Shorthand for `OwnedView<GetProfileCapabilitiesRequestView<'static>>`.
+pub type OwnedGetProfileCapabilitiesRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetProfileCapabilitiesRequestView<'static>,
+>;
+///Shorthand for `OwnedView<RefreshAgentCapabilitiesRequestView<'static>>`.
+pub type OwnedRefreshAgentCapabilitiesRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RefreshAgentCapabilitiesRequestView<
+        'static,
+    >,
+>;
 ///Shorthand for `OwnedView<ListPeersResponseView<'static>>`.
 pub type OwnedListPeersResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::ListPeersResponseView<'static>,
@@ -214,6 +224,18 @@ pub const CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC: ::connectrpc::Spec = ::c
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetProfileCapabilities` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_GET_PROFILE_CAPABILITIES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/GetProfileCapabilities",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RefreshAgentCapabilities` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_REFRESH_AGENT_CAPABILITIES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/RefreshAgentCapabilities",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `ListPeers` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const CLUSTER_SERVICE_LIST_PEERS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.ClusterService/ListPeers",
@@ -322,6 +344,52 @@ pub trait ClusterService: Send + Sync + 'static {
         &'a self,
         ctx: ::connectrpc::RequestContext,
         request: ::connectrpc::ServiceRequest<'_, crate::proto::soramux::v1::Empty>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GetProfileCapabilities RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_profile_capabilities<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GetProfileCapabilitiesRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the RefreshAgentCapabilities RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn refresh_agent_capabilities<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::RefreshAgentCapabilitiesRequest,
+        >,
     ) -> impl ::std::future::Future<
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
@@ -503,6 +571,64 @@ impl<S: ClusterService> ClusterServiceExt for S {
             .with_spec(CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC)
             .route_view(
                 CLUSTER_SERVICE_SERVICE_NAME,
+                "GetProfileCapabilities",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GetProfileCapabilitiesRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GetProfileCapabilitiesRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_profile_capabilities(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_GET_PROFILE_CAPABILITIES_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "RefreshAgentCapabilities",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::RefreshAgentCapabilitiesRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::RefreshAgentCapabilitiesRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.refresh_agent_capabilities(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_REFRESH_AGENT_CAPABILITIES_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
                 "ListPeers",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -675,6 +801,18 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                         .with_spec(CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC),
                 )
             }
+            "GetProfileCapabilities" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_GET_PROFILE_CAPABILITIES_SPEC),
+                )
+            }
+            "RefreshAgentCapabilities" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_REFRESH_AGENT_CAPABILITIES_SPEC),
+                )
+            }
             "ListPeers" => {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -746,6 +884,50 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                         crate::proto::soramux::v1::Empty,
                     >::from_parts(&req, &body);
                     svc.list_agent_capabilities(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                        >(format)
+                })
+            }
+            "GetProfileCapabilities" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GetProfileCapabilitiesRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GetProfileCapabilitiesRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GetProfileCapabilitiesRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_profile_capabilities(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                        >(format)
+                })
+            }
+            "RefreshAgentCapabilities" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::RefreshAgentCapabilitiesRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::RefreshAgentCapabilitiesRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::RefreshAgentCapabilitiesRequest,
+                    >::from_parts(&req, &body);
+                    svc.refresh_agent_capabilities(ctx, req)
                         .await?
                         .encode::<
                             crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
@@ -1042,6 +1224,96 @@ where
                 &self.transport,
                 &self.config,
                 CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetProfileCapabilities RPC. Sends a request to /soramux.v1.ClusterService/GetProfileCapabilities.
+    pub async fn get_profile_capabilities(
+        &self,
+        request: crate::proto::soramux::v1::GetProfileCapabilitiesRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_profile_capabilities_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetProfileCapabilities RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_profile_capabilities_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GetProfileCapabilitiesRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_GET_PROFILE_CAPABILITIES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RefreshAgentCapabilities RPC. Sends a request to /soramux.v1.ClusterService/RefreshAgentCapabilities.
+    pub async fn refresh_agent_capabilities(
+        &self,
+        request: crate::proto::soramux::v1::RefreshAgentCapabilitiesRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.refresh_agent_capabilities_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RefreshAgentCapabilities RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn refresh_agent_capabilities_with_options(
+        &self,
+        request: crate::proto::soramux::v1::RefreshAgentCapabilitiesRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_REFRESH_AGENT_CAPABILITIES_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

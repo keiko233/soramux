@@ -70,6 +70,8 @@ pub mod __buffa {
         reg.register_json_any(super::__MODEL_OPTION_JSON_ANY);
         reg.register_json_any(super::__EFFORT_OPTION_JSON_ANY);
         reg.register_json_any(super::__AGENT_CAPABILITY_JSON_ANY);
+        reg.register_json_any(super::__GET_PROFILE_CAPABILITIES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__REFRESH_AGENT_CAPABILITIES_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_AGENT_CAPABILITIES_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__PEER_NODE_JSON_ANY);
         reg.register_json_any(super::__LIST_PEERS_RESPONSE_JSON_ANY);
@@ -227,6 +229,14 @@ pub use self::__buffa::view::EffortOptionOwnedView;
 pub use self::__buffa::view::AgentCapabilityView;
 #[doc(inline)]
 pub use self::__buffa::view::AgentCapabilityOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetProfileCapabilitiesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetProfileCapabilitiesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RefreshAgentCapabilitiesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RefreshAgentCapabilitiesRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::ListAgentCapabilitiesResponseView;
 #[doc(inline)]

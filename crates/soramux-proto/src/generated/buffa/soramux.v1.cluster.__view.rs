@@ -1011,6 +1011,17 @@ pub struct ModelOptionView<'a> {
     ///
     /// Field 3: `description`
     pub description: &'a str,
+    /// Per-model reasoning levels
+    ///
+    /// Field 4: `supported_efforts`
+    pub supported_efforts: ::buffa::RepeatedView<
+        'a,
+        super::super::__buffa::view::EffortOptionView<'a>,
+    >,
+    /// Default effort id for this model (empty = agent default)
+    ///
+    /// Field 5: `default_effort`
+    pub default_effort: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for ModelOptionView<'a> {
@@ -1064,6 +1075,33 @@ impl<'a> ::buffa::MessageView<'a> for ModelOptionView<'a> {
                 )?;
                 view.description = ::buffa::types::borrow_str(&mut cur)?;
             }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.default_effort = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                ctx.register_element_memory(
+                    ::core::mem::size_of::<
+                        super::super::__buffa::view::EffortOptionView,
+                    >(),
+                )?;
+                view.supported_efforts
+                    .push(
+                        <super::super::__buffa::view::EffortOptionView as ::buffa::MessageView>::decode_view_ctx(
+                            sub,
+                            __sub_ctx,
+                        )?,
+                    );
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -1089,6 +1127,12 @@ impl<'a> ::buffa::MessageView<'a> for ModelOptionView<'a> {
             id: self.id.to_string(),
             name: self.name.to_string(),
             description: self.description.to_string(),
+            supported_efforts: self
+                .supported_efforts
+                .iter()
+                .map(|v| v.to_owned_from_source(__buffa_src))
+                .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
+            default_effort: self.default_effort.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1096,7 +1140,7 @@ impl<'a> ::buffa::MessageView<'a> for ModelOptionView<'a> {
 }
 impl<'a> ::buffa::ViewEncode<'a> for ModelOptionView<'a> {
     #[allow(clippy::needless_borrow, clippy::let_and_return)]
-    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
         #[allow(unused_imports)]
         use ::buffa::Enumeration as _;
         let mut size = 0u64;
@@ -1109,13 +1153,26 @@ impl<'a> ::buffa::ViewEncode<'a> for ModelOptionView<'a> {
         if !self.description.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.description) as u64;
         }
+        for v in &self.supported_efforts {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if !self.default_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.default_effort) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
     #[allow(clippy::needless_borrow)]
     fn write_to(
         &self,
-        _cache: &mut ::buffa::SizeCache,
+        __cache: &mut ::buffa::SizeCache,
         buf: &mut impl ::buffa::EncodeSink,
     ) {
         #[allow(unused_imports)]
@@ -1128,6 +1185,17 @@ impl<'a> ::buffa::ViewEncode<'a> for ModelOptionView<'a> {
         }
         if !self.description.is_empty() {
             ::buffa::types::put_string_field(3u32, &self.description, buf);
+        }
+        for v in &self.supported_efforts {
+            ::buffa::types::put_len_delimited_header(
+                4u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        if !self.default_effort.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.default_effort, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1158,6 +1226,12 @@ impl<'__a> ::serde::Serialize for ModelOptionView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.description) {
             __map.serialize_entry("description", self.description)?;
+        }
+        if !self.supported_efforts.is_empty() {
+            __map.serialize_entry("supportedEfforts", &*self.supported_efforts)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.default_effort) {
+            __map.serialize_entry("defaultEffort", self.default_effort)?;
         }
         __map.end()
     }
@@ -1270,6 +1344,22 @@ impl ModelOptionOwnedView {
     #[must_use]
     pub fn description(&self) -> &'_ str {
         self.0.reborrow().description
+    }
+    /// Per-model reasoning levels
+    ///
+    /// Field 4: `supported_efforts`
+    #[must_use]
+    pub fn supported_efforts(
+        &self,
+    ) -> &::buffa::RepeatedView<'_, super::super::__buffa::view::EffortOptionView<'_>> {
+        &self.0.reborrow().supported_efforts
+    }
+    /// Default effort id for this model (empty = agent default)
+    ///
+    /// Field 5: `default_effort`
+    #[must_use]
+    pub fn default_effort(&self) -> &'_ str {
+        self.0.reborrow().default_effort
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<ModelOptionView<'static>>>
@@ -1641,10 +1731,34 @@ pub struct AgentCapabilityView<'a> {
     ///
     /// Field 11: `supports_live_model_switch`
     pub supports_live_model_switch: bool,
-    /// "acp_cached" (observed via ACP configOptions), "static", or "none"
+    /// Legacy string ("acp_live" | "acp_probe" | "cli_probe" | "local_cache" | "none"); superseded by source_kind
     ///
     /// Field 12: `source`
     pub source: &'a str,
+    /// Resolved profile UUID for which these capabilities were discovered
+    ///
+    /// Field 13: `profile_id`
+    pub profile_id: &'a str,
+    /// Unix ms when capabilities were last observed/probed (0 if never)
+    ///
+    /// Field 14: `fetched_unix_ms`
+    pub fetched_unix_ms: i64,
+    /// True when probing failed due to missing/expired authentication
+    ///
+    /// Field 15: `auth_required`
+    pub auth_required: bool,
+    /// Sanitized last probe error (truncated to \<= 512 bytes)
+    ///
+    /// Field 16: `error_message`
+    pub error_message: &'a str,
+    /// Typed provenance replacing field 12
+    ///
+    /// Field 17: `source_kind`
+    pub source_kind: ::buffa::EnumValue<super::super::CapabilitySource>,
+    /// True when a background probe is currently running for this profile
+    ///
+    /// Field 18: `in_flight`
+    pub in_flight: bool,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for AgentCapabilityView<'a> {
@@ -1749,6 +1863,50 @@ impl<'a> ::buffa::MessageView<'a> for AgentCapabilityView<'a> {
                 )?;
                 view.source = ::buffa::types::borrow_str(&mut cur)?;
             }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.profile_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            14u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.fetched_unix_ms = ::buffa::types::decode_int64(&mut cur)?;
+            }
+            15u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.auth_required = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            16u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.error_message = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            17u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.source_kind = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            18u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.in_flight = ::buffa::types::decode_bool(&mut cur)?;
+            }
             7u32 => {
                 ::buffa::encoding::check_wire_type(
                     tag,
@@ -1831,6 +1989,12 @@ impl<'a> ::buffa::MessageView<'a> for AgentCapabilityView<'a> {
             default_reasoning_effort: self.default_reasoning_effort.to_string(),
             supports_live_model_switch: self.supports_live_model_switch,
             source: self.source.to_string(),
+            profile_id: self.profile_id.to_string(),
+            fetched_unix_ms: self.fetched_unix_ms,
+            auth_required: self.auth_required,
+            error_message: self.error_message.to_string(),
+            source_kind: self.source_kind,
+            in_flight: self.in_flight,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1896,6 +2060,29 @@ impl<'a> ::buffa::ViewEncode<'a> for AgentCapabilityView<'a> {
         if !self.source.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.source) as u64;
         }
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        if self.fetched_unix_ms != 0i64 {
+            size
+                += 1u64 + ::buffa::types::int64_encoded_len(self.fetched_unix_ms) as u64;
+        }
+        if self.auth_required {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.error_message.is_empty() {
+            size
+                += 2u64 + ::buffa::types::string_encoded_len(&self.error_message) as u64;
+        }
+        {
+            let val = self.source_kind.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if self.in_flight {
+            size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1955,6 +2142,27 @@ impl<'a> ::buffa::ViewEncode<'a> for AgentCapabilityView<'a> {
         }
         if !self.source.is_empty() {
             ::buffa::types::put_string_field(12u32, &self.source, buf);
+        }
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(13u32, &self.profile_id, buf);
+        }
+        if self.fetched_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(14u32, self.fetched_unix_ms, buf);
+        }
+        if self.auth_required {
+            ::buffa::types::put_bool_field(15u32, self.auth_required, buf);
+        }
+        if !self.error_message.is_empty() {
+            ::buffa::types::put_string_field(16u32, &self.error_message, buf);
+        }
+        {
+            let val = self.source_kind.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(17u32, val, buf);
+            }
+        }
+        if self.in_flight {
+            ::buffa::types::put_bool_field(18u32, self.in_flight, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -2020,6 +2228,28 @@ impl<'__a> ::serde::Serialize for AgentCapabilityView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.source) {
             __map.serialize_entry("source", self.source)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.profile_id) {
+            __map.serialize_entry("profileId", self.profile_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_i64(&self.fetched_unix_ms) {
+            __map
+                .serialize_entry(
+                    "fetchedUnixMs",
+                    &::buffa::json_helpers::ProtoJson(&self.fetched_unix_ms),
+                )?;
+        }
+        if self.auth_required {
+            __map.serialize_entry("authRequired", &self.auth_required)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.error_message) {
+            __map.serialize_entry("errorMessage", self.error_message)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.source_kind) {
+            __map.serialize_entry("sourceKind", &self.source_kind)?;
+        }
+        if self.in_flight {
+            __map.serialize_entry("inFlight", &self.in_flight)?;
         }
         __map.end()
     }
@@ -2175,12 +2405,54 @@ impl AgentCapabilityOwnedView {
     pub fn supports_live_model_switch(&self) -> bool {
         self.0.reborrow().supports_live_model_switch
     }
-    /// "acp_cached" (observed via ACP configOptions), "static", or "none"
+    /// Legacy string ("acp_live" | "acp_probe" | "cli_probe" | "local_cache" | "none"); superseded by source_kind
     ///
     /// Field 12: `source`
     #[must_use]
     pub fn source(&self) -> &'_ str {
         self.0.reborrow().source
+    }
+    /// Resolved profile UUID for which these capabilities were discovered
+    ///
+    /// Field 13: `profile_id`
+    #[must_use]
+    pub fn profile_id(&self) -> &'_ str {
+        self.0.reborrow().profile_id
+    }
+    /// Unix ms when capabilities were last observed/probed (0 if never)
+    ///
+    /// Field 14: `fetched_unix_ms`
+    #[must_use]
+    pub fn fetched_unix_ms(&self) -> i64 {
+        self.0.reborrow().fetched_unix_ms
+    }
+    /// True when probing failed due to missing/expired authentication
+    ///
+    /// Field 15: `auth_required`
+    #[must_use]
+    pub fn auth_required(&self) -> bool {
+        self.0.reborrow().auth_required
+    }
+    /// Sanitized last probe error (truncated to \<= 512 bytes)
+    ///
+    /// Field 16: `error_message`
+    #[must_use]
+    pub fn error_message(&self) -> &'_ str {
+        self.0.reborrow().error_message
+    }
+    /// Typed provenance replacing field 12
+    ///
+    /// Field 17: `source_kind`
+    #[must_use]
+    pub fn source_kind(&self) -> ::buffa::EnumValue<super::super::CapabilitySource> {
+        self.0.reborrow().source_kind
+    }
+    /// True when a background probe is currently running for this profile
+    ///
+    /// Field 18: `in_flight`
+    #[must_use]
+    pub fn in_flight(&self) -> bool {
+        self.0.reborrow().in_flight
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<AgentCapabilityView<'static>>>
@@ -2206,6 +2478,636 @@ impl ::buffa::HasMessageView for super::super::AgentCapability {
     type ViewHandle = AgentCapabilityOwnedView;
 }
 impl ::serde::Serialize for AgentCapabilityOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct GetProfileCapabilitiesRequestView<'a> {
+    /// Optional; UNSPECIFIED = all providers
+    ///
+    /// Field 1: `provider`
+    pub provider: ::buffa::EnumValue<super::super::AgentProvider>,
+    /// Optional; empty = existing default profile (no auto-create)
+    ///
+    /// Field 2: `profile_id`
+    pub profile_id: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for GetProfileCapabilitiesRequestView<'a> {
+    type Owned = super::super::GetProfileCapabilitiesRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.provider = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.profile_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::GetProfileCapabilitiesRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::GetProfileCapabilitiesRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::GetProfileCapabilitiesRequest {
+            provider: self.provider,
+            profile_id: self.profile_id.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for GetProfileCapabilitiesRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        {
+            let val = self.provider.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        {
+            let val = self.provider.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(1u32, val, buf);
+            }
+        }
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.profile_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for GetProfileCapabilitiesRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.provider) {
+            __map.serialize_entry("provider", &self.provider)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.profile_id) {
+            __map.serialize_entry("profileId", self.profile_id)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for GetProfileCapabilitiesRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetProfileCapabilitiesRequest";
+    const FULL_NAME: &'static str = "soramux.v1.GetProfileCapabilitiesRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetProfileCapabilitiesRequest";
+}
+::buffa::impl_default_view_instance!(GetProfileCapabilitiesRequestView);
+::buffa::impl_view_reborrow!(GetProfileCapabilitiesRequestView);
+/** Self-contained, `'static` owned view of a `GetProfileCapabilitiesRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`GetProfileCapabilitiesRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`GetProfileCapabilitiesRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct GetProfileCapabilitiesRequestOwnedView(
+    ::buffa::OwnedView<GetProfileCapabilitiesRequestView<'static>>,
+);
+impl GetProfileCapabilitiesRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetProfileCapabilitiesRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetProfileCapabilitiesRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::GetProfileCapabilitiesRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetProfileCapabilitiesRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`GetProfileCapabilitiesRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &GetProfileCapabilitiesRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::GetProfileCapabilitiesRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Optional; UNSPECIFIED = all providers
+    ///
+    /// Field 1: `provider`
+    #[must_use]
+    pub fn provider(&self) -> ::buffa::EnumValue<super::super::AgentProvider> {
+        self.0.reborrow().provider
+    }
+    /// Optional; empty = existing default profile (no auto-create)
+    ///
+    /// Field 2: `profile_id`
+    #[must_use]
+    pub fn profile_id(&self) -> &'_ str {
+        self.0.reborrow().profile_id
+    }
+}
+impl ::core::convert::From<
+    ::buffa::OwnedView<GetProfileCapabilitiesRequestView<'static>>,
+> for GetProfileCapabilitiesRequestOwnedView {
+    fn from(
+        inner: ::buffa::OwnedView<GetProfileCapabilitiesRequestView<'static>>,
+    ) -> Self {
+        GetProfileCapabilitiesRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<GetProfileCapabilitiesRequestOwnedView>
+for ::buffa::OwnedView<GetProfileCapabilitiesRequestView<'static>> {
+    fn from(wrapper: GetProfileCapabilitiesRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<
+    ::buffa::OwnedView<GetProfileCapabilitiesRequestView<'static>>,
+> for GetProfileCapabilitiesRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<GetProfileCapabilitiesRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::GetProfileCapabilitiesRequest {
+    type View<'a> = GetProfileCapabilitiesRequestView<'a>;
+    type ViewHandle = GetProfileCapabilitiesRequestOwnedView;
+}
+impl ::serde::Serialize for GetProfileCapabilitiesRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct RefreshAgentCapabilitiesRequestView<'a> {
+    /// Optional; UNSPECIFIED = all installed providers
+    ///
+    /// Field 1: `provider`
+    pub provider: ::buffa::EnumValue<super::super::AgentProvider>,
+    /// Optional; empty = existing default profile (no auto-create)
+    ///
+    /// Field 2: `profile_id`
+    pub profile_id: &'a str,
+    /// Bypass soft TTL (subject to 15 s per-key floor)
+    ///
+    /// Field 3: `force`
+    pub force: bool,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for RefreshAgentCapabilitiesRequestView<'a> {
+    type Owned = super::super::RefreshAgentCapabilitiesRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.provider = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.profile_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.force = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::RefreshAgentCapabilitiesRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::RefreshAgentCapabilitiesRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::RefreshAgentCapabilitiesRequest {
+            provider: self.provider,
+            profile_id: self.profile_id.to_string(),
+            force: self.force,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for RefreshAgentCapabilitiesRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        {
+            let val = self.provider.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        if self.force {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        {
+            let val = self.provider.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(1u32, val, buf);
+            }
+        }
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.profile_id, buf);
+        }
+        if self.force {
+            ::buffa::types::put_bool_field(3u32, self.force, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for RefreshAgentCapabilitiesRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.provider) {
+            __map.serialize_entry("provider", &self.provider)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.profile_id) {
+            __map.serialize_entry("profileId", self.profile_id)?;
+        }
+        if self.force {
+            __map.serialize_entry("force", &self.force)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for RefreshAgentCapabilitiesRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "RefreshAgentCapabilitiesRequest";
+    const FULL_NAME: &'static str = "soramux.v1.RefreshAgentCapabilitiesRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.RefreshAgentCapabilitiesRequest";
+}
+::buffa::impl_default_view_instance!(RefreshAgentCapabilitiesRequestView);
+::buffa::impl_view_reborrow!(RefreshAgentCapabilitiesRequestView);
+/** Self-contained, `'static` owned view of a `RefreshAgentCapabilitiesRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`RefreshAgentCapabilitiesRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`RefreshAgentCapabilitiesRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct RefreshAgentCapabilitiesRequestOwnedView(
+    ::buffa::OwnedView<RefreshAgentCapabilitiesRequestView<'static>>,
+);
+impl RefreshAgentCapabilitiesRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            RefreshAgentCapabilitiesRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            RefreshAgentCapabilitiesRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::RefreshAgentCapabilitiesRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            RefreshAgentCapabilitiesRequestOwnedView(
+                ::buffa::OwnedView::from_owned(msg)?,
+            ),
+        )
+    }
+    /// Borrow the full [`RefreshAgentCapabilitiesRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &RefreshAgentCapabilitiesRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::RefreshAgentCapabilitiesRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Optional; UNSPECIFIED = all installed providers
+    ///
+    /// Field 1: `provider`
+    #[must_use]
+    pub fn provider(&self) -> ::buffa::EnumValue<super::super::AgentProvider> {
+        self.0.reborrow().provider
+    }
+    /// Optional; empty = existing default profile (no auto-create)
+    ///
+    /// Field 2: `profile_id`
+    #[must_use]
+    pub fn profile_id(&self) -> &'_ str {
+        self.0.reborrow().profile_id
+    }
+    /// Bypass soft TTL (subject to 15 s per-key floor)
+    ///
+    /// Field 3: `force`
+    #[must_use]
+    pub fn force(&self) -> bool {
+        self.0.reborrow().force
+    }
+}
+impl ::core::convert::From<
+    ::buffa::OwnedView<RefreshAgentCapabilitiesRequestView<'static>>,
+> for RefreshAgentCapabilitiesRequestOwnedView {
+    fn from(
+        inner: ::buffa::OwnedView<RefreshAgentCapabilitiesRequestView<'static>>,
+    ) -> Self {
+        RefreshAgentCapabilitiesRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<RefreshAgentCapabilitiesRequestOwnedView>
+for ::buffa::OwnedView<RefreshAgentCapabilitiesRequestView<'static>> {
+    fn from(wrapper: RefreshAgentCapabilitiesRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<
+    ::buffa::OwnedView<RefreshAgentCapabilitiesRequestView<'static>>,
+> for RefreshAgentCapabilitiesRequestOwnedView {
+    fn as_ref(
+        &self,
+    ) -> &::buffa::OwnedView<RefreshAgentCapabilitiesRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::RefreshAgentCapabilitiesRequest {
+    type View<'a> = RefreshAgentCapabilitiesRequestView<'a>;
+    type ViewHandle = RefreshAgentCapabilitiesRequestOwnedView;
+}
+impl ::serde::Serialize for RefreshAgentCapabilitiesRequestOwnedView {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __s: __S,

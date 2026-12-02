@@ -12,6 +12,8 @@ import "soramux/v1/common.proto";
 service ClusterService {
   rpc GetClusterInfo(Empty) returns (ClusterInfoResponse);
   rpc ListAgentCapabilities(Empty) returns (ListAgentCapabilitiesResponse);
+  rpc GetProfileCapabilities(GetProfileCapabilitiesRequest) returns (ListAgentCapabilitiesResponse);
+  rpc RefreshAgentCapabilities(RefreshAgentCapabilitiesRequest) returns (ListAgentCapabilitiesResponse);
   rpc ListPeers(Empty) returns (ListPeersResponse);
   rpc RegisterPeer(RegisterPeerRequest) returns (PeerNode);
   rpc RemovePeer(RemovePeerRequest) returns (Empty);
@@ -39,11 +41,23 @@ message DetectedAgent {
   string version = 5;
 }
 
+// Provenance of discovered model/effort capabilities, ordered by precedence rank.
+enum CapabilitySource {
+  CAPABILITY_SOURCE_UNSPECIFIED = 0;
+  CAPABILITY_SOURCE_NONE = 1;
+  CAPABILITY_SOURCE_LOCAL_CACHE = 2;
+  CAPABILITY_SOURCE_CLI_PROBE = 3;
+  CAPABILITY_SOURCE_ACP_PROBE = 4;
+  CAPABILITY_SOURCE_ACP_LIVE = 5;
+}
+
 // One selectable model for an agent provider.
 message ModelOption {
   string id = 1; // Passed to CreateSessionRequest.model_id / SetSessionModelRequest.model_id
   string name = 2; // Human-readable label
   string description = 3; // Optional short summary
+  repeated EffortOption supported_efforts = 4; // Per-model reasoning levels
+  string default_effort = 5; // Default effort id for this model (empty = agent default)
 }
 
 // One selectable reasoning/thought effort level for an agent provider.
@@ -66,7 +80,24 @@ message AgentCapability {
   repeated EffortOption efforts = 9;
   string default_reasoning_effort = 10;
   bool supports_live_model_switch = 11; // True when SetSessionModel is supported on live ACP sessions
-  string source = 12; // "acp_cached" (observed via ACP configOptions), "static", or "none"
+  string source = 12; // Legacy string ("acp_live" | "acp_probe" | "cli_probe" | "local_cache" | "none"); superseded by source_kind
+  string profile_id = 13; // Resolved profile UUID for which these capabilities were discovered
+  int64 fetched_unix_ms = 14; // Unix ms when capabilities were last observed/probed (0 if never)
+  bool auth_required = 15; // True when probing failed due to missing/expired authentication
+  string error_message = 16; // Sanitized last probe error (truncated to <= 512 bytes)
+  CapabilitySource source_kind = 17; // Typed provenance replacing field 12
+  bool in_flight = 18; // True when a background probe is currently running for this profile
+}
+
+message GetProfileCapabilitiesRequest {
+  AgentProvider provider = 1; // Optional; UNSPECIFIED = all providers
+  string profile_id = 2; // Optional; empty = existing default profile (no auto-create)
+}
+
+message RefreshAgentCapabilitiesRequest {
+  AgentProvider provider = 1; // Optional; UNSPECIFIED = all installed providers
+  string profile_id = 2; // Optional; empty = existing default profile (no auto-create)
+  bool force = 3; // Bypass soft TTL (subject to 15 s per-key floor)
 }
 
 message ListAgentCapabilitiesResponse {

@@ -15,6 +15,9 @@ pub mod daemon_event {
         TaskReported(::buffa::alloc::boxed::Box<super::super::super::TaskReport>),
         AcpUpdate(::buffa::alloc::boxed::Box<super::super::super::AcpUpdate>),
         TurnEnded(::buffa::alloc::boxed::Box<super::super::super::PromptTurnEnded>),
+        CapabilityUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::AgentCapability>,
+        ),
     }
     impl ::buffa::Oneof for Payload {}
     impl From<super::super::super::Session> for Payload {
@@ -97,6 +100,16 @@ pub mod daemon_event {
             Self::Some(Payload::from(v))
         }
     }
+    impl From<super::super::super::AgentCapability> for Payload {
+        fn from(v: super::super::super::AgentCapability) -> Self {
+            Self::CapabilityUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::AgentCapability> for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::AgentCapability) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
     impl ::serde::Serialize for Payload {
         fn serialize<S: ::serde::Serializer>(
             &self,
@@ -131,6 +144,9 @@ pub mod daemon_event {
                 }
                 Self::TurnEnded(v) => {
                     map.serialize_entry("turnEnded", &**v)?;
+                }
+                Self::CapabilityUpdated(v) => {
+                    map.serialize_entry("capabilityUpdated", &**v)?;
                 }
             }
             map.end()

@@ -53,6 +53,26 @@ impl ClusterService for TestClusterService {
         ))
     }
 
+    async fn get_profile_capabilities(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetProfileCapabilitiesRequest>,
+    ) -> ServiceResult<soramux_proto::v1::ListAgentCapabilitiesResponse> {
+        Ok(Response::new(
+            soramux_proto::v1::ListAgentCapabilitiesResponse::default(),
+        ))
+    }
+
+    async fn refresh_agent_capabilities(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RefreshAgentCapabilitiesRequest>,
+    ) -> ServiceResult<soramux_proto::v1::ListAgentCapabilitiesResponse> {
+        Ok(Response::new(
+            soramux_proto::v1::ListAgentCapabilitiesResponse::default(),
+        ))
+    }
+
     async fn list_peers(
         &self,
         _context: RequestContext,

@@ -73,6 +73,12 @@ mod tests {
             "/soramux.v1.ClusterService/ListAgentCapabilities"
         ));
         assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.ClusterService/GetProfileCapabilities"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
+            "/soramux.v1.ClusterService/RefreshAgentCapabilities"
+        ));
+        assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.AccountService/DeleteAccountProfile"
         ));
         assert!(!is_procedure_allowed_for_agent(

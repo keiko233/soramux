@@ -260,6 +260,22 @@ impl ClusterService for MockDaemon {
         accepted(soramux_sdk::v1::ListAgentCapabilitiesResponse::default())
     }
 
+    async fn get_profile_capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::GetProfileCapabilitiesRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ListAgentCapabilitiesResponse> {
+        accepted(soramux_sdk::v1::ListAgentCapabilitiesResponse::default())
+    }
+
+    async fn refresh_agent_capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::RefreshAgentCapabilitiesRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ListAgentCapabilitiesResponse> {
+        accepted(soramux_sdk::v1::ListAgentCapabilitiesResponse::default())
+    }
+
     async fn list_peers(
         &self,
         _ctx: RequestContext,

@@ -5329,6 +5329,37 @@ impl<'a> ::buffa::MessageView<'a> for DaemonEventView<'a> {
                     );
                 }
             }
+            19u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                if let Some(
+                    super::super::__buffa::view::oneof::daemon_event::Payload::CapabilityUpdated(
+                        ref mut existing,
+                    ),
+                ) = view.payload
+                {
+                    ::buffa::MessageView::merge_into_view(
+                        &mut **existing,
+                        sub,
+                        __sub_ctx,
+                    )?;
+                } else {
+                    view.payload = Some(
+                        super::super::__buffa::view::oneof::daemon_event::Payload::CapabilityUpdated(
+                            ::buffa::alloc::boxed::Box::new(
+                                <super::super::__buffa::view::AgentCapabilityView as ::buffa::MessageView>::decode_view_ctx(
+                                    sub,
+                                    __sub_ctx,
+                                )?,
+                            ),
+                        ),
+                    );
+                }
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -5437,6 +5468,15 @@ impl<'a> ::buffa::MessageView<'a> for DaemonEventView<'a> {
                                     ),
                                 )
                             }
+                            super::super::__buffa::view::oneof::daemon_event::Payload::CapabilityUpdated(
+                                v,
+                            ) => {
+                                super::super::__buffa::oneof::daemon_event::Payload::CapabilityUpdated(
+                                    ::buffa::alloc::boxed::Box::new(
+                                        v.to_owned_from_source(__buffa_src)?,
+                                    ),
+                                )
+                            }
                         },
                     )
                 }
@@ -5540,6 +5580,16 @@ impl<'a> ::buffa::ViewEncode<'a> for DaemonEventView<'a> {
                             + inner as u64;
                 }
                 super::super::__buffa::view::oneof::daemon_event::Payload::TurnEnded(
+                    x,
+                ) => {
+                    let __slot = __cache.reserve();
+                    let inner = x.compute_size(__cache);
+                    __cache.set(__slot, inner);
+                    size
+                        += 2u64 + ::buffa::encoding::varint_len(inner as u64) as u64
+                            + inner as u64;
+                }
+                super::super::__buffa::view::oneof::daemon_event::Payload::CapabilityUpdated(
                     x,
                 ) => {
                     let __slot = __cache.reserve();
@@ -5658,6 +5708,16 @@ impl<'a> ::buffa::ViewEncode<'a> for DaemonEventView<'a> {
                     );
                     x.write_to(__cache, buf);
                 }
+                super::super::__buffa::view::oneof::daemon_event::Payload::CapabilityUpdated(
+                    x,
+                ) => {
+                    ::buffa::types::put_len_delimited_header(
+                        19u32,
+                        u64::from(__cache.consume_next()),
+                        buf,
+                    );
+                    x.write_to(__cache, buf);
+                }
             }
         }
         self.__buffa_unknown_fields.write_to(buf);
@@ -5740,6 +5800,11 @@ impl<'__a> ::serde::Serialize for DaemonEventView<'__a> {
                     v,
                 ) => {
                     __map.serialize_entry("turnEnded", v)?;
+                }
+                super::super::__buffa::view::oneof::daemon_event::Payload::CapabilityUpdated(
+                    v,
+                ) => {
+                    __map.serialize_entry("capabilityUpdated", v)?;
                 }
             }
         }

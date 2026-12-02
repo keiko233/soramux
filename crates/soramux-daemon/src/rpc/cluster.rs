@@ -5,12 +5,12 @@
 //! (its key already proven by mTLS and its header signature).
 
 use buffa::MessageField;
-use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use connectrpc::{ConnectError, RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::agent::DEFAULT_AGENTS;
 use soramux_core::proto::{
-    AgentCapability, AgentProvider, ClusterInfoResponse, Empty, ListAgentCapabilitiesResponse,
-    ListPeersResponse, PeerNode, PingRequest, PingResponse, RegisterPeerRequest, RemovePeerRequest,
-    RuntimeKind,
+    AgentCapability, AgentProvider, ClusterInfoResponse, Empty, GetProfileCapabilitiesRequest,
+    ListAgentCapabilitiesResponse, ListPeersResponse, PeerNode, PingRequest, PingResponse,
+    RefreshAgentCapabilitiesRequest, RegisterPeerRequest, RemovePeerRequest, RuntimeKind,
 };
 use soramux_proto::connect::soramux::v1::ClusterService;
 
@@ -265,6 +265,26 @@ impl ClusterService for ClusterRpc {
         _request: ServiceRequest<'_, Empty>,
     ) -> ServiceResult<ListAgentCapabilitiesResponse> {
         rpc(self.capabilities().await)
+    }
+
+    fn get_profile_capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, GetProfileCapabilitiesRequest>,
+    ) -> impl Future<Output = ServiceResult<ListAgentCapabilitiesResponse>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "GetProfileCapabilities is not yet wired to CapabilityRegistryActor",
+        )))
+    }
+
+    fn refresh_agent_capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, RefreshAgentCapabilitiesRequest>,
+    ) -> impl Future<Output = ServiceResult<ListAgentCapabilitiesResponse>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "RefreshAgentCapabilities is not yet wired to CapabilityRegistryActor",
+        )))
     }
 
     async fn list_peers(
