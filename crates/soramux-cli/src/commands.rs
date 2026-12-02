@@ -7,16 +7,17 @@ use serde::Serialize;
 use soramux_sdk::{
     SdkError, SoramuxClient,
     v1::{
-        AnalyzeWorktreesRequest, AskHumanRequest, DelegateTaskRequest, ListMessagesRequest,
-        LockWorktreeRequest, PingRequest, PruneWorktreesRequest, RegisterPeerRequest,
+        AnalyzeWorktreesRequest, AskHumanRequest, CapabilitySource, DelegateTaskRequest,
+        GetProfileCapabilitiesRequest, ListMessagesRequest, LockWorktreeRequest, PingRequest,
+        PruneWorktreesRequest, RefreshAgentCapabilitiesRequest, RegisterPeerRequest,
         ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, UnlockWorktreeRequest,
     },
 };
 
 use crate::ask::ask_and_wait;
 use crate::cli::{
-    AskArgs, AskCommand, ClusterCommand, Command, DelegateArgs, GlobalOptions, LockArgs,
-    MsgCommand, PairArgs, PruneArgs, ReportArgs, SendArgs, TaskCommand, UnlockArgs,
+    AskArgs, AskCommand, CapabilitiesArgs, ClusterCommand, Command, DelegateArgs, GlobalOptions,
+    LockArgs, MsgCommand, PairArgs, PruneArgs, ReportArgs, SendArgs, TaskCommand, UnlockArgs,
     WorktreeCommand,
 };
 use crate::output::format_bytes;
@@ -78,6 +79,9 @@ async fn handle_cluster(
             Ok(())
         }
         ClusterCommand::Ping => handle_cluster_ping(client, options).await,
+        ClusterCommand::Capabilities(args) => {
+            handle_cluster_capabilities(client, options, args).await
+        }
     }
 }
 
@@ -210,6 +214,130 @@ async fn handle_cluster_ping(
     }
     println!("pong from {} in {rtt_ms} ms", pong.cluster_id);
     Ok(())
+}
+
+async fn handle_cluster_capabilities(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: CapabilitiesArgs,
+) -> anyhow::Result<()> {
+    let provider = args
+        .provider
+        .map_or_else(Default::default, crate::cli::ProviderArg::to_proto);
+    let profile_id = args.profile.unwrap_or_default();
+    let response = if args.refresh {
+        client
+            .refresh_agent_capabilities(RefreshAgentCapabilitiesRequest {
+                provider: provider.into(),
+                profile_id,
+                force: true,
+                ..Default::default()
+            })
+            .await?
+    } else {
+        client
+            .get_profile_capabilities(GetProfileCapabilitiesRequest {
+                provider: provider.into(),
+                profile_id,
+                ..Default::default()
+            })
+            .await?
+    };
+    if options.json {
+        return print_json(&response);
+    }
+    if response.agents.is_empty() {
+        println!("no capabilities reported");
+        return Ok(());
+    }
+
+    for agent in &response.agents {
+        println!(
+            "{} ({}) profile={} source={} in_flight={} auth_required={} fetched={} fetched_unix_ms={}",
+            empty_as(&agent.display_name, "agent"),
+            provider_label(agent.provider.as_known()),
+            empty_as(&agent.profile_id, "default"),
+            source_label(agent.source_kind.as_known()),
+            yes_no(agent.in_flight),
+            yes_no(agent.auth_required),
+            fetched_label(agent.fetched_unix_ms),
+            agent.fetched_unix_ms,
+        );
+        if !agent.error_message.is_empty() {
+            println!("  error: {}", agent.error_message);
+        }
+        if agent.models.is_empty() {
+            println!("  models: (none)");
+            continue;
+        }
+        for model in &agent.models {
+            println!("  model {} ({})", model.name, model.id);
+            if !model.description.is_empty() {
+                println!("    {}", model.description);
+            }
+            let efforts = if model.supported_efforts.is_empty() {
+                &agent.efforts
+            } else {
+                &model.supported_efforts
+            };
+            if efforts.is_empty() {
+                println!("    efforts: (none)");
+            } else {
+                let default_effort = if model.default_effort.is_empty() {
+                    empty_as(&agent.default_reasoning_effort, "agent default")
+                } else {
+                    &model.default_effort
+                };
+                let rendered = efforts
+                    .iter()
+                    .map(|effort| {
+                        let name = empty_as(&effort.name, &effort.id);
+                        if effort.id == default_effort {
+                            format!("{name} [default]")
+                        } else {
+                            name.to_owned()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                println!("    efforts: {rendered}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn provider_label(provider: Option<soramux_sdk::v1::AgentProvider>) -> &'static str {
+    match provider {
+        Some(soramux_sdk::v1::AgentProvider::ClaudeCode) => "claude-code",
+        Some(soramux_sdk::v1::AgentProvider::Codex) => "codex",
+        Some(soramux_sdk::v1::AgentProvider::Antigravity) => "antigravity",
+        Some(soramux_sdk::v1::AgentProvider::Opencode) => "opencode",
+        Some(soramux_sdk::v1::AgentProvider::Cursor) => "cursor",
+        Some(soramux_sdk::v1::AgentProvider::Custom) => "custom",
+        _ => "unspecified",
+    }
+}
+
+fn source_label(source: Option<CapabilitySource>) -> &'static str {
+    match source {
+        Some(CapabilitySource::LocalCache) => "local_cache",
+        Some(CapabilitySource::CliProbe) => "cli_probe",
+        Some(CapabilitySource::AcpProbe) => "acp_probe",
+        Some(CapabilitySource::AcpLive) => "acp_live",
+        Some(CapabilitySource::None) => "none",
+        _ => "unspecified",
+    }
+}
+
+fn fetched_label(fetched_unix_ms: i64) -> String {
+    if fetched_unix_ms <= 0 {
+        return "never".to_owned();
+    }
+    jiff::Timestamp::from_millisecond(fetched_unix_ms).map_or_else(
+        |_| fetched_unix_ms.to_string(),
+        |timestamp| timestamp.to_string(),
+    )
 }
 
 async fn handle_ask(
@@ -817,7 +945,7 @@ pub fn unlock_worktree_request(project_id: String, slug: String) -> UnlockWorktr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soramux_sdk::v1::{AgentProvider, RuntimeKind};
+    use soramux_sdk::v1::{AgentCapability, AgentProvider, EffortOption, ModelOption, RuntimeKind};
 
     #[test]
     fn delegate_request_maps_optional_fields() {
@@ -896,5 +1024,49 @@ mod tests {
         let unlock = unlock_worktree_request("p".into(), "slug".into());
         assert_eq!(unlock.project_id, "p");
         assert_eq!(unlock.slug, "slug");
+    }
+
+    #[test]
+    fn capability_labels_are_stable() {
+        assert_eq!(
+            provider_label(Some(AgentProvider::ClaudeCode)),
+            "claude-code"
+        );
+        assert_eq!(provider_label(Some(AgentProvider::Opencode)), "opencode");
+        assert_eq!(
+            provider_label(Some(AgentProvider::Unspecified)),
+            "unspecified"
+        );
+        assert_eq!(source_label(Some(CapabilitySource::AcpLive)), "acp_live");
+        assert_eq!(
+            source_label(Some(CapabilitySource::LocalCache)),
+            "local_cache"
+        );
+        assert_eq!(
+            source_label(Some(CapabilitySource::Unspecified)),
+            "unspecified"
+        );
+        assert_eq!(fetched_label(0), "never");
+        assert_eq!(fetched_label(1_767_225_600_000), "2026-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn fallback_efforts_use_agent_catalog() {
+        let agent = AgentCapability {
+            provider: AgentProvider::Codex.into(),
+            models: vec![ModelOption {
+                id: "gpt-5-codex".to_owned(),
+                name: "GPT-5 Codex".to_owned(),
+                ..Default::default()
+            }],
+            efforts: vec![EffortOption {
+                id: "high".to_owned(),
+                name: "High".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(agent.models[0].supported_efforts.len(), 0);
+        assert_eq!(agent.efforts[0].id, "high");
     }
 }

@@ -83,6 +83,22 @@ pub enum ClusterCommand {
     },
     /// Round-trip a health ping (add `--cluster <peer>` to ping a peer through this daemon).
     Ping,
+    /// Show discovered per-profile agent models/efforts and capability provenance.
+    Capabilities(CapabilitiesArgs),
+}
+
+/// `soramux cluster capabilities`.
+#[derive(Debug, Args)]
+pub struct CapabilitiesArgs {
+    /// Restrict output to one provider.
+    #[arg(long, value_name = "PROVIDER", value_enum)]
+    pub provider: Option<ProviderArg>,
+    /// Account profile id (empty selects the daemon's default profile without creating one).
+    #[arg(long, value_name = "ID")]
+    pub profile: Option<String>,
+    /// Enqueue background probes and return immediately (`in_flight = true`).
+    #[arg(long)]
+    pub refresh: bool,
 }
 
 /// `soramux cluster pair`.
@@ -846,6 +862,34 @@ mod tests {
             panic!("expected delegate");
         };
         assert_eq!(args.task_prompt(), Some("flag form"));
+    }
+
+    #[test]
+    fn cluster_capabilities_parses_filters_and_refresh() {
+        let cli = parse(&[
+            "soramux",
+            "cluster",
+            "capabilities",
+            "--provider",
+            "codex",
+            "--profile",
+            "profile-1",
+            "--refresh",
+        ]);
+        let Command::Cluster(ClusterCommand::Capabilities(args)) = cli.command else {
+            panic!("expected cluster capabilities");
+        };
+        assert_eq!(args.provider, Some(ProviderArg::Codex));
+        assert_eq!(args.profile.as_deref(), Some("profile-1"));
+        assert!(args.refresh);
+
+        let cli = parse(&["soramux", "cluster", "capabilities"]);
+        let Command::Cluster(ClusterCommand::Capabilities(args)) = cli.command else {
+            panic!("expected cluster capabilities");
+        };
+        assert_eq!(args.provider, None);
+        assert_eq!(args.profile, None);
+        assert!(!args.refresh);
     }
 
     #[test]
