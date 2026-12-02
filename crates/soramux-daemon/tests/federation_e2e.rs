@@ -30,11 +30,12 @@ mod common;
 
 use std::process::ExitCode;
 
-const TESTS: [&str; 4] = [
+const TESTS: [&str; 5] = [
     "default_mode_opens_zero_tcp_ports",
     "pairing_verifies_ed25519_identities_and_rejects_untrusted_peers",
     "delegation_pty_proxy_task_reports_and_routing",
     "browse_host_directory_routes_to_peer_cluster",
+    "web_token_federation_relay_preserves_pty_kind_terminal",
 ];
 
 fn main() -> ExitCode {
@@ -98,6 +99,9 @@ fn main() -> ExitCode {
                         "browse_host_directory_routes_to_peer_cluster" => {
                             e2e::browse_host_directory_routes_to_peer_cluster().await;
                         }
+                        "web_token_federation_relay_preserves_pty_kind_terminal" => {
+                            e2e::web_token_federation_relay_preserves_pty_kind_terminal().await;
+                        }
                         _ => e2e::delegation_pty_proxy_task_reports_and_routing().await,
                     }
                 });
@@ -138,7 +142,7 @@ mod e2e {
     use soramux_proto::v1::{
         AgentProvider, AgentTransport, AuthHandshake, BrowseHostDirectoryRequest,
         CreateSessionRequest, DelegateTaskRequest, Empty, GetSessionRequest, ListMessagesRequest,
-        ListSessionsRequest, PingRequest, RegisterPeerRequest, ReportTaskStatusRequest,
+        ListSessionsRequest, PingRequest, PtyKind, RegisterPeerRequest, ReportTaskStatusRequest,
         SendMessageRequest, Session, WatchEventsRequest, WsClientFrame, WsServerFrame,
     };
     use soramux_transport::{PeerClient, PeerIdentity, PeerPublicKey};
@@ -1004,6 +1008,154 @@ mod e2e {
                 )
                 .await,
             ErrorCode::PermissionDenied,
+        );
+
+        b.stop().await;
+        a.stop().await;
+    }
+
+    pub async fn web_token_federation_relay_preserves_pty_kind_terminal() {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+
+        // Cluster A has `--web` enabled; Cluster B owns a PTY session running `cat`.
+        let a = TestDaemon::start_with(|config| {
+            "cluster-a".clone_into(&mut config.cluster_id);
+            config.peer_listen = Some("127.0.0.1:0".parse().unwrap());
+            config.pairing_token = Some(TOKEN_A.to_owned());
+            config.peer_probe_interval = Duration::from_millis(300);
+            config.web_enabled = true;
+        })
+        .await;
+        let b = federated("cluster-b", TOKEN_B).await;
+        pair_a_with_b(&a, &b).await;
+
+        let remote_session = b
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "cat on B".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                custom_command: "cat".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("CreateSession on B")
+            .into_owned();
+        let sid = remote_session.session_id.clone();
+
+        let web_addr = a.handle().web_addr().expect("--web bridge running");
+        let web_token = a
+            .handle()
+            .web_token()
+            .expect("--web bridge running")
+            .to_owned();
+        let ws_url = format!("ws://{web_addr}/ws/pty?session_id={sid}&cluster_id=cluster-b");
+
+        let connect_web = |url: &str| {
+            let mut req = url.into_client_request().unwrap();
+            req.headers_mut()
+                .insert("origin", format!("http://{web_addr}").parse().unwrap());
+            tokio_tungstenite::connect_async(req)
+        };
+
+        // 1. Operator on A's `--web` bridge with A's web_token + PTY_KIND_TERMINAL:
+        //    `upstream_auth` must strip `web_token` AND preserve `kind = PTY_KIND_TERMINAL`,
+        //    so B opens `OperatorTerminalActor` (a shell, not `cat`).
+        let (mut ws, _) = connect_web(&ws_url).await.expect("connect web /ws/pty");
+        let auth = WsClientFrame {
+            payload: Some(ClientPayload::Auth(Box::new(AuthHandshake {
+                bearer_token: web_token,
+                replay_scrollback: false,
+                kind: PtyKind::PTY_KIND_TERMINAL.into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        ws.send(WsMessage::Binary(auth.encode_to_vec().into()))
+            .await
+            .unwrap();
+        let ack_msg = tokio::time::timeout(Duration::from_secs(20), ws.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let WsMessage::Binary(bytes) = ack_msg else {
+            panic!("expected binary auth_ack");
+        };
+        let frame = WsServerFrame::decode_from_slice(&bytes).unwrap();
+        let Some(ServerPayload::AuthAck(ack)) = frame.payload else {
+            panic!("expected auth_ack, got {frame:?}");
+        };
+        assert!(
+            ack.ok,
+            "web_token relay for PTY_KIND_TERMINAL failed: {}",
+            ack.message
+        );
+
+        // Send a shell arithmetic expression: a real shell prints `fed-42`, whereas `cat` would
+        // only echo the literal `$((40+2))`.
+        let cmd = WsClientFrame {
+            payload: Some(ClientPayload::StdinData(b"echo fed-$((40+2))\n".to_vec())),
+            ..Default::default()
+        };
+        ws.send(WsMessage::Binary(cmd.encode_to_vec().into()))
+            .await
+            .unwrap();
+        let mut out = String::new();
+        while !out.contains("fed-42") {
+            let msg = tokio::time::timeout(Duration::from_secs(20), ws.next())
+                .await
+                .expect("timed out waiting for shell output")
+                .expect("ws ended")
+                .expect("ws error");
+            if let WsMessage::Binary(bytes) = msg
+                && let Ok(WsServerFrame {
+                    payload: Some(ServerPayload::StdoutData(data)),
+                    ..
+                }) = WsServerFrame::decode_from_slice(&bytes)
+            {
+                out.push_str(&String::from_utf8_lossy(&data));
+            }
+        }
+        drop(ws);
+
+        // 2. B's scoped agent token relayed through A with PTY_KIND_TERMINAL must be rejected by B.
+        let b_agent_token = b.handle().mint_session_token(&sid, None);
+        let (mut denied, _) = connect_web(&ws_url).await.expect("connect web /ws/pty");
+        let agent_auth = WsClientFrame {
+            payload: Some(ClientPayload::Auth(Box::new(AuthHandshake {
+                bearer_token: b_agent_token,
+                replay_scrollback: false,
+                kind: PtyKind::PTY_KIND_TERMINAL.into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        denied
+            .send(WsMessage::Binary(agent_auth.encode_to_vec().into()))
+            .await
+            .unwrap();
+        let msg = tokio::time::timeout(Duration::from_secs(20), denied.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let WsMessage::Binary(bytes) = msg else {
+            panic!("expected binary auth_ack");
+        };
+        let frame = WsServerFrame::decode_from_slice(&bytes).unwrap();
+        let Some(ServerPayload::AuthAck(ack)) = frame.payload else {
+            panic!("expected auth_ack, got {frame:?}");
+        };
+        assert!(!ack.ok, "B must reject agent token for PTY_KIND_TERMINAL");
+        let close = tokio::time::timeout(Duration::from_secs(20), denied.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(close, WsMessage::Close(Some(ref f)) if f.code == CloseCode::Policy),
+            "expected close 1008, got {close:?}"
         );
 
         b.stop().await;

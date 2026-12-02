@@ -22,17 +22,29 @@ mod common;
 
 use std::process::ExitCode;
 
+const TESTS: [&str; 2] = [
+    "acp_prompt_permission_ask_resolve_and_fs_sandbox",
+    "operator_terminal_lifecycle_and_ws_pty_auth_matrix",
+];
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--mock-acp-agent") {
         return mock_agent::run();
     }
     if args.iter().any(|a| a == "--list") {
-        println!("acp_prompt_permission_ask_resolve_and_fs_sandbox: test");
+        for test in TESTS {
+            println!("{test}: test");
+        }
         return ExitCode::SUCCESS;
     }
     #[cfg(unix)]
     {
+        let filter: Vec<&String> = args
+            .iter()
+            .skip(1)
+            .filter(|a| !a.starts_with('-'))
+            .collect();
         if std::env::var_os("RUST_LOG").is_some() {
             tracing_subscriber::fmt()
                 .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
@@ -44,17 +56,38 @@ fn main() -> ExitCode {
             .enable_all()
             .build()
             .expect("tokio runtime");
-        println!("running 1 test");
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            runtime.block_on(e2e::acp_prompt_permission_ask_resolve_and_fs_sandbox());
-        }));
-        if outcome.is_err() {
-            println!("test acp_prompt_permission_ask_resolve_and_fs_sandbox ... FAILED");
-            println!("\ntest result: FAILED. 0 passed; 1 failed");
+        let selected: Vec<&str> = TESTS
+            .into_iter()
+            .filter(|t| filter.is_empty() || filter.iter().any(|f| t.contains(f.as_str())))
+            .collect();
+        println!("running {} tests", selected.len());
+        let mut failed = 0;
+        for test in &selected {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                runtime.block_on(async {
+                    match *test {
+                        "operator_terminal_lifecycle_and_ws_pty_auth_matrix" => {
+                            e2e::operator_terminal_lifecycle_and_ws_pty_auth_matrix().await;
+                        }
+                        _ => e2e::acp_prompt_permission_ask_resolve_and_fs_sandbox().await,
+                    }
+                });
+            }));
+            if outcome.is_ok() {
+                println!("test {test} ... ok");
+            } else {
+                println!("test {test} ... FAILED");
+                failed += 1;
+            }
+        }
+        if failed > 0 {
+            println!(
+                "\ntest result: FAILED. {} passed; {failed} failed",
+                selected.len() - failed
+            );
             return ExitCode::FAILURE;
         }
-        println!("test acp_prompt_permission_ask_resolve_and_fs_sandbox ... ok");
-        println!("\ntest result: ok. 1 passed; 0 failed");
+        println!("\ntest result: ok. {} passed; 0 failed", selected.len());
     }
     ExitCode::SUCCESS
 }
@@ -341,16 +374,27 @@ mod mock_agent {
 mod e2e {
     use std::collections::HashMap;
     use std::path::Path;
+    use std::time::Duration;
 
+    use buffa::Message as _;
     use connectrpc::ErrorCode;
+    use futures::{SinkExt as _, StreamExt as _};
+    use soramux_core::ids::SessionId;
+    use soramux_core::storage::{ScrollbackStore as _, SessionStore as _};
     use soramux_proto::v1::__buffa::oneof::daemon_event::Payload;
+    use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
+    use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
     use soramux_proto::v1::{
-        AgentProvider, AgentTransport, AskKind, CancelPromptRequest, CreateAccountProfileRequest,
-        CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest, GetTranscriptRequest,
-        PermissionOptionKind, PromptStopReason, RegisterProjectRequest, ResolveAskRequest,
-        SendPromptRequest, SessionStatus, SetSessionModeRequest, SetSessionModelRequest,
-        StopSessionRequest, WatchEventsRequest,
+        AgentProvider, AgentTransport, AskKind, AuthHandshake, CancelPromptRequest,
+        CreateAccountProfileRequest, CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest,
+        GetTranscriptRequest, PermissionOptionKind, PromptStopReason, PtyKind,
+        RegisterProjectRequest, ResolveAskRequest, RuntimeKind, SendPromptRequest, Session,
+        SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
+        WatchEventsRequest, WsClientFrame, WsServerFrame,
     };
+    use soramux_storage::{HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
+    use tokio_tungstenite::tungstenite::Message as WsMessage;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
     use crate::common::{EventStream, TestDaemon, assert_code, git_repo, wait_for};
     use crate::mock_agent::ACP_SESSION;
@@ -810,5 +854,488 @@ mod e2e {
             ErrorCode::FailedPrecondition,
         );
         daemon.stop().await;
+    }
+
+    type Ws = tokio_tungstenite::WebSocketStream<tokio::net::UnixStream>;
+
+    async fn ws_connect(daemon: &TestDaemon, session_id: &str) -> Ws {
+        let soramux_daemon::LocalEndpoint::Unix(path) = &daemon.endpoint else {
+            unreachable!()
+        };
+        let stream = tokio::net::UnixStream::connect(path).await.unwrap();
+        let url = format!("ws://localhost/ws/pty?session_id={session_id}&cluster_id=local");
+        let (ws, _) = tokio_tungstenite::client_async(url, stream)
+            .await
+            .expect("WebSocket upgrade over UDS");
+        ws
+    }
+
+    async fn ws_send(ws: &mut Ws, payload: ClientPayload) {
+        let frame = WsClientFrame {
+            payload: Some(payload),
+            ..Default::default()
+        };
+        ws.send(WsMessage::Binary(frame.encode_to_vec().into()))
+            .await
+            .unwrap();
+    }
+
+    async fn ws_next(ws: &mut Ws) -> Result<WsServerFrame, Option<CloseCode>> {
+        loop {
+            let message = tokio::time::timeout(Duration::from_secs(20), ws.next())
+                .await
+                .expect("ws frame timed out");
+            match message {
+                Some(Ok(WsMessage::Binary(bytes))) => {
+                    return Ok(WsServerFrame::decode_from_slice(&bytes).unwrap());
+                }
+                Some(Ok(WsMessage::Close(frame))) => return Err(frame.map(|f| f.code)),
+                Some(Ok(_)) => {}
+                Some(Err(_)) | None => return Err(None),
+            }
+        }
+    }
+
+    async fn ws_auth_raw(
+        ws: &mut Ws,
+        token: &str,
+        replay: bool,
+        kind: buffa::EnumValue<PtyKind>,
+    ) -> (bool, String) {
+        ws_send(
+            ws,
+            ClientPayload::Auth(Box::new(AuthHandshake {
+                bearer_token: token.to_owned(),
+                replay_scrollback: replay,
+                kind,
+                ..Default::default()
+            })),
+        )
+        .await;
+        match ws_next(ws).await.expect("auth_ack").payload {
+            Some(ServerPayload::AuthAck(ack)) => (ack.ok, ack.message),
+            other => panic!("expected auth_ack, got {other:?}"),
+        }
+    }
+
+    async fn ws_read_until(ws: &mut Ws, needle: &str) -> String {
+        let mut out = String::new();
+        while !out.contains(needle) {
+            match ws_next(ws).await {
+                Ok(WsServerFrame {
+                    payload: Some(ServerPayload::StdoutData(bytes)),
+                    ..
+                }) => out.push_str(&String::from_utf8_lossy(&bytes)),
+                Ok(_) => {}
+                Err(code) => panic!("socket closed ({code:?}) before `{needle}`; got {out:?}"),
+            }
+        }
+        out
+    }
+
+    async fn assert_ws_rejected(
+        daemon: &TestDaemon,
+        session_id: &str,
+        token: &str,
+        kind: buffa::EnumValue<PtyKind>,
+    ) -> String {
+        let mut ws = ws_connect(daemon, session_id).await;
+        let (ok, message) = ws_auth_raw(&mut ws, token, false, kind).await;
+        assert!(!ok, "expected rejection, got ok=true");
+        assert_eq!(ws_next(&mut ws).await.unwrap_err(), Some(CloseCode::Policy));
+        message
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "end-to-end operator terminal and auth matrix scenario"
+    )]
+    pub async fn operator_terminal_lifecycle_and_ws_pty_auth_matrix() {
+        let daemon = TestDaemon::start_with(|config| {
+            config.mcp_command = Some("/usr/local/bin/soramux".into());
+        })
+        .await;
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "opterm".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                extra_env: HashMap::from([(
+                    "MOCK_PROFILE_VAR".to_owned(),
+                    "opterm-profile-ok".to_owned(),
+                )])
+                .into_iter()
+                .collect(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+
+        let exe = std::env::current_exe().unwrap();
+        let acp_session = daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "acp opterm".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                profile_id: profile.profile_id.clone(),
+                custom_command: format!("{} --mock-acp-agent", exe.display()),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("CreateSession (ACP)")
+            .into_owned();
+        let sid = acp_session.session_id.clone();
+        assert_eq!(acp_session.status, SessionStatus::SESSION_STATUS_IDLE);
+
+        // --- 1. /ws/pty auth matrix on live ACP session ---
+        let agent_token = daemon.handle().mint_session_token(&sid, None);
+        // Agent token rejected for explicit PTY_KIND_TERMINAL.
+        assert_ws_rejected(
+            &daemon,
+            &sid,
+            &agent_token,
+            PtyKind::PTY_KIND_TERMINAL.into(),
+        )
+        .await;
+        // Agent token rejected for UNSPECIFIED on ACP.
+        assert_ws_rejected(
+            &daemon,
+            &sid,
+            &agent_token,
+            PtyKind::PTY_KIND_UNSPECIFIED.into(),
+        )
+        .await;
+        // Operator rejected for UNSPECIFIED on ACP (must explicitly request TERMINAL).
+        let msg = assert_ws_rejected(&daemon, &sid, "", PtyKind::PTY_KIND_UNSPECIFIED.into()).await;
+        assert!(msg.contains("PTY_KIND_TERMINAL"), "{msg}");
+        // Operator rejected for PTY_KIND_AGENT on ACP.
+        assert_ws_rejected(&daemon, &sid, "", PtyKind::PTY_KIND_AGENT.into()).await;
+        // Unknown PtyKind rejected.
+        assert_ws_rejected(&daemon, &sid, "", buffa::EnumValue::Unknown(99)).await;
+
+        // --- 2. Operator terminal on IDLE ACP session ---
+        let mut ws1 = ws_connect(&daemon, &sid).await;
+        let (ok, why) = ws_auth_raw(&mut ws1, "", false, PtyKind::PTY_KIND_TERMINAL.into()).await;
+        assert!(ok, "operator terminal on IDLE ACP failed: {why}");
+
+        // Not counted in ActiveCount (only the 1 live ACP session is counted).
+        let info = daemon
+            .cluster(None)
+            .get_cluster_info(Empty::default())
+            .await
+            .unwrap()
+            .into_owned();
+        assert_eq!(info.active_sessions, 1);
+
+        // Verify env: no SORAMUX_SESSION_TOKEN, profile extra_env present, cwd = working_dir.
+        ws_send(
+            &mut ws1,
+            ClientPayload::StdinData(
+                b"echo \"TOK=${SORAMUX_SESSION_TOKEN:-NONE} PROF=${MOCK_PROFILE_VAR:-NONE} CWD=$(pwd)\"\n"
+                    .to_vec(),
+            ),
+        )
+        .await;
+        let out = ws_read_until(&mut ws1, "PROF=opterm-profile-ok").await;
+        assert!(out.contains("TOK=NONE"), "session token leaked: {out}");
+        let out_cwd = if out.contains(&acp_session.working_dir) {
+            out
+        } else {
+            ws_read_until(&mut ws1, &acp_session.working_dir).await
+        };
+        assert!(
+            out_cwd.contains(&acp_session.working_dir),
+            "expected cwd {} in {out_cwd}",
+            acp_session.working_dir
+        );
+
+        // Second attach reuses the same OperatorTerminalActor and replays in-memory ring.
+        let mut ws_replay = ws_connect(&daemon, &sid).await;
+        let (ok, why) =
+            ws_auth_raw(&mut ws_replay, "", true, PtyKind::PTY_KIND_TERMINAL.into()).await;
+        assert!(ok, "replay attach failed: {why}");
+        ws_read_until(&mut ws_replay, "PROF=opterm-profile-ok").await;
+        drop(ws_replay);
+
+        // Shell exits cleanly -> ws gets exited{0} + close 1000, ACP session stays IDLE and works.
+        ws_send(&mut ws1, ClientPayload::StdinData(b"exit 0\n".to_vec())).await;
+        loop {
+            match ws_next(&mut ws1).await {
+                Ok(WsServerFrame {
+                    payload: Some(ServerPayload::Exited(exit)),
+                    ..
+                }) => {
+                    assert_eq!(exit.exit_code, 0);
+                    break;
+                }
+                Ok(_) => {}
+                Err(code) => panic!("closed ({code:?}) before exited frame"),
+            }
+        }
+        assert_eq!(
+            ws_next(&mut ws1).await.unwrap_err(),
+            Some(CloseCode::Normal)
+        );
+
+        let still_idle = daemon
+            .session(None)
+            .get_session(GetSessionRequest {
+                session_id: sid.clone(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        assert_eq!(still_idle.status, SessionStatus::SESSION_STATUS_IDLE);
+
+        // --- 3. Operator terminal on RUNNING ACP session (concurrent with in-flight prompt) ---
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: sid.clone(),
+                text: "ask".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("SendPrompt after operator shell exit");
+        let (ask_event, _) = wait_for(
+            &mut events,
+            |e| matches!(&e.payload, Some(Payload::AskCreated(a)) if a.session_id == sid),
+        )
+        .await;
+        let Some(Payload::AskCreated(ask)) = ask_event.payload else {
+            unreachable!()
+        };
+
+        // Open a fresh operator terminal while the ACP turn is active.
+        let mut ws_running = ws_connect(&daemon, &sid).await;
+        let (ok, why) = ws_auth_raw(
+            &mut ws_running,
+            "",
+            false,
+            PtyKind::PTY_KIND_TERMINAL.into(),
+        )
+        .await;
+        assert!(ok, "operator terminal on active ACP session failed: {why}");
+        ws_send(
+            &mut ws_running,
+            ClientPayload::StdinData(b"echo running-shell-ok\n".to_vec()),
+        )
+        .await;
+        ws_read_until(&mut ws_running, "running-shell-ok").await;
+
+        // Finish the ACP turn cleanly.
+        daemon
+            .coordination(None)
+            .resolve_ask(ResolveAskRequest {
+                ask_id: ask.ask_id,
+                selected_option_id: ask.options[0].option_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        wait_turn_end(&mut events, &sid).await;
+        drop(ws_running);
+
+        // --- 4. Operator terminal on FAILED host ACP session + StopSession teardown ---
+        let crashing = daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "crashy opterm".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                profile_id: profile.profile_id.clone(),
+                custom_command: format!("{} --mock-acp-agent --crash-on-prompt", exe.display()),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: crashing.session_id.clone(),
+                text: "boom".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        wait_for(&mut events, |e| {
+            is_status(
+                e,
+                &crashing.session_id,
+                SessionStatus::SESSION_STATUS_FAILED,
+            )
+        })
+        .await;
+
+        let mut ws_failed = ws_connect(&daemon, &crashing.session_id).await;
+        let (ok, why) =
+            ws_auth_raw(&mut ws_failed, "", false, PtyKind::PTY_KIND_TERMINAL.into()).await;
+        assert!(ok, "operator terminal on FAILED host ACP failed: {why}");
+        ws_send(
+            &mut ws_failed,
+            ClientPayload::StdinData(b"echo failed-session-shell-ok\n".to_vec()),
+        )
+        .await;
+        ws_read_until(&mut ws_failed, "failed-session-shell-ok").await;
+
+        // ActiveCount still reflects only the 1 live ACP session, not the FAILED session's shell.
+        let info = daemon
+            .cluster(None)
+            .get_cluster_info(Empty::default())
+            .await
+            .unwrap()
+            .into_owned();
+        assert_eq!(info.active_sessions, 1);
+
+        // StopSession on an already-FAILED session tears down its open OperatorTerminalActor!
+        daemon
+            .session(None)
+            .stop_session(StopSessionRequest {
+                session_id: crashing.session_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("StopSession on FAILED session");
+        loop {
+            match ws_next(&mut ws_failed).await {
+                Ok(_) => {}
+                Err(code) => {
+                    assert!(
+                        code.is_some(),
+                        "expected server close frame when StopSession kills operator terminal"
+                    );
+                    break;
+                }
+            }
+        }
+
+        // --- 5. No redb scrollback written + works after restart + released container + TERMINAL auth ---
+        let data_dir = daemon.data_dir();
+        let dir = daemon.stop().await;
+
+        // Confirm zero bytes were persisted to redb scrollback for PTY_KIND_TERMINAL.
+        {
+            let hot = HotStore::open(&data_dir.join(HOT_FILE)).unwrap();
+            assert_eq!(hot.read_scrollback(&sid).await.unwrap(), None);
+            assert_eq!(
+                hot.read_scrollback(&crashing.session_id).await.unwrap(),
+                None
+            );
+        }
+
+        // Seed a stopped Podman session (released runtime) and a stopped standalone Terminal
+        // session directly in SQLite before restarting the daemon.
+        let podman_sid = SessionId::new().to_string();
+        let term_sid = SessionId::new().to_string();
+        {
+            let sqlite = SqliteStore::open(&data_dir.join(SQLITE_FILE))
+                .await
+                .unwrap();
+            sqlite
+                .upsert_session(
+                    &Session {
+                        session_id: podman_sid.clone(),
+                        cluster_id: "local".to_owned(),
+                        title: "released podman".to_owned(),
+                        provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                        profile_id: profile.profile_id.clone(),
+                        runtime_kind: RuntimeKind::RUNTIME_KIND_PODMAN.into(),
+                        container_id: String::new(),
+                        working_dir: acp_session.working_dir.clone(),
+                        status: SessionStatus::SESSION_STATUS_STOPPED.into(),
+                        transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                        created_unix_ms: 1,
+                        updated_unix_ms: 1,
+                        ..Default::default()
+                    },
+                    None,
+                    Some(1),
+                )
+                .await
+                .unwrap();
+            sqlite
+                .upsert_session(
+                    &Session {
+                        session_id: term_sid.clone(),
+                        cluster_id: "local".to_owned(),
+                        title: "stopped standalone terminal".to_owned(),
+                        provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                        provider_id: "terminal".to_owned(),
+                        profile_id: String::new(),
+                        runtime_kind: RuntimeKind::RUNTIME_KIND_HOST.into(),
+                        working_dir: acp_session.working_dir.clone(),
+                        status: SessionStatus::SESSION_STATUS_STOPPED.into(),
+                        transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+                        created_unix_ms: 1,
+                        updated_unix_ms: 1,
+                        ..Default::default()
+                    },
+                    None,
+                    Some(1),
+                )
+                .await
+                .unwrap();
+            sqlite.close().await.unwrap();
+        }
+
+        // Restart daemon on the same data_dir.
+        let restarted = TestDaemon::start_in(dir, |_| {}).await;
+
+        // Operator terminal on the recovered STOPPED host ACP session works after restart.
+        let mut ws_post = ws_connect(&restarted, &sid).await;
+        let (ok, why) =
+            ws_auth_raw(&mut ws_post, "", false, PtyKind::PTY_KIND_TERMINAL.into()).await;
+        assert!(ok, "operator terminal after restart failed: {why}");
+        ws_send(
+            &mut ws_post,
+            ClientPayload::StdinData(b"echo after-restart-ok\n".to_vec()),
+        )
+        .await;
+        ws_read_until(&mut ws_post, "after-restart-ok").await;
+        drop(ws_post);
+
+        // Container session with released runtime fails with FAILED_PRECONDITION message.
+        let podman_msg = assert_ws_rejected(
+            &restarted,
+            &podman_sid,
+            "",
+            PtyKind::PTY_KIND_TERMINAL.into(),
+        )
+        .await;
+        assert!(
+            podman_msg.contains("runtime released"),
+            "unexpected message: {podman_msg}"
+        );
+
+        // Standalone TERMINAL session: agent token with UNSPECIFIED resolves to TERMINAL -> rejected!
+        let term_agent_token = restarted.handle().mint_session_token(&term_sid, None);
+        assert_ws_rejected(
+            &restarted,
+            &term_sid,
+            &term_agent_token,
+            PtyKind::PTY_KIND_UNSPECIFIED.into(),
+        )
+        .await;
+        // Operator with PTY_KIND_AGENT on TERMINAL session -> rejected!
+        assert_ws_rejected(&restarted, &term_sid, "", PtyKind::PTY_KIND_AGENT.into()).await;
+        // Operator with PTY_KIND_TERMINAL on stopped standalone TERMINAL -> rejected!
+        let stopped_term_msg =
+            assert_ws_rejected(&restarted, &term_sid, "", PtyKind::PTY_KIND_TERMINAL.into()).await;
+        assert!(
+            stopped_term_msg.contains("stopped"),
+            "unexpected message: {stopped_term_msg}"
+        );
+
+        restarted.stop().await;
     }
 }

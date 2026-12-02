@@ -21,7 +21,7 @@ use futures::{SinkExt as _, StreamExt as _};
 use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
 use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
 use soramux_proto::v1::{
-    AgentProvider, AgentTransport, AuthHandshake, CreateSessionRequest, WsClientFrame,
+    AgentProvider, AgentTransport, AuthHandshake, CreateSessionRequest, PtyKind, WsClientFrame,
     WsServerFrame,
 };
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -552,5 +552,63 @@ async fn ws_pty_over_web_accepts_the_web_token_and_scoped_session_token() {
     ws_auth(&mut ws, &web_token(&daemon)).await;
     assert!(expect_ack(&mut ws).await.0);
     let _ = ws.close(None).await;
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ws_pty_over_web_enforces_operator_only_pty_kind_terminal() {
+    let daemon = web_daemon().await;
+    let addr = web_addr(&daemon);
+    let sid = pty_session_id(&daemon).await;
+    let session_token = daemon.handle().mint_session_token(&sid, None);
+    let operator_token = web_token(&daemon);
+
+    // Scoped agent token is rejected for PTY_KIND_TERMINAL over `--web` (auth_ack{ok=false} + 1008).
+    let mut agent_ws = ws_connect(addr, &sid, Some(&good_origin(addr)), None)
+        .await
+        .expect("same-origin upgrade succeeds");
+    let frame = WsClientFrame {
+        payload: Some(ClientPayload::Auth(Box::new(AuthHandshake {
+            bearer_token: session_token,
+            replay_scrollback: false,
+            kind: PtyKind::PTY_KIND_TERMINAL.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    agent_ws
+        .send(WsMessage::Binary(frame.encode_to_vec().into()))
+        .await
+        .unwrap();
+    let (ok, _) = expect_ack(&mut agent_ws).await;
+    assert!(!ok, "agent token must be rejected for PTY_KIND_TERMINAL");
+    assert_eq!(
+        ws_next(&mut agent_ws).await.unwrap_err(),
+        Some(CloseCode::Policy)
+    );
+
+    // Loopback web_token (operator) is accepted for PTY_KIND_TERMINAL.
+    let mut op_ws = ws_connect(addr, &sid, Some(&good_origin(addr)), None)
+        .await
+        .expect("same-origin upgrade succeeds");
+    let frame = WsClientFrame {
+        payload: Some(ClientPayload::Auth(Box::new(AuthHandshake {
+            bearer_token: operator_token,
+            replay_scrollback: false,
+            kind: PtyKind::PTY_KIND_TERMINAL.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    op_ws
+        .send(WsMessage::Binary(frame.encode_to_vec().into()))
+        .await
+        .unwrap();
+    let (ok, message) = expect_ack(&mut op_ws).await;
+    assert!(
+        ok,
+        "web_token must be accepted for PTY_KIND_TERMINAL: {message}"
+    );
+    let _ = op_ws.close(None).await;
     daemon.stop().await;
 }

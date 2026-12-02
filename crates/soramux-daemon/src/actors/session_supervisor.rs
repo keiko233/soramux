@@ -1624,3 +1624,179 @@ command = ["/bin/sh"]
         assert!(strict_err.to_string().contains("runner_available="));
     }
 }
+
+#[cfg(test)]
+mod terminal_tests {
+    use std::path::PathBuf;
+
+    use soramux_core::proto::ClusterRef;
+    use soramux_core::storage::{ClusterRecord, ClusterStore as _};
+    use soramux_runtime::host::HostDriver;
+    use soramux_storage::{HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
+    use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority};
+    use tokio_util::sync::CancellationToken;
+
+    use crate::context::{Ctx, Federation, OciSettings, Tunables};
+
+    use super::*;
+
+    async fn test_ctx(dir: &std::path::Path) -> SharedCtx {
+        let sqlite = SqliteStore::open(&dir.join(SQLITE_FILE)).await.unwrap();
+        let hot = HotStore::open(&dir.join(HOT_FILE)).unwrap();
+        let cluster = ClusterRef {
+            cluster_id: "local".to_owned(),
+            display_name: "test".to_owned(),
+            os: std::env::consts::OS.to_owned(),
+            arch: std::env::consts::ARCH.to_owned(),
+            ..Default::default()
+        };
+        sqlite
+            .upsert_cluster(&ClusterRecord {
+                cluster_ref: cluster.clone(),
+                daemon_version: Some("0.1.0".to_owned()),
+                created_unix_ms: 1,
+                updated_unix_ms: 1,
+            })
+            .await
+            .unwrap();
+        let identity = Arc::new(PeerIdentity::load_or_create(dir).unwrap());
+        Arc::new(Ctx {
+            ns: SessionId::new().to_string(),
+            cluster,
+            data_dir: dir.to_path_buf(),
+            browse_roots: Vec::new(),
+            home_dir: None,
+            endpoint: LocalEndpoint::Unix(dir.join("d.sock")),
+            sqlite,
+            hot,
+            tokens: SessionTokenAuthority::new().unwrap(),
+            web_token: None,
+            web_no_auth: false,
+            driver: HostDriver::new(),
+            oci: OciSettings::default(),
+            shutdown: CancellationToken::new(),
+            tunables: Tunables {
+                session_token_ttl: Duration::from_hours(1),
+                agent_start_timeout: Duration::from_secs(10),
+                mcp_command: None,
+                shutdown_grace: Duration::from_secs(5),
+            },
+            federation: Federation {
+                identity,
+                advertise_url: None,
+                pairing_token: None,
+                probe_interval: Duration::from_secs(30),
+            },
+        })
+    }
+
+    #[tokio::test]
+    async fn recover_stale_sessions_and_mark_terminal_clear_container_id() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(tmp.path()).await;
+
+        let stale_id = SessionId::new().to_string();
+        let stale = Session {
+            session_id: stale_id.clone(),
+            cluster_id: "local".to_owned(),
+            title: "oci-stale".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            provider_id: "claude_code".to_owned(),
+            runtime_kind: RuntimeKind::RUNTIME_KIND_PODMAN.into(),
+            container_id: "container-stale-123".to_owned(),
+            working_dir: tmp.path().to_string_lossy().into_owned(),
+            status: SessionStatus::SESSION_STATUS_IDLE.into(),
+            transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+            created_unix_ms: 10,
+            updated_unix_ms: 10,
+            ..Default::default()
+        };
+        ctx.sqlite.upsert_session(&stale, None, None).await.unwrap();
+        assert_eq!(
+            ctx.sqlite
+                .get_session(&stale_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .container_id,
+            "container-stale-123"
+        );
+
+        let recovered = recover_stale_sessions(&ctx).await.unwrap();
+        assert_eq!(recovered, 1);
+        let after = ctx.sqlite.get_session(&stale_id).await.unwrap().unwrap();
+        assert_eq!(after.status, SessionStatus::SESSION_STATUS_STOPPED);
+        assert_eq!(after.container_id, "");
+
+        let active_id = SessionId::new().to_string();
+        let active = Session {
+            session_id: active_id.clone(),
+            container_id: "container-active-456".to_owned(),
+            status: SessionStatus::SESSION_STATUS_RUNNING.into(),
+            ..stale
+        };
+        ctx.sqlite
+            .upsert_session(&active, None, None)
+            .await
+            .unwrap();
+        mark_terminal(
+            &ctx,
+            active,
+            SessionStatus::SESSION_STATUS_FAILED,
+            "simulated crash",
+        )
+        .await;
+        let failed = ctx.sqlite.get_session(&active_id).await.unwrap().unwrap();
+        assert_eq!(failed.status, SessionStatus::SESSION_STATUS_FAILED);
+        assert_eq!(failed.container_id, "");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn operator_terminal_idle_timeout_stops_unattached_shell() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(tmp.path()).await;
+        let mut env = std::collections::BTreeMap::new();
+        env.insert("PATH".to_owned(), "/usr/bin:/bin".to_owned());
+        env.insert("TERM".to_owned(), "dumb".to_owned());
+        let pty = soramux_runtime::pty::spawn_interactive(
+            soramux_runtime::pty::InteractiveExecTarget::Host {
+                cwd: PathBuf::from(tmp.path()),
+            },
+            vec!["/bin/sh".to_owned()],
+            env,
+            tmp.path(),
+            soramux_core::runtime::PtySize::default(),
+        )
+        .await
+        .unwrap();
+
+        let (actor, join) = Actor::spawn(
+            None,
+            OperatorTerminalActor,
+            OperatorTerminalArgs {
+                ctx,
+                session_id: SessionId::new().to_string(),
+                pty,
+                idle_timeout: Duration::from_millis(150),
+            },
+        )
+        .await
+        .unwrap();
+
+        let io = call_infallible(
+            &actor,
+            |r| OperatorTerminalMsg::PtyChannel { reply: r },
+            Some(Duration::from_secs(2)),
+        )
+        .await
+        .unwrap();
+        assert!(io.is_some());
+
+        // With zero attached clients, the actor must stop itself after idle_timeout.
+        tokio::time::timeout(Duration::from_secs(5), join)
+            .await
+            .expect("operator terminal did not stop after idle timeout")
+            .unwrap();
+    }
+}
