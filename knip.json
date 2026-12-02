@@ -1,6 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": ["packages/web-ui/src/route-tree.gen.ts"],
+  "ignoreIssues": {
+    "packages/web-ui/src/components/ui/**": ["exports"]
+  },
   "workspaces": {
     "packages/web-ui": {},
     "packages/tokens": {},

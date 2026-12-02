@@ -1,17 +1,26 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cn } from "cn";
 
-import type { ComponentProps } from "react";
-import { cn } from "./cn";
-
-export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
+function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd
       data-slot="kbd"
       className={cn(
-        "inline-flex h-5 items-center justify-center rounded border border-border bg-card px-1.5 font-mono text-[11px] leading-none text-muted-foreground",
+        "pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-xs bg-muted px-1 font-sans text-[0.625rem] font-medium text-muted-foreground select-none in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background dark:in-data-[slot=tooltip-content]:bg-background/10 [&_svg:not([class*='size-'])]:size-3",
         className,
       )}
       {...props}
     />
   );
 }
+
+function KbdGroup({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <kbd
+      data-slot="kbd-group"
+      className={cn("inline-flex items-center gap-1", className)}
+      {...props}
+    />
+  );
+}
+
+export { Kbd, KbdGroup };

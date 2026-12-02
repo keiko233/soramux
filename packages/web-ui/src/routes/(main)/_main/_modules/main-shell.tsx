@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { SidebarProvider } from "../../../../components/ui/sidebar";
 import { TooltipProvider } from "../../../../components/ui/tooltip";
 import { cn } from "../../../../components/ui/cn";
 import { AddProjectDialog, type ProjectPickerMode } from "./add-project-dialog";
@@ -55,8 +64,11 @@ export function MainShell({
   return (
     <TooltipProvider delayDuration={250}>
       <MainShellContext.Provider value={context}>
-        <div
-          className={cn("relative flex h-screen min-h-0 bg-background text-foreground", className)}
+        <SidebarProvider
+          open={!sidebar.collapsed}
+          onOpenChange={() => sidebar.toggle()}
+          style={{ "--sidebar-width": "var(--spacing-sidebar)" } as CSSProperties}
+          className={cn("relative h-screen min-h-0 bg-background text-foreground", className)}
         >
           <ProjectSidebar
             collapsed={sidebar.collapsed}
@@ -67,7 +79,7 @@ export function MainShell({
             {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
           />
           <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
-        </div>
+        </SidebarProvider>
       </MainShellContext.Provider>
       <AddProjectDialog
         open={addProjectOpen}
