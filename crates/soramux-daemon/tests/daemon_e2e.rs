@@ -988,6 +988,21 @@ async fn pty_session_over_ws_pty_binary_frames() {
     let session = pty_session(&daemon, "", false).await;
     assert_eq!(session.transport, AgentTransport::AGENT_TRANSPORT_PTY);
     assert_eq!(session.status, SessionStatus::SESSION_STATUS_RUNNING);
+    assert!(
+        session.provider_id.is_empty(),
+        "legacy custom_command sessions have no canonical provider id"
+    );
+    // A built-in provider without an explicit `provider_id` persists the canonical id.
+    let stored = daemon
+        .session(None)
+        .get_session(GetSessionRequest {
+            session_id: session.session_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetSession")
+        .into_owned();
+    assert_eq!(stored.provider_id, session.provider_id);
     let sid = session.session_id.clone();
 
     // ACP-only controls are rejected for PTY sessions.

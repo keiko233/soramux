@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use futures::future::join_all;
 use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
-use soramux_core::agent::{default_spec, is_valid_option_value, pty_model_effort_args};
+use soramux_core::agent::{
+    builtin_provider_id, default_spec, is_valid_option_value, pty_model_effort_args,
+};
 use soramux_core::ids::SessionId;
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, RuntimeKind,
@@ -422,11 +424,19 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
     };
 
     let now = now_ms();
+    // Canonical identity: an explicit `provider_id` wins; built-in providers fall back to their
+    // canonical id, while legacy `custom_command` sessions stay empty (ADR 0010 §3.1).
+    let provider_id = if request.provider_id.trim().is_empty() {
+        builtin_provider_id(provider).unwrap_or_default().to_owned()
+    } else {
+        request.provider_id.clone()
+    };
     let session = Session {
         session_id: session_id.clone(),
         cluster_id: ctx.cluster.cluster_id.clone(),
         title,
         provider: provider.into(),
+        provider_id,
         profile_id: profile.profile_id.clone(),
         runtime_kind: runtime.into(),
         project_id: request.project_id.clone(),
