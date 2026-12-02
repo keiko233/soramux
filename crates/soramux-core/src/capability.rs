@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 
+use crate::agent::{builtin_provider_id, is_builtin_provider_id};
 use crate::proto::{AgentProvider, CapabilitySource, EffortOption, ModelOption, RuntimeKind};
 
 /// Current schema version for [`CachedCapabilityEnvelopeV1`].
@@ -101,10 +102,24 @@ pub const fn runtime_kind_key(runtime_kind: RuntimeKind) -> &'static str {
     }
 }
 
-/// Builds the canonical `redb` key `"{profile_id}:{runtime_kind}"` for `capabilities_cache_v1`.
+/// Builds the canonical `redb` key for `capabilities_cache_v1` (ADR 0009, ADR 0010 §3.6.5).
+///
+/// Built-in providers (or an empty `provider_id`) retain the two-part key
+/// `"{profile_id}:{runtime_kind}"` so existing entries require no migration; non-built-in
+/// providers (`registry:*`, `custom:*`) use the three-part key
+/// `"{profile_id}:{runtime_kind}:{provider_id}"`.
 #[must_use]
-pub fn capability_cache_key(profile_id: &str, runtime_kind: RuntimeKind) -> String {
-    format!("{profile_id}:{}", runtime_kind_key(runtime_kind))
+pub fn capability_cache_key(
+    profile_id: &str,
+    runtime_kind: RuntimeKind,
+    provider_id: &str,
+) -> String {
+    let runtime = runtime_kind_key(runtime_kind);
+    if provider_id.is_empty() || is_builtin_provider_id(provider_id) {
+        format!("{profile_id}:{runtime}")
+    } else {
+        format!("{profile_id}:{runtime}:{provider_id}")
+    }
 }
 
 /// Builds the key prefix `"{profile_id}:"` used to sweep all runtime entries for a deleted profile.
@@ -192,8 +207,14 @@ pub fn compute_catalog_hash(
 pub struct CachedCapabilityEnvelopeV1 {
     /// Envelope schema version (always [`CAPABILITY_ENVELOPE_SCHEMA_VERSION`]).
     pub schema_version: u32,
-    /// Agent provider implied by `profile_id`.
+    /// Agent provider implied by `profile_id` (`AGENT_PROVIDER_CUSTOM` for non-built-ins).
     pub provider: AgentProvider,
+    /// Canonical `provider_id` (`"claude_code"`, `"registry:<id>"`, `"custom:<slug>"`; ADR 0010 §3.6.5).
+    ///
+    /// Legacy pre-ADR-0010 entries deserialize with `""` and are normalized on decode via
+    /// [`Self::normalize_provider_id`].
+    #[serde(default)]
+    pub provider_id: String,
     /// Resolved `ProfileId` UUID (never the literal `"default"`).
     pub profile_id: String,
     /// Runtime kind this entry applies to (`HOST`, `PODMAN`, `DOCKER`, `WSL`, …).
@@ -237,6 +258,7 @@ impl Default for CachedCapabilityEnvelopeV1 {
         let mut envelope = Self {
             schema_version: CAPABILITY_ENVELOPE_SCHEMA_VERSION,
             provider: AgentProvider::AGENT_PROVIDER_UNSPECIFIED,
+            provider_id: String::new(),
             profile_id: String::new(),
             runtime_kind: RuntimeKind::RUNTIME_KIND_UNSPECIFIED,
             generation: 0,
@@ -262,7 +284,8 @@ impl Default for CachedCapabilityEnvelopeV1 {
 }
 
 impl CachedCapabilityEnvelopeV1 {
-    /// Creates an empty, unprobed envelope for `(provider, profile_id, runtime_kind)`.
+    /// Creates an empty, unprobed envelope for `(provider, profile_id, runtime_kind)`,
+    /// automatically setting `provider_id` for built-in providers.
     #[must_use]
     pub fn new(
         provider: AgentProvider,
@@ -271,9 +294,40 @@ impl CachedCapabilityEnvelopeV1 {
     ) -> Self {
         Self {
             provider,
+            provider_id: builtin_provider_id(provider).unwrap_or_default().to_owned(),
             profile_id: profile_id.into(),
             runtime_kind,
             ..Self::default()
+        }
+    }
+
+    /// Creates an empty, unprobed envelope with an explicit canonical `provider_id` (e.g.
+    /// `"registry:<id>"` or `"custom:<slug>"`).
+    #[must_use]
+    pub fn new_for_provider_id(
+        provider: AgentProvider,
+        provider_id: impl Into<String>,
+        profile_id: impl Into<String>,
+        runtime_kind: RuntimeKind,
+    ) -> Self {
+        let mut envelope = Self {
+            provider,
+            provider_id: provider_id.into(),
+            profile_id: profile_id.into(),
+            runtime_kind,
+            ..Self::default()
+        };
+        envelope.normalize_provider_id();
+        envelope
+    }
+
+    /// Normalizes an empty `provider_id` (e.g. deserialized from a legacy pre-ADR-0010 cache row)
+    /// to the canonical built-in id for [`Self::provider`], if any (ADR 0010 §3.6.5).
+    pub fn normalize_provider_id(&mut self) {
+        if self.provider_id.is_empty()
+            && let Some(id) = builtin_provider_id(self.provider)
+        {
+            id.clone_into(&mut self.provider_id);
         }
     }
 
@@ -294,10 +348,11 @@ impl CachedCapabilityEnvelopeV1 {
         effective_source(self.models_source, self.efforts_source)
     }
 
-    /// Returns the canonical `redb` key `"{profile_id}:{runtime_kind}"` for this envelope.
+    /// Returns the canonical `redb` key for this envelope (two-part for built-ins, three-part for
+    /// non-built-ins).
     #[must_use]
     pub fn cache_key(&self) -> String {
-        capability_cache_key(&self.profile_id, self.runtime_kind)
+        capability_cache_key(&self.profile_id, self.runtime_kind, &self.provider_id)
     }
 }
 
@@ -808,11 +863,12 @@ pub trait CapabilityCacheStore: Send + Sync {
     /// Storage error type.
     type Error: std::error::Error + Send + Sync + 'static;
 
-    /// Fetches the cached capability envelope for `(profile_id, runtime_kind)`.
+    /// Fetches the cached capability envelope for `(profile_id, runtime_kind, provider_id)`.
     fn get_capability_cache(
         &self,
         profile_id: &str,
         runtime_kind: RuntimeKind,
+        provider_id: &str,
     ) -> impl Future<Output = Result<Option<CachedCapabilityEnvelopeV1>, Self::Error>> + Send;
 
     /// Inserts or replaces the cached capability envelope keyed by
@@ -923,26 +979,66 @@ mod tests {
 
     #[test]
     fn cache_key_and_prefix_format() {
+        // Built-in or empty provider_id uses the legacy two-part key (ADR 0010 §3.6.5).
         assert_eq!(
-            capability_cache_key("prof-uuid-1", RuntimeKind::RUNTIME_KIND_HOST),
+            capability_cache_key("prof-uuid-1", RuntimeKind::RUNTIME_KIND_HOST, ""),
             "prof-uuid-1:RUNTIME_KIND_HOST"
         );
         assert_eq!(
-            capability_cache_key("prof-uuid-1", RuntimeKind::RUNTIME_KIND_PODMAN),
+            capability_cache_key("prof-uuid-1", RuntimeKind::RUNTIME_KIND_HOST, "codex"),
+            "prof-uuid-1:RUNTIME_KIND_HOST"
+        );
+        assert_eq!(
+            capability_cache_key(
+                "prof-uuid-1",
+                RuntimeKind::RUNTIME_KIND_PODMAN,
+                "claude_code"
+            ),
             "prof-uuid-1:RUNTIME_KIND_PODMAN"
         );
+        // Non-built-in provider ids use the three-part key.
+        assert_eq!(
+            capability_cache_key(
+                "prof-uuid-1",
+                RuntimeKind::RUNTIME_KIND_HOST,
+                "registry:goose"
+            ),
+            "prof-uuid-1:RUNTIME_KIND_HOST:registry:goose"
+        );
+        assert_eq!(
+            capability_cache_key(
+                "prof-uuid-1",
+                RuntimeKind::RUNTIME_KIND_HOST,
+                "custom:my-agent"
+            ),
+            "prof-uuid-1:RUNTIME_KIND_HOST:custom:my-agent"
+        );
+        let prefix = capability_cache_profile_prefix("prof-uuid-1");
         assert!(
-            capability_cache_key("prof-uuid-1", RuntimeKind::RUNTIME_KIND_HOST)
-                .starts_with(&capability_cache_profile_prefix("prof-uuid-1"))
+            capability_cache_key("prof-uuid-1", RuntimeKind::RUNTIME_KIND_HOST, "codex")
+                .starts_with(&prefix)
+        );
+        assert!(
+            capability_cache_key(
+                "prof-uuid-1",
+                RuntimeKind::RUNTIME_KIND_HOST,
+                "custom:my-agent"
+            )
+            .starts_with(&prefix)
         );
     }
 
     #[test]
-    fn envelope_serde_json_round_trip() {
+    fn envelope_serde_json_round_trip_and_legacy_normalization() {
         let mut env = CachedCapabilityEnvelopeV1::new(
             AgentProvider::AGENT_PROVIDER_CODEX,
             "01950000-0000-7000-8000-000000000001",
             RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        assert_eq!(env.provider_id, "codex");
+        assert_eq!(
+            env.cache_key(),
+            "01950000-0000-7000-8000-000000000001:RUNTIME_KIND_HOST"
         );
         env.models = vec![model(
             "gpt-5.3-codex",
@@ -962,6 +1058,31 @@ mod tests {
         let json = serde_json::to_vec(&env).unwrap();
         let decoded: CachedCapabilityEnvelopeV1 = serde_json::from_slice(&json).unwrap();
         assert_eq!(decoded, env);
+
+        // Pre-ADR-0010 JSON without `provider_id` still deserializes with schema_version 1
+        // and normalizes to the canonical built-in provider_id.
+        let mut value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        value.as_object_mut().unwrap().remove("provider_id");
+        let legacy_json = serde_json::to_vec(&value).unwrap();
+        let mut legacy: CachedCapabilityEnvelopeV1 = serde_json::from_slice(&legacy_json).unwrap();
+        assert_eq!(legacy.schema_version, CAPABILITY_ENVELOPE_SCHEMA_VERSION);
+        assert_eq!(legacy.provider_id, "");
+        legacy.normalize_provider_id();
+        assert_eq!(legacy.provider_id, "codex");
+        assert_eq!(legacy, env);
+
+        // Custom / registry envelopes keep their explicit provider_id and three-part cache key.
+        let custom = CachedCapabilityEnvelopeV1::new_for_provider_id(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            "custom:my-agent",
+            "prof-custom",
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        assert_eq!(custom.provider_id, "custom:my-agent");
+        assert_eq!(
+            custom.cache_key(),
+            "prof-custom:RUNTIME_KIND_HOST:custom:my-agent"
+        );
     }
 
     #[test]

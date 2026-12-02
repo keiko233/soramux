@@ -78,6 +78,20 @@ mod tests {
         assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.ClusterService/RefreshAgentCapabilities"
         ));
+        // ADR 0010 operator-only management RPCs must never be granted to agent tokens.
+        for procedure in [
+            "/soramux.v1.ClusterService/SyncAcpRegistry",
+            "/soramux.v1.ClusterService/ListAcpRegistry",
+            "/soramux.v1.ClusterService/InstallAgentAdapter",
+            "/soramux.v1.ClusterService/UpsertCustomAgent",
+            "/soramux.v1.ClusterService/RemoveCustomAgent",
+            "/soramux.v1.ClusterService/ReloadAgentConfig",
+        ] {
+            assert!(
+                !is_procedure_allowed_for_agent(procedure),
+                "agent token must be refused for operator RPC {procedure}"
+            );
+        }
         assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.AccountService/DeleteAccountProfile"
         ));

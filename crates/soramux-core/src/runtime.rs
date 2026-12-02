@@ -100,20 +100,39 @@ pub struct InjectedSessionEnv {
     pub cluster_id: String,
 }
 
-/// Inputs for computing a sanitized, account-isolated agent environment.
+/// Shared empty environment map for callers without runner or override env layers.
+pub static EMPTY_ENV: BTreeMap<String, String> = BTreeMap::new();
+
+/// Inputs for computing a sanitized, account-isolated agent environment (ADR 0010 §3.3.5, §3.4.2,
+/// §5.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountEnvSpec<'a> {
     /// Agent provider being launched.
     pub provider: AgentProvider,
-    /// Isolated per-profile configuration directory.
-    pub isolated_config_dir: &'a Path,
-    /// Explicit per-profile environment overrides.
+    /// Isolated per-profile configuration directory (`None` skips layer 3 config-dir isolation).
+    pub isolated_config_dir: Option<&'a Path>,
+    /// Resolver-owned runner vars (`NO_BROWSER`, `npm_config_*`, `UV_*`): layer 2.
+    pub runner_env: &'a BTreeMap<String, String>,
+    /// Tier 1 override env (`agents.toml` / `custom_agents.env`): layer 4.
+    pub override_env: &'a BTreeMap<String, String>,
+    /// Explicit per-profile environment overrides (`AccountProfile.extra_env`): layer 5.
     pub extra_env: &'a BTreeMap<String, String>,
-    /// Optional soramux IPC coordination environment.
+    /// Optional soramux IPC coordination environment: layer 6 (always authoritative).
     pub soramux_env: Option<&'a InjectedSessionEnv>,
+    /// Optional Node bin directory prepended to child `PATH` in layer 1 (§3.3.4).
+    pub node_bin_dir: Option<&'a Path>,
+    /// Validated `provider_slug` for non-built-in agents (`registry-*` / `custom-*`); isolates
+    /// all four XDG roots under `<isolated_config_dir>/agents/<provider_slug>/` (§3.4.2).
+    pub provider_slug: Option<&'a str>,
+    /// Optional custom config-dir env var name for non-built-in agents (set to `<root>/home`
+    /// in addition to the four XDG roots when distinct from `"XDG_CONFIG_HOME"`, §3.4.2).
+    pub config_dir_env: Option<&'a str>,
     /// Whether the target host OS is macOS (applies `CLAUDE_SECURESTORAGE_CONFIG_DIR=""`).
     pub is_macos: bool,
 }
+
+/// Platform `PATH` entry separator.
+const PATH_LIST_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 
 /// Ambient environment variables allowed through to sanitized agent processes.
 const BASE_ENV_ALLOWLIST: &[&str] = &[
@@ -138,13 +157,50 @@ const BASE_ENV_ALLOWLIST: &[&str] = &[
     "SCCACHE_DIR",
     "RUSTC_WRAPPER",
     "CARGO_TARGET_DIR",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "no_proxy",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
 ];
 
-/// Computes a deterministic, sanitized environment for an agent process (docs/SPEC.md §6.4).
+fn insert_xdg_roots(env: &mut BTreeMap<String, String>, root: &Path) {
+    env.insert(
+        "XDG_CONFIG_HOME".to_owned(),
+        root.to_string_lossy().into_owned(),
+    );
+    env.insert(
+        "XDG_DATA_HOME".to_owned(),
+        root.join("data").to_string_lossy().into_owned(),
+    );
+    env.insert(
+        "XDG_STATE_HOME".to_owned(),
+        root.join("state").to_string_lossy().into_owned(),
+    );
+    env.insert(
+        "XDG_CACHE_HOME".to_owned(),
+        root.join("cache").to_string_lossy().into_owned(),
+    );
+}
+
+/// Computes a deterministic, sanitized environment for an agent process (docs/SPEC.md §6.4,
+/// ADR 0010 §3.3.5).
+///
+/// Layers are applied in strict order (later layers override earlier ones):
+/// 1. `BASE_ENV_ALLOWLIST` passthrough (with `node_bin_dir` prepended to `PATH` when set);
+/// 2. `runner_env` (resolver-owned `NO_BROWSER`, `npm_config_*`, `UV_*`);
+/// 3. Config-dir isolation (when `isolated_config_dir` is `Some`: built-in provider roots or
+///    per-agent `<isolated_config_dir>/agents/<provider_slug>/` XDG + `config_dir_env` roots);
+/// 4. `override_env` (Tier 1 `agents.toml` / `custom_agents.env`);
+/// 5. `extra_env` (`AccountProfile.extra_env`);
+/// 6. `soramux_env` (`SORAMUX_*` IPC vars — always authoritative).
 ///
 /// Ambient host provider credentials (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `CLAUDE_CONFIG_DIR`,
 /// `CODEX_HOME`, `XDG_CONFIG_HOME`, etc.) are never inherited unless explicitly present in
-/// `spec.extra_env`.
+/// `spec.override_env` or `spec.extra_env`.
 #[must_use]
 pub fn build_sanitized_env(
     spec: &AccountEnvSpec<'_>,
@@ -152,57 +208,73 @@ pub fn build_sanitized_env(
 ) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
 
+    // Layer 1: BASE_ENV_ALLOWLIST passthrough + node_bin_dir prepended to PATH.
     for &key in BASE_ENV_ALLOWLIST {
         if let Some(val) = host_env(key) {
             env.insert(key.to_owned(), val);
         }
     }
-
-    let config_dir = spec.isolated_config_dir.to_string_lossy().into_owned();
-    match spec.provider {
-        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => {
-            env.insert("CLAUDE_CONFIG_DIR".to_owned(), config_dir);
-            if spec.is_macos {
-                env.insert("CLAUDE_SECURESTORAGE_CONFIG_DIR".to_owned(), String::new());
-            }
-        }
-        AgentProvider::AGENT_PROVIDER_CODEX => {
-            env.insert("CODEX_HOME".to_owned(), config_dir);
-        }
-        AgentProvider::AGENT_PROVIDER_OPENCODE | AgentProvider::AGENT_PROVIDER_CURSOR => {
-            env.insert("XDG_CONFIG_HOME".to_owned(), config_dir.clone());
-            env.insert(
-                "XDG_DATA_HOME".to_owned(),
-                spec.isolated_config_dir
-                    .join("data")
-                    .to_string_lossy()
-                    .into_owned(),
-            );
-            env.insert(
-                "XDG_STATE_HOME".to_owned(),
-                spec.isolated_config_dir
-                    .join("state")
-                    .to_string_lossy()
-                    .into_owned(),
-            );
-            env.insert(
-                "XDG_CACHE_HOME".to_owned(),
-                spec.isolated_config_dir
-                    .join("cache")
-                    .to_string_lossy()
-                    .into_owned(),
-            );
-        }
-        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY
-        | AgentProvider::AGENT_PROVIDER_CUSTOM
-        | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => {}
+    if let Some(node_bin_dir) = spec.node_bin_dir {
+        let dir_str = node_bin_dir.to_string_lossy();
+        let next_path = match env.get("PATH").filter(|p| !p.is_empty()) {
+            Some(existing) => format!("{dir_str}{PATH_LIST_SEPARATOR}{existing}"),
+            None => dir_str.into_owned(),
+        };
+        env.insert("PATH".to_owned(), next_path);
     }
 
-    // Apply explicit profile overrides last (before soramux IPC vars).
+    // Layer 2: resolver-owned runner vars.
+    for (k, v) in spec.runner_env {
+        env.insert(k.clone(), v.clone());
+    }
+
+    // Layer 3: provider / custom-agent config-dir isolation (skipped when isolated_config_dir is None).
+    if let Some(isolated_dir) = spec.isolated_config_dir {
+        if let Some(slug) = spec.provider_slug.filter(|s| !s.is_empty()) {
+            let root = isolated_dir.join("agents").join(slug);
+            insert_xdg_roots(&mut env, &root);
+            if let Some(var) = spec
+                .config_dir_env
+                .filter(|v| !v.is_empty() && *v != "XDG_CONFIG_HOME")
+            {
+                env.insert(
+                    var.to_owned(),
+                    root.join("home").to_string_lossy().into_owned(),
+                );
+            }
+        } else {
+            let config_dir = isolated_dir.to_string_lossy().into_owned();
+            match spec.provider {
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => {
+                    env.insert("CLAUDE_CONFIG_DIR".to_owned(), config_dir);
+                    if spec.is_macos {
+                        env.insert("CLAUDE_SECURESTORAGE_CONFIG_DIR".to_owned(), String::new());
+                    }
+                }
+                AgentProvider::AGENT_PROVIDER_CODEX => {
+                    env.insert("CODEX_HOME".to_owned(), config_dir);
+                }
+                AgentProvider::AGENT_PROVIDER_OPENCODE | AgentProvider::AGENT_PROVIDER_CURSOR => {
+                    insert_xdg_roots(&mut env, isolated_dir);
+                }
+                AgentProvider::AGENT_PROVIDER_ANTIGRAVITY
+                | AgentProvider::AGENT_PROVIDER_CUSTOM
+                | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => {}
+            }
+        }
+    }
+
+    // Layer 4: Tier 1 override env.
+    for (k, v) in spec.override_env {
+        env.insert(k.clone(), v.clone());
+    }
+
+    // Layer 5: profile AccountProfile.extra_env.
     for (k, v) in spec.extra_env {
         env.insert(k.clone(), v.clone());
     }
 
+    // Layer 6: soramux IPC vars (always authoritative).
     if let Some(smux) = spec.soramux_env {
         env.insert("SORAMUX_SOCKET".to_owned(), smux.socket_path.clone());
         env.insert(
@@ -250,9 +322,14 @@ mod tests {
         let extra = BTreeMap::new();
         let spec = AccountEnvSpec {
             provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
-            isolated_config_dir: Path::new("/data/profiles/work"),
+            isolated_config_dir: Some(Path::new("/data/profiles/work")),
+            runner_env: &EMPTY_ENV,
+            override_env: &EMPTY_ENV,
             extra_env: &extra,
             soramux_env: None,
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
             is_macos: true,
         };
 
@@ -288,9 +365,14 @@ mod tests {
         };
         let spec = AccountEnvSpec {
             provider: AgentProvider::AGENT_PROVIDER_CODEX,
-            isolated_config_dir: Path::new("/data/profiles/codex-a"),
+            isolated_config_dir: Some(Path::new("/data/profiles/codex-a")),
+            runner_env: &EMPTY_ENV,
+            override_env: &EMPTY_ENV,
             extra_env: &extra,
             soramux_env: Some(&smux),
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
             is_macos: false,
         };
 
@@ -340,9 +422,14 @@ mod tests {
         ] {
             let spec = AccountEnvSpec {
                 provider,
-                isolated_config_dir: Path::new("/data/profiles/work"),
+                isolated_config_dir: Some(Path::new("/data/profiles/work")),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
                 extra_env: &extra,
                 soramux_env: None,
+                node_bin_dir: None,
+                provider_slug: None,
+                config_dir_env: None,
                 is_macos: false,
             };
             let env = build_sanitized_env(&spec, host);
@@ -363,5 +450,332 @@ mod tests {
                 Some("/data/profiles/work/cache")
             );
         }
+    }
+
+    #[test]
+    fn proxy_and_ca_vars_pass_through_allowlist() {
+        let host = |k: &str| match k {
+            "HTTPS_PROXY" => Some("https://proxy.corp:8443".to_owned()),
+            "HTTP_PROXY" => Some("http://proxy.corp:8080".to_owned()),
+            "NO_PROXY" => Some("localhost,127.0.0.1".to_owned()),
+            "https_proxy" => Some("https://proxy-lower.corp:8443".to_owned()),
+            "http_proxy" => Some("http://proxy-lower.corp:8080".to_owned()),
+            "no_proxy" => Some("internal.corp".to_owned()),
+            "NODE_EXTRA_CA_CERTS" => Some("/etc/ssl/corp-ca.pem".to_owned()),
+            "SSL_CERT_FILE" => Some("/etc/ssl/certs/ca-bundle.crt".to_owned()),
+            "ANTHROPIC_API_KEY" => Some("must-not-leak".to_owned()),
+            _ => None,
+        };
+        let spec = AccountEnvSpec {
+            provider: AgentProvider::AGENT_PROVIDER_CODEX,
+            isolated_config_dir: Some(Path::new("/data/profiles/p1")),
+            runner_env: &EMPTY_ENV,
+            override_env: &EMPTY_ENV,
+            extra_env: &EMPTY_ENV,
+            soramux_env: None,
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
+            is_macos: false,
+        };
+        let env = build_sanitized_env(&spec, host);
+        assert_eq!(
+            env.get("HTTPS_PROXY").map(String::as_str),
+            Some("https://proxy.corp:8443")
+        );
+        assert_eq!(
+            env.get("HTTP_PROXY").map(String::as_str),
+            Some("http://proxy.corp:8080")
+        );
+        assert_eq!(
+            env.get("NO_PROXY").map(String::as_str),
+            Some("localhost,127.0.0.1")
+        );
+        assert_eq!(
+            env.get("https_proxy").map(String::as_str),
+            Some("https://proxy-lower.corp:8443")
+        );
+        assert_eq!(
+            env.get("http_proxy").map(String::as_str),
+            Some("http://proxy-lower.corp:8080")
+        );
+        assert_eq!(
+            env.get("no_proxy").map(String::as_str),
+            Some("internal.corp")
+        );
+        assert_eq!(
+            env.get("NODE_EXTRA_CA_CERTS").map(String::as_str),
+            Some("/etc/ssl/corp-ca.pem")
+        );
+        assert_eq!(
+            env.get("SSL_CERT_FILE").map(String::as_str),
+            Some("/etc/ssl/certs/ca-bundle.crt")
+        );
+        assert!(!env.contains_key("ANTHROPIC_API_KEY"));
+    }
+
+    #[test]
+    fn node_bin_dir_is_prepended_to_path_when_present_or_absent() {
+        let with_path = build_sanitized_env(
+            &AccountEnvSpec {
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                isolated_config_dir: None,
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
+                extra_env: &EMPTY_ENV,
+                soramux_env: None,
+                node_bin_dir: Some(Path::new("/opt/nvm/v22/bin")),
+                provider_slug: None,
+                config_dir_env: None,
+                is_macos: false,
+            },
+            |k| (k == "PATH").then(|| "/usr/bin:/bin".to_owned()),
+        );
+        assert_eq!(
+            with_path.get("PATH").map(String::as_str),
+            Some(format!("/opt/nvm/v22/bin{PATH_LIST_SEPARATOR}/usr/bin:/bin").as_str())
+        );
+
+        let without_path = build_sanitized_env(
+            &AccountEnvSpec {
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                isolated_config_dir: None,
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
+                extra_env: &EMPTY_ENV,
+                soramux_env: None,
+                node_bin_dir: Some(Path::new("/opt/nvm/v22/bin")),
+                provider_slug: None,
+                config_dir_env: None,
+                is_macos: false,
+            },
+            |_| None,
+        );
+        assert_eq!(
+            without_path.get("PATH").map(String::as_str),
+            Some("/opt/nvm/v22/bin")
+        );
+    }
+
+    #[test]
+    fn six_layer_precedence_is_enforced_and_soramux_env_is_authoritative() {
+        let host = |k: &str| match k {
+            "PATH" => Some("/usr/bin".to_owned()),
+            "TERM" => Some("host-term".to_owned()),
+            _ => None,
+        };
+        let mut runner_env = BTreeMap::new();
+        runner_env.insert("TERM".to_owned(), "runner-term".to_owned());
+        runner_env.insert("NO_BROWSER".to_owned(), "1".to_owned());
+        runner_env.insert("CODEX_HOME".to_owned(), "/runner/codex".to_owned());
+        runner_env.insert("SHARED".to_owned(), "from-runner".to_owned());
+        runner_env.insert(
+            "SORAMUX_SESSION_TOKEN".to_owned(),
+            "runner-spoof".to_owned(),
+        );
+
+        let mut override_env = BTreeMap::new();
+        override_env.insert("SHARED".to_owned(), "from-override".to_owned());
+        override_env.insert("OVERRIDE_ONLY".to_owned(), "yes".to_owned());
+        override_env.insert("NO_BROWSER".to_owned(), "0".to_owned());
+        override_env.insert(
+            "SORAMUX_SOCKET".to_owned(),
+            "/evil/override.sock".to_owned(),
+        );
+        override_env.insert(
+            "SORAMUX_SESSION_TOKEN".to_owned(),
+            "override-spoof".to_owned(),
+        );
+        override_env.insert("SORAMUX_SESSION_ID".to_owned(), "override-sid".to_owned());
+        override_env.insert("SORAMUX_CLUSTER_ID".to_owned(), "override-cid".to_owned());
+
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert("SHARED".to_owned(), "from-extra".to_owned());
+        extra_env.insert("SORAMUX_SESSION_TOKEN".to_owned(), "extra-spoof".to_owned());
+
+        let smux = InjectedSessionEnv {
+            socket_path: "/run/soramux.sock".to_owned(),
+            session_token: "real-token".to_owned(),
+            session_id: "real-sid".to_owned(),
+            cluster_id: "local".to_owned(),
+        };
+
+        let env = build_sanitized_env(
+            &AccountEnvSpec {
+                provider: AgentProvider::AGENT_PROVIDER_CODEX,
+                isolated_config_dir: Some(Path::new("/data/profiles/p1")),
+                runner_env: &runner_env,
+                override_env: &override_env,
+                extra_env: &extra_env,
+                soramux_env: Some(&smux),
+                node_bin_dir: None,
+                provider_slug: None,
+                config_dir_env: None,
+                is_macos: false,
+            },
+            host,
+        );
+
+        // Layer 2 beats Layer 1.
+        assert_eq!(env.get("TERM").map(String::as_str), Some("runner-term"));
+        // Layer 3 beats Layer 2.
+        assert_eq!(
+            env.get("CODEX_HOME").map(String::as_str),
+            Some("/data/profiles/p1")
+        );
+        // Layer 4 beats Layer 2.
+        assert_eq!(env.get("NO_BROWSER").map(String::as_str), Some("0"));
+        assert_eq!(env.get("OVERRIDE_ONLY").map(String::as_str), Some("yes"));
+        // Layer 5 beats Layer 4 (and Layer 2).
+        assert_eq!(env.get("SHARED").map(String::as_str), Some("from-extra"));
+        // Layer 6 beats everything (override_env / extra_env / runner_env cannot replace SORAMUX_*).
+        assert_eq!(
+            env.get("SORAMUX_SOCKET").map(String::as_str),
+            Some("/run/soramux.sock")
+        );
+        assert_eq!(
+            env.get("SORAMUX_SESSION_TOKEN").map(String::as_str),
+            Some("real-token")
+        );
+        assert_eq!(
+            env.get("SORAMUX_SESSION_ID").map(String::as_str),
+            Some("real-sid")
+        );
+        assert_eq!(
+            env.get("SORAMUX_CLUSTER_ID").map(String::as_str),
+            Some("local")
+        );
+    }
+
+    #[test]
+    fn custom_and_registry_agents_isolate_xdg_roots_and_optional_config_dir_env() {
+        let host = |k: &str| match k {
+            "XDG_CONFIG_HOME" => Some("/home/user/.config".to_owned()),
+            "MY_AGENT_HOME" => Some("/home/user/.my-agent".to_owned()),
+            _ => None,
+        };
+
+        // Omitted config_dir_env -> four XDG roots under <profile>/agents/<provider_slug>/.
+        let default_xdg = build_sanitized_env(
+            &AccountEnvSpec {
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                isolated_config_dir: Some(Path::new("/data/profiles/custom-1")),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
+                extra_env: &EMPTY_ENV,
+                soramux_env: None,
+                node_bin_dir: None,
+                provider_slug: Some("registry-goose"),
+                config_dir_env: None,
+                is_macos: false,
+            },
+            host,
+        );
+        assert_eq!(
+            default_xdg.get("XDG_CONFIG_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/registry-goose")
+        );
+        assert_eq!(
+            default_xdg.get("XDG_DATA_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/registry-goose/data")
+        );
+        assert_eq!(
+            default_xdg.get("XDG_STATE_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/registry-goose/state")
+        );
+        assert_eq!(
+            default_xdg.get("XDG_CACHE_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/registry-goose/cache")
+        );
+        assert!(!default_xdg.contains_key("MY_AGENT_HOME"));
+
+        // Explicit config_dir_env = "XDG_CONFIG_HOME" keeps XDG_CONFIG_HOME at <root> (not <root>/home).
+        let explicit_xdg = build_sanitized_env(
+            &AccountEnvSpec {
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                isolated_config_dir: Some(Path::new("/data/profiles/custom-1")),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
+                extra_env: &EMPTY_ENV,
+                soramux_env: None,
+                node_bin_dir: None,
+                provider_slug: Some("custom-internal"),
+                config_dir_env: Some("XDG_CONFIG_HOME"),
+                is_macos: false,
+            },
+            host,
+        );
+        assert_eq!(
+            explicit_xdg.get("XDG_CONFIG_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/custom-internal")
+        );
+
+        // Custom config_dir_env sets <var> = <root>/home in addition to the four XDG roots.
+        let custom_var = build_sanitized_env(
+            &AccountEnvSpec {
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                isolated_config_dir: Some(Path::new("/data/profiles/custom-1")),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
+                extra_env: &EMPTY_ENV,
+                soramux_env: None,
+                node_bin_dir: None,
+                provider_slug: Some("custom-my-agent"),
+                config_dir_env: Some("MY_AGENT_HOME"),
+                is_macos: false,
+            },
+            host,
+        );
+        assert_eq!(
+            custom_var.get("XDG_CONFIG_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/custom-my-agent")
+        );
+        assert_eq!(
+            custom_var.get("XDG_DATA_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/custom-my-agent/data")
+        );
+        assert_eq!(
+            custom_var.get("XDG_STATE_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/custom-my-agent/state")
+        );
+        assert_eq!(
+            custom_var.get("XDG_CACHE_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/custom-my-agent/cache")
+        );
+        assert_eq!(
+            custom_var.get("MY_AGENT_HOME").map(String::as_str),
+            Some("/data/profiles/custom-1/agents/custom-my-agent/home")
+        );
+    }
+
+    #[test]
+    fn none_isolated_config_dir_skips_config_dir_isolation_layer() {
+        let mut override_env = BTreeMap::new();
+        override_env.insert("CUSTOM_FLAG".to_owned(), "1".to_owned());
+        let env = build_sanitized_env(
+            &AccountEnvSpec {
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                isolated_config_dir: None,
+                runner_env: &EMPTY_ENV,
+                override_env: &override_env,
+                extra_env: &EMPTY_ENV,
+                soramux_env: None,
+                node_bin_dir: None,
+                provider_slug: Some("custom-shell"),
+                config_dir_env: Some("MY_SHELL_HOME"),
+                is_macos: true,
+            },
+            |k| match k {
+                "PATH" => Some("/usr/bin".to_owned()),
+                "CLAUDE_CONFIG_DIR" => Some("/host/.claude".to_owned()),
+                _ => None,
+            },
+        );
+        assert_eq!(env.get("PATH").map(String::as_str), Some("/usr/bin"));
+        assert_eq!(env.get("CUSTOM_FLAG").map(String::as_str), Some("1"));
+        assert!(!env.contains_key("CLAUDE_CONFIG_DIR"));
+        assert!(!env.contains_key("CLAUDE_SECURESTORAGE_CONFIG_DIR"));
+        assert!(!env.contains_key("XDG_CONFIG_HOME"));
+        assert!(!env.contains_key("MY_SHELL_HOME"));
     }
 }

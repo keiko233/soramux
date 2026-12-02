@@ -31,4 +31,8 @@ pub enum CoreError {
         /// `"ACP"` or `"PTY"`.
         transport: &'static str,
     },
+
+    /// Terminal mode (`AGENT_TRANSPORT_TERMINAL`) is not enabled until Milestone 2 (ADR 0010).
+    #[error("Terminal mode ships in Milestone 2")]
+    TerminalModeUnsupported,
 }
