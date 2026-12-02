@@ -168,6 +168,7 @@ describe("buildCreateSessionInput", () => {
       projectId: "proj-1",
       name: "soramux",
       repoRoot: "/home/dev/soramux",
+      isGitRepo: true,
     });
 
     expect(
@@ -208,6 +209,27 @@ describe("buildCreateSessionInput", () => {
     });
 
     expect(payload.projectId).toBe("");
+    expect(payload.createWorktree).toBe(false);
+  });
+
+  it("forces createWorktree=false for plain-folder (non-git) projects", () => {
+    const payload = buildCreateSessionInput({
+      prompt: "Tidy up the sprites",
+      project: create(ProjectSchema, {
+        projectId: "proj-plain",
+        name: "pixi-chip",
+        repoRoot: "/home/dev/pixi-chip",
+        isGitRepo: false,
+      }),
+      provider: AgentProvider.CLAUDE_CODE,
+      profileId: "",
+      modelId: "opus",
+      reasoningEffort: "high",
+      createWorktree: true,
+      runtimeKind: RuntimeKind.HOST,
+    });
+
+    expect(payload.projectId).toBe("proj-plain");
     expect(payload.createWorktree).toBe(false);
   });
 

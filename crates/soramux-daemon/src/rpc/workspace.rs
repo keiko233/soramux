@@ -2,7 +2,7 @@
 //! read-only explorer (`ListDirectory`, `ReadFile`, `GetGitDiff`) confined to a session's
 //! working directory. Agent tokens are pinned to their own project / session.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
@@ -90,17 +90,29 @@ impl WorkspaceService for WorkspaceRpc {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, Empty>,
     ) -> ServiceResult<ListProjectsResponse> {
-        let result = self
+        let projects = match self
             .ctx
             .sqlite
             .list_projects(&self.ctx.cluster.cluster_id)
             .await
-            .map(|projects| ListProjectsResponse {
-                projects,
-                ..Default::default()
-            })
-            .map_err(DaemonError::from);
-        rpc(result)
+        {
+            Ok(projects) => projects,
+            Err(e) => return rpc(Err(DaemonError::from(e))),
+        };
+        // `is_git_repo` is computed on read: a plain folder may be `git init`-ed later.
+        let projects = futures::future::join_all(projects.into_iter().map(|project| async move {
+            let is_git_repo =
+                soramux_runtime::worktree::is_git_work_tree(Path::new(&project.repo_root)).await;
+            Project {
+                is_git_repo,
+                ..project
+            }
+        }))
+        .await;
+        rpc(Ok(ListProjectsResponse {
+            projects,
+            ..Default::default()
+        }))
     }
 
     async fn analyze_worktrees(

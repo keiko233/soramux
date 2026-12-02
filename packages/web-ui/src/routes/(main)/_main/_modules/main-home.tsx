@@ -417,7 +417,16 @@ export function MainHome({
         ) : null}
 
         <div className="mt-2.5 flex w-full flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
-          {selectedProject !== undefined ? (
+          {selectedProject !== undefined && !selectedProject.isGitRepo ? (
+            <span
+              className="inline-flex h-[26px] items-center gap-1.5 px-2 text-xs text-muted-foreground"
+              title="This folder is not a git repository, so the agent works in the folder directly"
+            >
+              <Folder className="size-3.5" />
+              <span>Runs in folder · not a git repo</span>
+            </span>
+          ) : null}
+          {selectedProject?.isGitRepo === true ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button

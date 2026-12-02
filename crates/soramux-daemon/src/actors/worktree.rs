@@ -126,11 +126,13 @@ async fn register_project(
     if !tokio::fs::metadata(&root).await.is_ok_and(|m| m.is_dir()) {
         return Err(DaemonError::invalid("repo_root is not a directory"));
     }
-    // Validates that `root` is a git repository and installs `/.worktree/` in the common
-    // gitdir's `info/exclude` (never the tracked `.gitignore`).
-    wt::ensure_exclude(&root).await.map_err(|e| {
-        DaemonError::invalid(format!("`{}` is not a git repository: {e}", root.display()))
-    })?;
+    // Plain folders are valid projects (sessions run in the folder itself). Only git
+    // repositories get `/.worktree/` installed in the common gitdir's `info/exclude`
+    // (never the tracked `.gitignore`), since only they can host session worktrees.
+    let is_git_repo = wt::is_git_work_tree(&root).await;
+    if is_git_repo {
+        wt::ensure_exclude(&root).await?;
+    }
 
     let repo_root = root.to_string_lossy().into_owned();
     let existing = ctx
@@ -184,8 +186,11 @@ async fn register_project(
     };
     let cache_mode = project.share_rust_build_cache.then_some("sccache");
     ctx.sqlite.upsert_project(&project, cache_mode, now).await?;
-    tracing::info!(project_id = %project.project_id, repo_root = %project.repo_root, "registered project");
-    Ok(project)
+    tracing::info!(project_id = %project.project_id, repo_root = %project.repo_root, is_git_repo, "registered project");
+    Ok(Project {
+        is_git_repo,
+        ..project
+    })
 }
 
 /// Slug → session id for worktrees bound to a live (non-terminal) session.
@@ -213,6 +218,15 @@ async fn create(
 ) -> DaemonResult<WorktreeRecord> {
     let project = project(ctx, project_id).await?;
     let repo_root = PathBuf::from(&project.repo_root);
+    if !wt::is_git_work_tree(&repo_root).await {
+        return Err(DaemonError::precondition(format!(
+            "project `{}` is not a git repository; worktrees need git (start the session in the folder instead)",
+            project.name
+        )));
+    }
+    // The folder may have been `git init`-ed after registration; make sure the
+    // `.worktree/` exclude is in place before creating the first worktree.
+    wt::ensure_exclude(&repo_root).await?;
     let mut existing: BTreeSet<String> = ctx
         .sqlite
         .list_worktrees(project_id)

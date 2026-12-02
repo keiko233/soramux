@@ -299,7 +299,8 @@ export function buildCreateSessionInput(args: {
     profileId: args.profileId,
     modelId: isCustom ? "" : args.modelId,
     reasoningEffort: isCustom ? "" : args.reasoningEffort,
-    createWorktree: args.project !== undefined && args.createWorktree,
+    // Worktrees need git: plain-folder projects always run in the folder itself.
+    createWorktree: args.project?.isGitRepo === true && args.createWorktree,
     initialPrompt: trimmedPrompt,
     runtimeKind: args.runtimeKind,
     customCommand: isCustom ? (args.customCommand ?? "").trim() : "",

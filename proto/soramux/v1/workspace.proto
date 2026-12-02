@@ -41,6 +41,7 @@ message Project {
   bool share_rust_build_cache = 6; // Enables sccache / shared target cache
   int64 last_used_unix_ms = 7; // Last session creation or registration timestamp (ms)
   string cluster_display_name = 8; // Human-readable machine/cluster name hosting this project
+  bool is_git_repo = 9; // Computed on read; false for plain folders, which cannot create worktrees
 }
 
 message RegisterProjectRequest {

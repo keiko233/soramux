@@ -76,6 +76,16 @@ pub struct Project {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub cluster_display_name: ::buffa::alloc::string::String,
+    /// Computed on read; false for plain folders, which cannot create worktrees
+    ///
+    /// Field 9: `is_git_repo`
+    #[serde(
+        rename = "isGitRepo",
+        alias = "is_git_repo",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub is_git_repo: bool,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -91,6 +101,7 @@ impl ::core::fmt::Debug for Project {
             .field("share_rust_build_cache", &self.share_rust_build_cache)
             .field("last_used_unix_ms", &self.last_used_unix_ms)
             .field("cluster_display_name", &self.cluster_display_name)
+            .field("is_git_repo", &self.is_git_repo)
             .finish()
     }
 }
@@ -153,6 +164,9 @@ impl ::buffa::Message for Project {
                     + ::buffa::types::string_encoded_len(&self.cluster_display_name)
                         as u64;
         }
+        if self.is_git_repo {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -189,6 +203,9 @@ impl ::buffa::Message for Project {
         }
         if !self.cluster_display_name.is_empty() {
             ::buffa::types::put_string_field(8u32, &self.cluster_display_name, buf);
+        }
+        if self.is_git_repo {
+            ::buffa::types::put_bool_field(9u32, self.is_git_repo, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -261,6 +278,13 @@ impl ::buffa::Message for Project {
                 )?;
                 ::buffa::types::merge_string(&mut self.cluster_display_name, buf)?;
             }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.is_git_repo = ::buffa::types::decode_bool(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -277,6 +301,7 @@ impl ::buffa::Message for Project {
         self.share_rust_build_cache = false;
         self.last_used_unix_ms = 0i64;
         self.cluster_display_name.clear();
+        self.is_git_repo = false;
         self.__buffa_unknown_fields.clear();
     }
 }

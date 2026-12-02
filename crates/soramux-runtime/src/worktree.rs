@@ -22,6 +22,15 @@ pub const SHARED_TARGET_DIR: &str = ".shared-target";
 /// Map from worktree slug to the id of the session bound to it.
 pub type BoundSessions = BTreeMap<String, String>;
 
+/// Whether `dir` is inside a git work tree. Plain folders can be registered as
+/// projects too; they simply cannot host `.worktree/` session worktrees.
+/// Any git failure (not a repo, git missing, timeout) reads as `false`.
+pub async fn is_git_work_tree(dir: &Path) -> bool {
+    git(dir, ["rev-parse", "--is-inside-work-tree"])
+        .await
+        .is_ok_and(|out| out.stdout.trim() == "true")
+}
+
 /// Idempotently adds `/.worktree/` to the common gitdir's `info/exclude` (never `.gitignore`).
 /// Returns `true` if the file was changed.
 ///

@@ -27,6 +27,10 @@ pub struct ProjectView<'a> {
     ///
     /// Field 8: `cluster_display_name`
     pub cluster_display_name: &'a str,
+    /// Computed on read; false for plain folders, which cannot create worktrees
+    ///
+    /// Field 9: `is_git_repo`
+    pub is_git_repo: bool,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for ProjectView<'a> {
@@ -117,6 +121,13 @@ impl<'a> ::buffa::MessageView<'a> for ProjectView<'a> {
                 )?;
                 view.cluster_display_name = ::buffa::types::borrow_str(&mut cur)?;
             }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.is_git_repo = ::buffa::types::decode_bool(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -147,6 +158,7 @@ impl<'a> ::buffa::MessageView<'a> for ProjectView<'a> {
             share_rust_build_cache: self.share_rust_build_cache,
             last_used_unix_ms: self.last_used_unix_ms,
             cluster_display_name: self.cluster_display_name.to_string(),
+            is_git_repo: self.is_git_repo,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -190,6 +202,9 @@ impl<'a> ::buffa::ViewEncode<'a> for ProjectView<'a> {
                     + ::buffa::types::string_encoded_len(&self.cluster_display_name)
                         as u64;
         }
+        if self.is_git_repo {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -227,6 +242,9 @@ impl<'a> ::buffa::ViewEncode<'a> for ProjectView<'a> {
         }
         if !self.cluster_display_name.is_empty() {
             ::buffa::types::put_string_field(8u32, &self.cluster_display_name, buf);
+        }
+        if self.is_git_repo {
+            ::buffa::types::put_bool_field(9u32, self.is_git_repo, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -278,6 +296,9 @@ impl<'__a> ::serde::Serialize for ProjectView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.cluster_display_name) {
             __map.serialize_entry("clusterDisplayName", self.cluster_display_name)?;
+        }
+        if self.is_git_repo {
+            __map.serialize_entry("isGitRepo", &self.is_git_repo)?;
         }
         __map.end()
     }
@@ -415,6 +436,13 @@ impl ProjectOwnedView {
     #[must_use]
     pub fn cluster_display_name(&self) -> &'_ str {
         self.0.reborrow().cluster_display_name
+    }
+    /// Computed on read; false for plain folders, which cannot create worktrees
+    ///
+    /// Field 9: `is_git_repo`
+    #[must_use]
+    pub fn is_git_repo(&self) -> bool {
+        self.0.reborrow().is_git_repo
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<ProjectView<'static>>>

@@ -289,17 +289,59 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         listed_projects.projects[0].last_used_unix_ms,
         again.last_used_unix_ms
     );
+    assert!(project.is_git_repo);
+    assert!(listed_projects.projects[0].is_git_repo);
+
+    // Plain (non-git) folders are valid projects: sessions run in the folder itself,
+    // but they cannot host worktrees.
     let not_git = daemon.dir.path().join("plain");
     std::fs::create_dir_all(&not_git).unwrap();
+    let plain = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: not_git.to_string_lossy().into_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("RegisterProject (plain folder)")
+        .into_owned();
+    assert!(!plain.is_git_repo);
+    assert_eq!(plain.name, "plain");
+    assert!(
+        !not_git.join(".git").exists(),
+        "must not git-init a plain folder"
+    );
+    let listed = daemon
+        .workspace(None)
+        .list_projects(Empty::default())
+        .await
+        .expect("ListProjects")
+        .into_owned();
+    let listed_plain = listed
+        .projects
+        .iter()
+        .find(|p| p.project_id == plain.project_id)
+        .expect("plain project listed");
+    assert!(!listed_plain.is_git_repo);
     assert_code(
         daemon
-            .workspace(None)
-            .register_project(RegisterProjectRequest {
-                repo_root: not_git.to_string_lossy().into_owned(),
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "needs git".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                custom_command: "cat".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+                project_id: plain.project_id.clone(),
+                create_worktree: true,
                 ..Default::default()
             })
             .await,
-        ErrorCode::InvalidArgument,
+        ErrorCode::FailedPrecondition,
+    );
+    let in_folder = pty_session(&daemon, &plain.project_id, false).await;
+    assert_eq!(
+        Path::new(&in_folder.working_dir),
+        std::fs::canonicalize(&not_git).unwrap()
     );
 
     // Account profile with an isolated config dir under <data_dir>/profiles/<id>.

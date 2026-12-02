@@ -198,10 +198,10 @@ Full mapping: `docs/protocols/acp-integration.md`; decision record: `docs/adr/00
 Uncontrolled worktrees scattered across `/tmp` or sibling folders waste tens of gigabytes (especially Rust `target/` directories) and break container volume mounts.
 
 ### 3.1 Standardized Directory Convention
-1. Every managed project registers its canonical Git repository root `<repo_root>`.
+1. Every managed project registers its canonical root `<repo_root>`. Plain (non-git) folders are valid projects: sessions run in the folder itself and `Project.is_git_repo` (computed on read) is `false`. Only git repositories can host session worktrees; `CreateSession` with `create_worktree = true` on a plain folder fails with `FAILED_PRECONDITION`.
 2. All `soramux`-created worktrees live strictly at:
    `<repo_root>/.worktree/<session-slug>/`
-3. On first initialization, `WorktreeManagerActor` automatically appends `.worktree/` to `<repo_root>/.git/info/exclude` (never dirtying the repo's tracked `.gitignore`).
+3. On first initialization of a git project (at registration, or before its first worktree if the folder was `git init`-ed later), `WorktreeManagerActor` automatically appends `.worktree/` to `<repo_root>/.git/info/exclude` (never dirtying the repo's tracked `.gitignore`).
 4. **1:1 Binding with Isolation**: When running via `OciDriver` (Podman/Docker), `<repo_root>/.worktree/<session-slug>` is mounted as `/workspace`, and `<repo_root>/.git` (common gitdir) is mounted at its matching path so `git commit` / `git diff` work seamlessly inside the container.
 
 ### 3.2 Rust & Monorepo Build-Cache Acceleration
