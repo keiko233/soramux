@@ -82,7 +82,7 @@ made by the ADR owner in the merging PR, with the required reviewer approvals.
 | [0006](./0006-acp-native-agent-integration.md)             | ACP-native agent integration                                    | Accepted | —                                                                    |
 | [0007](./0007-multi-window-ui-architecture.md)             | Multi-window UI architecture                                    | Accepted | —                                                                    |
 | [0008](./0008-model-effort-selection-and-host-browsing.md) | Model/effort selection, host directory browsing, and git status | Accepted | —                                                                    |
-| [0009](./0009-dynamic-agent-capability-discovery.md)       | Dynamic agent capability discovery and profile-scoped caching   | Proposed | [0008](./0008-model-effort-selection-and-host-browsing.md) (partial) |
+| [0009](./0009-dynamic-agent-capability-discovery.md)       | Dynamic agent capability discovery and profile-scoped caching   | Accepted | [0008](./0008-model-effort-selection-and-host-browsing.md) (partial) |
 
 ## Open Questions
 

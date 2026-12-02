@@ -63,7 +63,7 @@ We will remove all hardcoded model and effort catalogs from `soramux-core::agent
 
 ## Status
 
-`Proposed` — supersedes [ADR 0008](./0008-model-effort-selection-and-host-browsing.md) Decision §1 (static `DEFAULT_AGENTS` catalogs and `SessionSupervisor` capability cache) and Alternative 1 once `Accepted`.
+`Accepted` — supersedes [ADR 0008](./0008-model-effort-selection-and-host-browsing.md) Decision §1 (static `DEFAULT_AGENTS` catalogs and `SessionSupervisor` capability cache) and Alternative 1.
 
 ## Date
 
