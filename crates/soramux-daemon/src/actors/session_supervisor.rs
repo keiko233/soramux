@@ -14,8 +14,8 @@ use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, Supervi
 use soramux_core::agent::{default_spec, is_valid_option_value, pty_model_effort_args};
 use soramux_core::ids::SessionId;
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, EffortOption, ModelOption,
-    Project, RuntimeKind, Session, SessionStatus,
+    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, RuntimeKind,
+    Session, SessionStatus,
 };
 use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
@@ -34,21 +34,6 @@ use crate::error::{DaemonError, DaemonResult};
 
 /// Directory (under the data dir) for sessions without a project.
 pub const SCRATCH_DIR: &str = "scratch";
-
-/// Live model / effort options observed from an ACP agent's `configOptions` handshake or update.
-#[derive(Debug, Clone, Default)]
-pub struct ObservedProviderCapabilities {
-    /// Models reported by ACP `configOptions` (category `model`).
-    pub models: Vec<ModelOption>,
-    /// Current / default model id reported by ACP.
-    pub default_model_id: String,
-    /// Effort levels reported by ACP `configOptions` (category `thought_level`).
-    pub efforts: Vec<EffortOption>,
-    /// Current / default reasoning effort reported by ACP.
-    pub default_reasoning_effort: String,
-    /// Whether the agent advertised a selectable model or effort config option.
-    pub supports_live_model_switch: bool,
-}
 
 /// Messages accepted by [`SessionSupervisor`].
 #[derive(Debug)]
@@ -83,18 +68,6 @@ pub enum SessionSupervisorMsg {
         /// Reply port.
         reply: RpcReplyPort<u32>,
     },
-    /// Cache live ACP-reported model/effort options for a built-in provider.
-    RecordProviderCapabilities {
-        /// Provider whose ACP session reported the options.
-        provider: AgentProvider,
-        /// Observed capabilities.
-        capabilities: ObservedProviderCapabilities,
-    },
-    /// Snapshot of cached ACP-reported capabilities per provider.
-    ObservedCapabilities {
-        /// Reply port.
-        reply: RpcReplyPort<HashMap<AgentProvider, ObservedProviderCapabilities>>,
-    },
     /// Shutdown phase: reject new sessions, stop every session, wait for the actors.
     ShutdownAll {
         /// Reply port.
@@ -112,7 +85,6 @@ pub struct SupervisorState {
     ctx: SharedCtx,
     sessions: HashMap<String, ActorRef<SessionMsg>>,
     by_actor: HashMap<ActorId, String>,
-    observed_capabilities: HashMap<AgentProvider, ObservedProviderCapabilities>,
     accepting: bool,
 }
 
@@ -790,7 +762,6 @@ impl Actor for SessionSupervisor {
             ctx,
             sessions: HashMap::new(),
             by_actor: HashMap::new(),
-            observed_capabilities: HashMap::new(),
             accepting: true,
         }))
     }
@@ -829,19 +800,6 @@ impl Actor for SessionSupervisor {
                     port,
                     u32::try_from(state.sessions.len()).unwrap_or(u32::MAX),
                 );
-            }
-            SessionSupervisorMsg::RecordProviderCapabilities {
-                provider,
-                capabilities,
-            } => {
-                if provider != AgentProvider::AGENT_PROVIDER_CUSTOM
-                    && provider != AgentProvider::AGENT_PROVIDER_UNSPECIFIED
-                {
-                    state.observed_capabilities.insert(provider, capabilities);
-                }
-            }
-            SessionSupervisorMsg::ObservedCapabilities { reply: port } => {
-                reply(port, state.observed_capabilities.clone());
             }
             SessionSupervisorMsg::ShutdownAll { reply: port } => {
                 state.shutdown_all().await;

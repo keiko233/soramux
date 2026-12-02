@@ -291,10 +291,6 @@ fn fnv1a_env_map(entries: &BTreeMap<&str, &str>) -> u64 {
 
 /// Messages accepted by [`CapabilityRegistryActor`].
 #[derive(Debug)]
-#[allow(
-    dead_code,
-    reason = "wired to ClusterRpc and SessionActor in subsequent commits"
-)]
 pub enum CapabilityRegistryMsg {
     /// Lists capabilities for all built-in providers (using existing default profiles) plus
     /// `CUSTOM`. Never spawns subprocesses synchronously.

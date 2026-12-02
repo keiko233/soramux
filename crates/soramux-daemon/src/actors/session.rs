@@ -23,12 +23,13 @@ use agent_client_protocol::v1::schema::{
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::agent::is_valid_option_value;
+use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::ids::AskId;
 use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest, EffortOption,
-    ModelOption, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded,
-    SendPromptRequest, Session, SessionStatus,
+    AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
+    CapabilitySource, EffortOption, ModelOption, PermissionOptionKind, Project, PromptStopReason,
+    PromptTurnEnded, RuntimeKind, SendPromptRequest, Session, SessionStatus,
 };
 use soramux_core::runtime::{
     AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
@@ -57,9 +58,9 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::actors::capability::CapabilityRegistryMsg;
 use crate::actors::coordination::CoordinationMsg;
 use crate::actors::pty_io::{PtyIoActor, PtyIoArgs, PtyIoMsg};
-use crate::actors::session_supervisor::{ObservedProviderCapabilities, SessionSupervisorMsg};
 use crate::actors::usage::{AcpUsageSample, UsageScannerMsg};
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal_status, status_of};
@@ -478,7 +479,8 @@ fn update_init_json_config_options(init_json: &mut String, options: &[SessionCon
 
 fn capabilities_from_config_options(
     options: &[SessionConfigOption],
-) -> Option<ObservedProviderCapabilities> {
+    active_model_fallback: &str,
+) -> Option<CapabilityProbeOutcome> {
     let model_opt = find_model_config_option(options);
     let effort_opt = find_effort_config_option(options);
     if model_opt.is_none() && effort_opt.is_none() {
@@ -515,12 +517,23 @@ fn capabilities_from_config_options(
                 (current, efforts)
             },
         );
-    Some(ObservedProviderCapabilities {
+    let active_model_id = if !default_model_id.is_empty() {
+        Some(default_model_id.clone())
+    } else if !active_model_fallback.is_empty() {
+        Some(active_model_fallback.to_owned())
+    } else {
+        None
+    };
+    Some(CapabilityProbeOutcome {
         models,
         default_model_id,
         efforts,
         default_reasoning_effort,
+        active_model_id,
         supports_live_model_switch: model_opt.is_some() || effort_opt.is_some(),
+        source: CapabilitySource::CAPABILITY_SOURCE_ACP_LIVE,
+        auth_required: false,
+        error_message: String::new(),
     })
 }
 
@@ -530,6 +543,14 @@ impl SessionState {
             .transport
             .as_known()
             .unwrap_or(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
+    }
+
+    fn runtime_kind(&self) -> RuntimeKind {
+        self.session
+            .runtime_kind
+            .as_known()
+            .filter(|k| *k != RuntimeKind::RUNTIME_KIND_UNSPECIFIED)
+            .unwrap_or(RuntimeKind::RUNTIME_KIND_HOST)
     }
 
     fn working_dir(&self) -> PathBuf {
@@ -1136,7 +1157,9 @@ impl SessionState {
         self.session.acp_session_id.clone_from(&info.acp_session_id);
         self.session.current_mode_id = info.current_mode_id.clone().unwrap_or_default();
         self.session.acp_init_json = init_json(&info);
-        self.apply_config_options(info.config_options);
+        // Only a fresh `session/new` response before soramux applies any initial model override
+        // represents the agent's baseline `default_model_id` (spec §3.1).
+        self.apply_config_options(info.config_options, !info.resumed);
         let handle = Arc::new(handle);
         let (prompts, prompt_rx) = mpsc::unbounded_channel();
         let pump = tokio::spawn(acp_pump(
@@ -1169,7 +1192,7 @@ impl SessionState {
                 let config_id = opt.id.0.to_string();
                 if self.session.model_id != self.model_id {
                     let updated = handle.set_config_option(&config_id, &self.model_id).await?;
-                    self.apply_config_options(updated);
+                    self.apply_config_options(updated, false);
                 }
             } else {
                 tracing::warn!(
@@ -1186,7 +1209,7 @@ impl SessionState {
                     let updated = handle
                         .set_config_option(&config_id, &self.reasoning_effort)
                         .await?;
-                    self.apply_config_options(updated);
+                    self.apply_config_options(updated, false);
                 }
             } else {
                 tracing::warn!(
@@ -1200,9 +1223,9 @@ impl SessionState {
     }
 
     /// Syncs `config_options`, `Session.model_id`, `Session.reasoning_effort`, and the
-    /// `"configOptions"` entry inside `Session.acp_init_json`, and caches observed provider
-    /// capabilities on `SessionSupervisor`.
-    fn apply_config_options(&mut self, options: Vec<SessionConfigOption>) {
+    /// `"configOptions"` entry inside `Session.acp_init_json`, and reports live ACP capabilities
+    /// to `CapabilityRegistryActor`.
+    fn apply_config_options(&mut self, options: Vec<SessionConfigOption>, initial_handshake: bool) {
         let (model, effort) = extract_model_and_effort(&options);
         if let Some(model) = model {
             self.session.model_id = model;
@@ -1212,12 +1235,17 @@ impl SessionState {
         }
         if !options.is_empty() {
             update_init_json_config_options(&mut self.session.acp_init_json, &options);
-            if let Some(capabilities) = capabilities_from_config_options(&options)
-                && let Ok(supervisor) = self.ctx.sessions()
+            if let Some(outcome) =
+                capabilities_from_config_options(&options, &self.session.model_id)
+                && let Ok(registry) = self.ctx.capabilities()
             {
-                let _ = supervisor.send_message(SessionSupervisorMsg::RecordProviderCapabilities {
+                let _ = registry.send_message(CapabilityRegistryMsg::RecordLiveCapabilities {
+                    profile_id: self.profile.profile_id.clone(),
                     provider: self.provider(),
-                    capabilities,
+                    runtime_kind: self.runtime_kind(),
+                    is_scratch: self.project.is_none(),
+                    initial_handshake,
+                    outcome,
                 });
             }
         }
@@ -1432,7 +1460,7 @@ impl SessionState {
                         .and_then(|v| v.get("configOptions").cloned())
                         .and_then(|v| serde_json::from_value::<Vec<SessionConfigOption>>(v).ok())
                 {
-                    self.apply_config_options(options);
+                    self.apply_config_options(options, false);
                     self.session.updated_unix_ms = now_ms();
                     self.persist_and_publish(None).await;
                 }
@@ -1877,7 +1905,7 @@ impl Actor for SessionActor {
                 requested_effort,
                 reply: port,
             } => {
-                state.apply_config_options(config_options);
+                state.apply_config_options(config_options, false);
                 if !requested_model.is_empty() {
                     state.model_id = if state.session.model_id.is_empty() {
                         requested_model
@@ -1999,5 +2027,70 @@ impl Actor for SessionActor {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use agent_client_protocol::v1::schema::{
+        SessionConfigOptionCategory, SessionConfigSelectOption,
+    };
+
+    use super::*;
+
+    #[test]
+    fn capabilities_from_config_options_extracts_models_and_active_model_efforts() {
+        let options = vec![
+            SessionConfigOption::select(
+                "model",
+                "Model",
+                "claude-sonnet-4".to_owned(),
+                vec![
+                    SessionConfigSelectOption::new("claude-opus-4", "Opus 4")
+                        .description("Deep reasoning"),
+                    SessionConfigSelectOption::new("claude-sonnet-4", "Sonnet 4")
+                        .description("Balanced"),
+                ],
+            )
+            .category(SessionConfigOptionCategory::Model),
+            SessionConfigOption::select(
+                "thought_level",
+                "Thought Level",
+                "high".to_owned(),
+                vec![
+                    SessionConfigSelectOption::new("low", "Low"),
+                    SessionConfigSelectOption::new("high", "High"),
+                ],
+            )
+            .category(SessionConfigOptionCategory::ThoughtLevel),
+        ];
+
+        let outcome = capabilities_from_config_options(&options, "").unwrap();
+        assert_eq!(outcome.source, CapabilitySource::CAPABILITY_SOURCE_ACP_LIVE);
+        assert_eq!(outcome.default_model_id, "claude-sonnet-4");
+        assert_eq!(outcome.active_model_id.as_deref(), Some("claude-sonnet-4"));
+        assert_eq!(outcome.models.len(), 2);
+        assert_eq!(outcome.efforts.len(), 2);
+        assert_eq!(outcome.default_reasoning_effort, "high");
+        assert!(outcome.supports_live_model_switch);
+
+        // Effort-only config_option_update falls back to the session's active model id.
+        let effort_only = vec![
+            SessionConfigOption::select(
+                "thought_level",
+                "Thought Level",
+                "max".to_owned(),
+                vec![SessionConfigSelectOption::new("max", "Max")],
+            )
+            .category(SessionConfigOptionCategory::ThoughtLevel),
+        ];
+        let effort_outcome =
+            capabilities_from_config_options(&effort_only, "claude-opus-4").unwrap();
+        assert_eq!(effort_outcome.models, Vec::new());
+        assert_eq!(
+            effort_outcome.active_model_id.as_deref(),
+            Some("claude-opus-4")
+        );
+        assert_eq!(effort_outcome.default_reasoning_effort, "max");
     }
 }
