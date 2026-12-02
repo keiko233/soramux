@@ -259,14 +259,17 @@ pub struct PtyModelArgs {
 /// Validates a model id or reasoning-effort value supplied over RPC.
 ///
 /// Empty values are valid (meaning "agent default"). Non-empty values must not contain ASCII
-/// control characters (including NUL/newlines) and must not start with `-` (preventing flag
-/// injection on the PTY fallback path).
+/// whitespace or control characters (including NUL/newlines) and must not start with `-`
+/// (preventing flag injection on the PTY fallback path).
 #[must_use]
 pub fn is_valid_option_value(value: &str) -> bool {
     if value.is_empty() {
         return true;
     }
-    !value.starts_with('-') && !value.chars().any(char::is_control)
+    !value.starts_with('-')
+        && !value
+            .chars()
+            .any(|ch| ch.is_ascii_whitespace() || ch.is_control())
 }
 
 /// Maps `model_id` and `reasoning_effort` to CLI flags for built-in PTY providers.
@@ -442,9 +445,14 @@ mod tests {
         assert!(is_valid_option_value(""));
         assert!(is_valid_option_value("claude-opus-4-5"));
         assert!(is_valid_option_value("openrouter/anthropic/claude-sonnet"));
+        assert!(is_valid_option_value("gpt-5.1-codex"));
+        assert!(is_valid_option_value("anthropic/claude-sonnet-4"));
         assert!(!is_valid_option_value("--dangerously-skip-permissions"));
         assert!(!is_valid_option_value("-m"));
+        assert!(!is_valid_option_value("opus --evil"));
+        assert!(!is_valid_option_value("opus\t--evil"));
         assert!(!is_valid_option_value("opus\n--evil"));
+        assert!(!is_valid_option_value("opus\r--evil"));
         assert!(!is_valid_option_value("opus\0"));
     }
 }
