@@ -244,7 +244,6 @@ impl Ctx {
     }
 
     /// `CapabilityRegistryActor`.
-    #[allow(dead_code, reason = "called by ClusterRpc and SessionActor")]
     pub fn capabilities(&self) -> DaemonResult<ActorRef<CapabilityRegistryMsg>> {
         self.lookup(ActorKind::CapabilityRegistry)
     }
