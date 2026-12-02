@@ -2,29 +2,24 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { MainShell } from "./_modules/main-shell";
+import { parseMainSearch, type MainSearch } from "./_modules/composer-state";
 import { MainHome } from "./_modules/main-home";
+import { MainShell } from "./_modules/main-shell";
 import { useNewSession } from "./_modules/use-session-navigation";
 
-interface MainSearch {
-  readonly session?: string;
-}
-
 /**
- * The legacy `?session=` URL remains accepted for old links; the new canonical
- * session URL is `/session/$sessionId`.
+ * The legacy `?session=` URL remains accepted for old links; the canonical
+ * session URL is `/session/$sessionId`. `?project=` and `?machine=` preserve
+ * the active Home selection across reloads.
  */
 export const Route = createFileRoute("/(main)/_main/")({
-  validateSearch: (search: Record<string, unknown>): MainSearch => {
-    const raw = typeof search.session === "string" ? search.session.trim() : "";
-    return raw.length > 0 ? { session: raw } : {};
-  },
+  validateSearch: (search: Record<string, unknown>): MainSearch => parseMainSearch(search),
   component: HomePage,
 });
 
 function HomePage() {
   const newSession = useNewSession();
-  const { session: legacySessionId } = Route.useSearch();
+  const { session: legacySessionId, project, machine } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   useEffect(() => {
@@ -39,7 +34,10 @@ function HomePage() {
 
   return (
     <MainShell onNewSession={newSession}>
-      <MainHome />
+      <MainHome
+        {...(project === undefined ? {} : { searchProject: project })}
+        {...(machine === undefined ? {} : { searchMachine: machine })}
+      />
     </MainShell>
   );
 }

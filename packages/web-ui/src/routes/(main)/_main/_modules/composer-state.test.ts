@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { create } from "@bufbuild/protobuf";
+import {
+  AgentCapabilitySchema,
+  AgentProvider,
+  EffortOptionSchema,
+  ModelOptionSchema,
+  ProjectSchema,
+  RuntimeKind,
+} from "@soramux/proto-ts";
+import { describe, expect, it } from "vitest";
+import {
+  buildCreateSessionInput,
+  COMPOSER_PREFS_STORAGE_KEY,
+  deriveSessionTitle,
+  loadComposerPreferences,
+  parseMainSearch,
+  resolveChoiceForAgent,
+  resolveInitialProvider,
+  resolveSelectedProject,
+  saveComposerPreferences,
+  updateComposerPreferences,
+  type StorageLike,
+} from "./composer-state";
+import { NO_PROJECT_SENTINEL } from "./project-picker-state";
+
+function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike {
+  const map = new Map<string, string>(Object.entries(initial));
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+  };
+}
+
+function makeClaudeCapability(available = true) {
+  return create(AgentCapabilitySchema, {
+    provider: AgentProvider.CLAUDE_CODE,
+    displayName: "Claude Code",
+    acpAvailable: available,
+    ptyAvailable: available,
+    defaultModelId: "sonnet",
+    defaultReasoningEffort: "high",
+    models: [
+      create(ModelOptionSchema, { id: "opus", name: "Opus" }),
+      create(ModelOptionSchema, { id: "sonnet", name: "Sonnet" }),
+    ],
+    efforts: [
+      create(EffortOptionSchema, { id: "low", name: "Low" }),
+      create(EffortOptionSchema, { id: "high", name: "High" }),
+      create(EffortOptionSchema, { id: "max", name: "Max" }),
+    ],
+  });
+}
+
+function makeCodexCapability(available = true) {
+  return create(AgentCapabilitySchema, {
+    provider: AgentProvider.CODEX,
+    displayName: "Codex CLI",
+    acpAvailable: available,
+    ptyAvailable: false,
+    defaultModelId: "gpt-5-codex",
+    defaultReasoningEffort: "medium",
+    models: [create(ModelOptionSchema, { id: "gpt-5-codex", name: "GPT-5 Codex" })],
+    efforts: [create(EffortOptionSchema, { id: "medium", name: "Medium" })],
+  });
+}
+
+describe("parseMainSearch & resolveSelectedProject", () => {
+  it("parses trimmed search params and omits empty values", () => {
+    expect(parseMainSearch({ project: "  p1 ", machine: " build-server ", session: "" })).toEqual({
+      project: "p1",
+      machine: "build-server",
+    });
+    expect(parseMainSearch({ project: 123, machine: null })).toEqual({});
+  });
+
+  it("picks explicit project, honors scratch sentinel, or defaults to most recently used", () => {
+    const older = create(ProjectSchema, {
+      projectId: "p-old",
+      name: "alpha",
+      lastUsedUnixMs: 1_000n,
+    });
+    const newest = create(ProjectSchema, {
+      projectId: "p-new",
+      name: "zeta",
+      lastUsedUnixMs: 9_000n,
+    });
+    const projects = [older, newest];
+
+    expect(resolveSelectedProject(projects, undefined)?.projectId).toBe("p-new");
+    expect(resolveSelectedProject(projects, "p-old")?.projectId).toBe("p-old");
+    expect(resolveSelectedProject(projects, NO_PROJECT_SENTINEL)).toBeUndefined();
+    expect(resolveSelectedProject(projects, "missing")?.projectId).toBe("p-new");
+    expect(resolveSelectedProject([], undefined)).toBeUndefined();
+  });
+});
+
+describe("composer last-choice persistence", () => {
+  it("persists and restores provider choices cleanly", () => {
+    const storage = makeMemoryStorage();
+    const initial = loadComposerPreferences(storage);
+    expect(initial).toEqual({ byProvider: {} });
+
+    const updated = updateComposerPreferences(initial, AgentProvider.CLAUDE_CODE, {
+      modelId: "opus",
+      reasoningEffort: "max",
+      profileId: "prof-1",
+    });
+    saveComposerPreferences(updated, storage);
+
+    const reloaded = loadComposerPreferences(storage);
+    expect(reloaded.lastProvider).toBe(AgentProvider.CLAUDE_CODE);
+    expect(reloaded.byProvider[String(AgentProvider.CLAUDE_CODE)]).toEqual({
+      modelId: "opus",
+      reasoningEffort: "max",
+      profileId: "prof-1",
+    });
+  });
+
+  it("survives corrupt JSON and throwing storage implementations", () => {
+    const corrupt = makeMemoryStorage({ [COMPOSER_PREFS_STORAGE_KEY]: "{not-json" });
+    expect(loadComposerPreferences(corrupt)).toEqual({ byProvider: {} });
+
+    const broken: StorageLike = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    expect(loadComposerPreferences(broken)).toEqual({ byProvider: {} });
+    expect(() => saveComposerPreferences({ byProvider: {} }, broken)).not.toThrow();
+  });
+
+  it("falls back to first available provider and capability defaults when saved choice is stale", () => {
+    const claudeUnavailable = makeClaudeCapability(false);
+    const codexAvailable = makeCodexCapability(true);
+
+    const prefs = {
+      lastProvider: AgentProvider.CLAUDE_CODE,
+      byProvider: {
+        [String(AgentProvider.CODEX)]: {
+          modelId: "removed-model",
+          reasoningEffort: "removed-effort",
+          profileId: "prof-codex",
+        },
+      },
+    };
+
+    expect(resolveInitialProvider([claudeUnavailable, codexAvailable], prefs)).toBe(
+      AgentProvider.CODEX,
+    );
+    expect(resolveChoiceForAgent(codexAvailable, prefs)).toEqual({
+      modelId: "gpt-5-codex",
+      reasoningEffort: "medium",
+      profileId: "prof-codex",
+    });
+  });
+});
+
+describe("buildCreateSessionInput", () => {
+  it("maps project sessions with worktree, model, effort, account, and runtime", () => {
+    const project = create(ProjectSchema, {
+      projectId: "proj-1",
+      name: "soramux",
+      repoRoot: "/home/dev/soramux",
+    });
+
+    expect(
+      buildCreateSessionInput({
+        prompt: "  Add inspector pane\nWith tests and docs  ",
+        project,
+        provider: AgentProvider.CLAUDE_CODE,
+        profileId: "acct-main",
+        modelId: "opus",
+        reasoningEffort: "high",
+        createWorktree: true,
+        runtimeKind: RuntimeKind.PODMAN,
+      }),
+    ).toEqual({
+      title: "Add inspector pane",
+      projectId: "proj-1",
+      provider: AgentProvider.CLAUDE_CODE,
+      profileId: "acct-main",
+      modelId: "opus",
+      reasoningEffort: "high",
+      createWorktree: true,
+      initialPrompt: "Add inspector pane\nWith tests and docs",
+      runtimeKind: RuntimeKind.PODMAN,
+      customCommand: "",
+    });
+  });
+
+  it("forces createWorktree=false for scratch (no-project) sessions", () => {
+    const payload = buildCreateSessionInput({
+      prompt: "Explain Rust lifetimes",
+      project: undefined,
+      provider: AgentProvider.CODEX,
+      profileId: "",
+      modelId: "gpt-5-codex",
+      reasoningEffort: "low",
+      createWorktree: true,
+      runtimeKind: RuntimeKind.HOST,
+    });
+
+    expect(payload.projectId).toBe("");
+    expect(payload.createWorktree).toBe(false);
+  });
+
+  it("omits model/effort and passes customCommand for CUSTOM provider", () => {
+    const payload = buildCreateSessionInput({
+      prompt: "Run shell",
+      project: undefined,
+      provider: AgentProvider.CUSTOM,
+      profileId: "",
+      modelId: "opus",
+      reasoningEffort: "high",
+      createWorktree: false,
+      runtimeKind: RuntimeKind.HOST,
+      customCommand: "  aider --yes  ",
+    });
+
+    expect(payload.modelId).toBe("");
+    expect(payload.reasoningEffort).toBe("");
+    expect(payload.customCommand).toBe("aider --yes");
+  });
+
+  it("truncates long prompt titles cleanly", () => {
+    const longLine = "a".repeat(80);
+    const title = deriveSessionTitle(longLine);
+    expect(title.length).toBeLessThanOrEqual(64);
+    expect(title.endsWith("…")).toBe(true);
+  });
+});

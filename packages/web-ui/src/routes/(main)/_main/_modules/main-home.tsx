@@ -1,10 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { ArrowUp, ChevronDown, Folder, HardDrive, Paperclip, Monitor } from "lucide-react";
-import { useClusterInfo } from "../../../../api/cluster";
+import { AgentProvider, RuntimeKind } from "@soramux/proto-ts";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  ArrowUp,
+  ChevronDown,
+  Folder,
+  GitBranch,
+  HardDrive,
+  Loader2,
+  Monitor,
+  Plus,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useAgentCapabilities, useClusterInfo } from "../../../../api/cluster";
+import { describeConnectError } from "../../../../api/errors";
+import { useCreateSession } from "../../../../api/sessions";
 import { useProjects } from "../../../../api/workspace";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../../../components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../../../components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
+import {
+  invalidateAcrossWindows,
+  switchClusterAcrossWindows,
+} from "../../../../platform/use-window-lifecycle";
+import { AgentModelPicker } from "./agent-model-picker";
+import {
+  buildCreateSessionInput,
+  isAgentAvailable,
+  loadComposerPreferences,
+  resolveChoiceForAgent,
+  resolveInitialProvider,
+  resolveSelectedProject,
+  runtimeLabel,
+  saveComposerPreferences,
+  updateComposerPreferences,
+  type ComposerPreferences,
+  type ProviderChoice,
+} from "./composer-state";
 import { useMainShell } from "./main-shell";
 
 function MachineChip({ name, onClick }: { readonly name: string; readonly onClick: () => void }) {
@@ -12,7 +59,8 @@ function MachineChip({ name, onClick }: { readonly name: string; readonly onClic
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border px-2 text-[13px] text-foreground/90 transition-colors hover:border-border/80 hover:bg-accent"
+      aria-label={`Change machine, current: ${name}`}
+      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border px-2 text-[13px] text-foreground/90 transition-colors hover:border-border/80 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
     >
       <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
       <span className="max-w-40 truncate">{name}</span>
@@ -21,20 +69,183 @@ function MachineChip({ name, onClick }: { readonly name: string; readonly onClic
   );
 }
 
-/**
- * Wave 1 home surface: the headline, project/machine chips, and a composer
- * shell. Wave 2 owns prompt submission, agent/model picker, and CreateSession.
- */
-export function MainHome() {
+export function MainHome({
+  searchProject,
+  searchMachine,
+}: {
+  readonly searchProject?: string;
+  readonly searchMachine?: string;
+}) {
   const { openProjectPicker } = useMainShell();
+  const navigate = useNavigate();
+
+  // Apply `?machine=` when loading or navigating to a URL that targets a specific cluster.
+  useEffect(() => {
+    if (searchMachine !== undefined) {
+      switchClusterAcrossWindows(searchMachine);
+    }
+  }, [searchMachine]);
+
   const projects = useProjects();
   const cluster = useClusterInfo();
-  const selectedProject = projects.data?.projects[0];
+  const capabilities = useAgentCapabilities();
+  const createSession = useCreateSession();
+
+  const agents = useMemo(() => capabilities.data?.agents ?? [], [capabilities.data?.agents]);
+  const selectedProject = useMemo(
+    () => resolveSelectedProject(projects.data?.projects ?? [], searchProject),
+    [projects.data?.projects, searchProject],
+  );
   const machine =
-    cluster.data?.self?.displayName || cluster.data?.self?.clusterId || "this machine";
+    cluster.data?.self?.displayName ||
+    cluster.data?.self?.clusterId ||
+    selectedProject?.clusterDisplayName ||
+    "this machine";
+
+  const availableRuntimes = useMemo(() => {
+    const reported = cluster.data?.availableRuntimes ?? [];
+    return reported.length > 0 ? reported : [RuntimeKind.HOST];
+  }, [cluster.data?.availableRuntimes]);
+
+  const [preferences, setPreferences] = useState<ComposerPreferences>(() =>
+    loadComposerPreferences(),
+  );
+  const [explicitProvider, setExplicitProvider] = useState<AgentProvider | undefined>(undefined);
+  const [customCommand, setCustomCommand] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [createWorktree, setCreateWorktree] = useState(true);
+  const [explicitRuntime, setExplicitRuntime] = useState<RuntimeKind | undefined>(undefined);
+  const [submitError, setSubmitError] = useState<string | undefined>(undefined);
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composingRef = useRef(false);
+
+  const resizeTextarea = (element: HTMLTextAreaElement | null) => {
+    if (element === null) {
+      return;
+    }
+    element.style.height = "auto";
+    element.style.height = `${Math.min(240, Math.max(96, element.scrollHeight))}px`;
+  };
+
+  const selectedProvider = useMemo(() => {
+    if (explicitProvider !== undefined) {
+      const matched = agents.find((agent) => agent.provider === explicitProvider);
+      if (matched === undefined || isAgentAvailable(matched)) {
+        return explicitProvider;
+      }
+    }
+    return resolveInitialProvider(agents, preferences);
+  }, [agents, explicitProvider, preferences]);
+
+  const activeAgent = useMemo(
+    () => agents.find((agent) => agent.provider === selectedProvider),
+    [agents, selectedProvider],
+  );
+
+  const activeChoice = useMemo(
+    () => resolveChoiceForAgent(activeAgent, preferences),
+    [activeAgent, preferences],
+  );
+
+  const selectedRuntime = useMemo(() => {
+    if (explicitRuntime !== undefined && availableRuntimes.includes(explicitRuntime)) {
+      return explicitRuntime;
+    }
+    if (
+      selectedProject !== undefined &&
+      selectedProject.defaultRuntime !== RuntimeKind.UNSPECIFIED &&
+      availableRuntimes.includes(selectedProject.defaultRuntime)
+    ) {
+      return selectedProject.defaultRuntime;
+    }
+    return availableRuntimes[0] ?? RuntimeKind.HOST;
+  }, [availableRuntimes, explicitRuntime, selectedProject]);
+
+  const persistChoice = (provider: AgentProvider, nextChoice: ProviderChoice) => {
+    setPreferences((current) => {
+      const updated = updateComposerPreferences(current, provider, nextChoice);
+      saveComposerPreferences(updated);
+      return updated;
+    });
+  };
+
+  const handleSelectProvider = (provider: AgentProvider) => {
+    setExplicitProvider(provider);
+    const nextAgent = agents.find((agent) => agent.provider === provider);
+    const nextChoice = resolveChoiceForAgent(nextAgent, preferences);
+    persistChoice(provider, nextChoice);
+  };
+
+  const handleSelectModel = (modelId: string) => {
+    persistChoice(selectedProvider, { ...activeChoice, modelId });
+  };
+
+  const handleSelectEffort = (reasoningEffort: string) => {
+    persistChoice(selectedProvider, { ...activeChoice, reasoningEffort });
+  };
+
+  const handleSelectProfile = (profileId: string) => {
+    persistChoice(selectedProvider, { ...activeChoice, profileId });
+  };
+
+  const canSend =
+    prompt.trim().length > 0 &&
+    !createSession.isPending &&
+    (activeAgent === undefined || isAgentAvailable(activeAgent)) &&
+    (selectedProvider !== AgentProvider.CUSTOM || customCommand.trim().length > 0);
+
+  const handleSubmit = async () => {
+    if (!canSend) {
+      return;
+    }
+    setSubmitError(undefined);
+    const input = buildCreateSessionInput({
+      prompt,
+      project: selectedProject,
+      provider: selectedProvider,
+      profileId: activeChoice.profileId,
+      modelId: activeChoice.modelId,
+      reasoningEffort: activeChoice.reasoningEffort,
+      createWorktree,
+      runtimeKind: selectedRuntime,
+      customCommand,
+    });
+    try {
+      const created = await createSession.mutateAsync(input);
+      setPrompt("");
+      if (textareaRef.current !== null) {
+        textareaRef.current.style.height = "96px";
+      }
+      invalidateAcrossWindows("sessions");
+      invalidateAcrossWindows("cluster");
+      void navigate({
+        to: "/session/$sessionId",
+        params: { sessionId: created.sessionId },
+      });
+    } catch (error) {
+      setSubmitError(describeConnectError(error));
+    }
+  };
+
+  const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !composingRef.current &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
+      event.preventDefault();
+      void handleSubmit();
+    }
+  };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center px-6 pt-[18vh]">
+    <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-[18vh] pb-16">
       <div className="flex w-full max-w-composer flex-col items-center">
         {selectedProject === undefined ? (
           <>
@@ -42,8 +253,8 @@ export function MainHome() {
               <span>What should we do on</span>
               <button
                 type="button"
-                onClick={openProjectPicker}
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-[28px] font-medium transition-colors hover:bg-accent sm:text-[30px]"
+                onClick={() => openProjectPicker("list")}
+                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-[28px] font-medium transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-[30px]"
                 aria-label={`Change machine, current: ${machine}`}
               >
                 <Monitor className="size-5 text-muted-foreground" />
@@ -56,7 +267,7 @@ export function MainHome() {
               Pick a{" "}
               <button
                 type="button"
-                onClick={openProjectPicker}
+                onClick={() => openProjectPicker("list")}
                 className="text-foreground underline decoration-muted-foreground decoration-dashed underline-offset-4 hover:decoration-foreground"
               >
                 project
@@ -64,7 +275,7 @@ export function MainHome() {
               or{" "}
               <button
                 type="button"
-                onClick={openProjectPicker}
+                onClick={() => openProjectPicker("browse")}
                 className="text-foreground underline decoration-muted-foreground decoration-dashed underline-offset-4 hover:decoration-foreground"
               >
                 open a folder
@@ -78,8 +289,8 @@ export function MainHome() {
               <span>What should we build in</span>
               <button
                 type="button"
-                onClick={openProjectPicker}
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-[28px] font-medium transition-colors hover:bg-accent sm:text-[30px]"
+                onClick={() => openProjectPicker("list")}
+                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-[28px] font-medium transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-[30px]"
                 aria-label={`Change project, current: ${selectedProject.name}`}
               >
                 <Folder className="size-5 text-muted-foreground" />
@@ -90,9 +301,12 @@ export function MainHome() {
             </h1>
             <p className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 text-sm text-muted-foreground">
               <span>on</span>
-              <MachineChip name={machine} onClick={openProjectPicker} />
+              <MachineChip name={machine} onClick={() => openProjectPicker("list")} />
               {selectedProject.repoRoot.length > 0 ? (
-                <span className="font-mono text-[13px] text-muted-foreground/80">
+                <span
+                  className="max-w-md truncate font-mono text-[13px] text-muted-foreground/80"
+                  title={selectedProject.repoRoot}
+                >
                   {selectedProject.repoRoot}
                 </span>
               ) : null}
@@ -100,68 +314,160 @@ export function MainHome() {
           </>
         )}
 
-        <div className="mt-9 w-full rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)]">
+        <div className="mt-9 w-full rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)] transition-colors focus-within:border-ring/60">
           <label htmlFor="main-prompt" className="sr-only">
             Task prompt
           </label>
           <textarea
+            ref={textareaRef}
             id="main-prompt"
             rows={3}
-            disabled
-            aria-disabled="true"
+            value={prompt}
+            onChange={(event) => {
+              setPrompt(event.target.value);
+              resizeTextarea(event.currentTarget);
+            }}
+            onKeyDown={handleTextareaKeyDown}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false;
+            }}
+            disabled={createSession.isPending}
             placeholder={
               selectedProject === undefined
                 ? "Ask anything, or describe a task…"
                 : "Describe a task…  @ to mention files, / for commands"
             }
-            className="block min-h-24 w-full resize-none bg-transparent px-4 pt-4 pb-1 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default"
+            className="block min-h-24 max-h-60 w-full resize-none overflow-y-auto bg-transparent px-4 pt-4 pb-1 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
           />
           <div className="flex items-center gap-1 px-2.5 pt-2 pb-2.5">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Attach files or images"
-              disabled
-              className="text-muted-foreground"
-            >
-              <Paperclip className="size-4" />
-            </Button>
-            <button
-              type="button"
-              disabled
-              className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[13px] text-foreground/90 disabled:cursor-default"
-            >
-              <span className="flex size-5 items-center justify-center rounded-[5px] bg-primary text-[11px] font-semibold text-primary-foreground">
-                C
-              </span>
-              <span>Claude Code</span>
-              <span className="text-muted-foreground/50">·</span>
-              <span>Agent default</span>
-              <span className="text-muted-foreground/50">·</span>
-              <span className="text-muted-foreground">High</span>
-              <ChevronDown className="size-3.5 text-muted-foreground" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Attach files or images (coming soon)"
+                    disabled
+                    className="text-muted-foreground"
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>File attachments coming soon</TooltipContent>
+            </Tooltip>
+
+            <AgentModelPicker
+              agents={agents}
+              loading={capabilities.isPending}
+              selectedProvider={selectedProvider}
+              selectedModelId={activeChoice.modelId}
+              selectedEffort={activeChoice.reasoningEffort}
+              selectedProfileId={activeChoice.profileId}
+              customCommand={customCommand}
+              onSelectProvider={handleSelectProvider}
+              onSelectModel={handleSelectModel}
+              onSelectEffort={handleSelectEffort}
+              onSelectProfile={handleSelectProfile}
+              onCustomCommandChange={setCustomCommand}
+            />
+
             <span className="flex-1" />
             <span className="mr-2 hidden text-xs text-muted-foreground/70 sm:inline">
-              Wave 2 wires send
+              ⏎ to send
             </span>
-            <Button size="icon-sm" aria-label="Send" disabled className="rounded-full">
-              <ArrowUp className="size-4" />
+            <Button
+              type="button"
+              size="icon-sm"
+              aria-label="Send and start session"
+              disabled={!canSend}
+              onClick={() => void handleSubmit()}
+              className="rounded-full"
+            >
+              {createSession.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <ArrowUp className="size-4" />
+              )}
             </Button>
           </div>
         </div>
 
-        <div className="mt-2.5 flex w-full items-center gap-1.5 px-1 text-xs text-muted-foreground">
-          <span className="inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2">
-            <GitBranchIcon />
-            <span>New worktree from main</span>
-            <ChevronDown className="size-3" />
-          </span>
-          <span className="inline-flex h-[26px] items-center gap-1.5 rounded-[7px] px-2">
-            <HardDrive className="size-3.5" />
-            <span>Runtime: Host</span>
-            <ChevronDown className="size-3" />
-          </span>
+        {submitError !== undefined ? (
+          <div
+            role="alert"
+            className="mt-3 flex w-full items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+          >
+            <span className="min-w-0 flex-1">{submitError}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Dismiss error"
+              onClick={() => setSubmitError(undefined)}
+              className="size-5 shrink-0 text-destructive hover:text-destructive"
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+        ) : null}
+
+        <div className="mt-2.5 flex w-full flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          {selectedProject !== undefined ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex h-[26px] items-center gap-1.5 rounded-[7px] border border-transparent px-2 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+                >
+                  <GitBranch className="size-3.5" />
+                  <span>{createWorktree ? "New worktree from main" : "Use repo checkout"}</span>
+                  <ChevronDown className="size-3" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuItem onSelect={() => setCreateWorktree(true)}>
+                  <GitBranch className="size-3.5" />
+                  <span>New worktree from main</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setCreateWorktree(false)}>
+                  <Folder className="size-3.5" />
+                  <span>Use repo checkout directly</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+
+          <Select
+            value={String(selectedRuntime)}
+            onValueChange={(value) => {
+              const parsed = Number(value);
+              if (Number.isInteger(parsed)) {
+                setExplicitRuntime(parsed as RuntimeKind);
+              }
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label="Session runtime"
+              className="h-[26px] w-auto gap-1.5 border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:border-border hover:bg-accent hover:text-foreground dark:bg-transparent"
+            >
+              <HardDrive className="size-3.5" />
+              <span>Runtime:</span>
+              <SelectValue>{runtimeLabel(selectedRuntime)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent align="start">
+              {availableRuntimes.map((runtime) => (
+                <SelectItem key={runtime} value={String(runtime)}>
+                  {runtimeLabel(runtime)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {selectedProject === undefined ? (
@@ -171,26 +477,5 @@ export function MainHome() {
         ) : null}
       </div>
     </div>
-  );
-}
-
-function GitBranchIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <line x1="6" x2="6" y1="3" y2="15" />
-      <circle cx="18" cy="6" r="3" />
-      <circle cx="6" cy="18" r="3" />
-      <path d="M18 9a9 9 0 0 1-9 9" />
-    </svg>
   );
 }
