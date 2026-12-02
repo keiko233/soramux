@@ -1227,12 +1227,14 @@ async fn agent_capabilities_scratch_session_and_pty_model_preconditions() {
         .await
         .expect("ListAgentCapabilities")
         .into_owned();
-    assert!(caps.agents.len() >= 6);
+    // ADR 0010 §3.6.8: one row per catalog entry (5 built-ins by default; no synthetic custom row).
+    assert_eq!(caps.agents.len(), 5);
     let claude = caps
         .agents
         .iter()
         .find(|a| a.provider == AgentProvider::AGENT_PROVIDER_CLAUDE_CODE)
         .expect("Claude capability entry");
+    assert_eq!(claude.provider_id, "claude_code");
     assert_eq!(claude.source, "none");
     assert_eq!(claude.source_kind, CapabilitySource::CAPABILITY_SOURCE_NONE);
     assert!(claude.models.is_empty());
@@ -1240,14 +1242,12 @@ async fn agent_capabilities_scratch_session_and_pty_model_preconditions() {
     assert_eq!(claude.default_model_id, "");
     assert_eq!(claude.default_reasoning_effort, "");
     assert_eq!(claude.profile_id, "");
-    let custom = caps
-        .agents
-        .iter()
-        .find(|a| a.provider == AgentProvider::AGENT_PROVIDER_CUSTOM)
-        .expect("Custom capability entry");
-    assert_eq!(custom.source, "none");
-    assert_eq!(custom.source_kind, CapabilitySource::CAPABILITY_SOURCE_NONE);
-    assert!(custom.models.is_empty());
+    assert!(
+        caps.agents
+            .iter()
+            .all(|a| a.provider != AgentProvider::AGENT_PROVIDER_CUSTOM),
+        "no synthetic AGENT_PROVIDER_CUSTOM row should be emitted when no custom/registry agents are configured"
+    );
 
     // Reading capabilities must never auto-create missing default profiles.
     let profiles = daemon
@@ -1584,7 +1584,7 @@ async fn get_git_status_reports_worktree_changes_and_handles_scratch_sessions() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn adr0010_slice_a_rejects_terminal_mode_and_gates_operator_rpcs() {
+async fn adr0010_milestone1_terminal_guard_and_operator_rpc_auth() {
     let daemon = TestDaemon::start().await;
 
     // 1. CreateSession rejects AGENT_TRANSPORT_TERMINAL until Milestone 2.
@@ -1605,48 +1605,44 @@ async fn adr0010_slice_a_rejects_terminal_mode_and_gates_operator_rpcs() {
         "unexpected error message: {err}"
     );
 
-    // 2. All six new ClusterService RPCs return UNIMPLEMENTED to operators.
-    assert_code(
-        daemon
-            .cluster(None)
-            .sync_acp_registry(Empty::default())
-            .await,
-        ErrorCode::Unimplemented,
-    );
-    assert_code(
-        daemon
-            .cluster(None)
-            .list_acp_registry(ListAcpRegistryRequest::default())
-            .await,
-        ErrorCode::Unimplemented,
-    );
+    // 2. Operator calls to the management RPCs succeed / validate properly (no longer UNIMPLEMENTED).
+    let reg = daemon
+        .cluster(None)
+        .list_acp_registry(ListAcpRegistryRequest::default())
+        .await
+        .expect("ListAcpRegistry")
+        .into_owned();
+    assert!(reg.entries.is_empty());
+    assert_eq!(reg.synced_unix_ms, 0);
+
+    let reloaded = daemon
+        .cluster(None)
+        .reload_agent_config(Empty::default())
+        .await
+        .expect("ReloadAgentConfig")
+        .into_owned();
+    assert_eq!(reloaded.agents.len(), 5);
+
     assert_code(
         daemon
             .cluster(None)
             .install_agent_adapter(InstallAgentAdapterRequest::default())
             .await,
-        ErrorCode::Unimplemented,
+        ErrorCode::InvalidArgument,
     );
     assert_code(
         daemon
             .cluster(None)
             .upsert_custom_agent(UpsertCustomAgentRequest::default())
             .await,
-        ErrorCode::Unimplemented,
+        ErrorCode::InvalidArgument,
     );
     assert_code(
         daemon
             .cluster(None)
             .remove_custom_agent(RemoveCustomAgentRequest::default())
             .await,
-        ErrorCode::Unimplemented,
-    );
-    assert_code(
-        daemon
-            .cluster(None)
-            .reload_agent_config(Empty::default())
-            .await,
-        ErrorCode::Unimplemented,
+        ErrorCode::InvalidArgument,
     );
 
     // 3. Scoped agent tokens are refused with PERMISSION_DENIED on all six operator RPCs.
@@ -1689,4 +1685,345 @@ async fn adr0010_slice_a_rejects_terminal_mode_and_gates_operator_rpcs() {
     );
 
     daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn adr0010_custom_agents_registry_install_and_tier1_restart_persistence() {
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use flate2::Compression;
+    use flate2::write::GzEncoder;
+    use sha2::{Digest as _, Sha256};
+    use soramux_core::capability::CapabilityProbeOutcome;
+    use soramux_daemon::error::{DaemonError, DaemonResult};
+    use soramux_daemon::registry::RegistryHttpFetcher;
+    use soramux_proto::v1::{AdapterInstallState, ModelOption, ResolutionSource};
+    use soramux_runtime::capability::{CapabilityProbe, CapabilityProbeRequest, ProbeFuture};
+
+    #[derive(Debug)]
+    struct CountingProbe {
+        calls: AtomicUsize,
+    }
+
+    impl CapabilityProbe for CountingProbe {
+        fn probe(&self, request: CapabilityProbeRequest) -> ProbeFuture<'_> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let model_id = format!("model-for-{}", request.provider_id);
+            Box::pin(async move {
+                Ok(CapabilityProbeOutcome {
+                    models: vec![ModelOption {
+                        id: model_id.clone(),
+                        name: model_id.clone(),
+                        ..Default::default()
+                    }],
+                    default_model_id: model_id,
+                    supports_live_model_switch: true,
+                    source: CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE,
+                    ..Default::default()
+                })
+            })
+        }
+    }
+
+    #[derive(Debug)]
+    struct LocalFixtureFetcher {
+        files: HashMap<String, Vec<u8>>,
+    }
+
+    impl RegistryHttpFetcher for LocalFixtureFetcher {
+        fn fetch_to_file<'a>(
+            &'a self,
+            url: &'a str,
+            dest: &'a Path,
+            max_bytes: u64,
+        ) -> Pin<Box<dyn Future<Output = DaemonResult<u64>> + Send + 'a>> {
+            let payload = self.files.get(url).cloned();
+            let dest = dest.to_path_buf();
+            let url = url.to_owned();
+            Box::pin(async move {
+                let bytes = payload.ok_or_else(|| {
+                    DaemonError::unavailable(format!("missing fixture URL {url}"))
+                })?;
+                let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                if len > max_bytes {
+                    return Err(DaemonError::precondition("fixture exceeds max_bytes"));
+                }
+                tokio::fs::write(&dest, &bytes)
+                    .await
+                    .map_err(|e| DaemonError::Internal(e.to_string()))?;
+                Ok(len)
+            })
+        }
+    }
+
+    // Build a tiny fake .tar.gz binary adapter fixture.
+    let mut tar_buf = Vec::new();
+    {
+        let enc = GzEncoder::new(&mut tar_buf, Compression::default());
+        let mut tar = tar::Builder::new(enc);
+        let script = b"#!/bin/sh\necho acp\n";
+        let mut header = tar::Header::new_gnu();
+        header.set_size(u64::try_from(script.len()).unwrap());
+        header.set_mode(0o755);
+        header.set_cksum();
+        tar.append_data(&mut header, "goose", &script[..]).unwrap();
+        let enc = tar.into_inner().unwrap();
+        enc.finish().unwrap();
+    }
+    let sha_hex: String = Sha256::digest(&tar_buf)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+
+    let target = soramux_daemon::agent_config::current_registry_target();
+    let registry_url = soramux_core::agent::DEFAULT_ACP_REGISTRY_URL;
+    let archive_url = "https://fixtures.example.com/goose-1.2.0.tar.gz";
+    let registry_json = format!(
+        r#"{{
+            "version": "1.0.0",
+            "agents": [
+                {{
+                    "id": "goose",
+                    "name": "Goose",
+                    "version": "1.2.0",
+                    "description": "Fixture ACP binary",
+                    "distribution": {{
+                        "binary": {{
+                            "{target}": {{
+                                "archive": "{archive_url}",
+                                "cmd": "./goose",
+                                "args": ["acp"],
+                                "sha256": "{sha_hex}"
+                            }}
+                        }}
+                    }}
+                }}
+            ]
+        }}"#
+    );
+
+    let mut files = HashMap::new();
+    files.insert(registry_url.to_owned(), registry_json.into_bytes());
+    files.insert(archive_url.to_owned(), tar_buf);
+    let fetcher: Arc<dyn RegistryHttpFetcher> = Arc::new(LocalFixtureFetcher { files });
+
+    // Prepare a temp dir with a real executable Tier 1 override in agents.toml.
+    let dir = tempfile::Builder::new().prefix("smux-d").tempdir().unwrap();
+    let data_dir = dir.path().join("data");
+    std::fs::create_dir_all(&data_dir).unwrap();
+    let fake_claude = dir.path().join("fake-claude-acp");
+    std::fs::write(&fake_claude, "#!/bin/sh\nexit 0\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&fake_claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    std::fs::write(
+        data_dir.join("agents.toml"),
+        format!(
+            r#"[providers.claude_code]
+acp_command = ["{}"]
+
+[custom_agents.toml-agent]
+display_name = "TOML Agent"
+transport = "acp"
+command = ["{}"]
+"#,
+            fake_claude.display(),
+            fake_claude.display()
+        ),
+    )
+    .unwrap();
+
+    let probe1 = Arc::new(CountingProbe {
+        calls: AtomicUsize::new(0),
+    });
+    let daemon = TestDaemon::start_in_with_probe_and_fetcher(
+        dir,
+        Arc::clone(&probe1) as Arc<dyn CapabilityProbe>,
+        Arc::clone(&fetcher),
+        |_| {},
+    )
+    .await;
+
+    // 1. UpsertCustomAgent creates a catalog row and returns its AgentCapability (fields 19-25).
+    let upserted = daemon
+        .cluster(None)
+        .upsert_custom_agent(UpsertCustomAgentRequest {
+            slug: "rpc-agent".to_owned(),
+            display_name: "RPC Agent".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+            command: vec![fake_claude.to_string_lossy().into_owned()],
+            ..Default::default()
+        })
+        .await
+        .expect("UpsertCustomAgent")
+        .into_owned();
+    assert_eq!(upserted.provider_id, "custom:rpc-agent");
+    assert_eq!(upserted.display_name, "RPC Agent");
+    assert!(upserted.acp_available);
+    assert_eq!(
+        upserted.resolution_source,
+        ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE
+    );
+
+    // TOML-owned custom slug cannot be overwritten or removed via RPC.
+    assert_code(
+        daemon
+            .cluster(None)
+            .remove_custom_agent(RemoveCustomAgentRequest {
+                slug: "toml-agent".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+
+    // 2. SyncAcpRegistry -> ListAcpRegistry -> InstallAgentAdapter via WatchEvents.
+    let synced = daemon
+        .cluster(None)
+        .sync_acp_registry(Empty::default())
+        .await
+        .expect("SyncAcpRegistry")
+        .into_owned();
+    assert_eq!(synced.entries.len(), 1);
+    assert_eq!(synced.entries[0].id, "goose");
+    assert!(!synced.entries[0].installed);
+    assert!(synced.synced_unix_ms > 0);
+
+    let mut events = daemon
+        .session(None)
+        .watch_events(WatchEventsRequest {
+            after_seq: 0,
+            ..Default::default()
+        })
+        .await
+        .expect("WatchEvents");
+
+    let installed_resp = daemon
+        .cluster(None)
+        .install_agent_adapter(InstallAgentAdapterRequest {
+            agent_id: "registry:goose".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("InstallAgentAdapter")
+        .into_owned();
+    assert_eq!(
+        installed_resp.job.as_option().unwrap().agent_id,
+        "goose"
+    );
+
+    let (done_ev, _) = wait_for(&mut events, |ev| {
+        matches!(
+            ev.payload.as_ref(),
+            Some(Payload::AdapterInstallUpdated(u))
+                if u.agent_id == "goose"
+                    && u.state == AdapterInstallState::ADAPTER_INSTALL_STATE_COMPLETED
+        )
+    })
+    .await;
+    assert!(done_ev.seq > 0);
+
+    let listed_reg = daemon
+        .cluster(None)
+        .list_acp_registry(ListAcpRegistryRequest {
+            query: "goo".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("ListAcpRegistry")
+        .into_owned();
+    assert_eq!(listed_reg.entries.len(), 1);
+    assert!(listed_reg.entries[0].installed);
+    assert_eq!(listed_reg.entries[0].installed_version, "1.2.0");
+
+    // 3. Seed a Claude profile, refresh its Tier 1 capabilities, restart daemon, and verify
+    //    the persisted cache is NOT invalidated on restart (0 re-probes!).
+    let prof = daemon
+        .account(None)
+        .create_account_profile(CreateAccountProfileRequest {
+            name: "default".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateAccountProfile")
+        .into_owned();
+
+    let _ = daemon
+        .cluster(None)
+        .refresh_agent_capabilities(RefreshAgentCapabilitiesRequest {
+            provider_id: "claude_code".to_owned(),
+            profile_id: prof.profile_id.clone(),
+            force: true,
+            ..Default::default()
+        })
+        .await
+        .expect("RefreshAgentCapabilities");
+
+    let _ = wait_for(&mut events, |ev| {
+        matches!(
+            ev.payload.as_ref(),
+            Some(Payload::CapabilityUpdated(c))
+                if c.provider_id == "claude_code" && !c.models.is_empty()
+        )
+    })
+    .await;
+    assert_eq!(probe1.calls.load(Ordering::SeqCst), 1);
+
+    // Restart daemon on the same data_dir with a fresh CountingProbe.
+    drop(events);
+    let saved_dir = daemon.stop().await;
+    let probe2 = Arc::new(CountingProbe {
+        calls: AtomicUsize::new(0),
+    });
+    let restarted = TestDaemon::start_in_with_probe_and_fetcher(
+        saved_dir,
+        Arc::clone(&probe2) as Arc<dyn CapabilityProbe>,
+        Arc::clone(&fetcher),
+        |_| {},
+    )
+    .await;
+
+    let after_restart = restarted
+        .cluster(None)
+        .get_profile_capabilities(GetProfileCapabilitiesRequest {
+            provider_id: "claude_code".to_owned(),
+            profile_id: prof.profile_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetProfileCapabilities after restart")
+        .into_owned();
+    assert_eq!(after_restart.agents.len(), 1);
+    assert_eq!(after_restart.agents[0].models.len(), 1);
+    assert_eq!(after_restart.agents[0].models[0].id, "model-for-claude_code");
+    assert!(!after_restart.agents[0].in_flight);
+    assert_eq!(
+        probe2.calls.load(Ordering::SeqCst),
+        0,
+        "restarting with an unchanged Tier 1 override must not invalidate capabilities_cache_v1"
+    );
+
+    // Tier 3 registry:goose also survived the restart in SQLite installed_adapters.
+    let goose_cap = restarted
+        .cluster(None)
+        .get_profile_capabilities(GetProfileCapabilitiesRequest {
+            provider_id: "registry:goose".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetProfileCapabilities registry:goose")
+        .into_owned();
+    assert_eq!(goose_cap.agents.len(), 1);
+    assert_eq!(
+        goose_cap.agents[0].resolution_source,
+        ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE
+    );
+
+    restarted.stop().await;
 }

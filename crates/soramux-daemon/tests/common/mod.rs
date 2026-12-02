@@ -12,10 +12,12 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
 use connectrpc::client::{ClientConfig, ClientTransport, ServerStream};
 use connectrpc::{ConnectError, ErrorCode};
+use soramux_daemon::registry::RegistryHttpFetcher;
 use soramux_daemon::{DaemonConfig, DaemonHandle, LocalEndpoint};
 use soramux_proto::connect::soramux::v1::{
     AccountServiceClient, ClusterServiceClient, CoordinationServiceClient, SessionServiceClient,
@@ -23,6 +25,7 @@ use soramux_proto::connect::soramux::v1::{
 };
 use soramux_proto::v1::__buffa::view::DaemonEventView;
 use soramux_proto::v1::{DaemonEvent, Empty};
+use soramux_runtime::capability::CapabilityProbe;
 use soramux_transport::LocalConnector;
 use tempfile::TempDir;
 
@@ -61,6 +64,29 @@ impl TestDaemon {
         config.shutdown_grace = Duration::from_secs(5);
         tweak(&mut config);
         let handle = DaemonHandle::spawn(config).await.expect("daemon starts");
+        Self {
+            dir,
+            endpoint,
+            handle: Some(handle),
+        }
+    }
+
+    /// Starts a daemon in `dir` with an explicit [`CapabilityProbe`] and [`RegistryHttpFetcher`].
+    pub async fn start_in_with_probe_and_fetcher(
+        dir: TempDir,
+        probe: Arc<dyn CapabilityProbe>,
+        fetcher: Arc<dyn RegistryHttpFetcher>,
+        tweak: impl FnOnce(&mut DaemonConfig),
+    ) -> Self {
+        let endpoint = LocalEndpoint::Unix(dir.path().join("d.sock"));
+        let mut config = DaemonConfig::new(dir.path().join("data"), endpoint.clone());
+        config.agent_start_timeout = Duration::from_secs(30);
+        config.shutdown_grace = Duration::from_secs(5);
+        tweak(&mut config);
+        let handle =
+            DaemonHandle::spawn_with_capability_probe_and_fetcher(config, probe, fetcher)
+                .await
+                .expect("daemon starts");
         Self {
             dir,
             endpoint,
