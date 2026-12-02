@@ -1504,6 +1504,8 @@ mod tests {
         let hot = HotStore::open(&dir.path().join("hot.redb")).unwrap();
         let identity = Arc::new(PeerIdentity::load_or_create(dir.path()).unwrap());
         let endpoint = LocalEndpoint::Unix(dir.path().join("test.sock"));
+        let (_catalog_tx, catalog_rx) =
+            tokio::sync::watch::channel(Arc::new(AgentCatalog::builtin_default()));
         Arc::new(Ctx {
             ns: soramux_core::ids::SessionId::new().to_string(),
             cluster: ClusterRef {
@@ -1534,6 +1536,7 @@ mod tests {
                 pairing_token: None,
                 probe_interval: Duration::from_secs(30),
             },
+            catalog_rx,
         })
     }
 

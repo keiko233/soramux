@@ -48,11 +48,12 @@ use tokio_util::sync::CancellationToken;
 
 pub use soramux_transport::LocalEndpoint;
 
+use crate::actors::catalog::{AgentCatalogMsg, load_initial_catalog};
 use crate::actors::root::{RootMsg, RootSupervisor};
 use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
 use crate::actors::usage::UsageScannerMsg;
 use crate::context::{
-    ActorKind, Ctx, Federation, PairingToken, SharedCtx, Tunables, call_infallible, now_ms,
+    ActorKind, Ctx, Federation, PairingToken, SharedCtx, Tunables, call, call_infallible, now_ms,
 };
 
 pub use crate::actors::usage::ScannerStatus;
@@ -473,6 +474,13 @@ impl DaemonHandle {
             register_cluster(&sqlite, &config, &identity, peer_listener.is_some()).await?;
         let (browse_roots, home_dir) = resolve_browse_roots(&config.browse_roots).await?;
 
+        // Build the initial AgentCatalog snapshot BEFORE constructing SharedCtx and starting
+        // actors so CapabilityRegistryActor::pre_start fingerprints against the real catalog
+        // (no spurious invalidation of Tier 1/3 entries on restart, ADR 0010 §3.2).
+        let (_initial_toml, initial_catalog) =
+            load_initial_catalog(&config.data_dir, &sqlite).await;
+        let (catalog_tx, catalog_rx) = tokio::sync::watch::channel(Arc::new(initial_catalog));
+
         let ctx: SharedCtx = Arc::new(Ctx {
             ns: soramux_core::ids::SessionId::new().to_string(),
             cluster,
@@ -500,6 +508,7 @@ impl DaemonHandle {
                 pairing_token: config.pairing_token.clone().map(PairingToken::new),
                 probe_interval: config.peer_probe_interval,
             },
+            catalog_rx,
         });
 
         let recovered = recover_stale_sessions(&ctx).await?;
@@ -509,7 +518,7 @@ impl DaemonHandle {
 
         let (root, root_task) = Actor::spawn(
             Some(ctx.actor_name(ActorKind::Root)),
-            RootSupervisor::new(capability_probe),
+            RootSupervisor::new(capability_probe, catalog_tx),
             Arc::clone(&ctx),
         )
         .await
@@ -661,6 +670,21 @@ impl DaemonHandle {
         Ok(AgentProxy::spawn(&self.ctx, session_id).await?)
     }
 
+    /// Reloads `<data_dir>/agents.toml` and SQLite agent configuration via `AgentCatalogActor`
+    /// (also triggered on `SIGHUP` on Unix; ADR 0010 §4.1).
+    ///
+    /// # Errors
+    /// If `agents.toml` is invalid (the previous catalog remains active) or the actor is
+    /// unavailable.
+    pub async fn reload_agent_config(
+        &self,
+    ) -> anyhow::Result<Arc<soramux_core::agent::AgentCatalog>> {
+        let catalog = self.ctx.agent_catalog()?;
+        call(&catalog, |reply| AgentCatalogMsg::Reload { reply }, None)
+            .await
+            .map_err(anyhow::Error::from)
+    }
+
     /// Graceful shutdown (docs/architecture/actor-supervision.md#shutdown-ordering):
     /// stop the listener and live streams, stop every session (agents are killed), stop the
     /// root actors in order, then checkpoint the SQLite WAL and close the stores.
@@ -759,29 +783,61 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
             daemon.peer_public_key()
         );
     }
-    wait_for_signal().await;
+    wait_for_signal(&daemon).await;
     daemon.shutdown().await
 }
 
-async fn wait_for_signal() {
+async fn wait_for_signal(daemon: &DaemonHandle) {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        match signal(SignalKind::terminate()) {
-            Ok(mut term) => {
-                tokio::select! {
-                    _ = tokio::signal::ctrl_c() => {}
-                    _ = term.recv() => {}
-                }
-            }
+        let mut term = match signal(SignalKind::terminate()) {
+            Ok(s) => Some(s),
             Err(error) => {
                 tracing::warn!(%error, "cannot install SIGTERM handler; waiting for Ctrl-C only");
-                let _ = tokio::signal::ctrl_c().await;
+                None
+            }
+        };
+        let mut hup = match signal(SignalKind::hangup()) {
+            Ok(s) => Some(s),
+            Err(error) => {
+                tracing::warn!(%error, "cannot install SIGHUP handler; agents.toml reload via SIGHUP disabled");
+                None
+            }
+        };
+        loop {
+            let term_wait = async {
+                match term.as_mut() {
+                    Some(s) => {
+                        let _ = s.recv().await;
+                    }
+                    None => std::future::pending::<()>().await,
+                }
+            };
+            let hup_wait = async {
+                match hup.as_mut() {
+                    Some(s) => s.recv().await,
+                    None => std::future::pending::<Option<()>>().await,
+                }
+            };
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => break,
+                () = term_wait => break,
+                received = hup_wait => {
+                    if received.is_none() {
+                        break;
+                    }
+                    tracing::info!("received SIGHUP; reloading agents.toml");
+                    if let Err(error) = daemon.reload_agent_config().await {
+                        tracing::error!(%error, "SIGHUP reload of agents.toml failed; keeping previous catalog");
+                    }
+                }
             }
         }
     }
     #[cfg(not(unix))]
     {
+        let _ = daemon;
         let _ = tokio::signal::ctrl_c().await;
     }
 }

@@ -5,6 +5,7 @@
 //! ├── EventBusActor
 //! ├── PeerRegistryActor
 //! ├── AccountQuotaActor
+//! ├── AgentCatalogActor
 //! ├── CapabilityRegistryActor
 //! ├── UsageScannerActor
 //! ├── WorktreeManagerActor
@@ -15,6 +16,7 @@
 
 pub mod account;
 pub mod capability;
+pub mod catalog;
 pub mod coordination;
 pub mod event_bus;
 pub mod peer;

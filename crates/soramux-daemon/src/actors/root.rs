@@ -8,10 +8,13 @@
 use std::sync::Arc;
 
 use ractor::{Actor, ActorCell, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
+use soramux_core::agent::AgentCatalog;
 use soramux_runtime::capability::CapabilityProbe;
+use tokio::sync::watch;
 
 use crate::actors::account::AccountQuotaActor;
 use crate::actors::capability::{CapabilityRegistryActor, CapabilityRegistryArgs};
+use crate::actors::catalog::{AgentCatalogActor, AgentCatalogArgs};
 use crate::actors::coordination::CoordinationActor;
 use crate::actors::event_bus::EventBusActor;
 use crate::actors::peer::PeerRegistryActor;
@@ -20,12 +23,14 @@ use crate::actors::usage::UsageScannerActor;
 use crate::actors::worktree::WorktreeManagerActor;
 use crate::context::{ActorKind, SharedCtx, reply};
 
-/// Order in which root children are stopped (sessions are stopped first, separately).
-const STOP_ORDER: [ActorKind; 8] = [
+/// Order in which root children are stopped (sessions are stopped first, separately;
+/// `AgentCatalog` stops after `CapabilityRegistry`, ADR 0010 §3.2).
+const STOP_ORDER: [ActorKind; 9] = [
     ActorKind::SessionSupervisor,
     ActorKind::Worktree,
     ActorKind::UsageScanner,
     ActorKind::CapabilityRegistry,
+    ActorKind::AgentCatalog,
     ActorKind::AccountQuota,
     ActorKind::Coordination,
     ActorKind::PeerRegistry,
@@ -46,13 +51,21 @@ pub enum RootMsg {
 #[derive(Debug)]
 pub struct RootSupervisor {
     capability_probe: Arc<dyn CapabilityProbe>,
+    catalog_publisher: watch::Sender<Arc<AgentCatalog>>,
 }
 
 impl RootSupervisor {
-    /// Constructs the root supervisor with the injected [`CapabilityProbe`].
+    /// Constructs the root supervisor with the injected [`CapabilityProbe`] and shared catalog
+    /// `watch::Sender` (retained across `OneForOne` restarts of `AgentCatalogActor`, ADR 0010 §3.2).
     #[must_use]
-    pub fn new(capability_probe: Arc<dyn CapabilityProbe>) -> Self {
-        Self { capability_probe }
+    pub fn new(
+        capability_probe: Arc<dyn CapabilityProbe>,
+        catalog_publisher: watch::Sender<Arc<AgentCatalog>>,
+    ) -> Self {
+        Self {
+            capability_probe,
+            catalog_publisher,
+        }
     }
 }
 
@@ -61,12 +74,14 @@ impl RootSupervisor {
 pub struct RootState {
     ctx: SharedCtx,
     capability_probe: Arc<dyn CapabilityProbe>,
+    catalog_publisher: watch::Sender<Arc<AgentCatalog>>,
     shutting_down: bool,
 }
 
 async fn spawn_child(
     ctx: &SharedCtx,
     capability_probe: &Arc<dyn CapabilityProbe>,
+    catalog_publisher: &watch::Sender<Arc<AgentCatalog>>,
     kind: ActorKind,
     supervisor: ActorCell,
 ) -> Result<(), ActorProcessingErr> {
@@ -81,6 +96,14 @@ async fn spawn_child(
         }
         ActorKind::AccountQuota => {
             Actor::spawn_linked(name, AccountQuotaActor::default(), ctx, supervisor).await?;
+        }
+        ActorKind::AgentCatalog => {
+            let args = AgentCatalogArgs {
+                ctx,
+                publisher: catalog_publisher.clone(),
+                verify_cursor_on_start: true,
+            };
+            Actor::spawn_linked(name, AgentCatalogActor, args, supervisor).await?;
         }
         ActorKind::CapabilityRegistry => {
             let args = CapabilityRegistryArgs::production(ctx, Arc::clone(capability_probe));
@@ -119,8 +142,14 @@ impl RootState {
             return;
         };
         tracing::error!(actor = kind.as_str(), %why, "root child terminated; restarting (OneForOne)");
-        if let Err(error) =
-            spawn_child(&self.ctx, &self.capability_probe, kind, myself.get_cell()).await
+        if let Err(error) = spawn_child(
+            &self.ctx,
+            &self.capability_probe,
+            &self.catalog_publisher,
+            kind,
+            myself.get_cell(),
+        )
+        .await
         {
             tracing::error!(actor = kind.as_str(), %error, "failed to restart root child");
         }
@@ -138,11 +167,19 @@ impl Actor for RootSupervisor {
         ctx: SharedCtx,
     ) -> Result<Self::State, ActorProcessingErr> {
         for kind in ActorKind::CHILDREN {
-            spawn_child(&ctx, &self.capability_probe, kind, myself.get_cell()).await?;
+            spawn_child(
+                &ctx,
+                &self.capability_probe,
+                &self.catalog_publisher,
+                kind,
+                myself.get_cell(),
+            )
+            .await?;
         }
         Ok(RootState {
             ctx,
             capability_probe: Arc::clone(&self.capability_probe),
+            catalog_publisher: self.catalog_publisher.clone(),
             shutting_down: false,
         })
     }

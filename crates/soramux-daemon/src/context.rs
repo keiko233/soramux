@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use ractor::rpc::CallResult;
 use ractor::{ActorRef, Message, RpcReplyPort};
+use soramux_core::agent::AgentCatalog;
 use soramux_core::auth::SessionTokenClaims;
 use soramux_core::proto::__buffa::oneof::daemon_event::Payload;
 use soramux_core::proto::ClusterRef;
@@ -22,10 +23,12 @@ use soramux_runtime::oci::{OciConfig, OciDriver, OciEngine, OciEngineKind};
 use soramux_runtime::wsl::WslDriver;
 use soramux_storage::{HotStore, SqliteStore};
 use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority, WebToken};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::actors::account::AccountQuotaMsg;
 use crate::actors::capability::CapabilityRegistryMsg;
+use crate::actors::catalog::AgentCatalogMsg;
 use crate::actors::coordination::CoordinationMsg;
 use crate::actors::event_bus::EventBusMsg;
 use crate::actors::peer::PeerRegistryMsg;
@@ -150,6 +153,9 @@ pub struct Ctx {
     pub tunables: Tunables,
     /// Federation identity and settings.
     pub federation: Federation,
+    /// Lock-free receiver for immutable [`AgentCatalog`] snapshots published by
+    /// `AgentCatalogActor` (ADR 0010 §3.2).
+    pub catalog_rx: watch::Receiver<Arc<AgentCatalog>>,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -173,6 +179,8 @@ pub enum ActorKind {
     PeerRegistry,
     /// `AccountQuotaActor`.
     AccountQuota,
+    /// `AgentCatalogActor`.
+    AgentCatalog,
     /// `CapabilityRegistryActor`.
     CapabilityRegistry,
     /// `UsageScannerActor`.
@@ -186,11 +194,13 @@ pub enum ActorKind {
 }
 
 impl ActorKind {
-    /// Every root child, in start-up order.
-    pub const CHILDREN: [Self; 8] = [
+    /// Every root child, in start-up order (`AgentCatalog` precedes `CapabilityRegistry`,
+    /// ADR 0010 §3.2).
+    pub const CHILDREN: [Self; 9] = [
         Self::EventBus,
         Self::PeerRegistry,
         Self::AccountQuota,
+        Self::AgentCatalog,
         Self::CapabilityRegistry,
         Self::UsageScanner,
         Self::Worktree,
@@ -206,6 +216,7 @@ impl ActorKind {
             Self::EventBus => "event-bus",
             Self::PeerRegistry => "peer-registry",
             Self::AccountQuota => "account-quota",
+            Self::AgentCatalog => "agent-catalog",
             Self::CapabilityRegistry => "capability-registry",
             Self::UsageScanner => "usage-scanner",
             Self::Worktree => "worktree-manager",
@@ -241,6 +252,23 @@ impl Ctx {
     /// `AccountQuotaActor`.
     pub fn accounts(&self) -> DaemonResult<ActorRef<AccountQuotaMsg>> {
         self.lookup(ActorKind::AccountQuota)
+    }
+
+    /// `AgentCatalogActor`.
+    pub fn agent_catalog(&self) -> DaemonResult<ActorRef<AgentCatalogMsg>> {
+        self.lookup(ActorKind::AgentCatalog)
+    }
+
+    /// Lock-free snapshot of the current [`AgentCatalog`] (ADR 0010 §3.2).
+    #[must_use]
+    pub fn catalog(&self) -> Arc<AgentCatalog> {
+        self.catalog_rx.borrow().clone()
+    }
+
+    /// Returns a cloned watch receiver to observe future [`AgentCatalog`] updates.
+    #[must_use]
+    pub fn subscribe_catalog(&self) -> watch::Receiver<Arc<AgentCatalog>> {
+        self.catalog_rx.clone()
     }
 
     /// `CapabilityRegistryActor`.
