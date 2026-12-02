@@ -14,7 +14,10 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
-use soramux_core::agent::{DEFAULT_AGENTS, default_spec};
+use soramux_core::agent::{
+    AcpCatalogSettings, AgentCatalog, DEFAULT_AGENTS, ResolvedAcpEntrypoint, builtin_provider_id,
+    default_spec,
+};
 use soramux_core::capability::{
     CachedCapabilityEnvelopeV1, CapabilityCacheStore, CapabilityMergeContext,
     CapabilityProbeOutcome, CasMergeResult, is_in_backoff, is_stale, is_within_refresh_floor,
@@ -411,6 +414,34 @@ impl fmt::Debug for CapabilityRegistryState {
     }
 }
 
+/// Temporary Slice C bridge until Slice D wires `AgentCatalogActor` into `CapabilityRegistryActor`.
+///
+/// Resolves built-in Tier 2 `PATH` entrypoints only (`auto_runner_fallback = false`) so existing
+/// daemon probes keep their pre-ADR-0010 behavior while `HostCapabilityProbe` itself remains pure
+/// spec §3.6.2 (no legacy `PATH` lookup inside `HostCapabilityProbe`).
+///
+/// TODO(adr-0010-slice-d): remove once `CapabilityRegistryActor` resolves against `ctx.catalog()`.
+fn legacy_resolve_path_acp_entrypoint_for_slice_d(
+    provider: AgentProvider,
+    data_dir: &Path,
+) -> Option<ResolvedAcpEntrypoint> {
+    let provider_id = builtin_provider_id(provider)?;
+    let catalog = AgentCatalog::builtin_default();
+    let entry = catalog.get(provider_id)?;
+    let settings = AcpCatalogSettings {
+        auto_runner_fallback: false,
+        ..Default::default()
+    };
+    let env = soramux_runtime::resolver::ResolverEnv::from_system(data_dir.to_path_buf());
+    let resolution = soramux_runtime::resolver::resolve_acp_entrypoint(
+        entry,
+        &settings,
+        RuntimeKind::RUNTIME_KIND_HOST,
+        &env,
+    );
+    soramux_runtime::resolver::probe_entrypoint_for_resolution(&resolution)
+}
+
 fn normalize_provider(provider: Option<AgentProvider>) -> Option<AgentProvider> {
     provider.filter(|p| *p != AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
 }
@@ -694,8 +725,12 @@ impl CapabilityRegistryState {
         let force_replace = force || fp_changed;
         self.in_flight.insert(key, observed_by_client);
 
+        let provider_id = builtin_provider_id(provider).unwrap_or_default().to_owned();
+        let acp_entrypoint =
+            legacy_resolve_path_acp_entrypoint_for_slice_d(provider, &self.ctx.data_dir);
         let request = CapabilityProbeRequest {
             provider,
+            provider_id,
             profile_id: profile.profile_id.clone(),
             isolated_config_dir: PathBuf::from(&profile.isolated_config_dir),
             extra_env: profile
@@ -706,6 +741,11 @@ impl CapabilityRegistryState {
             runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
             force,
             data_dir: self.ctx.data_dir.clone(),
+            acp_entrypoint,
+            override_env: BTreeMap::new(),
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
         };
         let probe = Arc::clone(&self.probe);
         let semaphore = Arc::clone(&self.probe_semaphore);

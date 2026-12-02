@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
 
+use soramux_core::agent::{ProviderId, ResolvedAcpEntrypoint, builtin_provider_id};
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::proto::{AgentProvider, RuntimeKind};
 use soramux_core::runtime::{AccountEnvSpec, EMPTY_ENV};
@@ -40,12 +41,15 @@ pub type ProbeFuture<'a> =
 pub struct CapabilityProbeRequest {
     /// Agent provider being probed.
     pub provider: AgentProvider,
+    /// Canonical provider id (`"claude_code"`, `"codex"`, `"registry:<id>"`, `"custom:<slug>"`).
+    /// Empty defaults to the canonical id of `provider` for built-ins (ADR 0010 §3.6.2).
+    pub provider_id: String,
     /// Resolved `ProfileId` UUID (never the literal `"default"`).
     pub profile_id: String,
     /// Isolated per-profile configuration directory (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
     /// `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `agy` isolation dirs, …).
     pub isolated_config_dir: PathBuf,
-    /// Explicit per-profile environment overrides (applied after base allowlist, never ambient).
+    /// Explicit per-profile environment overrides (layer 5 of ADR 0010 §3.3.5).
     pub extra_env: BTreeMap<String, String>,
     /// Target runtime kind (`RUNTIME_KIND_HOST`, `RUNTIME_KIND_PODMAN`, …).
     pub runtime_kind: RuntimeKind,
@@ -55,23 +59,93 @@ pub struct CapabilityProbeRequest {
     /// Daemon data directory; probes create a fresh `0700` scratch cwd under
     /// `<data_dir>/probe/<uuidv7>` and remove it on teardown (spec §7.2).
     pub data_dir: PathBuf,
+    /// Resolved ACP entrypoint to launch for ACP probe steps (ADR 0010 §3.6.2).
+    /// `None` skips ACP probe steps (Tier 4 `RUNNER` entrypoints are also never probed).
+    pub acp_entrypoint: Option<ResolvedAcpEntrypoint>,
+    /// Tier 1 override env used when `acp_entrypoint` is `None` or has no `override_env` (layer 4).
+    pub override_env: BTreeMap<String, String>,
+    /// Optional Node bin directory prepended to child `PATH` in layer 1 (overridden by
+    /// `acp_entrypoint.node_bin_dir` when set).
+    pub node_bin_dir: Option<PathBuf>,
+    /// Validated `provider_slug` for non-built-in agents (`registry-*` / `custom-*`, §3.4.2).
+    pub provider_slug: Option<String>,
+    /// Optional custom config-dir env var name for non-built-in agents (overridden by
+    /// `acp_entrypoint.config_dir_env` when set, §3.4.2).
+    pub config_dir_env: Option<String>,
 }
 
 impl CapabilityProbeRequest {
-    /// Borrows this request's profile-isolation fields as an [`AccountEnvSpec`] with
-    /// `soramux_env: None` (probes never receive `SORAMUX_SESSION_TOKEN`, spec §3.2).
+    /// Returns the effective canonical `provider_id`, falling back to [`builtin_provider_id`]
+    /// when [`Self::provider_id`] is empty.
+    #[must_use]
+    pub fn effective_provider_id(&self) -> Option<&str> {
+        let trimmed = self.provider_id.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed);
+        }
+        builtin_provider_id(self.provider)
+    }
+
+    /// Computes the per-agent isolation slug for non-built-in (`registry:*` / `custom:*`) agents,
+    /// using [`Self::provider_slug`] when set or deriving it from [`Self::provider_id`].
+    #[must_use]
+    pub fn effective_provider_slug(&self) -> Option<String> {
+        if let Some(slug) = self.provider_slug.as_deref().filter(|s| !s.is_empty()) {
+            return Some(slug.to_owned());
+        }
+        let parsed = ProviderId::parse(self.provider_id.trim()).ok()?;
+        match parsed {
+            ProviderId::Registry(_) | ProviderId::Custom(_) => Some(parsed.provider_slug()),
+            ProviderId::Builtin(_) | ProviderId::Terminal => None,
+        }
+    }
+
+    /// Borrows this request's 6-layer isolation fields as an [`AccountEnvSpec`] with
+    /// `soramux_env: None` (probes never receive `SORAMUX_SESSION_TOKEN`, spec §3.2, ADR 0010
+    /// §3.3.5).
     #[must_use]
     pub fn account_env_spec(&self, is_macos: bool) -> AccountEnvSpec<'_> {
+        self.account_env_spec_with_slug(self.provider_slug.as_deref(), is_macos)
+    }
+
+    /// Like [`Self::account_env_spec`], allowing the caller to supply a derived `provider_slug`
+    /// without mutating the request.
+    #[must_use]
+    pub fn account_env_spec_with_slug<'a>(
+        &'a self,
+        provider_slug: Option<&'a str>,
+        is_macos: bool,
+    ) -> AccountEnvSpec<'a> {
+        let runner_env = self
+            .acp_entrypoint
+            .as_ref()
+            .map_or(&EMPTY_ENV, |ep| &ep.env);
+        let override_env = self
+            .acp_entrypoint
+            .as_ref()
+            .filter(|ep| !ep.override_env.is_empty())
+            .map_or(&self.override_env, |ep| &ep.override_env);
+        let node_bin_dir = self
+            .acp_entrypoint
+            .as_ref()
+            .and_then(|ep| ep.node_bin_dir.as_deref())
+            .or(self.node_bin_dir.as_deref());
+        let config_dir_env = self
+            .acp_entrypoint
+            .as_ref()
+            .and_then(|ep| ep.config_dir_env.as_deref())
+            .or(self.config_dir_env.as_deref());
+
         AccountEnvSpec {
             provider: self.provider,
             isolated_config_dir: Some(&self.isolated_config_dir),
-            runner_env: &EMPTY_ENV,
-            override_env: &EMPTY_ENV,
+            runner_env,
+            override_env,
             extra_env: &self.extra_env,
             soramux_env: None,
-            node_bin_dir: None,
-            provider_slug: None,
-            config_dir_env: None,
+            node_bin_dir,
+            provider_slug,
+            config_dir_env,
             is_macos,
         }
     }
@@ -216,12 +290,18 @@ mod tests {
         );
         let request = CapabilityProbeRequest {
             provider: AgentProvider::AGENT_PROVIDER_CODEX,
+            provider_id: "codex".to_owned(),
             profile_id: "01950000-0000-7000-8000-000000000001".to_owned(),
             isolated_config_dir: PathBuf::from("/data/profiles/codex-work"),
             extra_env,
             runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
             force: true,
             data_dir: PathBuf::from("/data"),
+            acp_entrypoint: None,
+            override_env: BTreeMap::new(),
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
         };
 
         let env_spec = request.account_env_spec(false);

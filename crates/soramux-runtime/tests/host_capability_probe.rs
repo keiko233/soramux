@@ -17,13 +17,8 @@ use std::process::ExitCode;
 
 type TestCase = (&'static str, fn(&tokio::runtime::Runtime));
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|arg| arg == "--mock-acp-agent") {
-        return mock_agent::run(&args);
-    }
-
-    let tests: Vec<TestCase> = vec![
+fn all_tests() -> Vec<TestCase> {
+    vec![
         ("unsupported_providers_and_non_host_runtimes", |rt| {
             rt.block_on(cases::unsupported_providers_and_non_host_runtimes());
         }),
@@ -67,7 +62,50 @@ fn main() -> ExitCode {
         ("timeout_cleans_up_scratch_dir", |rt| {
             rt.block_on(cases::timeout_cleans_up_scratch_dir());
         }),
-    ];
+        #[cfg(unix)]
+        (
+            "probe_launches_resolved_entrypoint_outside_path_and_skips_when_none",
+            |rt| {
+                rt.block_on(
+                    cases::probe_launches_resolved_entrypoint_outside_path_and_skips_when_none(),
+                );
+            },
+        ),
+        #[cfg(unix)]
+        (
+            "probe_skips_tier4_runner_entrypoint_without_spawning",
+            |rt| {
+                rt.block_on(cases::probe_skips_tier4_runner_entrypoint_without_spawning());
+            },
+        ),
+        #[cfg(unix)]
+        (
+            "missing_cli_is_not_fatal_when_acp_entrypoint_is_present",
+            |rt| {
+                rt.block_on(cases::missing_cli_is_not_fatal_when_acp_entrypoint_is_present());
+            },
+        ),
+        #[cfg(unix)]
+        (
+            "custom_probe_isolates_xdg_config_dir_and_env_layers",
+            |rt| {
+                rt.block_on(cases::custom_probe_isolates_xdg_config_dir_and_env_layers());
+            },
+        ),
+        #[cfg(unix)]
+        ("registry_probe_redacts_entrypoint_and_override_env", |rt| {
+            rt.block_on(cases::registry_probe_redacts_entrypoint_and_override_env());
+        }),
+    ]
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--mock-acp-agent") {
+        return mock_agent::run(&args);
+    }
+
+    let tests = all_tests();
 
     if args.iter().any(|arg| arg == "--list") {
         for (name, _) in &tests {
@@ -147,6 +185,10 @@ mod mock_agent {
         pub codex_home: Option<String>,
         pub xdg_config_home: Option<String>,
         pub xdg_data_home: Option<String>,
+        pub my_agent_home: Option<String>,
+        pub path_env: Option<String>,
+        pub shared_var: Option<String>,
+        pub runner_only: Option<String>,
         pub has_session_token: bool,
     }
 
@@ -337,6 +379,10 @@ mod mock_agent {
             codex_home: std::env::var("CODEX_HOME").ok(),
             xdg_config_home: std::env::var("XDG_CONFIG_HOME").ok(),
             xdg_data_home: std::env::var("XDG_DATA_HOME").ok(),
+            my_agent_home: std::env::var("MY_AGENT_HOME").ok(),
+            path_env: std::env::var("PATH").ok(),
+            shared_var: std::env::var("SHARED_VAR").ok(),
+            runner_only: std::env::var("RUNNER_ONLY").ok(),
             has_session_token: std::env::var_os("SORAMUX_SESSION_TOKEN").is_some(),
             ..Default::default()
         }));
@@ -357,7 +403,8 @@ mod cases {
     #[cfg(unix)]
     use std::time::Duration;
 
-    use soramux_core::proto::{AgentProvider, CapabilitySource, RuntimeKind};
+    use soramux_core::agent::{ResolvedAcpEntrypoint, builtin_provider_id};
+    use soramux_core::proto::{AgentProvider, CapabilitySource, ResolutionSource, RuntimeKind};
     use soramux_runtime::capability::{
         CapabilityProbe as _, CapabilityProbeError, CapabilityProbeRequest, HostCapabilityProbe,
     };
@@ -378,12 +425,37 @@ mod cases {
     ) -> CapabilityProbeRequest {
         CapabilityProbeRequest {
             provider,
+            provider_id: builtin_provider_id(provider).unwrap_or_default().to_owned(),
             profile_id: "01950000-0000-7000-8000-000000000001".to_owned(),
             isolated_config_dir: isolated_config_dir.to_path_buf(),
             extra_env: BTreeMap::new(),
             runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
             force,
             data_dir: data_dir.to_path_buf(),
+            acp_entrypoint: None,
+            override_env: BTreeMap::new(),
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
+        }
+    }
+
+    #[cfg(unix)]
+    fn make_entrypoint(
+        provider_id: &str,
+        argv: Vec<String>,
+        source: ResolutionSource,
+    ) -> ResolvedAcpEntrypoint {
+        ResolvedAcpEntrypoint {
+            provider_id: provider_id.to_owned(),
+            argv,
+            env: BTreeMap::new(),
+            override_env: BTreeMap::new(),
+            config_dir_env: None,
+            node_bin_dir: None,
+            source,
+            adapter_identity: "test".to_owned(),
+            fingerprint_paths: Vec::new(),
         }
     }
 
@@ -504,15 +576,18 @@ mod cases {
         std::fs::write(profile_dir.join("models_cache.json"), cache_json).unwrap();
 
         let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
-        let outcome = probe
-            .probe(make_request(
-                AgentProvider::AGENT_PROVIDER_CODEX,
-                &profile_dir,
-                &data_dir,
-                false,
-            ))
-            .await
-            .unwrap();
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "codex",
+            vec![bin_dir.join("codex-acp").to_string_lossy().into_owned()],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
 
         assert_eq!(
             outcome.source,
@@ -557,15 +632,18 @@ mod cases {
         .unwrap();
 
         let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
-        let outcome = probe
-            .probe(make_request(
-                AgentProvider::AGENT_PROVIDER_CODEX,
-                &profile_dir,
-                &data_dir,
-                false,
-            ))
-            .await
-            .unwrap();
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "codex",
+            vec![bin_dir.join("codex-acp").to_string_lossy().into_owned()],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
 
         assert_eq!(
             outcome.source,
@@ -648,15 +726,18 @@ mod cases {
         );
 
         let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
-        let outcome = probe
-            .probe(make_request(
-                AgentProvider::AGENT_PROVIDER_CODEX,
-                &profile_dir,
-                &data_dir,
-                false,
-            ))
-            .await
-            .unwrap();
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "codex",
+            vec![bin_dir.join("codex-acp").to_string_lossy().into_owned()],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
 
         assert_eq!(
             outcome.source,
@@ -737,15 +818,24 @@ mod cases {
         );
 
         let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
-        let outcome = probe
-            .probe(make_request(
-                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
-                &profile_dir,
-                &data_dir,
-                false,
-            ))
-            .await
-            .unwrap();
+        let claude_ep = make_entrypoint(
+            "claude_code",
+            vec![
+                bin_dir
+                    .join("claude-agent-acp")
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        );
+        let mut req_ok = make_request(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req_ok.acp_entrypoint = Some(claude_ep.clone());
+        let outcome = probe.probe(req_ok).await.unwrap();
 
         assert_eq!(
             outcome.source,
@@ -784,6 +874,7 @@ mod cases {
             &data_dir,
             false,
         );
+        req.acp_entrypoint = Some(claude_ep);
         req.extra_env.insert(
             "ANTHROPIC_API_KEY".to_owned(),
             "profile-secret-token".to_owned(),
@@ -835,15 +926,21 @@ mod cases {
         );
 
         let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
-        let outcome = probe
-            .probe(make_request(
-                AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
-                &profile_dir,
-                &data_dir,
-                false,
-            ))
-            .await
-            .unwrap();
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "antigravity",
+            vec![
+                bin_dir.join("agy").to_string_lossy().into_owned(),
+                "acp".to_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
 
         assert_eq!(
             outcome.source,
@@ -946,15 +1043,21 @@ mod cases {
             ),
         );
 
-        let fallback = probe
-            .probe(make_request(
-                AgentProvider::AGENT_PROVIDER_OPENCODE,
-                &profile_dir,
-                &data_dir,
-                false,
-            ))
-            .await
-            .unwrap();
+        let mut fallback_req = make_request(
+            AgentProvider::AGENT_PROVIDER_OPENCODE,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        fallback_req.acp_entrypoint = Some(make_entrypoint(
+            "opencode",
+            vec![
+                bin_dir.join("opencode").to_string_lossy().into_owned(),
+                "acp".to_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let fallback = probe.probe(fallback_req).await.unwrap();
         assert_eq!(
             fallback.source,
             CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE
@@ -996,6 +1099,323 @@ mod cases {
             .await
             .unwrap_err();
         assert!(matches!(err, CapabilityProbeError::Timeout(_)), "{err}");
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn probe_launches_resolved_entrypoint_outside_path_and_skips_when_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let custom_dir = tmp.path().join("outside-path");
+        let profile_dir = tmp.path().join("claude-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&custom_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        // Put a decoy `claude-agent-acp` on PATH that would touch `decoy_marker` if spawned.
+        let decoy_marker = tmp.path().join("decoy-spawned");
+        write_executable(
+            &bin_dir,
+            "claude-agent-acp",
+            &format!("#!/bin/sh\ntouch \"{}\"\nexit 1\n", decoy_marker.display()),
+        );
+
+        let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
+
+        // 1. acp_entrypoint = None skips ACP even when `claude-agent-acp` is on PATH.
+        let skipped = probe
+            .probe(make_request(
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                &profile_dir,
+                &data_dir,
+                false,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(skipped.source, CapabilitySource::CAPABILITY_SOURCE_NONE);
+        assert!(!decoy_marker.exists(), "must not fall back to PATH lookup");
+
+        // 2. Resolved entrypoint outside PATH is launched directly.
+        let acp_log = tmp.path().join("override-acp.json");
+        write_acp_wrapper(
+            &custom_dir,
+            "my-claude-adapter",
+            &acp_log,
+            "--model-id claude-override-4",
+        );
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "claude_code",
+            vec![
+                custom_dir
+                    .join("my-claude-adapter")
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
+        assert_eq!(
+            outcome.source,
+            CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE
+        );
+        assert_eq!(outcome.default_model_id, "claude-override-4");
+        assert!(!decoy_marker.exists());
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn probe_skips_tier4_runner_entrypoint_without_spawning() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let profile_dir = tmp.path().join("claude-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        let runner_marker = tmp.path().join("runner-spawned");
+        write_executable(
+            &bin_dir,
+            "npx",
+            &format!("#!/bin/sh\ntouch \"{}\"\nexit 1\n", runner_marker.display()),
+        );
+
+        let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            &profile_dir,
+            &data_dir,
+            true,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "claude_code",
+            vec![
+                bin_dir.join("npx").to_string_lossy().into_owned(),
+                "--yes".to_owned(),
+                "--prefer-offline".to_owned(),
+                "@agentclientprotocol/claude-agent-acp@0.114.0".to_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_RUNNER,
+        ));
+
+        let outcome = probe.probe(req).await.unwrap();
+        assert_eq!(outcome.source, CapabilitySource::CAPABILITY_SOURCE_NONE);
+        assert!(
+            !runner_marker.exists(),
+            "Tier 4 runner entrypoint must never be probed"
+        );
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn missing_cli_is_not_fatal_when_acp_entrypoint_is_present() {
+        let tmp = tempfile::tempdir().unwrap();
+        let empty_bin = tmp.path().join("empty-bin");
+        let adapter_dir = tmp.path().join("adapters");
+        let profile_dir = tmp.path().join("profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&empty_bin).unwrap();
+        std::fs::create_dir_all(&adapter_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        // PATH contains no `codex` or `opencode` CLI binaries.
+        let probe = HostCapabilityProbe::new().with_path(path_with_system(&empty_bin));
+
+        let codex_log = tmp.path().join("codex-only-acp.json");
+        write_acp_wrapper(
+            &adapter_dir,
+            "codex-adapter",
+            &codex_log,
+            "--model-id codex-from-adapter",
+        );
+        let mut codex_req = make_request(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        codex_req.acp_entrypoint = Some(make_entrypoint(
+            "codex",
+            vec![
+                adapter_dir
+                    .join("codex-adapter")
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE,
+        ));
+        let codex_out = probe.probe(codex_req).await.unwrap();
+        assert_eq!(
+            codex_out.source,
+            CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE
+        );
+        assert_eq!(codex_out.default_model_id, "codex-from-adapter");
+
+        let opencode_log = tmp.path().join("opencode-only-acp.json");
+        write_acp_wrapper(
+            &adapter_dir,
+            "opencode-adapter",
+            &opencode_log,
+            "--model-id opencode-from-adapter",
+        );
+        let mut opencode_req = make_request(
+            AgentProvider::AGENT_PROVIDER_OPENCODE,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        opencode_req.acp_entrypoint = Some(make_entrypoint(
+            "opencode",
+            vec![
+                adapter_dir
+                    .join("opencode-adapter")
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+        ));
+        let opencode_out = probe.probe(opencode_req).await.unwrap();
+        assert_eq!(
+            opencode_out.source,
+            CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE
+        );
+        assert_eq!(opencode_out.default_model_id, "opencode-from-adapter");
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn custom_probe_isolates_xdg_config_dir_and_env_layers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let adapter_dir = tmp.path().join("adapters");
+        let nvm_bin = tmp.path().join("nvm-bin");
+        let profile_dir = tmp.path().join("custom-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&adapter_dir).unwrap();
+        std::fs::create_dir_all(&nvm_bin).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        let acp_log = tmp.path().join("custom-acp.json");
+        write_acp_wrapper(
+            &adapter_dir,
+            "my-agent",
+            &acp_log,
+            "--model-id custom-model-1",
+        );
+
+        let mut ep = make_entrypoint(
+            "custom:my-agent",
+            vec![adapter_dir.join("my-agent").to_string_lossy().into_owned()],
+            ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+        );
+        ep.env
+            .insert("RUNNER_ONLY".to_owned(), "from-runner-layer".to_owned());
+        ep.env
+            .insert("SHARED_VAR".to_owned(), "from-runner".to_owned());
+        ep.override_env
+            .insert("SHARED_VAR".to_owned(), "from-override".to_owned());
+        ep.config_dir_env = Some("MY_AGENT_HOME".to_owned());
+        ep.node_bin_dir = Some(nvm_bin.clone());
+
+        let probe = HostCapabilityProbe::new().with_path("/usr/bin:/bin");
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        "custom:my-agent".clone_into(&mut req.provider_id);
+        req.acp_entrypoint = Some(ep);
+        req.extra_env
+            .insert("SHARED_VAR".to_owned(), "from-extra-layer".to_owned());
+
+        let out = probe.probe(req).await.unwrap();
+        assert_eq!(out.source, CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE);
+        assert_eq!(out.default_model_id, "custom-model-1");
+
+        let obs: ObservedProbe =
+            serde_json::from_str(&std::fs::read_to_string(&acp_log).unwrap()).unwrap();
+        let expected_root = profile_dir.join("agents/custom-my-agent");
+        assert_eq!(
+            obs.xdg_config_home.as_deref(),
+            Some(expected_root.to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            obs.xdg_data_home.as_deref(),
+            Some(expected_root.join("data").to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            obs.my_agent_home.as_deref(),
+            Some(expected_root.join("home").to_string_lossy().as_ref())
+        );
+        assert!(
+            obs.path_env
+                .as_deref()
+                .is_some_and(|p| p.starts_with(&nvm_bin.to_string_lossy().into_owned())),
+            "node_bin_dir must be prepended to PATH: {:?}",
+            obs.path_env
+        );
+        assert_eq!(obs.runner_only.as_deref(), Some("from-runner-layer"));
+        assert_eq!(obs.shared_var.as_deref(), Some("from-extra-layer"));
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn registry_probe_redacts_entrypoint_and_override_env() {
+        let tmp = tempfile::tempdir().unwrap();
+        let adapter_dir = tmp.path().join("adapters");
+        let profile_dir = tmp.path().join("custom-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&adapter_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        let auth_log = tmp.path().join("registry-auth.json");
+        write_acp_wrapper(
+            &adapter_dir,
+            "goose-acp",
+            &auth_log,
+            "--auth-error 'bad runner=entry-env-secret-999 override=override-env-secret-888'",
+        );
+        let mut reg_ep = make_entrypoint(
+            "registry:goose",
+            vec![adapter_dir.join("goose-acp").to_string_lossy().into_owned()],
+            ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE,
+        );
+        reg_ep.env.insert(
+            "ADAPTER_TOKEN".to_owned(),
+            "entry-env-secret-999".to_owned(),
+        );
+        reg_ep.override_env.insert(
+            "CUSTOM_API_KEY".to_owned(),
+            "override-env-secret-888".to_owned(),
+        );
+        let probe = HostCapabilityProbe::new().with_path("/usr/bin:/bin");
+        let mut reg_req = make_request(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        "registry:goose".clone_into(&mut reg_req.provider_id);
+        reg_req.acp_entrypoint = Some(reg_ep);
+        let auth_out = probe.probe(reg_req).await.unwrap();
+        assert!(auth_out.auth_required);
+        assert!(
+            !auth_out.error_message.contains("entry-env-secret-999"),
+            "{}",
+            auth_out.error_message
+        );
+        assert!(
+            !auth_out.error_message.contains("override-env-secret-888"),
+            "{}",
+            auth_out.error_message
+        );
+        assert!(auth_out.error_message.contains("[REDACTED]"));
         assert_probe_dir_clean(&data_dir);
     }
 }

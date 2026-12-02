@@ -12,10 +12,13 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use soramux_core::agent::{ProviderId, ResolvedAcpEntrypoint};
 use soramux_core::capability::{
     CAPABILITY_PROBE_SOFT_TTL_MS, CapabilityProbeOutcome, truncate_error_message,
 };
-use soramux_core::proto::{AgentProvider, AgentTransport, CapabilitySource, RuntimeKind};
+use soramux_core::proto::{
+    AgentProvider, AgentTransport, CapabilitySource, ResolutionSource, RuntimeKind,
+};
 use soramux_core::runtime::{
     RuntimeDriver as _, SpawnSpec, antigravity_isolation_args, build_sanitized_env,
 };
@@ -105,7 +108,9 @@ impl HostCapabilityProbe {
     }
 
     fn sanitized_env(&self, request: &CapabilityProbeRequest) -> BTreeMap<String, String> {
-        let spec = request.account_env_spec(cfg!(target_os = "macos"));
+        let derived_slug = request.effective_provider_slug();
+        let spec =
+            request.account_env_spec_with_slug(derived_slug.as_deref(), cfg!(target_os = "macos"));
         build_sanitized_env(&spec, |key| {
             if key == "PATH"
                 && let Some(override_path) = &self.path_override
@@ -134,11 +139,16 @@ impl HostCapabilityProbe {
                 self.probe_antigravity(&request, &env).await
             }
             AgentProvider::AGENT_PROVIDER_OPENCODE => self.probe_opencode(&request, &env).await,
+            AgentProvider::AGENT_PROVIDER_CUSTOM => {
+                if is_probable_custom_provider_id(&request.provider_id) {
+                    self.probe_custom(&request, &env).await
+                } else {
+                    Err(CapabilityProbeError::UnsupportedProvider(request.provider))
+                }
+            }
             // Spec §3.2: Cursor probing stays disabled until profile isolation, `cursor-agent models`,
             // and `cursor-agent acp` stability are empirically verified.
-            AgentProvider::AGENT_PROVIDER_CURSOR
-            | AgentProvider::AGENT_PROVIDER_CUSTOM
-            | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => {
+            AgentProvider::AGENT_PROVIDER_CURSOR | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => {
                 Err(CapabilityProbeError::UnsupportedProvider(request.provider))
             }
         }
@@ -201,10 +211,9 @@ impl HostCapabilityProbe {
             }
         }
 
-        // Step 3: `codex-acp` ACP probe-only session.
-        if let Some(acp_bin) = resolve_binary("codex-acp", env) {
-            let argv = vec![acp_bin.to_string_lossy().into_owned()];
-            return match self.run_acp_step(request, env, argv).await {
+        // Step 3: resolved ACP entrypoint probe-only session (skipped when `None` or `RUNNER`).
+        if let Some(ep) = effective_acp_entrypoint(request) {
+            return match self.run_acp_step(request, env, ep.argv.clone()).await {
                 Ok(outcome) if has_acp_signal(&outcome) => Ok(outcome),
                 Ok(empty) => match last_error {
                     Some(err) => Err(err),
@@ -218,7 +227,8 @@ impl HostCapabilityProbe {
             Some(err) => Err(err),
             None => Err(CapabilityProbeError::NotInstalled {
                 provider: AgentProvider::AGENT_PROVIDER_CODEX,
-                detail: "neither `codex` nor `codex-acp` found on PATH".to_owned(),
+                detail: "neither `codex` CLI nor a probeable ACP entrypoint is available"
+                    .to_owned(),
             }),
         }
     }
@@ -272,26 +282,26 @@ impl HostCapabilityProbe {
         )
     }
 
-    /// Claude Code chain (spec §3.2):
-    /// ACP probe via `claude-agent-acp` only. If absent, returns `CAPABILITY_SOURCE_NONE`
-    /// (not an error). Never invokes `claude --bare` or undocumented `stream-json`.
+    /// Claude Code chain (spec §3.2, ADR 0010 §3.6.2):
+    /// ACP probe via the resolved entrypoint only. When `acp_entrypoint` is `None` (or a Tier 4
+    /// `RUNNER`), returns `CAPABILITY_SOURCE_NONE` (not an error). Never invokes `claude --bare`
+    /// or undocumented `stream-json`.
     async fn probe_claude(
         &self,
         request: &CapabilityProbeRequest,
         env: &BTreeMap<String, String>,
     ) -> Result<CapabilityProbeOutcome, CapabilityProbeError> {
-        let Some(acp_bin) = resolve_binary("claude-agent-acp", env) else {
+        let Some(ep) = effective_acp_entrypoint(request) else {
             return Ok(CapabilityProbeOutcome {
                 source: CapabilitySource::CAPABILITY_SOURCE_NONE,
                 ..Default::default()
             });
         };
-        let argv = vec![acp_bin.to_string_lossy().into_owned()];
-        self.run_acp_step(request, env, argv).await
+        self.run_acp_step(request, env, ep.argv.clone()).await
     }
 
-    /// Antigravity chain (spec §3.2):
-    /// 1. `agy acp` with [`antigravity_isolation_args`].
+    /// Antigravity chain (spec §3.2, ADR 0010 §3.6.2):
+    /// 1. Resolved ACP entrypoint with [`antigravity_isolation_args`] appended.
     /// 2. `agy models` CLI fallback is gated off until `--gemini-dir` / `--app-data-dir`
     ///    isolation is empirically verified.
     async fn probe_antigravity(
@@ -299,13 +309,19 @@ impl HostCapabilityProbe {
         request: &CapabilityProbeRequest,
         env: &BTreeMap<String, String>,
     ) -> Result<CapabilityProbeOutcome, CapabilityProbeError> {
-        let Some(agy_bin) = resolve_binary("agy", env) else {
+        let Some(ep) = effective_acp_entrypoint(request) else {
+            if is_runner_entrypoint(request) {
+                return Ok(CapabilityProbeOutcome {
+                    source: CapabilitySource::CAPABILITY_SOURCE_NONE,
+                    ..Default::default()
+                });
+            }
             return Err(CapabilityProbeError::NotInstalled {
                 provider: AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
-                detail: "`agy` not found on PATH".to_owned(),
+                detail: "no ACP entrypoint resolved for `antigravity`".to_owned(),
             });
         };
-        let mut argv = vec![agy_bin.to_string_lossy().into_owned(), "acp".to_owned()];
+        let mut argv = ep.argv.clone();
         argv.extend(antigravity_isolation_args(&request.isolated_config_dir));
 
         let acp_result = self.run_acp_step(request, env, argv).await;
@@ -317,69 +333,99 @@ impl HostCapabilityProbe {
         acp_result
     }
 
-    /// `OpenCode` chain (spec §3.2):
-    /// 1. `opencode models` (with `--refresh` when `request.force == true`)
-    /// 2. `opencode acp` ACP probe-only session
+    /// `OpenCode` chain (spec §3.2, ADR 0010 §3.6.2):
+    /// 1. `opencode models` (with `--refresh` when `request.force == true`), skipped when the
+    ///    `opencode` CLI is absent from `PATH` (not fatal if an ACP entrypoint is present).
+    /// 2. Resolved ACP entrypoint probe-only session.
     async fn probe_opencode(
         &self,
         request: &CapabilityProbeRequest,
         env: &BTreeMap<String, String>,
     ) -> Result<CapabilityProbeOutcome, CapabilityProbeError> {
-        let Some(opencode_bin) = resolve_binary("opencode", env) else {
-            return Err(CapabilityProbeError::NotInstalled {
-                provider: AgentProvider::AGENT_PROVIDER_OPENCODE,
-                detail: "`opencode` not found on PATH".to_owned(),
-            });
-        };
-        let bin_str = opencode_bin.to_string_lossy().into_owned();
+        let mut last_error: Option<CapabilityProbeError> = None;
 
-        // Step 1: `opencode models [--refresh]`.
-        let mut cli_argv = vec![bin_str.clone(), "models".to_owned()];
-        let cmd_label = if request.force {
-            cli_argv.push("--refresh".to_owned());
-            "opencode models --refresh"
-        } else {
-            "opencode models"
-        };
+        // Step 1: `opencode models [--refresh]` (when the `opencode` CLI is present on PATH).
+        if let Some(opencode_bin) = resolve_binary("opencode", env) {
+            let mut cli_argv = vec![
+                opencode_bin.to_string_lossy().into_owned(),
+                "models".to_owned(),
+            ];
+            let cmd_label = if request.force {
+                cli_argv.push("--refresh".to_owned());
+                "opencode models --refresh"
+            } else {
+                "opencode models"
+            };
 
-        let last_error = match self.run_cli_step(request, env, cli_argv, cmd_label).await {
-            Ok(stdout) => {
-                let text = String::from_utf8_lossy(&stdout);
-                match opencode::parse_models(&text) {
-                    Ok(catalog) => {
-                        return Ok(catalog
-                            .into_probe_outcome(CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE));
-                    }
-                    Err(err) => {
-                        tracing::debug!(
-                            profile_id = %request.profile_id,
-                            error = %err,
-                            "opencode models parse failed; falling back to opencode acp"
-                        );
-                        CapabilityProbeError::ParseError {
-                            source_name: "opencode models",
-                            message: redact_for_request(&err.to_string(), request),
+            match self.run_cli_step(request, env, cli_argv, cmd_label).await {
+                Ok(stdout) => {
+                    let text = String::from_utf8_lossy(&stdout);
+                    match opencode::parse_models(&text) {
+                        Ok(catalog) => {
+                            return Ok(catalog.into_probe_outcome(
+                                CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE,
+                            ));
+                        }
+                        Err(err) => {
+                            tracing::debug!(
+                                profile_id = %request.profile_id,
+                                error = %err,
+                                "opencode models parse failed; falling back to ACP entrypoint"
+                            );
+                            last_error = Some(CapabilityProbeError::ParseError {
+                                source_name: "opencode models",
+                                message: redact_for_request(&err.to_string(), request),
+                            });
                         }
                     }
                 }
+                Err(err) => {
+                    tracing::debug!(
+                        profile_id = %request.profile_id,
+                        error = %err,
+                        "opencode models failed; falling back to ACP entrypoint"
+                    );
+                    last_error = Some(err);
+                }
             }
-            Err(err) => {
-                tracing::debug!(
-                    profile_id = %request.profile_id,
-                    error = %err,
-                    "opencode models failed; falling back to opencode acp"
-                );
-                err
-            }
-        };
-
-        // Step 2: `opencode acp` ACP probe-only session.
-        let acp_argv = vec![bin_str, "acp".to_owned()];
-        match self.run_acp_step(request, env, acp_argv).await {
-            Ok(outcome) if has_acp_signal(&outcome) => Ok(outcome),
-            Ok(_) => Err(last_error),
-            Err(err) => Err(err),
         }
+
+        // Step 2: resolved ACP entrypoint probe-only session (skipped when `None` or `RUNNER`).
+        if let Some(ep) = effective_acp_entrypoint(request) {
+            return match self.run_acp_step(request, env, ep.argv.clone()).await {
+                Ok(outcome) if has_acp_signal(&outcome) => Ok(outcome),
+                Ok(empty) => match last_error {
+                    Some(err) => Err(err),
+                    None => Ok(empty),
+                },
+                Err(err) => Err(err),
+            };
+        }
+
+        match last_error {
+            Some(err) => Err(err),
+            None => Err(CapabilityProbeError::NotInstalled {
+                provider: AgentProvider::AGENT_PROVIDER_OPENCODE,
+                detail: "neither `opencode` CLI nor a probeable ACP entrypoint is available"
+                    .to_owned(),
+            }),
+        }
+    }
+
+    /// Generic ACP-only probe chain for `registry:*` and `custom:*` catalog entries
+    /// (ADR 0010 §3.6.2).
+    async fn probe_custom(
+        &self,
+        request: &CapabilityProbeRequest,
+        env: &BTreeMap<String, String>,
+    ) -> Result<CapabilityProbeOutcome, CapabilityProbeError> {
+        let Some(ep) = effective_acp_entrypoint(request) else {
+            return Ok(CapabilityProbeOutcome {
+                source: CapabilitySource::CAPABILITY_SOURCE_NONE,
+                ..Default::default()
+            });
+        };
+        self.run_acp_step(request, env, ep.argv.clone()).await
     }
 
     /// Runs a single bounded CLI helper inside a fresh `0700` scratch directory and removes the
@@ -582,6 +628,36 @@ fn format_acp_auth_message(report: &AcpProbeResult) -> String {
     }
 }
 
+fn is_probable_custom_provider_id(provider_id: &str) -> bool {
+    matches!(
+        ProviderId::parse(provider_id.trim()),
+        Ok(ProviderId::Registry(_) | ProviderId::Custom(_))
+    )
+}
+
+fn is_runner_entrypoint(request: &CapabilityProbeRequest) -> bool {
+    request
+        .acp_entrypoint
+        .as_ref()
+        .is_some_and(|ep| ep.source == ResolutionSource::RESOLUTION_SOURCE_RUNNER)
+}
+
+fn effective_acp_entrypoint(request: &CapabilityProbeRequest) -> Option<&ResolvedAcpEntrypoint> {
+    let ep = request.acp_entrypoint.as_ref()?;
+    if ep.source == ResolutionSource::RESOLUTION_SOURCE_RUNNER {
+        tracing::debug!(
+            provider_id = %request.provider_id,
+            profile_id = %request.profile_id,
+            "skipping ACP probe for Tier 4 runner entrypoint (ADR 0010 §3.6.3)"
+        );
+        return None;
+    }
+    if ep.argv.first().is_none_or(String::is_empty) {
+        return None;
+    }
+    Some(ep)
+}
+
 fn resolve_binary(program: &str, env: &BTreeMap<String, String>) -> Option<PathBuf> {
     let path = env.get("PATH")?;
     let pathext = env.get("PATHEXT").map(OsStr::new);
@@ -589,8 +665,17 @@ fn resolve_binary(program: &str, env: &BTreeMap<String, String>) -> Option<PathB
 }
 
 fn redact_for_request(text: &str, request: &CapabilityProbeRequest) -> String {
-    let extra_values: Vec<&str> = request.extra_env.values().map(String::as_str).collect();
-    let redacted = redact_secrets(text, &extra_values);
+    let mut secret_values: Vec<&str> = request
+        .extra_env
+        .values()
+        .chain(request.override_env.values())
+        .map(String::as_str)
+        .collect();
+    if let Some(ep) = &request.acp_entrypoint {
+        secret_values.extend(ep.env.values().map(String::as_str));
+        secret_values.extend(ep.override_env.values().map(String::as_str));
+    }
+    let redacted = redact_secrets(text, &secret_values);
     truncate_error_message(&redacted)
 }
 
