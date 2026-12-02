@@ -52,9 +52,11 @@ The bridge enforces, in order:
     operator; a scoped agent session token is accepted with the usual agent
     allowlist.
   - `GET /ws/pty` requires a **non-empty** `AuthHandshake.bearer_token`: the
-    loopback token or a scoped token for that session. An empty or wrong
-    token gets `auth_ack{ok=false}` and close `1008`. (On local IPC an empty
-    token remains the OS-authenticated operator.)
+    loopback token (operator) or a scoped token for that session (valid only for
+    `PTY_KIND_AGENT` on `AGENT_TRANSPORT_PTY` sessions; scoped agent tokens are
+    always rejected for `PTY_KIND_TERMINAL`). An empty or wrong token gets
+    `auth_ack{ok=false}` and close `1008`. (On local IPC an empty token remains
+    the OS-authenticated operator.)
   - Plain `GET`/`HEAD` for the WebUI needs no token (a navigation cannot carry
     one). With `--web-dir <PATH>` the built assets are served confined to that
     directory (`..` rejected) with SPA fallback to `index.html`; without it,
@@ -107,9 +109,10 @@ registered `PeerNode` (Phase 3, docs/SPEC.md §8; details in
   gateway: it authenticates the client locally, opens a signed mTLS WebSocket to
   the owning peer and relays binary frames verbatim (including `auth_ack`,
   `exited` and close codes). Only an `auth` frame carrying the local `--web`
-  token is re-encoded (with an empty token) so that token never leaves the
-  daemon; other tokens are validated end to end by the peer. Unknown cluster:
-  `auth_ack{ok=false}` + `1008`; unreachable peer: `auth_ack{ok=false}` + `1011`.
+  token is re-encoded (with an empty token, preserving `replay_scrollback` and
+  `kind`) so that token never leaves the daemon; other tokens are validated end
+  to end by the peer. Unknown cluster: `auth_ack{ok=false}` + `1008`;
+  unreachable peer: `auth_ack{ok=false}` + `1011`.
 - Unknown cluster: do not silently fall back to local; return
   `unavailable` (or `not_found` if the cluster is explicitly unknown to
   `PeerRegistryActor`). See "Error mapping" below.
@@ -247,10 +250,24 @@ returns `has_pr = false` (an empty response), never an RPC error. `ci_status` is
 of type `PtyKind`, ADR 0010). They are **protobuf messages, not RPCs**, and are carried by a
 WebSocket upgrade at `GET /ws/pty`. They are not part of the connect service registry.
 
-Until Milestone 2 enables operator Terminal mode (`PTY_KIND_TERMINAL` / `AGENT_TRANSPORT_TERMINAL`),
-`/ws/pty` continues to serve sessions with `transport = AGENT_TRANSPORT_PTY` only; ACP sessions
-stream structured `acp_update` / `turn_ended` events through `WatchEvents` instead; see
-[acp-integration.md](acp-integration.md).
+`/ws/pty` serves two distinct channel kinds selected by `AuthHandshake.kind` (ADR 0010 §5.3):
+
+- **`PTY_KIND_AGENT = 1`** — attaches to the agent-TUI PTY of a live `AGENT_TRANSPORT_PTY`
+  session (rejected on `AGENT_TRANSPORT_ACP` and `AGENT_TRANSPORT_TERMINAL` sessions).
+- **`PTY_KIND_TERMINAL = 2`** — operator-only interactive shell PTY (scoped agent tokens are
+  always rejected with `auth_ack{ok=false}` and close `1008`). On `AGENT_TRANSPORT_ACP` and
+  `AGENT_TRANSPORT_PTY` sessions it attaches to an on-demand `OperatorTerminalActor` hydrated
+  from the stored `Session` row (working for live and `FAILED`/`STOPPED` host sessions and
+  after restarts; container runtimes require a live container, else `FAILED_PRECONDITION`).
+  On a live `AGENT_TRANSPORT_TERMINAL` session it attaches directly to the session's own PTY
+  (stopped standalone sessions are rejected).
+- **`PTY_KIND_UNSPECIFIED = 0`** — resolved from the session's stored transport:
+  `AGENT_TRANSPORT_PTY` → `PTY_KIND_AGENT`, `AGENT_TRANSPORT_TERMINAL` → `PTY_KIND_TERMINAL`,
+  `AGENT_TRANSPORT_ACP` → rejected (`auth_ack{ok=false}`, close `1008`: clients must specify
+  `PTY_KIND_TERMINAL`). Unknown enum values are rejected (`1008`).
+
+ACP agent transcripts themselves continue to stream through `WatchEvents` (`acp_update` /
+`turn_ended`) and `GetTranscript`; see [acp-integration.md](acp-integration.md).
 
 ## Error mapping
 
@@ -370,12 +387,16 @@ this socket is only a view.
   close with `1008` (policy violation). The server replies with `auth_ack`
   (`ok = true` or `ok = false` + message).
 - `AuthHandshake.bearer_token` is the same loopback/scoped token as HTTP
-  (required on the `--web` bridge, may be empty only on local IPC);
-  `replay_scrollback = true` asks for terminal history.
-- **Scrollback replay**: when `replay_scrollback` is true, after `auth_ack`
-  the server first sends **up to 256 KiB** of scrollback as one or more
-  `stdout_data` frames, then switches to live output. The client must not
+  (required on the `--web` bridge, may be empty only on local IPC or from a
+  verified paired peer over federation); `replay_scrollback = true` asks for
+  terminal history; `kind` selects `PTY_KIND_AGENT`, `PTY_KIND_TERMINAL`, or
+  `PTY_KIND_UNSPECIFIED` (resolved from the session's stored transport).
+- **Scrollback replay & hygiene**: when `replay_scrollback` is true, after
+  `auth_ack` the server first sends **up to 256 KiB** of scrollback as one or
+  more `stdout_data` frames, then switches to live output. The client must not
   assume a marker separates replay from live; it is ordered terminal bytes.
+  `PTY_KIND_TERMINAL` never persists scrollback to `redb` (`pty_scrollback_v1`);
+  it keeps only the in-memory ring for live reconnects and discards it on exit.
 - **Input**: `stdin_data` bytes are written to the PTY master. `resize`
   (`cols`, `rows`) resizes the PTY; both are `u32` and must be non-zero.
 - **App-level heartbeat**: client sends `ping_nonce` every 15 s; server
@@ -389,9 +410,14 @@ this socket is only a view.
 - **Slow consumers**: each connection has a bounded send queue of 1,024 frames;
   if it overflows, the server closes with **`1013`** ("try again later") and
   the client reconnects with `replay_scrollback = true`.
-- **Token**: an empty `bearer_token` is the OS-authenticated local operator; a scoped
-  agent token must cover exactly this `session_id`. Failures get `auth_ack{ok=false}` then
-  `1008`. ACP sessions are refused the same way (they stream through `WatchEvents`).
+- **Token & operator-only gate**: an empty `bearer_token` on local IPC, the
+  `--web` loopback token, or a verified paired peer over federation is an
+  operator. A scoped agent token (`SORAMUX_SESSION_TOKEN`) must cover exactly
+  this `session_id` and is **always refused** (`auth_ack{ok=false}` then `1008`)
+  whenever `kind` is or resolves to `PTY_KIND_TERMINAL` (checked both on the
+  explicit `kind` before session lookup and on the resolved `kind` after).
+  `PTY_KIND_AGENT` is accepted only on `AGENT_TRANSPORT_PTY` sessions, and
+  `PTY_KIND_UNSPECIFIED` on an ACP session is refused with `1008`.
 - **Invalid resize** (`cols` or `rows` = 0) is answered with an `error` frame; the socket
   stays open.
 

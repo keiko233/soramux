@@ -31,7 +31,7 @@
 | Header equals self alias/fingerprint | Dispatch locally                                                      |
 | Header matches a registered peer     | Forward through the peer pool                                         |
 | Unknown or offline peer              | Error; no silent local fallback                                       |
-| Header on `/ws/pty`                  | Route the PTY stream to the owning peer (PTY-transport sessions only) |
+| Header on `/ws/pty`                  | Route the PTY stream (`PTY_KIND_AGENT` or `PTY_KIND_TERMINAL`) to the owning peer |
 
 Implemented rules on top of the table:
 
@@ -135,17 +135,18 @@ Keys are stored in the daemon's private data directory, never in the repository.
 
 ### `/ws/pty`
 
-- This path exists only for PTY-transport sessions. ACP sessions have no PTY: their transcript streams over `WatchEvents` (`acp_update` / `turn_ended`) and pages via `GetTranscript`, so they are proxied as ConnectRPC server streams, never over `/ws/pty`.
+- `/ws/pty` carries both legacy `PTY_KIND_AGENT` streams (for `AGENT_TRANSPORT_PTY` sessions) and operator-only `PTY_KIND_TERMINAL` interactive shells (on any session, including ACP sessions via `OperatorTerminalActor`, ADR 0010 §5.3). ACP agent transcripts continue to stream over `WatchEvents` (`acp_update` / `turn_ended`) and page via `GetTranscript`, proxied as ConnectRPC server streams.
 - Route `GET /ws/pty?session_id=<id>&cluster_id=<id>` to the owning cluster.
 - The gateway upgrades the client WebSocket, opens an upstream WebSocket, and relays binary `WsClientFrame`/`WsServerFrame` payloads without re-encoding.
-- Preserve authentication and the `AuthHandshake` flow end to end. Do not terminate bearer tokens at the gateway.
+- Preserve authentication and the `AuthHandshake` flow (including `AuthHandshake.kind`) end to end. Do not terminate bearer tokens at the gateway.
   - The gateway authenticates the client first (empty token only on local IPC). This daemon's own
     scoped tokens are refused for remote sessions (they cannot cover them).
   - Any other token is relayed **verbatim** and validated by the owning peer (e.g. a token the
-    peer minted for that session).
+    peer minted for that session; the peer rejects scoped agent tokens for `PTY_KIND_TERMINAL`).
   - The `--web` loopback token is the one exception: it must never reach a peer, so that single
-    `auth` frame is re-encoded with an empty token, which the peer accepts only from a verified,
-    paired peer over the federation listener. Every other frame is relayed byte for byte.
+    `auth` frame is re-encoded with an empty token while preserving `replay_scrollback` and
+    `kind`, which the peer accepts only from a verified, paired peer over the federation
+    listener. Every other frame is relayed byte for byte.
   - Unknown cluster → `auth_ack{ok=false}` + `1008`; unreachable peer → `auth_ack{ok=false}` + `1011`.
 - Relay close codes and `PtyExit` frames; do not synthesize exit statuses.
 - Apply bounded buffering, ping/pong, and idle timeouts; never fall back to 1-second JSON polling.

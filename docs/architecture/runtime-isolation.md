@@ -75,7 +75,16 @@ impl PtyHandle {
 }
 ```
 
-`PtyBackend` is used **only** for the PTY fallback transport; ACP sessions never open a PTY. The backend is selected behind `#[cfg]` and never leaks into actor logic. On Unix, `pty-process` is the preferred async split. On Windows, `conpty` is the preferred backend. A cross-platform `portable-pty-psmux` or pinned `portable-pty = "0.8"` remains the fastest Phase 1 fallback behind the same trait. **Never use unpatched `portable-pty = "0.9"`**: its Windows ConPTY `PSEUDOCONSOLE_INHERIT_CURSOR` handling can hang indefinitely.
+`PtyBackend` backs legacy `AGENT_TRANSPORT_PTY` sessions, standalone `AGENT_TRANSPORT_TERMINAL` sessions, and on-demand operator shells (`OperatorTerminalActor` via `soramux_runtime::pty::spawn_interactive`, ADR 0010 §5.3). The agent channel of an ACP session still runs strictly over piped stdio (never a PTY); an operator may separately open an interactive shell PTY inside the session's runtime via `InteractiveExecTarget` (`Host { cwd }`, `Oci { engine, container_id }`, `Apple { container_name }`, `Wsl { distro }`), which lives in `soramux-runtime` rather than on the `soramux-core` `RuntimeDriver` trait:
+
+- **Host:** spawns a local PTY rooted at `working_dir` with sanitized profile env (`soramux_env: None`, omitting `SORAMUX_SESSION_TOKEN`) and rc-skipping flags (`bash --norc --noprofile`, `zsh -f`, or `sh`; `%COMSPEC%` on Windows) for profile-bound shells unless `[terminal] source_rc_files = true`.
+- **OCI:** runs bollard `create_exec` / `start_exec` (`tty: Some(true)`) + `resize_exec` inside `Session.container_id` with `cwd = /workspace`, `container_config_dir(provider)`, `HOME=/home/agent`, and `CONTAINER_ENV_PASSTHROUGH`; shell exit or kill never removes the container.
+- **Apple Container:** runs `container exec --tty --interactive` against `Session.container_id` with in-container `/workspace` paths and env.
+- **WSL2:** runs `wsl.exe [-d <distro>] --cd <translated working_dir>` with translated profile paths and `CONTAINER_ENV_PASSTHROUGH`.
+
+`SessionActor` persists `Session.container_id` on OCI/Apple container start, updates it on `SwitchSessionAccount`, and clears it in `release_runtime()` (and `recover_stale_sessions` clears it on restart). Container/WSL sessions whose runtime was released reject operator shell requests with `failed_precondition`.
+
+The PTY backend is selected behind `#[cfg]` and never leaks into actor logic. On Unix, `pty-process` is the preferred async split. On Windows, `conpty` is the preferred backend. A cross-platform `portable-pty-psmux` or pinned `portable-pty = "0.8"` remains the fastest Phase 1 fallback behind the same trait. **Never use unpatched `portable-pty = "0.9"`**: its Windows ConPTY `PSEUDOCONSOLE_INHERIT_CURSOR` handling can hang indefinitely.
 
 ## Driver and Topology Matrix
 
