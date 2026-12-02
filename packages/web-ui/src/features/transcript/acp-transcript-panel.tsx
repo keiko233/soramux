@@ -32,6 +32,7 @@ import { Textarea } from "../../components/ui/textarea";
 import { cn } from "../../components/ui/cn";
 import { diffCards, type DiffSummary } from "./diff";
 import { foldTranscript, type TranscriptItem, type ToolTranscriptItem } from "./fold";
+import { SessionModelPicker } from "./session-model-picker";
 import { groupToolCalls, type ToolGroupCategory } from "./tool-groups";
 import { useScrollFollow } from "./use-scroll-follow";
 
@@ -580,12 +581,7 @@ function Composer({ session }: { readonly session: Session }) {
           >
             <Plus className="size-4" />
           </Button>
-          <span className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[13px] text-foreground/85">
-            <span className="flex size-5 items-center justify-center rounded-[5px] bg-primary text-[11px] font-semibold text-primary-foreground">
-              {provider.slice(0, 1)}
-            </span>
-            <span className="max-w-36 truncate">{provider}</span>
-          </span>
+          <SessionModelPicker session={session} providerName={provider} disabled={terminal} />
           {modeInfo.modes.length > 0 ? (
             <Select
               value={modeValue.length > 0 ? modeValue : undefined}

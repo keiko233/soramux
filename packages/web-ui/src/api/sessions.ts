@@ -3,6 +3,7 @@
 import { createQueryOptions, skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
 import { SessionService } from "@soramux/proto-ts";
 import { getActiveClusterId } from "./cluster-selection";
+import { queryClient } from "./query-client";
 import { getClusterTransport, useClusterTransport } from "./transport";
 
 /**
@@ -53,6 +54,21 @@ export function useSendPrompt() {
 export function useCancelPrompt() {
   const transport = useClusterTransport();
   return useMutation(SessionService.method.cancelPrompt, { transport });
+}
+
+/**
+ * Live ACP model / reasoning-effort switch (ADR 0008). The RPC returns the
+ * updated `Session`, which is written straight into the GetSession cache so the
+ * composer chip reflects the change without waiting for the event stream.
+ */
+export function useSetSessionModel() {
+  const transport = useClusterTransport();
+  return useMutation(SessionService.method.setSessionModel, {
+    transport,
+    onSuccess: (session) => {
+      queryClient.setQueryData(sessionQueryOptions(session.sessionId).queryKey, session);
+    },
+  });
 }
 
 export function useSetSessionMode() {
