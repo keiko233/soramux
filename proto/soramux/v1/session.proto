@@ -69,7 +69,7 @@ message CreateSessionRequest {
   string custom_command = 10;
   string parent_session_id = 11;
   bool inject_orchestrator_prompt = 12;
-  AgentTransport transport = 13; // Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
+  AgentTransport transport = 13; // UNSPECIFIED = catalog entry's default_transport (ACP for agents, TERMINAL for terminal entries); explicit PTY is deprecated
   string mode_id = 14; // Optional initial ACP mode
   string model_id = 15; // Optional initial model id; empty = agent default
   string reasoning_effort = 16; // Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")

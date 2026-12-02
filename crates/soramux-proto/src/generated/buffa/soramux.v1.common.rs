@@ -194,19 +194,20 @@ impl ::buffa::Enumeration for AgentProvider {
         ]
     }
 }
-/// How soramuxd drives an agent process. ACP is the default whenever the provider
-/// has an ACP entrypoint. See docs/protocols/acp-integration.md, ADR 0006, and ADR 0010.
+/// How soramuxd drives a session. ACP is the default for AI agents; TERMINAL runs
+/// a standalone operator shell; PTY is a deprecated explicit escape hatch.
+/// See docs/protocols/acp-integration.md, ADR 0006, and ADR 0010.
 #[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(i32)]
 pub enum AgentTransport {
-    /// Milestone 1: ACP if resolvable, else PTY while allow_pty_fallback = true
+    /// Resolves to the catalog entry's default_transport (ACP for agents, FAILED_PRECONDITION if unavailable; TERMINAL for terminal entries)
     AGENT_TRANSPORT_UNSPECIFIED = 0i32,
     /// Agent Client Protocol (JSON-RPC 2.0 over stdio); soramuxd is the ACP client
     AGENT_TRANSPORT_ACP = 1i32,
-    /// Deprecated raw interactive TUI inside a PTY (explicit opt-in / Milestone 1 fallback)
+    /// Deprecated raw interactive TUI inside a PTY (explicit opt-in only)
     AGENT_TRANSPORT_PTY = 2i32,
-    /// Standalone operator interactive shell PTY (rejected until Milestone 2)
+    /// Standalone operator interactive shell PTY (nullable profile_id)
     AGENT_TRANSPORT_TERMINAL = 3i32,
 }
 impl AgentTransport {

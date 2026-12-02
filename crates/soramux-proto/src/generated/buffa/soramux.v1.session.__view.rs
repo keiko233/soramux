@@ -867,7 +867,7 @@ pub struct CreateSessionRequestView<'a> {
     pub parent_session_id: &'a str,
     /// Field 12: `inject_orchestrator_prompt`
     pub inject_orchestrator_prompt: bool,
-    /// Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
+    /// UNSPECIFIED = catalog entry's default_transport (ACP for agents, TERMINAL for terminal entries); explicit PTY is deprecated
     ///
     /// Field 13: `transport`
     pub transport: ::buffa::EnumValue<super::super::AgentTransport>,
@@ -1478,7 +1478,7 @@ impl CreateSessionRequestOwnedView {
     pub fn inject_orchestrator_prompt(&self) -> bool {
         self.0.reborrow().inject_orchestrator_prompt
     }
-    /// Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
+    /// UNSPECIFIED = catalog entry's default_transport (ACP for agents, TERMINAL for terminal entries); explicit PTY is deprecated
     ///
     /// Field 13: `transport`
     #[must_use]

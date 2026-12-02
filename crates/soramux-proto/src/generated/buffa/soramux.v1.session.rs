@@ -772,7 +772,7 @@ pub struct CreateSessionRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub inject_orchestrator_prompt: bool,
-    /// Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
+    /// UNSPECIFIED = catalog entry's default_transport (ACP for agents, TERMINAL for terminal entries); explicit PTY is deprecated
     ///
     /// Field 13: `transport`
     #[serde(

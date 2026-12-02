@@ -239,7 +239,7 @@ export type CreateSessionRequest = Message<"soramux.v1.CreateSessionRequest"> & 
   injectOrchestratorPrompt: boolean;
 
   /**
-   * Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
+   * UNSPECIFIED = catalog entry's default_transport (ACP for agents, TERMINAL for terminal entries); explicit PTY is deprecated
    *
    * @generated from field: soramux.v1.AgentTransport transport = 13;
    */

@@ -120,14 +120,15 @@ export const AgentProviderSchema: GenEnum<AgentProvider> = /*@__PURE__*/
   enumDesc(file_soramux_v1_common, 0);
 
 /**
- * How soramuxd drives an agent process. ACP is the default whenever the provider
- * has an ACP entrypoint. See docs/protocols/acp-integration.md, ADR 0006, and ADR 0010.
+ * How soramuxd drives a session. ACP is the default for AI agents; TERMINAL runs
+ * a standalone operator shell; PTY is a deprecated explicit escape hatch.
+ * See docs/protocols/acp-integration.md, ADR 0006, and ADR 0010.
  *
  * @generated from enum soramux.v1.AgentTransport
  */
 export enum AgentTransport {
   /**
-   * Milestone 1: ACP if resolvable, else PTY while allow_pty_fallback = true
+   * Resolves to the catalog entry's default_transport (ACP for agents, FAILED_PRECONDITION if unavailable; TERMINAL for terminal entries)
    *
    * @generated from enum value: AGENT_TRANSPORT_UNSPECIFIED = 0;
    */
@@ -141,14 +142,14 @@ export enum AgentTransport {
   ACP = 1,
 
   /**
-   * Deprecated raw interactive TUI inside a PTY (explicit opt-in / Milestone 1 fallback)
+   * Deprecated raw interactive TUI inside a PTY (explicit opt-in only)
    *
    * @generated from enum value: AGENT_TRANSPORT_PTY = 2;
    */
   PTY = 2,
 
   /**
-   * Standalone operator interactive shell PTY (rejected until Milestone 2)
+   * Standalone operator interactive shell PTY (nullable profile_id)
    *
    * @generated from enum value: AGENT_TRANSPORT_TERMINAL = 3;
    */
