@@ -1,0 +1,72 @@
+# ADR 0010: Configurable ACP provider resolution and operator Terminal mode
+
+## Context
+
+[ADR 0006](./0006-acp-native-agent-integration.md) makes soramux ACP-native, and [ADR 0009](./0009-dynamic-agent-capability-discovery.md) (Accepted) replaced static model/effort catalogs with profile-scoped capability discovery (`CapabilityRegistryActor`, redb `capabilities_cache_v1` keyed by `(profile_id, runtime_kind)`, `HostCapabilityProbe`). The **launch** side is still static and leaks into discovery:
+
+1. `soramux_core::agent::DEFAULT_AGENTS` hardcodes `acp_command` / `tui_command`; there is no user config, no ACP Registry support, and no way to register third-party ACP agents.
+2. `claude` and `codex` have no native `acp` subcommand. Unless `claude-agent-acp` / `codex-acp` are globally installed on `PATH`, `SessionSupervisor::resolve_launch` silently falls back to a raw-TUI PTY session (`AGENT_TRANSPORT_UNSPECIFIED` → PTY), losing transcripts, permission asks, live model switching, usage accounting, and ADR 0009 `acp_live` observation.
+3. `HostCapabilityProbe` resolves `claude-agent-acp` / `codex-acp` / `agy` / `opencode` on `PATH` independently of the session launcher, and the registry's host `binary_fingerprint` stats only `DEFAULT_AGENTS` programs. Once adapters can come from overrides, a tool cache, or a pinned runner, probes and sessions would disagree, and installing an adapter would not invalidate cached capabilities.
+4. All custom agents share `AGENT_PROVIDER_CUSTOM`, so under ADR 0009's key two custom agents on one profile collide in `capabilities_cache_v1`, and `HostCapabilityProbe` rejects `CUSTOM` entirely.
+5. The UI conflates "agent transport PTY" with "a terminal in my workspace": the Inspector Terminal tab opens `/ws/pty` on ACP sessions, which `ws_pty.rs` rejects.
+
+The detailed design is [docs/architecture/acp-provider-resolution-and-terminal-mode.md](../architecture/acp-provider-resolution-and-terminal-mode.md). `docs/adr/README.md` requires an ADR for any protobuf contract change.
+
+## Decision
+
+We will resolve ACP entrypoints through a configurable four-tier chain shared by session launch and capability discovery, and replace silent Agent-PTY fallback with an explicit, operator-only Terminal mode.
+
+1. **Provider identity.** Add a canonical string `provider_id` (`claude_code`, `codex`, `antigravity`, `opencode`, `cursor`, `registry:<id>`, `custom:<slug>`, `terminal`) on `CreateSessionRequest` (17), `Session` (22), `DetectedAgent` (6), `AgentCapability` (19), `GetProfileCapabilitiesRequest` (3), and `RefreshAgentCapabilitiesRequest` (4). `AgentProvider` enum values stay as-is; non-built-in ids map to `AGENT_PROVIDER_CUSTOM`.
+2. **Resolution chain.** A daemon-owned, atomically swapped `AgentCatalog` snapshot (built-ins + read-only `<data_dir>/agents.toml` + SQLite `custom_agents` / `installed_adapters`) feeds a pure `soramux-runtime` resolver with strict precedence: Tier 1 user override → Tier 2 native `PATH` entrypoint → Tier 3 verified tool cache under `<data_dir>/tools/` → Tier 4 exact-pinned `npx` / `uvx` runner (never `@latest`). The result (`ResolvedAcpEntrypoint`, tagged with `ResolutionSource`) is exposed on `DetectedAgent` / `AgentCapability` fields `7..=11` / `20..=24`.
+3. **Capability discovery integration (extends ADR 0009).**
+   - `SessionSupervisor` and `CapabilityRegistryActor` call the same resolver on the same snapshot; `CapabilityProbeRequest` carries the `ResolvedAcpEntrypoint` and every ACP probe step launches it instead of a `PATH` lookup. CLI catalog steps (`codex debug models`, `opencode models`, `models_cache.json`) are unchanged.
+   - Tier 4 runner entrypoints are never probed (background, warm-up, or forced); they are discovered via `acp_live` or after `InstallAgentAdapter` populates Tier 3.
+   - The host `binary_fingerprint` encodes resolution source, adapter identity/version, stat of the resolved files, and a hash of override argv + env key names, so config reloads, adapter installs, and tier switches invalidate cache entries through ADR 0009's existing fingerprint rule. Catalog rebuilds notify the registry via `CapabilityRegistryMsg::CatalogChanged`.
+   - Built-in providers keep the ADR 0009 key `"{profile_id}:{runtime_kind}"`; `registry:*` / `custom:*` entries use `"{profile_id}:{runtime_kind}:{provider_id}"`, with a `#[serde(default)] provider_id` on `CachedCapabilityEnvelopeV1` (`schema_version` stays `1`). ADR 0009's TTL, CAS generation, single-flight, field-level merge, read-path, and `capability_updated` semantics are otherwise unchanged.
+4. **Operator management RPCs** on `ClusterService` (never in `AGENT_ALLOWED_PROCEDURES`): `SyncAcpRegistry`, `ListAcpRegistry`, `InstallAgentAdapter` (asynchronous job, progress on `DaemonEvent.adapter_install_updated = 20`, SHA-256 required unless `allow_unverified`), `UpsertCustomAgent`, `RemoveCustomAgent`, `ReloadAgentConfig`. Registry HTTPS lives in `soramux-daemon`; `soramux-runtime` makes no in-process network calls; archives are extracted with `tar` / `flate2` / `zip` with Zip-Slip and symlink-escape rejection.
+5. **Terminal mode.** Add `AGENT_TRANSPORT_TERMINAL = 3` (standalone operator shell session, nullable `profile_id`) and `PtyKind` on `AuthHandshake.kind = 3`. Any session — including `FAILED` ACP sessions — may lazily own an operator shell PTY (`PTY_KIND_TERMINAL`) separate from its agent channel. `PTY_KIND_TERMINAL` rejects scoped agent tokens, is never written to `pty_scrollback_v1`, omits `SORAMUX_SESSION_TOKEN`, and the federation relay forwards `kind`.
+6. **Retiring silent fallback (amends ADR 0006 / SPEC §2.1, §2.5).** Milestone 1 keeps `allow_pty_fallback = true`; Milestone 2 flips it to `false`, after which `AGENT_TRANSPORT_UNSPECIFIED` resolves to ACP or fails with `FAILED_PRECONDITION` plus remediation (`install_hint`, `runner_available`). `AGENT_TRANSPORT_PTY` remains an explicit, deprecated opt-in.
+7. **Storage.** SQLite migration `0004_provider_id_and_terminal_sessions.sql` (`-- no-transaction`, FK-safe `sessions` rebuild adding `provider_id` and making `profile_id` nullable, plus `custom_agents` and `installed_adapters`). No new redb table.
+
+## Alternatives considered
+
+1. **Keep `DEFAULT_AGENTS` and document "install the adapters globally".**
+   - _Plausible because_: zero new code paths.
+   - _Why it lost_: global `npm -g` installs are unpinned, pollute `PATH`, are invisible to daemon services started without a login shell, and keep the silent PTY downgrade that defeats ADR 0006 and ADR 0009 `acp_live` discovery.
+2. **Let `HostCapabilityProbe` keep its own `PATH` lookup and add a separate "adapter present" flag.**
+   - _Plausible because_: smallest change to the ADR 0009 code.
+   - _Why it lost_: probes and sessions would launch different binaries (override vs `PATH`), and nothing would invalidate `capabilities_cache_v1` after an adapter install, so the UI would show catalogs for an agent that is not the one being run.
+3. **Key all capability entries by `(profile_id, runtime_kind, provider_id)` and migrate existing rows.**
+   - _Plausible because_: one uniform key shape.
+   - _Why it lost_: it rewrites every existing ADR 0009 entry for no behavioral gain; built-in `profile_id`s already imply their provider. Qualifying only non-built-in ids is additive and needs no migration.
+4. **Probe Tier 4 runner entrypoints like any other.**
+   - _Plausible because_: gives models before the first session.
+   - _Why it lost_: a cold `npx` run downloads large packages (Codex ships a native binary) and would exceed `ACP_PROBE_TIMEOUT` and the startup warm-up budget; `InstallAgentAdapter` is the explicit, progress-reporting path.
+5. **Embed a Rust ACP shim over `codex app-server`.**
+   - _Plausible because_: removes the Node dependency for Codex.
+   - _Why it lost (for now)_: hand-rolls an experimental JSON-RPC protocol (ADR 0006/0009 prohibition). It can be revisited as an internal adapter behind the same resolver without a contract change.
+6. **Select the PTY kind with a `?kind=terminal` query parameter.**
+   - _Plausible because_: no proto change.
+   - _Why it lost_: the federation relay and SDK rebuild the `/ws/pty` URL and would drop it; the authenticated handshake is the right place for an authorization-relevant field.
+
+## Consequences
+
+- **Positive:**
+  - `claude` and `codex` run over ACP out of the box on machines with Node, deterministically pinned, without touching global `PATH`; third-party ACP agents can be added by config, RPC, or the ACP Registry.
+  - Capability discovery always describes the agent that sessions actually launch, and adapter installs/upgrades refresh catalogs automatically.
+  - Custom and registry agents get their own capability cache entries and probes.
+  - Every session gets a working Terminal tab; agent orchestration and interactive shell access are no longer conflated.
+- **Negative / Obligations:**
+  - New daemon dependencies (`toml`, `webpki-roots` or `rustls-native-certs`; wiring existing `hyper`/`tokio-rustls`/`sha2`) and runtime dependencies (`tar`, `flate2`, `zip`).
+  - A new SQLite migration with an FK-safe table rebuild, and a soramux-maintained set of pinned adapter versions and bundled lockfiles that must be bumped deliberately.
+  - Additive proto changes (`pnpm proto:lint && pnpm proto:gen`) and doc updates listed in §8.1 of the architecture doc, including `agent-capability-discovery.md` §3.2/§4.1/§4.2/§6, `storage-hybrid.md`, `actor-supervision.md`, SPEC §2.1/§2.5/§5/§6/§8, and both protocol docs.
+  - On `HostDriver`, rejecting agent tokens for `PTY_KIND_TERMINAL` is defense-in-depth only; real isolation from a same-UID agent requires a container runtime.
+- **Neutral:** ADR 0009's text is not edited; this ADR records the extension. `AGENT_TRANSPORT_PTY` remains on the wire for compatibility.
+
+## Status
+
+`Proposed` — amends [ADR 0006](./0006-acp-native-agent-integration.md) (silent PTY fallback; one agent channel plus an optional operator shell per session) and extends [ADR 0009](./0009-dynamic-agent-capability-discovery.md) (resolved-entrypoint probes, fingerprint composition, `provider_id`-qualified cache keys for non-built-in agents).
+
+## Date
+
+`2026-12-03`
