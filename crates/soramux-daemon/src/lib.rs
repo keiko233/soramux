@@ -24,6 +24,7 @@ mod actors;
 pub mod agent_config;
 mod context;
 pub mod error;
+pub mod registry;
 mod rpc;
 
 use std::net::{Ipv4Addr, SocketAddr};
