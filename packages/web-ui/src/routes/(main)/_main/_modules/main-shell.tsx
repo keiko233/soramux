@@ -31,7 +31,7 @@ export function MainShell({
   className,
 }: {
   readonly selectedSessionId?: string;
-  readonly onNewSession: () => void;
+  readonly onNewSession: (projectId?: string) => void;
   readonly children: ReactNode;
   readonly className?: string;
 }) {

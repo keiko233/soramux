@@ -80,7 +80,7 @@ export function ProjectSidebar({
 }: {
   readonly collapsed: boolean;
   readonly onToggle: () => void;
-  readonly onNewSession: () => void;
+  readonly onNewSession: (projectId?: string) => void;
   readonly onAddProject: () => void;
   readonly onOpenQuota: () => void;
   readonly selectedSessionId?: string;
@@ -191,7 +191,7 @@ export function ProjectSidebar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuLabel>Start</DropdownMenuLabel>
-              <DropdownMenuItem onSelect={onNewSession}>
+              <DropdownMenuItem onSelect={() => onNewSession()}>
                 <SquarePen />
                 New session
                 <Kbd className="ml-auto">⌘N</Kbd>
@@ -335,7 +335,7 @@ export function ProjectSidebar({
                       {!projectMissing ? (
                         <button
                           type="button"
-                          onClick={onNewSession}
+                          onClick={() => onNewSession(group.projectId)}
                           className="flex h-7 items-center gap-2 rounded-md pr-2 pl-9 text-[12px] text-muted-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
                         >
                           <FolderPlus className="size-3.5 shrink-0" />

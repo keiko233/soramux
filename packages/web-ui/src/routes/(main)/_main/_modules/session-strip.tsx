@@ -39,7 +39,7 @@ export function SessionStrip({
   readonly inspectorOpen: boolean;
   readonly onToggleSidebar: () => void;
   readonly onToggleInspector: () => void;
-  readonly onNewSession: () => void;
+  readonly onNewSession: (projectId?: string) => void;
 }) {
   const status = sessionStatusPresentation(session.status);
   return (
@@ -68,7 +68,7 @@ export function SessionStrip({
             variant="ghost"
             size="icon-sm"
             aria-label="New session"
-            onClick={onNewSession}
+            onClick={() => onNewSession()}
             className="text-muted-foreground hover:text-foreground"
           >
             <SquarePen className="size-4" />

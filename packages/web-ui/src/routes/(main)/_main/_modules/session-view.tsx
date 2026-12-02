@@ -16,7 +16,7 @@ export function SessionView({
   onNewSession,
 }: {
   readonly session: Session;
-  readonly onNewSession: () => void;
+  readonly onNewSession: (projectId?: string) => void;
 }) {
   const shell = useMainShell();
   const projects = useProjects();
