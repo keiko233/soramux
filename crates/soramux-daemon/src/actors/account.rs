@@ -620,7 +620,7 @@ impl Actor for AccountQuotaActor {
     }
 }
 
-const CREDENTIAL_ENV_KEYS: [&str; 8] = [
+const CREDENTIAL_ENV_KEYS: [&str; 9] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "OPENAI_API_KEY",
@@ -629,6 +629,7 @@ const CREDENTIAL_ENV_KEYS: [&str; 8] = [
     "GOOGLE_API_KEY",
     "GOOGLE_APPLICATION_CREDENTIALS",
     "OPENCODE_API_KEY",
+    "CURSOR_API_KEY",
 ];
 
 const LOCAL_WINDOW_BUDGETS: [(&str, i64, f64); 3] = [
@@ -1206,6 +1207,16 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(stored.auth_ready);
+    }
+
+    #[test]
+    fn cursor_api_key_counts_as_a_credential() {
+        let mut profile = AccountProfile::default();
+        assert!(!has_env_credentials(&profile));
+        profile
+            .extra_env
+            .insert("CURSOR_API_KEY".to_owned(), "sk-cursor-test".to_owned());
+        assert!(has_env_credentials(&profile));
     }
 
     #[tokio::test]
