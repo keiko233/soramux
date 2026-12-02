@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "@soramux/proto-ts";
 import { getActiveClusterId, subscribeActiveCluster } from "../../api/cluster-selection";
 import { PtyClient, sessionClusterId } from "../../api/pty-client";
-import { StatusDot } from "../../components/ui/StatusDot";
+import { StatusDot } from "../../components/ui/status-dot";
 
 type PtyStatus = "connecting" | "connected" | "closed";
 

@@ -2,11 +2,11 @@ import { useState } from "react";
 import { AskKind, PermissionOptionKind, type AskOption, type AskRequest } from "@soramux/proto-ts";
 import { usePendingAsks, useResolveAsk } from "../../api/asks";
 import { describeConnectError } from "../../api/errors";
-import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
-import { Card } from "../../components/ui/Card";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { TextArea } from "../../components/ui/Form";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { EmptyState } from "../../components/ui/empty-state";
+import { TextArea } from "../../components/ui/form";
 import { cn } from "../../components/ui/cn";
 
 function isRecord(value: unknown): value is Record<string, unknown> {

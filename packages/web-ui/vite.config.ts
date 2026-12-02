@@ -32,7 +32,17 @@ function createDaemonProxy(ws = false): ProxyOptions {
 }
 
 export default defineConfig({
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
+  plugins: [
+    tanstackRouter({
+      target: "react",
+      autoCodeSplitting: true,
+      routesDirectory: "./src/routes",
+      generatedRouteTree: "./src/route-tree.gen.ts",
+      routeFileIgnorePattern: "_modules",
+    }),
+    react(),
+    tailwindcss(),
+  ],
   server: {
     host: "127.0.0.1",
     port: Number.isFinite(devPort) ? devPort : 5173,

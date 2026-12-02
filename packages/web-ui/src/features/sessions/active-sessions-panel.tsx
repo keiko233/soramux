@@ -3,13 +3,13 @@ import { useState } from "react";
 import { AgentTransport, SessionStatus } from "@soramux/proto-ts";
 import { describeConnectError } from "../../api/errors";
 import { useSessions, useStopSession } from "../../api/sessions";
-import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
-import { Card } from "../../components/ui/Card";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { StatusDot } from "../../components/ui/StatusDot";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { EmptyState } from "../../components/ui/empty-state";
+import { StatusDot } from "../../components/ui/status-dot";
 import { cn } from "../../components/ui/cn";
-import { CreateSessionDialog } from "./CreateSessionDialog";
+import { CreateSessionDialog } from "./create-session-dialog";
 import {
   PROVIDER_LABEL,
   STATUS_LABEL,

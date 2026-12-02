@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
 import {
   AgentProvider,
   type AccountProfile,
@@ -13,19 +10,17 @@ import {
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
   useAccounts,
-  useCreateAccountProfile,
   useQuotaSnapshots,
   useRefreshQuota,
   useUsageSummary,
 } from "../../api/accounts";
 import { describeConnectError } from "../../api/errors";
-import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
-import { Card } from "../../components/ui/Card";
-import { Dialog } from "../../components/ui/Dialog";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { Field, NativeSelect, TextArea, TextInput } from "../../components/ui/Form";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { EmptyState } from "../../components/ui/empty-state";
 import { cn } from "../../components/ui/cn";
+import { useWindowHost } from "../../platform/window-host-provider";
 
 const PROVIDER_LABEL: Record<AgentProvider, string> = {
   [AgentProvider.UNSPECIFIED]: "Unknown",
@@ -36,15 +31,6 @@ const PROVIDER_LABEL: Record<AgentProvider, string> = {
   [AgentProvider.CURSOR]: "Cursor",
   [AgentProvider.CUSTOM]: "Custom",
 };
-
-const CREATE_PROVIDERS = [
-  AgentProvider.CLAUDE_CODE,
-  AgentProvider.CODEX,
-  AgentProvider.ANTIGRAVITY,
-  AgentProvider.OPENCODE,
-  AgentProvider.CURSOR,
-  AgentProvider.CUSTOM,
-] as const;
 
 const USAGE_RANGE_ANCHOR_MS = Date.now();
 
@@ -221,107 +207,6 @@ function UsageRow({
   );
 }
 
-const createProfileSchema = z.object({
-  name: z.string().trim().min(1, "A profile name is required").max(80),
-  provider: z.number().int().min(1, "Choose a provider"),
-  extraEnv: z.string(),
-});
-
-type CreateProfileValues = z.infer<typeof createProfileSchema>;
-
-function parseExtraEnv(raw: string): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const line of raw.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) {
-      continue;
-    }
-    const separator = trimmed.indexOf("=");
-    if (separator > 0) {
-      env[trimmed.slice(0, separator).trim()] = trimmed.slice(separator + 1).trim();
-    }
-  }
-  return env;
-}
-
-interface CreateAccountProfileDialogProps {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onCreated: () => void;
-}
-
-function CreateAccountProfileDialog({
-  open,
-  onOpenChange,
-  onCreated,
-}: CreateAccountProfileDialogProps) {
-  const createProfile = useCreateAccountProfile();
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateProfileValues>({
-    resolver: zodResolver(createProfileSchema),
-    defaultValues: { name: "", provider: AgentProvider.CLAUDE_CODE, extraEnv: "" },
-  });
-
-  const submit = handleSubmit(async (values) => {
-    try {
-      await createProfile.mutateAsync({
-        name: values.name.trim(),
-        provider: values.provider,
-        extraEnv: parseExtraEnv(values.extraEnv),
-      });
-      onCreated();
-      onOpenChange(false);
-    } catch {
-      // The mutation error is rendered below.
-    }
-  });
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Create Account Profile"
-      description="Profiles isolate provider config and credentials per account."
-    >
-      <form className="space-y-3" onSubmit={(event) => void submit(event)}>
-        <Field label="Profile name" htmlFor="profile-name" error={errors.name?.message}>
-          <TextInput id="profile-name" placeholder="claude-work" {...register("name")} />
-        </Field>
-        <Field label="Provider" htmlFor="profile-provider">
-          <NativeSelect id="profile-provider" {...register("provider", { valueAsNumber: true })}>
-            {CREATE_PROVIDERS.map((provider) => (
-              <option key={provider} value={provider}>
-                {PROVIDER_LABEL[provider]}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field
-          label="Extra environment"
-          htmlFor="profile-env"
-          hint="Optional KEY=VALUE pairs, one per line"
-        >
-          <TextArea id="profile-env" placeholder="ANTHROPIC_BASE_URL=…" {...register("extraEnv")} />
-        </Field>
-        {createProfile.error ? (
-          <p className="text-xs text-status-failed">{describeConnectError(createProfile.error)}</p>
-        ) : null}
-        <div className="flex justify-end gap-2 pt-1">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Creating…" : "Create Profile"}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
 export function AccountQuotaCompact() {
   const snapshots = useQuotaSnapshots([]);
   const first = snapshots.data?.snapshots[0];
@@ -365,8 +250,8 @@ export function AccountQuotaCompact() {
 export function AccountQuotaPanel() {
   const accountsQuery = useAccounts();
   const snapshotsQuery = useQuotaSnapshots([]);
+  const { openWindow } = useWindowHost();
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 15_000);
@@ -405,7 +290,11 @@ export function AccountQuotaPanel() {
             {snapshots.length}
           </Badge>
         </div>
-        <Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => openWindow({ kind: "settings", path: "/settings/accounts/new" })}
+        >
           New Profile
         </Button>
       </header>
@@ -451,16 +340,6 @@ export function AccountQuotaPanel() {
           ))}
         </div>
       </div>
-
-      <CreateAccountProfileDialog
-        key={createOpen ? "open" : "closed"}
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCreated={() => {
-          void accountsQuery.refetch();
-          void snapshotsQuery.refetch();
-        }}
-      />
     </Card>
   );
 }

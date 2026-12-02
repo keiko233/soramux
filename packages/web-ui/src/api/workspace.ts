@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
+import { createQueryOptions, skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
 import { WorkspaceService } from "@soramux/proto-ts";
-import { useClusterTransport } from "./transport";
+import { getActiveClusterId } from "./cluster-selection";
+import { getClusterTransport, useClusterTransport } from "./transport";
+
+export function projectsQueryOptions(clusterId = getActiveClusterId()) {
+  return createQueryOptions(
+    WorkspaceService.method.listProjects,
+    {},
+    { transport: getClusterTransport(clusterId) },
+  );
+}
 
 export function useProjects() {
   const transport = useClusterTransport();

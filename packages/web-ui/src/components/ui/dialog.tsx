@@ -3,10 +3,10 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button } from "./Button";
+import { Button } from "./button";
 import { cn } from "./cn";
 
-export interface DrawerProps {
+export interface DialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
@@ -15,25 +15,25 @@ export interface DrawerProps {
   readonly className?: string;
 }
 
-export function Drawer({
+export function Dialog({
   open,
   onOpenChange,
   title,
   description,
   children,
   className,
-}: DrawerProps) {
+}: DialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-surface-base/80" />
         <DialogPrimitive.Content
           className={cn(
-            "fixed inset-y-0 right-0 z-50 flex w-[min(100vw,38rem)] flex-col border-l border-border bg-surface-raised shadow-xl focus-visible:outline-none",
+            "fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[min(92vw,34rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-lg border border-border bg-surface-raised p-5 shadow-xl focus-visible:outline-none",
             className,
           )}
         >
-          <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <DialogPrimitive.Title className="text-sm font-semibold text-text-primary">
                 {title}
@@ -45,12 +45,12 @@ export function Drawer({
               ) : null}
             </div>
             <DialogPrimitive.Close asChild>
-              <Button variant="ghost" size="sm" aria-label="Close drawer">
+              <Button variant="ghost" size="sm" aria-label="Close dialog">
                 <X className="size-4" />
               </Button>
             </DialogPrimitive.Close>
-          </header>
-          <div className="min-h-0 flex-1 overflow-auto p-5">{children}</div>
+          </div>
+          {children}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

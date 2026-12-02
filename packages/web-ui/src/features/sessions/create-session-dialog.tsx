@@ -9,9 +9,9 @@ import { useAccounts } from "../../api/accounts";
 import { describeConnectError } from "../../api/errors";
 import { useCreateSession } from "../../api/sessions";
 import { useProjects } from "../../api/workspace";
-import { Button } from "../../components/ui/Button";
-import { Dialog } from "../../components/ui/Dialog";
-import { CheckboxRow, Field, NativeSelect, TextArea, TextInput } from "../../components/ui/Form";
+import { Button } from "../../components/ui/button";
+import { Dialog } from "../../components/ui/dialog";
+import { CheckboxRow, Field, NativeSelect, TextArea, TextInput } from "../../components/ui/form";
 import { PROVIDER_LABEL } from "./labels";
 
 const createSessionSchema = z.object({

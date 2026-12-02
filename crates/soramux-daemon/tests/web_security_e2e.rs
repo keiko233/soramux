@@ -57,17 +57,32 @@ fn good_origin(addr: SocketAddr) -> String {
     format!("http://127.0.0.1:{}", addr.port())
 }
 
-/// One raw HTTP/1.1 exchange over loopback TCP; `headers` are sent verbatim (so a test can
-/// forge or omit `Host`). Returns `(status, body)`.
-async fn http(
+struct HttpResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl HttpResponse {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(header, _)| header.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// One raw HTTP/1.1 exchange over loopback TCP; `request_headers` are sent verbatim (so a test
+/// can forge or omit `Host`).
+async fn http_response(
     addr: SocketAddr,
     method: &str,
     path: &str,
-    headers: &[(&str, &str)],
+    request_headers: &[(&str, &str)],
     body: &str,
-) -> (u16, String) {
+) -> HttpResponse {
     let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
-    for (name, value) in headers {
+    for (name, value) in request_headers {
         write!(request, "{name}: {value}\r\n").unwrap();
     }
     if !body.is_empty() || method == "POST" {
@@ -89,10 +104,34 @@ async fn http(
         .nth(1)
         .and_then(|code| code.parse().ok())
         .unwrap_or_else(|| panic!("not an HTTP response: {text:?}"));
-    let body = text
+    let (head, body) = text
         .split_once("\r\n\r\n")
-        .map_or_else(String::new, |(_, body)| body.to_owned());
-    (status, body)
+        .map_or((text.as_str(), ""), |(head, body)| (head, body));
+    let headers = head
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            line.split_once(':')
+                .map(|(name, value)| (name.to_owned(), value.trim().to_owned()))
+        })
+        .collect();
+    HttpResponse {
+        status,
+        headers,
+        body: body.to_owned(),
+    }
+}
+
+/// One raw HTTP/1.1 exchange over loopback TCP, returning `(status, body)`.
+async fn http(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> (u16, String) {
+    let response = http_response(addr, method, path, headers, body).await;
+    (response.status, response.body)
 }
 
 /// `ClusterService/GetClusterInfo` as Connect unary JSON with extra headers.
@@ -269,9 +308,18 @@ async fn static_root_loads_without_a_token() {
     let daemon = web_daemon().await;
     let addr = web_addr(&daemon);
     let host = good_host(addr);
-    let (status, body) = http(addr, "GET", "/", &[("Host", &host)], "").await;
-    assert_eq!(status, 200);
-    assert!(body.contains("soramuxd is running"), "{body}");
+    let response = http_response(addr, "GET", "/", &[("Host", &host)], "").await;
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("soramuxd is running"),
+        "{}",
+        response.body
+    );
+    assert_eq!(
+        response.header("X-FRAME-OPTIONS"),
+        Some("SAMEORIGIN"),
+        "static placeholder framing policy"
+    );
     let (status, _) = http(addr, "GET", "/missing.js", &[("Host", &host)], "").await;
     assert_eq!(status, 404);
     daemon.stop().await;
@@ -294,12 +342,22 @@ async fn static_dir_is_confined_with_spa_fallback() {
     let addr = web_addr(&daemon);
     let host = good_host(addr);
 
-    let (status, body) = http(addr, "GET", "/", &[("Host", &host)], "").await;
-    assert_eq!(status, 200);
-    assert!(body.contains("SPA-INDEX"), "{body}");
-    let (status, body) = http(addr, "GET", "/assets/app.js", &[("Host", &host)], "").await;
-    assert_eq!(status, 200);
-    assert!(body.contains("APP-JS"), "{body}");
+    let response = http_response(addr, "GET", "/", &[("Host", &host)], "").await;
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("SPA-INDEX"), "{}", response.body);
+    assert_eq!(
+        response.header("x-frame-options"),
+        Some("SAMEORIGIN"),
+        "served static asset framing policy"
+    );
+    let response = http_response(addr, "GET", "/assets/app.js", &[("Host", &host)], "").await;
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("APP-JS"), "{}", response.body);
+    assert_eq!(
+        response.header("X-FRAME-OPTIONS"),
+        Some("SAMEORIGIN"),
+        "served static asset framing policy"
+    );
     let (status, body) = http(addr, "GET", "/sessions/123", &[("Host", &host)], "").await;
     assert_eq!(status, 200, "SPA fallback");
     assert!(body.contains("SPA-INDEX"), "{body}");

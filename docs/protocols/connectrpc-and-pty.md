@@ -60,7 +60,9 @@ The bridge enforces, in order:
     directory (`..` rejected) with SPA fallback to `index.html`; without it,
     `GET /` returns a placeholder page. Asset responses carry
     `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and
-    `X-Frame-Options: DENY`.
+    `X-Frame-Options: SAMEORIGIN` (the WebUI embeds same-origin sub-routes such
+    as `/settings` in multi-window iframe dialogs; cross-origin framing stays
+    blocked).
 
 The same connect router and the same `/ws/pty` handler run behind the bridge;
 each request carries a `TransportKind` (`LocalIpc` / `WebLoopback` /

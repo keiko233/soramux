@@ -1,6 +1,13 @@
-import { Outlet, createRootRoute } from "@tanstack/react-router";
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
-export const Route = createRootRoute({
+import type { QueryClient } from "@tanstack/react-query";
+import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
+
+export interface RouterContext {
+  readonly queryClient: QueryClient;
+}
+
+export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
 });
 

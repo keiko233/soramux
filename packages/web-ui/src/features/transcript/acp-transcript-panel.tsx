@@ -10,10 +10,10 @@ import {
   useSetSessionMode,
   useTranscript,
 } from "../../api/sessions";
-import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { NativeSelect, TextArea } from "../../components/ui/Form";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { EmptyState } from "../../components/ui/empty-state";
+import { NativeSelect, TextArea } from "../../components/ui/form";
 import { cn } from "../../components/ui/cn";
 import { foldTranscript, toolItemText, type TranscriptItem } from "./fold";
 

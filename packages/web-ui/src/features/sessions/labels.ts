@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { AgentProvider, AgentTransport, SessionStatus, type Session } from "@soramux/proto-ts";
-import type { StatusTone } from "../../components/ui/StatusDot";
+import type { StatusTone } from "../../components/ui/status-dot";
 
 export const PROVIDER_LABEL: Record<AgentProvider, string> = {
   [AgentProvider.UNSPECIFIED]: "Unknown",

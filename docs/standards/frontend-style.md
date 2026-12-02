@@ -11,7 +11,7 @@ Applies to `packages/*` (pnpm workspace). Modeled after
 pnpm install --frozen-lockfile
 pnpm build          # tokens → web-ui
 pnpm typecheck      # tsc --noEmit (TypeScript 7) in every package
-pnpm lint           # oxlint --deny-warnings
+pnpm lint           # oxlint --deny-warnings (includes kebab-case filename check)
 pnpm knip           # zero unused files / exports / dependencies
 pnpm test           # vitest
 pnpm format:check   # prettier
@@ -36,17 +36,24 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Layering (`packages/web-ui/src`)
 
-| Folder              | Allowed contents                                                                                                                                                     |
-| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api/`              | Connect transport, connect-query usage, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere. |
-| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                    |
-| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`. May use `api/` and `components/ui/`, not other slices' internals.        |
-| `routes/`           | TanStack Router route files: composition only.                                                                                                                       |
+| Folder              | Allowed contents                                                                                                                                                                                        |
+| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `api/`              | Connect transport, connect-query options/hooks, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere.                            |
+| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                                                       |
+| `platform/`         | Portable multi-window host abstractions (`window-spec`, `window-bus`, `window-host-provider`). Encapsulates Web-only `iframe`/`BroadcastChannel` hosting behind native-portable interfaces.             |
+| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`, `settings/`. May use `api/`, `components/ui/`, and `platform/`, not other slices' internals.                |
+| `routes/`           | TanStack Router route groups (`(main)/`, `(settings)/`): window lifecycles, route `loader`s, search validation, and composition only. Route-local private code lives in nested `_modules/` directories. |
+
+## Multi-Window & Native-First Rules
+
+- **Window route groups**: Top-level windows live in TanStack Router route groups (`(main)/_main` for `/`, `(settings)/settings` for `/settings/*`). Each window layout owns its `useWindowLifecycle()` (`EventStreamManager` + `WindowBus`) rather than starting global background streams in `main.tsx`.
+- **Web hosting**: Opening a secondary window from Main renders a `Dialog` hosting a same-origin `iframe` routed to that window's route group (never a new browser tab), preserving independent lifecycle and full TanStack Router `loader`/sub-route behavior without stacked nested modals.
+- **Native portability**: Feature slices must never touch `window`, `document`, `iframe`, `BroadcastChannel`, or `location.hash` directly; always use `useWindowHost()` and `platform/` helpers so native clients can map `OpenWindowRequest` directly to OS windows.
 
 ## Data flow
 
-- Server state = connect-query caches keyed by `[clusterId, …]`. No duplicated client stores.
-- One `EventStreamManager` consumes `SessionService.WatchEvents({ afterSeq })`, tracks the last
+- Server state = connect-query caches keyed by `[clusterId, …]`. No duplicated client stores. Route `loader`s use `createQueryOptions()` helpers from `api/` with `queryClient.ensureQueryData(...)`.
+- Each window's `EventStreamManager` consumes `SessionService.WatchEvents({ afterSeq })`, tracks the last
   `seq`, reconnects with jittered exponential backoff, and patches query caches. On `out_of_range`
   it invalidates and re-snapshots.
 - ACP transcripts: fetch with `GetTranscript`, append live `acp_update` events, render
@@ -58,8 +65,8 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 ## Minimalist UX
 
 Primary screen: **Active Sessions**, **Needs Attention**, **Account Quota**, and the selected
-session's **Transcript / Terminal / Diff**. Worktree diagnostics, peer debugging and storage tools
-live behind an opt-in **Advanced** drawer or in the CLI/MCP.
+session's **Transcript / Terminal / Diff**. Cluster peers, agent diagnostics, account management,
+and worktree analysis live in the dedicated **Settings** window (`(settings)/`) or in the CLI/MCP.
 
 ## Styling
 
@@ -67,9 +74,54 @@ live behind an opt-in **Advanced** drawer or in the CLI/MCP.
   spacing outside tokens.
 - Accessible by default: Radix primitives, visible focus, `prefers-reduced-motion` respected.
 
+## Naming
+
+- **All hand-authored files and directories are lowercase kebab-case.** This applies to every
+  frontend module, not only React components: components, hooks, helpers, API modules, platform
+  adapters, and tests. Examples: `account-quota-panel.tsx`, `use-window-lifecycle.ts`,
+  `window-host-provider.tsx`, `account-quota-panel.test.ts`. Never use PascalCase, camelCase, or
+  underscore filenames such as `AccountQuotaPanel.tsx`, `useWindowLifecycle.ts`, or
+  `use_window_lifecycle.ts`. `oxlint`'s `unicorn/filename-case` rule enforces this in CI.
+- **Hooks use `use-<subject>.ts` on disk and `use<Subject>()` in code.** A hook module's filename
+  starts with lowercase `use-`; its exported identifier starts with `use` and remains camelCase
+  because JavaScript identifiers cannot contain `-`. A hook test is `use-<subject>.test.ts`.
+  Components or mixed API modules may contain hooks alongside query-option helpers and keep their
+  domain kebab-case name (for example `api/accounts.ts`); when a module's primary purpose is one
+  hook, name it after that hook (`use-window-lifecycle.ts`).
+- **Symbols keep their language convention.** React components and types stay PascalCase
+  (`<AccountQuotaPanel />`, `WindowHostProvider`); hooks, functions, and values stay camelCase
+  (`useWindowLifecycle`, `openWindow`). A file's kebab-case name must not be used as an identifier.
+- **Acronyms are lowercased in filenames.** `ACP` becomes `acp` and `PTY` becomes `pty`: use
+  `acp-transcript-panel.tsx` and `pty-terminal-panel.tsx`, never `ACPTranscriptPanel.tsx`.
+- **Framework exceptions are explicit.** TanStack Router's file-based conventions (`__root.tsx`,
+  `_layout` segments, `$parameter` segments, and `(group)` directories), route-private
+  `_modules/` directories, and generated files (`route-tree.gen.ts`,
+  `packages/proto-ts/src/gen`) keep their required names. The router's generated
+  `route-tree.gen.ts` is never renamed or edited by hand.
+
+## Route-local `_modules`
+
+- **`_modules/` is for code that belongs to one route subtree only.** Components, hooks, utils,
+  schemas, and constants used exclusively by that route or its descendants go under the nearest
+  route directory as `_modules/`, for example
+  `routes/(settings)/settings/_modules/quota-table.tsx` and
+  `routes/(settings)/settings/_modules/use-quota-filter.ts`. The path explains ownership without
+  adding a route URL segment.
+- **Route files compose; `_modules/` implements.** A route file (`*.tsx`) exports `Route` and
+  wires loaders, search validation, and composition. Put reusable UI/logic in `_modules/` when it
+  is route-private, or in `features/<slice>/` when another route may need it.
+- **The dependency direction is one-way.** Route files may import from their sibling `_modules/`;
+  `_modules/` must never import its parent route file. Cross-route imports go through a feature
+  slice, not another route's `_modules/`.
+- **Names inside `_modules/` follow the same rules.** Files and directories are lowercase
+  kebab-case (`quota-table.tsx`), hooks are `use-<subject>.ts` plus `use<Subject>()` identifiers,
+  and tests sit next to the module (`use-quota-filter.test.ts`).
+- **Router generation ignores `_modules`.** `routeFileIgnorePattern: "_modules"` in
+  `vite.config.ts` tells TanStack Router not to create routes from these directories.
+
 ## Code conventions
 
 - Function components + hooks; no default exports except where a tool requires them.
-- Generated code (`packages/proto-ts/src/gen`, `routeTree.gen.ts`) is never edited by hand and is
+- Generated code (`packages/proto-ts/src/gen`, `route-tree.gen.ts`) is never edited by hand and is
   excluded from lint/format.
 - Tests: vitest for pure logic (`*.test.ts` next to the code); Playwright E2E in Phase 2.

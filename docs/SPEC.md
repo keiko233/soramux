@@ -7,7 +7,7 @@
 > **Repository**: <https://github.com/keiko233/soramux>  
 > **Core Principles**:
 > 1. **Community-First ("Buy Before Build")**: Always adopt mature community crates and frontend libraries unless they provably fail a hard requirement (requires an ADR before rolling custom code).
-> 2. **Minimalist Human UX, Power-User Agent API**: Keep the human-facing UI radically clean and fast to onboard; expose heavy operational tools (worktree analyzer, manual worktree surgery, cross-cluster topology routing) primarily as CLI/MCP capabilities for agents and under an optional Advanced drawer.
+> 2. **Minimalist Human UX, Power-User Agent API**: Keep the human-facing UI radically clean and fast to onboard; expose heavy operational tools (worktree analyzer, manual worktree surgery, cross-cluster topology routing) primarily as CLI/MCP capabilities for agents and in a dedicated **Settings** window.
 > 3. **Single-Cluster Default → Seamless Multi-Cluster Federation**: Zero distributed overhead on one machine; `ClusterId`-native protocol scales cleanly across Linux, macOS, Windows, containers, and future Kubernetes clusters.
 > 4. **Zero-Port Local Security & UI-Agnostic Native First-Class Support**: Local mode opens zero TCP ports (UDS / Named Pipe); Pure WebUI ships first while keeping native desktop/mobile clients as first-class, framework-agnostic targets (never hard-locked to a single UI toolkit).
 > 5. **ACP-Native Agent Integration**: The [Agent Client Protocol](https://agentclientprotocol.com/) is the industry standard between agents and their clients, so `soramuxd` is a first-class **ACP client**: every agent with an ACP entrypoint (native or via an official adapter) is driven over ACP — structured transcripts, tool calls, plans, permission requests and modes — and the raw PTY/TUI channel is only the fallback. Northbound, `soramux acp` exposes soramux itself as an ACP agent so any ACP editor can drive managed sessions (§2.5, ADR 0006).
@@ -91,7 +91,7 @@ Modeled after [`clash-nyanpasu`](https://github.com/libnyanpasu/clash-nyanpasu):
   - `src/api/`: Generated `@connectrpc/connect-query` hooks and `EventStreamManager` ONLY. UI components MUST NEVER call raw `fetch` or construct raw `WebSocket` URLs directly.
   - `src/components/ui/`: Pure headless primitives (Radix UI + Tailwind v4 tokens from `@soramux/tokens`), zero domain logic.
   - `src/features/`: Domain slices (`sessions/`, `asks/`, `accounts/`, `terminal/`, `workspace/`).
-- **Minimalist UX Constraint**: The primary workspace shows only **Active Sessions**, **Needs Attention (Ask/Approval Inbox — agent questions and ACP permission requests alike)**, **Account Quota Bar**, and **Transcript (ACP) / Terminal (PTY fallback) / Diff**. Advanced worktree diagnostics, raw cluster peer debugging, and storage compaction live strictly behind an opt-in **Advanced / Inspector** drawer or agent CLI/MCP commands.
+- **Minimalist UX Constraint**: The primary workspace shows only **Active Sessions**, **Needs Attention (Ask/Approval Inbox — agent questions and ACP permission requests alike)**, **Account Quota Bar**, and **Transcript (ACP) / Terminal (PTY fallback) / Diff**. Advanced worktree diagnostics, raw cluster peer debugging, account management, and storage compaction live strictly in the dedicated **Settings** window (`(settings)/` route group, hosted via same-origin iframe dialog on Web and native window on desktop) or agent CLI/MCP commands.
 
 ---
 

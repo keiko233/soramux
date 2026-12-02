@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 export const LOCAL_CLUSTER_ID = "local";
 
 const CLUSTER_TRANSPORT_PREFIX = "soramux-cluster:";
+const ACTIVE_CLUSTER_STORAGE_KEY = "soramux:active-cluster";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -42,7 +43,24 @@ export function isClusterQueryKey(queryKey: readonly unknown[], clusterId: strin
   return isRecord(meta) && meta.transport === clusterTransportKey(clusterId);
 }
 
-let activeClusterId: string = LOCAL_CLUSTER_ID;
+function readStoredClusterId(): string {
+  try {
+    const stored = globalThis.sessionStorage?.getItem(ACTIVE_CLUSTER_STORAGE_KEY) ?? undefined;
+    return normalizeClusterId(stored);
+  } catch {
+    return LOCAL_CLUSTER_ID;
+  }
+}
+
+function writeStoredClusterId(clusterId: string): void {
+  try {
+    globalThis.sessionStorage?.setItem(ACTIVE_CLUSTER_STORAGE_KEY, clusterId);
+  } catch {
+    // Ignore storage errors in restricted contexts or non-browser tests.
+  }
+}
+
+let activeClusterId: string = readStoredClusterId();
 const listeners = new Set<() => void>();
 
 export function getActiveClusterId(): string {
@@ -55,6 +73,7 @@ export function setActiveClusterId(clusterId: string | undefined): string {
     return activeClusterId;
   }
   activeClusterId = next;
+  writeStoredClusterId(next);
   for (const listener of listeners) {
     listener();
   }

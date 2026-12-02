@@ -80,6 +80,7 @@ made by the ADR owner in the merging PR, with the required reviewer approvals.
 | [0004](./0004-worktree-dotdir-standard.md)     | `.worktree/` directory standard | Accepted | —          |
 | [0005](./0005-proto-codegen-pipeline.md)       | Proto codegen pipeline          | Accepted | —          |
 | [0006](./0006-acp-native-agent-integration.md) | ACP-native agent integration    | Accepted | —          |
+| [0007](./0007-multi-window-ui-architecture.md) | Multi-window UI architecture    | Accepted | —          |
 
 ## Open Questions
 

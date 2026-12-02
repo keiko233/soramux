@@ -1,5 +1,5 @@
 packages/proto-ts/src/gen
-**/routeTree.gen.ts
+**/route-tree.gen.ts
 crates/
 target/
 pnpm-lock.yaml

@@ -1,8 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useMutation, useQuery } from "@connectrpc/connect-query";
+import { createQueryOptions, useMutation, useQuery } from "@connectrpc/connect-query";
 import { AccountService, type AgentProvider } from "@soramux/proto-ts";
-import { useClusterTransport } from "./transport";
+import { getActiveClusterId } from "./cluster-selection";
+import { getClusterTransport, useClusterTransport } from "./transport";
+
+export function accountsQueryOptions(
+  providerFilter?: AgentProvider,
+  clusterId = getActiveClusterId(),
+) {
+  return createQueryOptions(
+    AccountService.method.listAccounts,
+    providerFilter === undefined || providerFilter === 0 ? {} : { providerFilter },
+    { transport: getClusterTransport(clusterId) },
+  );
+}
+
+export function quotaSnapshotsQueryOptions(
+  profileIds: readonly string[],
+  clusterId = getActiveClusterId(),
+) {
+  return createQueryOptions(
+    AccountService.method.getQuotaSnapshots,
+    profileIds.length === 0 ? {} : { profileIds: [...profileIds] },
+    { transport: getClusterTransport(clusterId) },
+  );
+}
 
 export function useAccounts(providerFilter?: AgentProvider) {
   const transport = useClusterTransport();

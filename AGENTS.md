@@ -68,9 +68,20 @@ One-time setup for codegen: `cargo install --locked protoc-gen-buffa protoc-gen-
 7. **Security**: default mode opens zero TCP ports (UDS / Named Pipe). ACP `fs/*` and `terminal/*`
    are confined to the session worktree/runtime. Never log tokens.
 8. **Minimal human UX**: the primary Web UI shows only Active Sessions, Needs Attention, Quota and
-   Transcript/Terminal/Diff. Power features go to the CLI/MCP or the Advanced drawer.
+   Transcript/Terminal/Diff. Power features go to the CLI/MCP or the Settings window.
 9. **Frontend layering**: only `src/api/` talks to the daemon (connect-query hooks +
    `EventStreamManager`); no raw `fetch`/`WebSocket` in components.
+10. **Frontend naming**: every hand-authored file and directory under `packages/` is lowercase
+    kebab-case, including components, hooks, API modules, platform helpers, and tests
+    (`account-quota-panel.tsx`, `use-window-lifecycle.ts`). Exported components/types stay
+    PascalCase; hooks/functions/values stay camelCase. `oxlint` enforces filenames; only
+    framework-required router names, route-private `_modules/` directories, and generated code are
+    exempt
+    ([frontend-style.md](docs/standards/frontend-style.md)).
+11. **Route-local code** lives in `_modules/` next to its owning route (components, hooks, utils,
+    schemas, constants) and is never imported across route subtrees.
+    `routeFileIgnorePattern: "_modules"` keeps it out of TanStack Router generation; reusable
+    code belongs in `features/<slice>/`.
 
 ## Working conventions
 
