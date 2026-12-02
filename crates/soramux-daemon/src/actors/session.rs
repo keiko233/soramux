@@ -47,9 +47,9 @@ use soramux_runtime::apple_container::{
 };
 use soramux_runtime::host::HostProcess;
 use soramux_runtime::oci::{
-    CONTAINER_AGENT_SOCKET, CONTAINER_HOME, CONTAINER_WORKSPACE, LABEL_SESSION_ID, OciCacheMounts,
-    OciContainerSpec, OciDriver, OciEngine, OciMountSpec, OciProcess, build_container_mounts,
-    cache_env, container_config_dir,
+    CONTAINER_AGENT_SOCKET, CONTAINER_ENV_PASSTHROUGH, CONTAINER_HOME, CONTAINER_WORKSPACE,
+    LABEL_SESSION_ID, OciCacheMounts, OciContainerSpec, OciDriver, OciEngine, OciMountSpec,
+    OciProcess, build_container_mounts, cache_env, container_config_dir,
 };
 use soramux_runtime::pty::PtyHandle;
 use soramux_runtime::wsl::{WslConfig, WslDriver, WslProcess};
@@ -72,8 +72,6 @@ use crate::rpc::agent_proxy::AgentProxy;
 const DEFAULT_PTY_SIZE: (u16, u16) = (120, 40);
 /// Bounded wait for a PTY child to be killed during teardown.
 const PTY_KILL_TIMEOUT: Duration = Duration::from_secs(10);
-/// Host variables passed into containers (everything else is computed, never inherited).
-const CONTAINER_ENV_PASSTHROUGH: &[&str] = &["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE"];
 
 /// How a Podman/Docker session runs (prepared and validated by `SessionSupervisor`).
 #[derive(Debug, Clone)]
@@ -866,10 +864,11 @@ impl SessionState {
         self.oci = Some(driver.clone());
         let process = process?;
         self.generation += 1;
+        self.session.container_id = driver.container().map_or_default(|c| c.id().to_owned());
         tracing::info!(
             session_id = %self.session.session_id,
             engine = driver.engine().kind().as_str(),
-            container = driver.container().map_or_default(|c| c.id().to_owned()),
+            container = %self.session.container_id,
             "agent container started"
         );
         match process {
@@ -974,6 +973,7 @@ impl SessionState {
         self.apple = Some(driver.clone());
         let process = process?;
         self.generation += 1;
+        self.session.container_id = driver.container().name().to_owned();
         match process {
             AppleContainerProcess::Acp(mut piped) => {
                 let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
@@ -1284,6 +1284,7 @@ impl SessionState {
             );
         }
         self.wsl = None;
+        self.session.container_id.clear();
         if let Some(proxy) = self.proxy.take() {
             proxy.shutdown().await;
         }

@@ -780,6 +780,7 @@ async fn common_git_dir(project: Option<&Project>, is_worktree: bool) -> Option<
 async fn mark_terminal(ctx: &SharedCtx, mut session: Session, status: SessionStatus, reason: &str) {
     let now = now_ms();
     session.status = status.into();
+    session.container_id.clear();
     session.updated_unix_ms = now;
     if let Err(error) = ctx
         .sqlite
@@ -1056,6 +1057,7 @@ pub async fn recover_stale_sessions(ctx: &SharedCtx) -> DaemonResult<usize> {
         let now = now_ms();
         let mut session = session;
         session.status = SessionStatus::SESSION_STATUS_STOPPED.into();
+        session.container_id.clear();
         session.updated_unix_ms = now;
         ctx.sqlite
             .upsert_session(&session, Some("daemon restarted"), Some(now))
