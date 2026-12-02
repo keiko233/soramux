@@ -66,7 +66,7 @@ function SettingsWindowFrame() {
       {/* Embedded in the main window's dialog, the dialog chrome provides the
           title bar and close button; only a standalone window draws its own. */}
       {isEmbedded ? null : (
-        <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
+        <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border px-3.5">
           <span className="flex size-6 items-center justify-center rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
             S
           </span>

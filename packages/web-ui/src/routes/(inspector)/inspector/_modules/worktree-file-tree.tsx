@@ -110,7 +110,7 @@ function DirectoryBranch({
                 aria-expanded={isOpen}
                 onClick={() => toggleDir(entryPath)}
                 style={{ paddingLeft: `${depth * 14 + 8}px` }}
-                className="flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-[13px] text-foreground/85 transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+                className="flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-xs text-foreground/85 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
               >
                 {isOpen ? (
                   <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -145,7 +145,7 @@ function DirectoryBranch({
             key={entryPath}
             style={{ paddingLeft: `${depth * 14 + 26}px` }}
             title={entryPath}
-            className="flex h-7 items-center gap-1.5 rounded-md pr-2 text-[13px] text-foreground/85 hover:bg-accent/50"
+            className="flex h-7 items-center gap-1.5 rounded-md pr-2 text-xs text-foreground/85 hover:bg-muted/50"
           >
             <FileText className="size-3.5 shrink-0 text-muted-foreground/80" />
             <span

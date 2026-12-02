@@ -240,7 +240,7 @@ function ToolCallGroup({
     <div className="overflow-hidden rounded-[10px] border border-border">
       <button
         type="button"
-        className="flex h-9 w-full items-center gap-2 px-3 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+        className="flex h-7 w-full items-center gap-2 px-3 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
@@ -561,7 +561,7 @@ function Composer({ session }: { readonly session: Session }) {
                 ? "Agent is working…"
                 : "Reply, or steer the agent…"
           }
-          className="min-h-11 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-0.5 text-[14px] leading-relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="min-h-10 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 pb-0.5 text-xs/relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -593,7 +593,7 @@ function Composer({ session }: { readonly session: Session }) {
               <SelectTrigger
                 size="sm"
                 aria-label="Agent mode"
-                className="h-8 w-auto gap-1 border-0 bg-transparent px-2 text-[13px] shadow-none dark:bg-transparent"
+                className="h-7 w-auto gap-1 border-0 bg-transparent px-2 text-xs shadow-none dark:bg-transparent"
               >
                 <SelectValue placeholder="Mode" />
               </SelectTrigger>

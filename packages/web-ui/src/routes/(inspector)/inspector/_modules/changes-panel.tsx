@@ -367,9 +367,9 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
                     onClick={() => setExpandedFile(isExpanded ? undefined : file.path)}
                     title={file.oldPath.length > 0 ? `${file.oldPath} → ${file.path}` : file.path}
                     className={cn(
-                      "flex h-8 w-full items-center gap-1.5 rounded-[7px] px-2 text-left text-[13px] text-foreground/90 transition-colors hover:bg-accent hover:text-foreground",
+                      "flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left text-xs text-foreground/90 transition-colors hover:bg-muted hover:text-foreground",
                       "focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                      isExpanded && "bg-accent/70 text-foreground",
+                      isExpanded && "bg-muted/70 text-foreground",
                     )}
                   >
                     {isExpanded ? (

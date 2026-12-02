@@ -135,9 +135,9 @@ export function AgentModelPicker({
           type="button"
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="inline-flex h-8 max-w-full items-center gap-2 rounded-lg px-2 pl-1.5 text-[13px] text-foreground/90 transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+          className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md px-2 pl-1.5 text-xs text-foreground/90 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
         >
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-primary text-[11px] font-semibold text-primary-foreground">
+          <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-primary text-[10px] font-semibold text-primary-foreground">
             {providerMonogram(selectedProvider)}
           </span>
           <span className="truncate">{providerDisplayName}</span>
@@ -149,7 +149,7 @@ export function AgentModelPicker({
               <span className="text-muted-foreground">{activeEffortName}</span>
             </>
           ) : null}
-          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
 
@@ -183,14 +183,14 @@ export function AgentModelPicker({
                     }
                     onClick={() => onSelectProvider(agent.provider)}
                     className={cn(
-                      "flex h-8.5 w-full items-center gap-2 rounded-[7px] px-2 text-left text-[13px] transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+                      "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
                       selected
                         ? "bg-secondary text-foreground"
-                        : "text-foreground/90 hover:bg-accent",
+                        : "text-foreground/90 hover:bg-muted",
                       !available && "cursor-not-allowed opacity-45 hover:bg-transparent",
                     )}
                   >
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-accent text-[11px] font-semibold text-foreground/90">
+                    <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] font-semibold text-foreground/90">
                       {providerMonogram(agent.provider)}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{agent.displayName}</span>
@@ -233,8 +233,8 @@ export function AgentModelPicker({
                     type="button"
                     onClick={() => onSelectModel("")}
                     className={cn(
-                      "flex w-full items-center gap-2.5 rounded-[7px] px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                      selectedModelId === "" && "bg-card",
+                      "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+                      selectedModelId === "" && "bg-muted/70",
                     )}
                   >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -258,8 +258,8 @@ export function AgentModelPicker({
                       type="button"
                       onClick={() => onSelectModel(model.id)}
                       className={cn(
-                        "flex w-full items-center gap-2.5 rounded-[7px] px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                        selected && "bg-card",
+                        "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+                        selected && "bg-muted/70",
                       )}
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">

@@ -52,7 +52,7 @@ export function SessionStrip({
               size="icon-sm"
               aria-label="Open projects sidebar"
               onClick={onToggleSidebar}
-              className="text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <SidebarToggleIcon />
             </Button>
@@ -114,7 +114,7 @@ export function SessionStrip({
             aria-pressed={inspectorOpen}
             onClick={onToggleInspector}
             className={cn(
-              "text-muted-foreground hover:bg-accent hover:text-foreground",
+              "text-muted-foreground hover:bg-muted hover:text-foreground",
               inspectorOpen && "text-foreground",
             )}
           >

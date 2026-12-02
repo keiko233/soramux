@@ -88,7 +88,7 @@ export function SidebarUtilityBar({
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className="flex h-8 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="flex h-7 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 aria-label={
                   onlinePeers === undefined
                     ? `${machine} cluster status`

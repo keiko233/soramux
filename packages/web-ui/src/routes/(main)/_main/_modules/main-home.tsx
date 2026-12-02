@@ -60,7 +60,7 @@ function MachineChip({ name, onClick }: { readonly name: string; readonly onClic
       type="button"
       onClick={onClick}
       aria-label={`Change machine, current: ${name}`}
-      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border px-2 text-[13px] text-foreground/90 transition-colors hover:border-border/80 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+      className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-foreground/90 transition-colors hover:border-border/80 hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
     >
       <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
       <span className="max-w-40 truncate">{name}</span>
@@ -249,21 +249,21 @@ export function MainHome({
       <div className="flex w-full max-w-composer flex-col items-center">
         {selectedProject === undefined ? (
           <>
-            <h1 className="flex flex-wrap items-center justify-center gap-2.5 text-center text-[28px] font-medium leading-tight tracking-[-0.02em] sm:text-[30px]">
+            <h1 className="flex flex-wrap items-center justify-center gap-2 text-center text-xl leading-tight font-medium tracking-[-0.02em] sm:text-2xl">
               <span>What should we do on</span>
               <button
                 type="button"
                 onClick={() => openProjectPicker("list")}
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-[28px] font-medium transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-[30px]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-lg font-medium transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-xl"
                 aria-label={`Change machine, current: ${machine}`}
               >
-                <Monitor className="size-5 text-muted-foreground" />
+                <Monitor className="size-4 text-muted-foreground" />
                 <span className="max-w-72 truncate">{machine}</span>
-                <ChevronDown className="size-4 text-muted-foreground" />
+                <ChevronDown className="size-3.5 text-muted-foreground" />
               </button>
               <span>?</span>
             </h1>
-            <p className="mt-3.5 text-center text-sm text-muted-foreground">
+            <p className="mt-2.5 text-center text-xs text-muted-foreground">
               Pick a{" "}
               <button
                 type="button"
@@ -285,26 +285,26 @@ export function MainHome({
           </>
         ) : (
           <>
-            <h1 className="flex flex-wrap items-center justify-center gap-2.5 text-center text-[28px] font-medium leading-tight tracking-[-0.02em] sm:text-[30px]">
+            <h1 className="flex flex-wrap items-center justify-center gap-2 text-center text-xl leading-tight font-medium tracking-[-0.02em] sm:text-2xl">
               <span>What should we build in</span>
               <button
                 type="button"
                 onClick={() => openProjectPicker("list")}
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-[28px] font-medium transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-[30px]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-lg font-medium transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-xl"
                 aria-label={`Change project, current: ${selectedProject.name}`}
               >
-                <Folder className="size-5 text-muted-foreground" />
+                <Folder className="size-4 text-muted-foreground" />
                 <span className="max-w-72 truncate">{selectedProject.name}</span>
-                <ChevronDown className="size-4 text-muted-foreground" />
+                <ChevronDown className="size-3.5 text-muted-foreground" />
               </button>
               <span>?</span>
             </h1>
-            <p className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 text-sm text-muted-foreground">
+            <p className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <span>on</span>
               <MachineChip name={machine} onClick={() => openProjectPicker("list")} />
               {selectedProject.repoRoot.length > 0 ? (
                 <span
-                  className="max-w-md truncate font-mono text-[13px] text-muted-foreground/80"
+                  className="max-w-md truncate font-mono text-xs text-muted-foreground/80"
                   title={selectedProject.repoRoot}
                 >
                   {selectedProject.repoRoot}
@@ -314,7 +314,7 @@ export function MainHome({
           </>
         )}
 
-        <div className="mt-9 w-full rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)] transition-colors focus-within:border-ring/60">
+        <div className="mt-6 w-full rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)] transition-colors focus-within:border-ring/60">
           <label htmlFor="main-prompt" className="sr-only">
             Task prompt
           </label>
@@ -340,7 +340,7 @@ export function MainHome({
                 ? "Ask anything, or describe a task…"
                 : "Describe a task…  @ to mention files, / for commands"
             }
-            className="block min-h-24 max-h-60 w-full resize-none overflow-y-auto bg-transparent px-4 pt-4 pb-1 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
+            className="block min-h-20 max-h-60 w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
           />
           <div className="flex items-center gap-1 px-2.5 pt-2 pb-2.5">
             <Tooltip>
@@ -419,7 +419,7 @@ export function MainHome({
         <div className="mt-2.5 flex w-full flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
           {selectedProject !== undefined && !selectedProject.isGitRepo ? (
             <span
-              className="inline-flex h-[26px] items-center gap-1.5 px-2 text-xs text-muted-foreground"
+              className="inline-flex h-6 items-center gap-1.5 px-2 text-xs text-muted-foreground"
               title="This folder is not a git repository, so the agent works in the folder directly"
             >
               <Folder className="size-3.5" />
@@ -431,7 +431,7 @@ export function MainHome({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="inline-flex h-[26px] items-center gap-1.5 rounded-[7px] border border-transparent px-2 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+                  className="inline-flex h-6 items-center gap-1.5 rounded-md border border-transparent px-2 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
                 >
                   <GitBranch className="size-3.5" />
                   <span>{createWorktree ? "New worktree from main" : "Use repo checkout"}</span>
@@ -463,7 +463,7 @@ export function MainHome({
             <SelectTrigger
               size="sm"
               aria-label="Session runtime"
-              className="h-[26px] w-auto gap-1.5 border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:border-border hover:bg-accent hover:text-foreground dark:bg-transparent"
+              className="h-6 w-auto gap-1.5 border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:border-border hover:bg-muted hover:text-foreground dark:bg-transparent"
             >
               <HardDrive className="size-3.5" />
               <span>Runtime:</span>

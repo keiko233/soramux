@@ -67,7 +67,7 @@ export function SessionModelPicker({
       <PopoverTrigger
         disabled={disabled || setModel.isPending}
         aria-label="Change model and effort"
-        className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[13px] text-foreground/85 transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+        className="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-foreground/85 transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
       >
         {label}
         <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
@@ -91,8 +91,8 @@ export function SessionModelPicker({
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent",
-                    selected && "bg-accent/60",
+                    "flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted",
+                    selected && "bg-muted/70",
                   )}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">

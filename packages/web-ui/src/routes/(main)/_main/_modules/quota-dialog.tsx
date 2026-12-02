@@ -243,7 +243,7 @@ export function QuotaDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[560px] gap-3 p-0">
         <DialogHeader className="px-5 pt-5 pb-0">
-          <DialogTitle className="text-lg">Usage &amp; quota</DialogTitle>
+          <DialogTitle className="text-base">Usage &amp; quota</DialogTitle>
           <DialogDescription>
             Limits per agent account, across every machine in the cluster.
           </DialogDescription>

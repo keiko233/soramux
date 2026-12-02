@@ -26,7 +26,7 @@ export function ContextPanel({ sessionId }: { readonly sessionId: string }) {
       {usage !== undefined ? (
         <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5">
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-medium tracking-tight text-foreground">
+            <span className="text-xl font-medium tracking-tight text-foreground">
               {formatTokenCount(usage.used)}
             </span>
             <span className="text-xs text-muted-foreground">

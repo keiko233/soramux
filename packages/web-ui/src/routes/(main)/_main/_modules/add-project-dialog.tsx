@@ -266,7 +266,7 @@ function ProjectPickerBody({
         <button
           type="button"
           aria-label={`Machine: ${machineName}`}
-          className="inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-[13px] text-foreground transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs text-foreground transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <span
             className={cn(
@@ -292,8 +292,8 @@ function ProjectPickerBody({
                 disabled={!machine.online}
                 onClick={() => handleSelectMachine(machine.clusterId)}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-[7px] px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                  selected && "bg-accent/60",
+                  "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+                  selected && "bg-muted/70",
                   !machine.online && "cursor-not-allowed opacity-50 hover:bg-transparent",
                 )}
               >
@@ -350,7 +350,7 @@ function ProjectPickerBody({
             <CommandItem
               value={`browse-path:${search}`}
               onSelect={() => enterBrowseAt(search.trim())}
-              className="h-10 rounded-lg px-2"
+              className="h-8 rounded-md px-2 text-xs"
             >
               <FolderOpen className="size-4 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
@@ -409,18 +409,18 @@ function ProjectPickerBody({
           <CommandItem
             value="action:open-folder"
             onSelect={() => enterBrowseAt("")}
-            className="h-10 gap-2.5 rounded-lg px-2 text-[13px]"
+            className="h-8 gap-2 rounded-md px-2 text-xs"
           >
-            <FolderOpen className="size-4 text-muted-foreground" />
+            <FolderOpen className="size-3.5 text-muted-foreground" />
             <span className="flex-1">Open folder on {machineName}…</span>
             <Kbd>⌘O</Kbd>
           </CommandItem>
           <CommandItem
             value="action:no-project"
             onSelect={() => commitSelection(NO_PROJECT_SENTINEL, pickerClusterId)}
-            className="h-10 gap-2.5 rounded-lg px-2 text-[13px]"
+            className="h-8 gap-2 rounded-md px-2 text-xs"
           >
-            <BookOpen className="size-4 text-muted-foreground" />
+            <BookOpen className="size-3.5 text-muted-foreground" />
             <span className="flex-1">No project — just chat on {machineName}</span>
           </CommandItem>
         </CommandGroup>
@@ -497,7 +497,7 @@ function ProjectPickerBody({
                     isLast
                       ? "text-foreground"
                       : crumb.clickable
-                        ? "hover:bg-accent hover:text-foreground"
+                        ? "hover:bg-muted hover:text-foreground"
                         : "cursor-default opacity-50",
                   )}
                 >
@@ -569,9 +569,9 @@ function ProjectPickerBody({
                   setSelectedFolderPath(undefined);
                   setActionError(undefined);
                 }}
-                className="flex h-9 w-full items-center gap-2.5 rounded-[7px] px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
-                <Folder className="size-4 shrink-0" />
+                <Folder className="size-3.5 shrink-0" />
                 <span className="font-mono">..</span>
               </button>
             ) : null}
@@ -584,7 +584,7 @@ function ProjectPickerBody({
                   role="option"
                   aria-selected={selected}
                   className={cn(
-                    "flex h-9 w-full items-center gap-2 rounded-[7px] px-2 text-[13px] transition-colors hover:bg-accent",
+                    "flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs transition-colors hover:bg-muted",
                     selected && "bg-secondary text-foreground",
                   )}
                 >
