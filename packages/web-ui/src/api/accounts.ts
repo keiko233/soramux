@@ -45,22 +45,6 @@ export function useQuotaSnapshots(profileIds: readonly string[]) {
   );
 }
 
-export function useRefreshQuota() {
-  const transport = useClusterTransport();
-  return useMutation(AccountService.method.refreshQuota, { transport });
-}
-
-export function useUsageSummary(fromUnixMs: bigint, toUnixMs: bigint, profileId?: string) {
-  const transport = useClusterTransport();
-  return useQuery(
-    AccountService.method.getUsageSummary,
-    profileId === undefined || profileId.length === 0
-      ? { fromUnixMs, toUnixMs }
-      : { fromUnixMs, toUnixMs, profileId },
-    { transport },
-  );
-}
-
 export function useCreateAccountProfile() {
   const transport = useClusterTransport();
   return useMutation(AccountService.method.createAccountProfile, { transport });

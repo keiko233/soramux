@@ -64,14 +64,22 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Minimalist UX
 
-Primary screen: **Active Sessions**, **Needs Attention**, **Account Quota**, and the selected
-session's **Transcript / Terminal / Diff**. Cluster peers, agent diagnostics, account management,
-and worktree analysis live in the dedicated **Settings** window (`(settings)/`) or in the CLI/MCP.
+Primary screen: a chat-first **Home** composer plus a collapsible **Project Sidebar** (project →
+session tree, running/attention status, new session, project picker entry) and the selected
+session's **Transcript / Terminal**. The bottom-left utility bar exposes **Settings**, **Usage &
+Quota**, and cluster status. The session inspector (Changes / Context / Terminal / Files) is scoped
+to the session surface as it lands. Cluster peers, agent diagnostics, account management, and
+worktree analysis live in the dedicated **Settings** window (`(settings)/`) or in the CLI/MCP.
 
 ## Styling
 
-- Tailwind v4 utilities driven by `@soramux/tokens` (`@theme` variables). No hard-coded colors or
-  spacing outside tokens.
+- Tailwind v4 utilities driven by `@soramux/tokens` (`@theme inline` shadcn CSS variables:
+  `--background`, `--card`, `--sidebar-*`, `--warning`, `--success`, `--diff-*`, …). shadcn/ui
+  conventions (new-york), zinc palette, dark by default, Geist / Geist Mono self-hosted via
+  `@fontsource-variable/*`. No hard-coded colors or spacing outside tokens.
+- Shared primitives live in `components/ui/` with kebab-case filenames (`button.tsx`,
+  `dropdown-menu.tsx`); prefer canonical shadcn APIs and `class-variance-authority` variants over
+  bespoke component APIs.
 - Accessible by default: Radix primitives, visible focus, `prefers-reduced-motion` respected.
 
 ## Naming

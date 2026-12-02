@@ -20,16 +20,6 @@ export function useSession(sessionId: string | undefined) {
   );
 }
 
-export function useCreateSession() {
-  const transport = useClusterTransport();
-  return useMutation(SessionService.method.createSession, { transport });
-}
-
-export function useStopSession() {
-  const transport = useClusterTransport();
-  return useMutation(SessionService.method.stopSession, { transport });
-}
-
 export function useSendPrompt() {
   const transport = useClusterTransport();
   return useMutation(SessionService.method.sendPrompt, { transport });
