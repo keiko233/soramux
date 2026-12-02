@@ -67,6 +67,10 @@ pub mod __buffa {
         reg.register_json_any(super::__PROMPT_TURN_ENDED_JSON_ANY);
         reg.register_json_any(super::__CLUSTER_INFO_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__DETECTED_AGENT_JSON_ANY);
+        reg.register_json_any(super::__MODEL_OPTION_JSON_ANY);
+        reg.register_json_any(super::__EFFORT_OPTION_JSON_ANY);
+        reg.register_json_any(super::__AGENT_CAPABILITY_JSON_ANY);
+        reg.register_json_any(super::__LIST_AGENT_CAPABILITIES_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__PEER_NODE_JSON_ANY);
         reg.register_json_any(super::__LIST_PEERS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__REGISTER_PEER_REQUEST_JSON_ANY);
@@ -102,6 +106,7 @@ pub mod __buffa {
         reg.register_json_any(super::__SEND_PROMPT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__CANCEL_PROMPT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__SET_SESSION_MODE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_SESSION_MODEL_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_TRANSCRIPT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_TRANSCRIPT_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SWITCH_SESSION_ACCOUNT_REQUEST_JSON_ANY);
@@ -204,6 +209,22 @@ pub use self::__buffa::view::ClusterInfoResponseOwnedView;
 pub use self::__buffa::view::DetectedAgentView;
 #[doc(inline)]
 pub use self::__buffa::view::DetectedAgentOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ModelOptionView;
+#[doc(inline)]
+pub use self::__buffa::view::ModelOptionOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::EffortOptionView;
+#[doc(inline)]
+pub use self::__buffa::view::EffortOptionOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentCapabilityView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentCapabilityOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAgentCapabilitiesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAgentCapabilitiesResponseOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::PeerNodeView;
 #[doc(inline)]
@@ -344,6 +365,10 @@ pub use self::__buffa::view::CancelPromptRequestOwnedView;
 pub use self::__buffa::view::SetSessionModeRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::SetSessionModeRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionModelRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionModelRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::GetTranscriptRequestView;
 #[doc(inline)]

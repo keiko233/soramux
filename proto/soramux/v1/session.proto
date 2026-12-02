@@ -23,6 +23,7 @@ service SessionService {
   // ACP-backed controls (FAILED_PRECONDITION for PTY sessions)
   rpc CancelPrompt(CancelPromptRequest) returns (Empty); // ACP `session/cancel`
   rpc SetSessionMode(SetSessionModeRequest) returns (Session); // ACP `session/set_mode`
+  rpc SetSessionModel(SetSessionModelRequest) returns (Session); // ACP `session/set_config_option` (model / thought_level)
   rpc GetTranscript(GetTranscriptRequest) returns (GetTranscriptResponse);
 
   // ConnectRPC Server Streaming: replaces SSE with cursor-resumable typed events
@@ -48,7 +49,9 @@ message Session {
   AgentTransport transport = 16; // Resolved transport (never UNSPECIFIED once created)
   string acp_session_id = 17; // ACP `sessionId` assigned by the agent; empty for PTY
   string current_mode_id = 18; // ACP current mode id (e.g. "default", "plan")
-  string acp_init_json = 19; // Verbatim ACP InitializeResponse (agentInfo, agentCapabilities, modes)
+  string acp_init_json = 19; // Verbatim ACP handshake payload (agentInfo, agentCapabilities, modes, configOptions)
+  string model_id = 20; // Effective model id (ACP `model` config option or PTY CLI flag); empty = agent default
+  string reasoning_effort = 21; // Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
 }
 
 message CreateSessionRequest {
@@ -66,6 +69,8 @@ message CreateSessionRequest {
   bool inject_orchestrator_prompt = 12;
   AgentTransport transport = 13; // UNSPECIFIED = ACP when available, else PTY
   string mode_id = 14; // Optional initial ACP mode
+  string model_id = 15; // Optional initial model id; empty = agent default
+  string reasoning_effort = 16; // Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
 }
 
 message ListSessionsRequest {
@@ -100,6 +105,12 @@ message CancelPromptRequest {
 message SetSessionModeRequest {
   string session_id = 1;
   string mode_id = 2;
+}
+
+message SetSessionModelRequest {
+  string session_id = 1;
+  string model_id = 2; // Optional; empty leaves current model unchanged
+  string reasoning_effort = 3; // Optional; empty leaves current reasoning effort unchanged
 }
 
 message GetTranscriptRequest {

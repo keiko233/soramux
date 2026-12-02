@@ -251,6 +251,14 @@ impl ClusterService for MockDaemon {
         })
     }
 
+    async fn list_agent_capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_sdk::v1::ListAgentCapabilitiesResponse> {
+        accepted(soramux_sdk::v1::ListAgentCapabilitiesResponse::default())
+    }
+
     async fn list_peers(
         &self,
         _ctx: RequestContext,
@@ -480,6 +488,22 @@ impl SessionService for MockDaemon {
             .push(request.clone());
         let mut session = self.state.session();
         session.current_mode_id = request.mode_id;
+        accepted(session)
+    }
+
+    async fn set_session_model(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_sdk::v1::SetSessionModelRequest>,
+    ) -> ServiceResult<Session> {
+        let request = request.to_owned_message();
+        let mut session = self.state.session();
+        if !request.model_id.is_empty() {
+            session.model_id = request.model_id;
+        }
+        if !request.reasoning_effort.is_empty() {
+            session.reasoning_effort = request.reasoning_effort;
+        }
         accepted(session)
     }
 

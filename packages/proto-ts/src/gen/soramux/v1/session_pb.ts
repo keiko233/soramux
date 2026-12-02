@@ -24,7 +24,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/session.proto.
  */
 export const file_soramux_v1_session: GenFile = /*@__PURE__*/
-  fileDesc("Chhzb3JhbXV4L3YxL3Nlc3Npb24ucHJvdG8SCnNvcmFtdXgudjEihwQKB1Nlc3Npb24SEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEg0KBXRpdGxlGAMgASgJEisKCHByb3ZpZGVyGAQgASgOMhkuc29yYW11eC52MS5BZ2VudFByb3ZpZGVyEhIKCnByb2ZpbGVfaWQYBSABKAkSLQoMcnVudGltZV9raW5kGAYgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIUCgxjb250YWluZXJfaWQYByABKAkSEgoKcHJvamVjdF9pZBgIIAEoCRITCgt3b3JraW5nX2RpchgJIAEoCRISCgpnaXRfYnJhbmNoGAogASgJEhMKC2lzX3dvcmt0cmVlGAsgASgIEikKBnN0YXR1cxgMIAEoDjIZLnNvcmFtdXgudjEuU2Vzc2lvblN0YXR1cxIZChFwYXJlbnRfc2Vzc2lvbl9pZBgNIAEoCRIXCg9jcmVhdGVkX3VuaXhfbXMYDiABKAMSFwoPdXBkYXRlZF91bml4X21zGA8gASgDEi0KCXRyYW5zcG9ydBgQIAEoDjIaLnNvcmFtdXgudjEuQWdlbnRUcmFuc3BvcnQSFgoOYWNwX3Nlc3Npb25faWQYESABKAkSFwoPY3VycmVudF9tb2RlX2lkGBIgASgJEhUKDWFjcF9pbml0X2pzb24YEyABKAkinwMKFENyZWF0ZVNlc3Npb25SZXF1ZXN0Eg0KBXRpdGxlGAEgASgJEisKCHByb3ZpZGVyGAIgASgOMhkuc29yYW11eC52MS5BZ2VudFByb3ZpZGVyEhIKCnByb2ZpbGVfaWQYAyABKAkSLQoMcnVudGltZV9raW5kGAQgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIXCg9jb250YWluZXJfaW1hZ2UYBSABKAkSEgoKcHJvamVjdF9pZBgGIAEoCRIXCg9jcmVhdGVfd29ya3RyZWUYByABKAgSEwoLYnJhbmNoX25hbWUYCCABKAkSFgoOaW5pdGlhbF9wcm9tcHQYCSABKAkSFgoOY3VzdG9tX2NvbW1hbmQYCiABKAkSGQoRcGFyZW50X3Nlc3Npb25faWQYCyABKAkSIgoaaW5qZWN0X29yY2hlc3RyYXRvcl9wcm9tcHQYDCABKAgSLQoJdHJhbnNwb3J0GA0gASgOMhouc29yYW11eC52MS5BZ2VudFRyYW5zcG9ydBIPCgdtb2RlX2lkGA4gASgJIi4KE0xpc3RTZXNzaW9uc1JlcXVlc3QSFwoPaW5jbHVkZV9zdG9wcGVkGAEgASgIIj0KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEiUKCHNlc3Npb25zGAEgAygLMhMuc29yYW11eC52MS5TZXNzaW9uIicKEUdldFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiVgoSU3RvcFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKZm9yY2Vfa2lsbBgCIAEoCBIYChBjbGVhbnVwX3dvcmt0cmVlGAMgASgIImMKEVNlbmRQcm9tcHRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEdGV4dBgCIAEoCRIWCg5yZXNvdXJjZV9wYXRocxgDIAMoCRIUCgxjb250ZW50X2pzb24YBCABKAkiKQoTQ2FuY2VsUHJvbXB0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIjwKFVNldFNlc3Npb25Nb2RlUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg8KB21vZGVfaWQYAiABKAkiTgoUR2V0VHJhbnNjcmlwdFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRITCgthZnRlcl9pbmRleBgCIAEoBBINCgVsaW1pdBgDIAEoDSJlChVHZXRUcmFuc2NyaXB0UmVzcG9uc2USJgoHdXBkYXRlcxgBIAMoCzIVLnNvcmFtdXgudjEuQWNwVXBkYXRlEhIKCm5leHRfaW5kZXgYAiABKAQSEAoIaGFzX21vcmUYAyABKAgiXgobU3dpdGNoU2Vzc2lvbkFjY291bnRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFgoObmV3X3Byb2ZpbGVfaWQYAiABKAkSEwoLYXV0b19yZXN1bWUYAyABKAgiPAoSV2F0Y2hFdmVudHNSZXF1ZXN0EhEKCWFmdGVyX3NlcRgBIAEoBBITCgtzZXNzaW9uX2lkcxgCIAMoCSL0AwoLRGFlbW9uRXZlbnQSCwoDc2VxGAEgASgEEhIKCmNsdXN0ZXJfaWQYAiABKAkSDwoHdW5peF9tcxgDIAEoAxIvChBzZXNzaW9uX3Vwc2VydGVkGAogASgLMhMuc29yYW11eC52MS5TZXNzaW9uSAASHAoSc2Vzc2lvbl9yZW1vdmVkX2lkGAsgASgJSAASLQoLYXNrX2NyZWF0ZWQYDCABKAsyFi5zb3JhbXV4LnYxLkFza1JlcXVlc3RIABIxCgxhc2tfcmVzb2x2ZWQYDSABKAsyGS5zb3JhbXV4LnYxLkFza1Jlc29sdXRpb25IABIyCg5tZXNzYWdlX3Bvc3RlZBgOIAEoCzIYLnNvcmFtdXgudjEuQWdlbnRNZXNzYWdlSAASMgoNcXVvdGFfdXBkYXRlZBgPIAEoCzIZLnNvcmFtdXgudjEuUXVvdGFTbmFwc2hvdEgAEi8KDXRhc2tfcmVwb3J0ZWQYECABKAsyFi5zb3JhbXV4LnYxLlRhc2tSZXBvcnRIABIrCgphY3BfdXBkYXRlGBEgASgLMhUuc29yYW11eC52MS5BY3BVcGRhdGVIABIxCgp0dXJuX2VuZGVkGBIgASgLMhsuc29yYW11eC52MS5Qcm9tcHRUdXJuRW5kZWRIAEIJCgdwYXlsb2FkMvMFCg5TZXNzaW9uU2VydmljZRJGCg1DcmVhdGVTZXNzaW9uEiAuc29yYW11eC52MS5DcmVhdGVTZXNzaW9uUmVxdWVzdBoTLnNvcmFtdXgudjEuU2Vzc2lvbhJRCgxMaXN0U2Vzc2lvbnMSHy5zb3JhbXV4LnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIC5zb3JhbXV4LnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEkAKCkdldFNlc3Npb24SHS5zb3JhbXV4LnYxLkdldFNlc3Npb25SZXF1ZXN0GhMuc29yYW11eC52MS5TZXNzaW9uEkAKC1N0b3BTZXNzaW9uEh4uc29yYW11eC52MS5TdG9wU2Vzc2lvblJlcXVlc3QaES5zb3JhbXV4LnYxLkVtcHR5Ej4KClNlbmRQcm9tcHQSHS5zb3JhbXV4LnYxLlNlbmRQcm9tcHRSZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eRJUChRTd2l0Y2hTZXNzaW9uQWNjb3VudBInLnNvcmFtdXgudjEuU3dpdGNoU2Vzc2lvbkFjY291bnRSZXF1ZXN0GhMuc29yYW11eC52MS5TZXNzaW9uEkIKDENhbmNlbFByb21wdBIfLnNvcmFtdXgudjEuQ2FuY2VsUHJvbXB0UmVxdWVzdBoRLnNvcmFtdXgudjEuRW1wdHkSSAoOU2V0U2Vzc2lvbk1vZGUSIS5zb3JhbXV4LnYxLlNldFNlc3Npb25Nb2RlUmVxdWVzdBoTLnNvcmFtdXgudjEuU2Vzc2lvbhJUCg1HZXRUcmFuc2NyaXB0EiAuc29yYW11eC52MS5HZXRUcmFuc2NyaXB0UmVxdWVzdBohLnNvcmFtdXgudjEuR2V0VHJhbnNjcmlwdFJlc3BvbnNlEkgKC1dhdGNoRXZlbnRzEh4uc29yYW11eC52MS5XYXRjaEV2ZW50c1JlcXVlc3QaFy5zb3JhbXV4LnYxLkRhZW1vbkV2ZW50MAFiBnByb3RvMw", [file_soramux_v1_account, file_soramux_v1_acp, file_soramux_v1_common, file_soramux_v1_coordination]);
+  fileDesc("Chhzb3JhbXV4L3YxL3Nlc3Npb24ucHJvdG8SCnNvcmFtdXgudjEiswQKB1Nlc3Npb24SEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEg0KBXRpdGxlGAMgASgJEisKCHByb3ZpZGVyGAQgASgOMhkuc29yYW11eC52MS5BZ2VudFByb3ZpZGVyEhIKCnByb2ZpbGVfaWQYBSABKAkSLQoMcnVudGltZV9raW5kGAYgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIUCgxjb250YWluZXJfaWQYByABKAkSEgoKcHJvamVjdF9pZBgIIAEoCRITCgt3b3JraW5nX2RpchgJIAEoCRISCgpnaXRfYnJhbmNoGAogASgJEhMKC2lzX3dvcmt0cmVlGAsgASgIEikKBnN0YXR1cxgMIAEoDjIZLnNvcmFtdXgudjEuU2Vzc2lvblN0YXR1cxIZChFwYXJlbnRfc2Vzc2lvbl9pZBgNIAEoCRIXCg9jcmVhdGVkX3VuaXhfbXMYDiABKAMSFwoPdXBkYXRlZF91bml4X21zGA8gASgDEi0KCXRyYW5zcG9ydBgQIAEoDjIaLnNvcmFtdXgudjEuQWdlbnRUcmFuc3BvcnQSFgoOYWNwX3Nlc3Npb25faWQYESABKAkSFwoPY3VycmVudF9tb2RlX2lkGBIgASgJEhUKDWFjcF9pbml0X2pzb24YEyABKAkSEAoIbW9kZWxfaWQYFCABKAkSGAoQcmVhc29uaW5nX2VmZm9ydBgVIAEoCSLLAwoUQ3JlYXRlU2Vzc2lvblJlcXVlc3QSDQoFdGl0bGUYASABKAkSKwoIcHJvdmlkZXIYAiABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISEgoKcHJvZmlsZV9pZBgDIAEoCRItCgxydW50aW1lX2tpbmQYBCABKA4yFy5zb3JhbXV4LnYxLlJ1bnRpbWVLaW5kEhcKD2NvbnRhaW5lcl9pbWFnZRgFIAEoCRISCgpwcm9qZWN0X2lkGAYgASgJEhcKD2NyZWF0ZV93b3JrdHJlZRgHIAEoCBITCgticmFuY2hfbmFtZRgIIAEoCRIWCg5pbml0aWFsX3Byb21wdBgJIAEoCRIWCg5jdXN0b21fY29tbWFuZBgKIAEoCRIZChFwYXJlbnRfc2Vzc2lvbl9pZBgLIAEoCRIiChppbmplY3Rfb3JjaGVzdHJhdG9yX3Byb21wdBgMIAEoCBItCgl0cmFuc3BvcnQYDSABKA4yGi5zb3JhbXV4LnYxLkFnZW50VHJhbnNwb3J0Eg8KB21vZGVfaWQYDiABKAkSEAoIbW9kZWxfaWQYDyABKAkSGAoQcmVhc29uaW5nX2VmZm9ydBgQIAEoCSIuChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhcKD2luY2x1ZGVfc3RvcHBlZBgBIAEoCCI9ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIlCghzZXNzaW9ucxgBIAMoCzITLnNvcmFtdXgudjEuU2Vzc2lvbiInChFHZXRTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIlYKElN0b3BTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmZvcmNlX2tpbGwYAiABKAgSGAoQY2xlYW51cF93b3JrdHJlZRgDIAEoCCJjChFTZW5kUHJvbXB0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBHRleHQYAiABKAkSFgoOcmVzb3VyY2VfcGF0aHMYAyADKAkSFAoMY29udGVudF9qc29uGAQgASgJIikKE0NhbmNlbFByb21wdFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSI8ChVTZXRTZXNzaW9uTW9kZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIPCgdtb2RlX2lkGAIgASgJIlgKFlNldFNlc3Npb25Nb2RlbFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghtb2RlbF9pZBgCIAEoCRIYChByZWFzb25pbmdfZWZmb3J0GAMgASgJIk4KFEdldFRyYW5zY3JpcHRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEwoLYWZ0ZXJfaW5kZXgYAiABKAQSDQoFbGltaXQYAyABKA0iZQoVR2V0VHJhbnNjcmlwdFJlc3BvbnNlEiYKB3VwZGF0ZXMYASADKAsyFS5zb3JhbXV4LnYxLkFjcFVwZGF0ZRISCgpuZXh0X2luZGV4GAIgASgEEhAKCGhhc19tb3JlGAMgASgIIl4KG1N3aXRjaFNlc3Npb25BY2NvdW50UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhYKDm5ld19wcm9maWxlX2lkGAIgASgJEhMKC2F1dG9fcmVzdW1lGAMgASgIIjwKEldhdGNoRXZlbnRzUmVxdWVzdBIRCglhZnRlcl9zZXEYASABKAQSEwoLc2Vzc2lvbl9pZHMYAiADKAki9AMKC0RhZW1vbkV2ZW50EgsKA3NlcRgBIAEoBBISCgpjbHVzdGVyX2lkGAIgASgJEg8KB3VuaXhfbXMYAyABKAMSLwoQc2Vzc2lvbl91cHNlcnRlZBgKIAEoCzITLnNvcmFtdXgudjEuU2Vzc2lvbkgAEhwKEnNlc3Npb25fcmVtb3ZlZF9pZBgLIAEoCUgAEi0KC2Fza19jcmVhdGVkGAwgASgLMhYuc29yYW11eC52MS5Bc2tSZXF1ZXN0SAASMQoMYXNrX3Jlc29sdmVkGA0gASgLMhkuc29yYW11eC52MS5Bc2tSZXNvbHV0aW9uSAASMgoObWVzc2FnZV9wb3N0ZWQYDiABKAsyGC5zb3JhbXV4LnYxLkFnZW50TWVzc2FnZUgAEjIKDXF1b3RhX3VwZGF0ZWQYDyABKAsyGS5zb3JhbXV4LnYxLlF1b3RhU25hcHNob3RIABIvCg10YXNrX3JlcG9ydGVkGBAgASgLMhYuc29yYW11eC52MS5UYXNrUmVwb3J0SAASKwoKYWNwX3VwZGF0ZRgRIAEoCzIVLnNvcmFtdXgudjEuQWNwVXBkYXRlSAASMQoKdHVybl9lbmRlZBgSIAEoCzIbLnNvcmFtdXgudjEuUHJvbXB0VHVybkVuZGVkSABCCQoHcGF5bG9hZDK/BgoOU2Vzc2lvblNlcnZpY2USRgoNQ3JlYXRlU2Vzc2lvbhIgLnNvcmFtdXgudjEuQ3JlYXRlU2Vzc2lvblJlcXVlc3QaEy5zb3JhbXV4LnYxLlNlc3Npb24SUQoMTGlzdFNlc3Npb25zEh8uc29yYW11eC52MS5MaXN0U2Vzc2lvbnNSZXF1ZXN0GiAuc29yYW11eC52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZRJACgpHZXRTZXNzaW9uEh0uc29yYW11eC52MS5HZXRTZXNzaW9uUmVxdWVzdBoTLnNvcmFtdXgudjEuU2Vzc2lvbhJACgtTdG9wU2Vzc2lvbhIeLnNvcmFtdXgudjEuU3RvcFNlc3Npb25SZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eRI+CgpTZW5kUHJvbXB0Eh0uc29yYW11eC52MS5TZW5kUHJvbXB0UmVxdWVzdBoRLnNvcmFtdXgudjEuRW1wdHkSVAoUU3dpdGNoU2Vzc2lvbkFjY291bnQSJy5zb3JhbXV4LnYxLlN3aXRjaFNlc3Npb25BY2NvdW50UmVxdWVzdBoTLnNvcmFtdXgudjEuU2Vzc2lvbhJCCgxDYW5jZWxQcm9tcHQSHy5zb3JhbXV4LnYxLkNhbmNlbFByb21wdFJlcXVlc3QaES5zb3JhbXV4LnYxLkVtcHR5EkgKDlNldFNlc3Npb25Nb2RlEiEuc29yYW11eC52MS5TZXRTZXNzaW9uTW9kZVJlcXVlc3QaEy5zb3JhbXV4LnYxLlNlc3Npb24SSgoPU2V0U2Vzc2lvbk1vZGVsEiIuc29yYW11eC52MS5TZXRTZXNzaW9uTW9kZWxSZXF1ZXN0GhMuc29yYW11eC52MS5TZXNzaW9uElQKDUdldFRyYW5zY3JpcHQSIC5zb3JhbXV4LnYxLkdldFRyYW5zY3JpcHRSZXF1ZXN0GiEuc29yYW11eC52MS5HZXRUcmFuc2NyaXB0UmVzcG9uc2USSAoLV2F0Y2hFdmVudHMSHi5zb3JhbXV4LnYxLldhdGNoRXZlbnRzUmVxdWVzdBoXLnNvcmFtdXgudjEuRGFlbW9uRXZlbnQwAWIGcHJvdG8z", [file_soramux_v1_account, file_soramux_v1_acp, file_soramux_v1_common, file_soramux_v1_coordination]);
 
 /**
  * @generated from message soramux.v1.Session
@@ -131,11 +131,25 @@ export type Session = Message<"soramux.v1.Session"> & {
   currentModeId: string;
 
   /**
-   * Verbatim ACP InitializeResponse (agentInfo, agentCapabilities, modes)
+   * Verbatim ACP handshake payload (agentInfo, agentCapabilities, modes, configOptions)
    *
    * @generated from field: string acp_init_json = 19;
    */
   acpInitJson: string;
+
+  /**
+   * Effective model id (ACP `model` config option or PTY CLI flag); empty = agent default
+   *
+   * @generated from field: string model_id = 20;
+   */
+  modelId: string;
+
+  /**
+   * Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
+   *
+   * @generated from field: string reasoning_effort = 21;
+   */
+  reasoningEffort: string;
 };
 
 /**
@@ -228,6 +242,20 @@ export type CreateSessionRequest = Message<"soramux.v1.CreateSessionRequest"> & 
    * @generated from field: string mode_id = 14;
    */
   modeId: string;
+
+  /**
+   * Optional initial model id; empty = agent default
+   *
+   * @generated from field: string model_id = 15;
+   */
+  modelId: string;
+
+  /**
+   * Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
+   *
+   * @generated from field: string reasoning_effort = 16;
+   */
+  reasoningEffort: string;
 };
 
 /**
@@ -393,6 +421,37 @@ export const SetSessionModeRequestSchema: GenMessage<SetSessionModeRequest> = /*
   messageDesc(file_soramux_v1_session, 8);
 
 /**
+ * @generated from message soramux.v1.SetSessionModelRequest
+ */
+export type SetSessionModelRequest = Message<"soramux.v1.SetSessionModelRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * Optional; empty leaves current model unchanged
+   *
+   * @generated from field: string model_id = 2;
+   */
+  modelId: string;
+
+  /**
+   * Optional; empty leaves current reasoning effort unchanged
+   *
+   * @generated from field: string reasoning_effort = 3;
+   */
+  reasoningEffort: string;
+};
+
+/**
+ * Describes the message soramux.v1.SetSessionModelRequest.
+ * Use `create(SetSessionModelRequestSchema)` to create a new message.
+ */
+export const SetSessionModelRequestSchema: GenMessage<SetSessionModelRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_session, 9);
+
+/**
  * @generated from message soramux.v1.GetTranscriptRequest
  */
 export type GetTranscriptRequest = Message<"soramux.v1.GetTranscriptRequest"> & {
@@ -421,7 +480,7 @@ export type GetTranscriptRequest = Message<"soramux.v1.GetTranscriptRequest"> & 
  * Use `create(GetTranscriptRequestSchema)` to create a new message.
  */
 export const GetTranscriptRequestSchema: GenMessage<GetTranscriptRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_session, 9);
+  messageDesc(file_soramux_v1_session, 10);
 
 /**
  * @generated from message soramux.v1.GetTranscriptResponse
@@ -448,7 +507,7 @@ export type GetTranscriptResponse = Message<"soramux.v1.GetTranscriptResponse"> 
  * Use `create(GetTranscriptResponseSchema)` to create a new message.
  */
 export const GetTranscriptResponseSchema: GenMessage<GetTranscriptResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_session, 10);
+  messageDesc(file_soramux_v1_session, 11);
 
 /**
  * @generated from message soramux.v1.SwitchSessionAccountRequest
@@ -475,7 +534,7 @@ export type SwitchSessionAccountRequest = Message<"soramux.v1.SwitchSessionAccou
  * Use `create(SwitchSessionAccountRequestSchema)` to create a new message.
  */
 export const SwitchSessionAccountRequestSchema: GenMessage<SwitchSessionAccountRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_session, 11);
+  messageDesc(file_soramux_v1_session, 12);
 
 /**
  * @generated from message soramux.v1.WatchEventsRequest
@@ -499,7 +558,7 @@ export type WatchEventsRequest = Message<"soramux.v1.WatchEventsRequest"> & {
  * Use `create(WatchEventsRequestSchema)` to create a new message.
  */
 export const WatchEventsRequestSchema: GenMessage<WatchEventsRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_session, 12);
+  messageDesc(file_soramux_v1_session, 13);
 
 /**
  * @generated from message soramux.v1.DaemonEvent
@@ -585,7 +644,7 @@ export type DaemonEvent = Message<"soramux.v1.DaemonEvent"> & {
  * Use `create(DaemonEventSchema)` to create a new message.
  */
 export const DaemonEventSchema: GenMessage<DaemonEvent> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_session, 13);
+  messageDesc(file_soramux_v1_session, 14);
 
 /**
  * @generated from service soramux.v1.SessionService
@@ -659,6 +718,16 @@ export const SessionService: GenService<{
   setSessionMode: {
     methodKind: "unary";
     input: typeof SetSessionModeRequestSchema;
+    output: typeof SessionSchema;
+  },
+  /**
+   * ACP `session/set_config_option` (model / thought_level)
+   *
+   * @generated from rpc soramux.v1.SessionService.SetSessionModel
+   */
+  setSessionModel: {
+    methodKind: "unary";
+    input: typeof SetSessionModelRequestSchema;
     output: typeof SessionSchema;
   },
   /**

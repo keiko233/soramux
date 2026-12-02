@@ -155,7 +155,7 @@ pub struct Session {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub current_mode_id: ::buffa::alloc::string::String,
-    /// Verbatim ACP InitializeResponse (agentInfo, agentCapabilities, modes)
+    /// Verbatim ACP handshake payload (agentInfo, agentCapabilities, modes, configOptions)
     ///
     /// Field 19: `acp_init_json`
     #[serde(
@@ -165,6 +165,26 @@ pub struct Session {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub acp_init_json: ::buffa::alloc::string::String,
+    /// Effective model id (ACP `model` config option or PTY CLI flag); empty = agent default
+    ///
+    /// Field 20: `model_id`
+    #[serde(
+        rename = "modelId",
+        alias = "model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub model_id: ::buffa::alloc::string::String,
+    /// Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
+    ///
+    /// Field 21: `reasoning_effort`
+    #[serde(
+        rename = "reasoningEffort",
+        alias = "reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reasoning_effort: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -191,6 +211,8 @@ impl ::core::fmt::Debug for Session {
             .field("acp_session_id", &self.acp_session_id)
             .field("current_mode_id", &self.current_mode_id)
             .field("acp_init_json", &self.acp_init_json)
+            .field("model_id", &self.model_id)
+            .field("reasoning_effort", &self.reasoning_effort)
             .finish()
     }
 }
@@ -299,6 +321,14 @@ impl ::buffa::Message for Session {
             size
                 += 2u64 + ::buffa::types::string_encoded_len(&self.acp_init_json) as u64;
         }
+        if !self.model_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -377,6 +407,12 @@ impl ::buffa::Message for Session {
         }
         if !self.acp_init_json.is_empty() {
             ::buffa::types::put_string_field(19u32, &self.acp_init_json, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(20u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(21u32, &self.reasoning_effort, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -532,6 +568,20 @@ impl ::buffa::Message for Session {
                 )?;
                 ::buffa::types::merge_string(&mut self.acp_init_json, buf)?;
             }
+            20u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.model_id, buf)?;
+            }
+            21u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -559,6 +609,8 @@ impl ::buffa::Message for Session {
         self.acp_session_id.clear();
         self.current_mode_id.clear();
         self.acp_init_json.clear();
+        self.model_id.clear();
+        self.reasoning_effort.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -714,6 +766,26 @@ pub struct CreateSessionRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub mode_id: ::buffa::alloc::string::String,
+    /// Optional initial model id; empty = agent default
+    ///
+    /// Field 15: `model_id`
+    #[serde(
+        rename = "modelId",
+        alias = "model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub model_id: ::buffa::alloc::string::String,
+    /// Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
+    ///
+    /// Field 16: `reasoning_effort`
+    #[serde(
+        rename = "reasoningEffort",
+        alias = "reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reasoning_effort: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -735,6 +807,8 @@ impl ::core::fmt::Debug for CreateSessionRequest {
             .field("inject_orchestrator_prompt", &self.inject_orchestrator_prompt)
             .field("transport", &self.transport)
             .field("mode_id", &self.mode_id)
+            .field("model_id", &self.model_id)
+            .field("reasoning_effort", &self.reasoning_effort)
             .finish()
     }
 }
@@ -824,6 +898,14 @@ impl ::buffa::Message for CreateSessionRequest {
         if !self.mode_id.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.mode_id) as u64;
         }
+        if !self.model_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -884,6 +966,12 @@ impl ::buffa::Message for CreateSessionRequest {
         }
         if !self.mode_id.is_empty() {
             ::buffa::types::put_string_field(14u32, &self.mode_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(15u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(16u32, &self.reasoning_effort, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1002,6 +1090,20 @@ impl ::buffa::Message for CreateSessionRequest {
                 )?;
                 ::buffa::types::merge_string(&mut self.mode_id, buf)?;
             }
+            15u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.model_id, buf)?;
+            }
+            16u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1024,6 +1126,8 @@ impl ::buffa::Message for CreateSessionRequest {
         self.inject_orchestrator_prompt = false;
         self.transport = ::buffa::EnumValue::from(0);
         self.mode_id.clear();
+        self.model_id.clear();
+        self.reasoning_effort.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -2102,6 +2206,185 @@ pub const __SET_SESSION_MODE_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEn
     type_url: "type.googleapis.com/soramux.v1.SetSessionModeRequest",
     to_json: ::buffa::type_registry::any_to_json::<SetSessionModeRequest>,
     from_json: ::buffa::type_registry::any_from_json::<SetSessionModeRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SetSessionModelRequest {
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Optional; empty leaves current model unchanged
+    ///
+    /// Field 2: `model_id`
+    #[serde(
+        rename = "modelId",
+        alias = "model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub model_id: ::buffa::alloc::string::String,
+    /// Optional; empty leaves current reasoning effort unchanged
+    ///
+    /// Field 3: `reasoning_effort`
+    #[serde(
+        rename = "reasoningEffort",
+        alias = "reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reasoning_effort: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for SetSessionModelRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("SetSessionModelRequest")
+            .field("session_id", &self.session_id)
+            .field("model_id", &self.model_id)
+            .field("reasoning_effort", &self.reasoning_effort)
+            .finish()
+    }
+}
+impl SetSessionModelRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.SetSessionModelRequest";
+}
+::buffa::impl_default_instance!(SetSessionModelRequest);
+impl ::buffa::MessageName for SetSessionModelRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "SetSessionModelRequest";
+    const FULL_NAME: &'static str = "soramux.v1.SetSessionModelRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.SetSessionModelRequest";
+}
+impl ::buffa::Message for SetSessionModelRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.model_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.reasoning_effort, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.model_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.model_id.clear();
+        self.reasoning_effort.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for SetSessionModelRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.SetSessionModelRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for SetSessionModelRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __SET_SESSION_MODEL_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.SetSessionModelRequest",
+    to_json: ::buffa::type_registry::any_to_json::<SetSessionModelRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<SetSessionModelRequest>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]

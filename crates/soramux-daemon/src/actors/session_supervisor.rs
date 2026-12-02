@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use futures::future::join_all;
 use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
-use soramux_core::agent::default_spec;
+use soramux_core::agent::{default_spec, is_valid_option_value, pty_model_effort_args};
 use soramux_core::ids::SessionId;
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, RuntimeKind,
-    Session, SessionStatus,
+    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, EffortOption, ModelOption,
+    Project, RuntimeKind, Session, SessionStatus,
 };
 use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
@@ -34,6 +34,21 @@ use crate::error::{DaemonError, DaemonResult};
 
 /// Directory (under the data dir) for sessions without a project.
 pub const SCRATCH_DIR: &str = "scratch";
+
+/// Live model / effort options observed from an ACP agent's `configOptions` handshake or update.
+#[derive(Debug, Clone, Default)]
+pub struct ObservedProviderCapabilities {
+    /// Models reported by ACP `configOptions` (category `model`).
+    pub models: Vec<ModelOption>,
+    /// Current / default model id reported by ACP.
+    pub default_model_id: String,
+    /// Effort levels reported by ACP `configOptions` (category `thought_level`).
+    pub efforts: Vec<EffortOption>,
+    /// Current / default reasoning effort reported by ACP.
+    pub default_reasoning_effort: String,
+    /// Whether the agent advertised a selectable model or effort config option.
+    pub supports_live_model_switch: bool,
+}
 
 /// Messages accepted by [`SessionSupervisor`].
 #[derive(Debug)]
@@ -68,6 +83,18 @@ pub enum SessionSupervisorMsg {
         /// Reply port.
         reply: RpcReplyPort<u32>,
     },
+    /// Cache live ACP-reported model/effort options for a built-in provider.
+    RecordProviderCapabilities {
+        /// Provider whose ACP session reported the options.
+        provider: AgentProvider,
+        /// Observed capabilities.
+        capabilities: ObservedProviderCapabilities,
+    },
+    /// Snapshot of cached ACP-reported capabilities per provider.
+    ObservedCapabilities {
+        /// Reply port.
+        reply: RpcReplyPort<HashMap<AgentProvider, ObservedProviderCapabilities>>,
+    },
     /// Shutdown phase: reject new sessions, stop every session, wait for the actors.
     ShutdownAll {
         /// Reply port.
@@ -85,6 +112,7 @@ pub struct SupervisorState {
     ctx: SharedCtx,
     sessions: HashMap<String, ActorRef<SessionMsg>>,
     by_actor: HashMap<ActorId, String>,
+    observed_capabilities: HashMap<AgentProvider, ObservedProviderCapabilities>,
     accepting: bool,
 }
 
@@ -286,19 +314,80 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         )));
     }
 
+    let model_id = request.model_id.trim().to_owned();
+    let reasoning_effort = request.reasoning_effort.trim().to_owned();
+    if !is_valid_option_value(&model_id) {
+        return Err(DaemonError::invalid(
+            "model_id must not start with '-' or contain control characters",
+        ));
+    }
+    if !is_valid_option_value(&reasoning_effort) {
+        return Err(DaemonError::invalid(
+            "reasoning_effort must not start with '-' or contain control characters",
+        ));
+    }
+
     let profile = resolve_profile(ctx, provider, &request.profile_id).await?;
     let launch_profile_dir = if launch.is_some() {
         soramux_runtime::oci::container_config_dir(provider).to_owned()
     } else {
         profile.isolated_config_dir.clone()
     };
-    let (transport, argv) = resolve_launch(
+    let (transport, mut argv) = resolve_launch(
         provider,
         requested_transport,
         &custom,
         &launch_profile_dir,
         launch.is_some(),
     )?;
+
+    // For PTY sessions on built-in providers where soramux builds argv, map model/effort to
+    // provider CLI flags. Custom commands and unsupported options are ignored with a warning.
+    // ACP sessions apply model/effort natively via `session/set_config_option` after handshake.
+    let (initial_session_model, initial_session_effort) =
+        if transport == AgentTransport::AGENT_TRANSPORT_PTY {
+            if custom.is_empty() {
+                let mapped = pty_model_effort_args(provider, &model_id, &reasoning_effort);
+                argv.extend(mapped.args);
+                if !model_id.is_empty() && !mapped.model_applied {
+                    tracing::warn!(
+                        ?provider,
+                        %model_id,
+                        "provider PTY launch does not map model_id to CLI flags; ignoring"
+                    );
+                }
+                if !reasoning_effort.is_empty() && !mapped.effort_applied {
+                    tracing::warn!(
+                        ?provider,
+                        %reasoning_effort,
+                        "provider PTY launch does not map reasoning_effort to CLI flags; ignoring"
+                    );
+                }
+                (
+                    if mapped.model_applied {
+                        model_id.clone()
+                    } else {
+                        String::new()
+                    },
+                    if mapped.effort_applied {
+                        reasoning_effort.clone()
+                    } else {
+                        String::new()
+                    },
+                )
+            } else {
+                if !model_id.is_empty() || !reasoning_effort.is_empty() {
+                    tracing::warn!(
+                        %model_id,
+                        %reasoning_effort,
+                        "ignoring model_id/reasoning_effort for custom PTY command"
+                    );
+                }
+                (String::new(), String::new())
+            }
+        } else {
+            (String::new(), String::new())
+        };
 
     let session_id = SessionId::new().to_string();
     let title = if request.title.trim().is_empty() {
@@ -362,6 +451,8 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         created_unix_ms: now,
         updated_unix_ms: now,
         transport: transport.into(),
+        model_id: initial_session_model,
+        reasoning_effort: initial_session_effort,
         ..Default::default()
     };
     ctx.sqlite.upsert_session(&session, None, None).await?;
@@ -394,6 +485,8 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         initial_prompt: request.initial_prompt,
         inject_orchestrator_prompt: request.inject_orchestrator_prompt,
         mode_id: request.mode_id,
+        model_id,
+        reasoning_effort,
         launch,
     })
 }
@@ -697,6 +790,7 @@ impl Actor for SessionSupervisor {
             ctx,
             sessions: HashMap::new(),
             by_actor: HashMap::new(),
+            observed_capabilities: HashMap::new(),
             accepting: true,
         }))
     }
@@ -735,6 +829,19 @@ impl Actor for SessionSupervisor {
                     port,
                     u32::try_from(state.sessions.len()).unwrap_or(u32::MAX),
                 );
+            }
+            SessionSupervisorMsg::RecordProviderCapabilities {
+                provider,
+                capabilities,
+            } => {
+                if provider != AgentProvider::AGENT_PROVIDER_CUSTOM
+                    && provider != AgentProvider::AGENT_PROVIDER_UNSPECIFIED
+                {
+                    state.observed_capabilities.insert(provider, capabilities);
+                }
+            }
+            SessionSupervisorMsg::ObservedCapabilities { reply: port } => {
+                reply(port, state.observed_capabilities.clone());
             }
             SessionSupervisorMsg::ShutdownAll { reply: port } => {
                 state.shutdown_all().await;

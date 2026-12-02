@@ -49,10 +49,18 @@ pub struct SessionView<'a> {
     ///
     /// Field 18: `current_mode_id`
     pub current_mode_id: &'a str,
-    /// Verbatim ACP InitializeResponse (agentInfo, agentCapabilities, modes)
+    /// Verbatim ACP handshake payload (agentInfo, agentCapabilities, modes, configOptions)
     ///
     /// Field 19: `acp_init_json`
     pub acp_init_json: &'a str,
+    /// Effective model id (ACP `model` config option or PTY CLI flag); empty = agent default
+    ///
+    /// Field 20: `model_id`
+    pub model_id: &'a str,
+    /// Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
+    ///
+    /// Field 21: `reasoning_effort`
+    pub reasoning_effort: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
@@ -226,6 +234,20 @@ impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
                 )?;
                 view.acp_init_json = ::buffa::types::borrow_str(&mut cur)?;
             }
+            20u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.model_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            21u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.reasoning_effort = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -267,6 +289,8 @@ impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
             acp_session_id: self.acp_session_id.to_string(),
             current_mode_id: self.current_mode_id.to_string(),
             acp_init_json: self.acp_init_json.to_string(),
+            model_id: self.model_id.to_string(),
+            reasoning_effort: self.reasoning_effort.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -356,6 +380,14 @@ impl<'a> ::buffa::ViewEncode<'a> for SessionView<'a> {
             size
                 += 2u64 + ::buffa::types::string_encoded_len(&self.acp_init_json) as u64;
         }
+        if !self.model_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -435,6 +467,12 @@ impl<'a> ::buffa::ViewEncode<'a> for SessionView<'a> {
         }
         if !self.acp_init_json.is_empty() {
             ::buffa::types::put_string_field(19u32, &self.acp_init_json, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(20u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(21u32, &self.reasoning_effort, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -521,6 +559,12 @@ impl<'__a> ::serde::Serialize for SessionView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.acp_init_json) {
             __map.serialize_entry("acpInitJson", self.acp_init_json)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.model_id) {
+            __map.serialize_entry("modelId", self.model_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.reasoning_effort) {
+            __map.serialize_entry("reasoningEffort", self.reasoning_effort)?;
         }
         __map.end()
     }
@@ -711,12 +755,26 @@ impl SessionOwnedView {
     pub fn current_mode_id(&self) -> &'_ str {
         self.0.reborrow().current_mode_id
     }
-    /// Verbatim ACP InitializeResponse (agentInfo, agentCapabilities, modes)
+    /// Verbatim ACP handshake payload (agentInfo, agentCapabilities, modes, configOptions)
     ///
     /// Field 19: `acp_init_json`
     #[must_use]
     pub fn acp_init_json(&self) -> &'_ str {
         self.0.reborrow().acp_init_json
+    }
+    /// Effective model id (ACP `model` config option or PTY CLI flag); empty = agent default
+    ///
+    /// Field 20: `model_id`
+    #[must_use]
+    pub fn model_id(&self) -> &'_ str {
+        self.0.reborrow().model_id
+    }
+    /// Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
+    ///
+    /// Field 21: `reasoning_effort`
+    #[must_use]
+    pub fn reasoning_effort(&self) -> &'_ str {
+        self.0.reborrow().reasoning_effort
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<SessionView<'static>>>
@@ -789,6 +847,14 @@ pub struct CreateSessionRequestView<'a> {
     ///
     /// Field 14: `mode_id`
     pub mode_id: &'a str,
+    /// Optional initial model id; empty = agent default
+    ///
+    /// Field 15: `model_id`
+    pub model_id: &'a str,
+    /// Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
+    ///
+    /// Field 16: `reasoning_effort`
+    pub reasoning_effort: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
@@ -925,6 +991,20 @@ impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
                 )?;
                 view.mode_id = ::buffa::types::borrow_str(&mut cur)?;
             }
+            15u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.model_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            16u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.reasoning_effort = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -967,6 +1047,8 @@ impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
             inject_orchestrator_prompt: self.inject_orchestrator_prompt,
             transport: self.transport,
             mode_id: self.mode_id.to_string(),
+            model_id: self.model_id.to_string(),
+            reasoning_effort: self.reasoning_effort.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1037,6 +1119,14 @@ impl<'a> ::buffa::ViewEncode<'a> for CreateSessionRequestView<'a> {
         if !self.mode_id.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.mode_id) as u64;
         }
+        if !self.model_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1098,6 +1188,12 @@ impl<'a> ::buffa::ViewEncode<'a> for CreateSessionRequestView<'a> {
         }
         if !self.mode_id.is_empty() {
             ::buffa::types::put_string_field(14u32, &self.mode_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(15u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(16u32, &self.reasoning_effort, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1165,6 +1261,12 @@ impl<'__a> ::serde::Serialize for CreateSessionRequestView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.mode_id) {
             __map.serialize_entry("modeId", self.mode_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.model_id) {
+            __map.serialize_entry("modelId", self.model_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.reasoning_effort) {
+            __map.serialize_entry("reasoningEffort", self.reasoning_effort)?;
         }
         __map.end()
     }
@@ -1340,6 +1442,20 @@ impl CreateSessionRequestOwnedView {
     #[must_use]
     pub fn mode_id(&self) -> &'_ str {
         self.0.reborrow().mode_id
+    }
+    /// Optional initial model id; empty = agent default
+    ///
+    /// Field 15: `model_id`
+    #[must_use]
+    pub fn model_id(&self) -> &'_ str {
+        self.0.reborrow().model_id
+    }
+    /// Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
+    ///
+    /// Field 16: `reasoning_effort`
+    #[must_use]
+    pub fn reasoning_effort(&self) -> &'_ str {
+        self.0.reborrow().reasoning_effort
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<CreateSessionRequestView<'static>>>
@@ -3322,6 +3438,319 @@ impl ::buffa::HasMessageView for super::super::SetSessionModeRequest {
     type ViewHandle = SetSessionModeRequestOwnedView;
 }
 impl ::serde::Serialize for SetSessionModeRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct SetSessionModelRequestView<'a> {
+    /// Field 1: `session_id`
+    pub session_id: &'a str,
+    /// Optional; empty leaves current model unchanged
+    ///
+    /// Field 2: `model_id`
+    pub model_id: &'a str,
+    /// Optional; empty leaves current reasoning effort unchanged
+    ///
+    /// Field 3: `reasoning_effort`
+    pub reasoning_effort: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for SetSessionModelRequestView<'a> {
+    type Owned = super::super::SetSessionModelRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.session_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.model_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.reasoning_effort = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::SetSessionModelRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::SetSessionModelRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::SetSessionModelRequest {
+            session_id: self.session_id.to_string(),
+            model_id: self.model_id.to_string(),
+            reasoning_effort: self.reasoning_effort.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for SetSessionModelRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.model_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.reasoning_effort, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for SetSessionModelRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.session_id) {
+            __map.serialize_entry("sessionId", self.session_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.model_id) {
+            __map.serialize_entry("modelId", self.model_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.reasoning_effort) {
+            __map.serialize_entry("reasoningEffort", self.reasoning_effort)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for SetSessionModelRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "SetSessionModelRequest";
+    const FULL_NAME: &'static str = "soramux.v1.SetSessionModelRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.SetSessionModelRequest";
+}
+::buffa::impl_default_view_instance!(SetSessionModelRequestView);
+::buffa::impl_view_reborrow!(SetSessionModelRequestView);
+/** Self-contained, `'static` owned view of a `SetSessionModelRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`SetSessionModelRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`SetSessionModelRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct SetSessionModelRequestOwnedView(
+    ::buffa::OwnedView<SetSessionModelRequestView<'static>>,
+);
+impl SetSessionModelRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            SetSessionModelRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            SetSessionModelRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::SetSessionModelRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            SetSessionModelRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`SetSessionModelRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &SetSessionModelRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::SetSessionModelRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `session_id`
+    #[must_use]
+    pub fn session_id(&self) -> &'_ str {
+        self.0.reborrow().session_id
+    }
+    /// Optional; empty leaves current model unchanged
+    ///
+    /// Field 2: `model_id`
+    #[must_use]
+    pub fn model_id(&self) -> &'_ str {
+        self.0.reborrow().model_id
+    }
+    /// Optional; empty leaves current reasoning effort unchanged
+    ///
+    /// Field 3: `reasoning_effort`
+    #[must_use]
+    pub fn reasoning_effort(&self) -> &'_ str {
+        self.0.reborrow().reasoning_effort
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<SetSessionModelRequestView<'static>>>
+for SetSessionModelRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<SetSessionModelRequestView<'static>>) -> Self {
+        SetSessionModelRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<SetSessionModelRequestOwnedView>
+for ::buffa::OwnedView<SetSessionModelRequestView<'static>> {
+    fn from(wrapper: SetSessionModelRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<SetSessionModelRequestView<'static>>>
+for SetSessionModelRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<SetSessionModelRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::SetSessionModelRequest {
+    type View<'a> = SetSessionModelRequestView<'a>;
+    type ViewHandle = SetSessionModelRequestOwnedView;
+}
+impl ::serde::Serialize for SetSessionModelRequestOwnedView {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __s: __S,

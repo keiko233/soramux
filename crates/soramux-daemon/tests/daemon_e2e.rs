@@ -32,8 +32,8 @@ use soramux_proto::v1::{
     GetSessionRequest, ListAccountsRequest, ListMessagesRequest, ListSessionsRequest, PingRequest,
     PtyResize, RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest,
     ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest,
-    Session, SessionStatus, SetSessionModeRequest, StopSessionRequest, WatchEventsRequest,
-    WsClientFrame, WsServerFrame,
+    Session, SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
+    WatchEventsRequest, WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -1155,5 +1155,107 @@ async fn shutdown_stops_sessions_and_restart_recovers_state() {
     );
     // The event log survived: seq keeps increasing across restarts.
     assert!(daemon.latest_seq().await > 0);
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn agent_capabilities_scratch_session_and_pty_model_preconditions() {
+    let daemon = TestDaemon::start().await;
+
+    let caps = daemon
+        .cluster(None)
+        .list_agent_capabilities(Empty::default())
+        .await
+        .expect("ListAgentCapabilities")
+        .into_owned();
+    assert!(caps.agents.len() >= 6);
+    let claude = caps
+        .agents
+        .iter()
+        .find(|a| a.provider == AgentProvider::AGENT_PROVIDER_CLAUDE_CODE)
+        .expect("Claude capability entry");
+    assert_eq!(claude.source, "static");
+    assert!(!claude.models.is_empty());
+    assert!(!claude.efforts.is_empty());
+    assert_eq!(claude.default_model_id, "sonnet");
+    assert_eq!(claude.default_reasoning_effort, "high");
+    let custom = caps
+        .agents
+        .iter()
+        .find(|a| a.provider == AgentProvider::AGENT_PROVIDER_CUSTOM)
+        .expect("Custom capability entry");
+    assert_eq!(custom.source, "none");
+    assert!(custom.models.is_empty());
+
+    // Invalid model / effort values (leading '-' flag injection) are rejected up front.
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "bad model".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                custom_command: "cat".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+                model_id: "--dangerously-skip-permissions".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    // No-project ("just chat on machine") session uses <data_dir>/scratch/<session_id>.
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "no project wt".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                custom_command: "cat".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+                create_worktree: true,
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    let scratch = daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            title: "scratch chat".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+            custom_command: "cat".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+            model_id: "opus".to_owned(),
+            reasoning_effort: "high".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateSession without project")
+        .into_owned();
+    assert!(scratch.project_id.is_empty());
+    assert!(!scratch.is_worktree);
+    assert_eq!(
+        Path::new(&scratch.working_dir),
+        daemon.data_dir().join("scratch").join(&scratch.session_id)
+    );
+    assert!(Path::new(&scratch.working_dir).is_dir());
+    // Custom PTY commands ignore model/effort with a warning and do not falsely echo them.
+    assert!(scratch.model_id.is_empty());
+    assert!(scratch.reasoning_effort.is_empty());
+
+    // SetSessionModel is ACP-only (FAILED_PRECONDITION for PTY sessions).
+    assert_code(
+        daemon
+            .session(None)
+            .set_session_model(SetSessionModelRequest {
+                session_id: scratch.session_id.clone(),
+                model_id: "opus".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+
     daemon.stop().await;
 }

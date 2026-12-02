@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/cluster.proto.
  */
 export const file_soramux_v1_cluster: GenFile = /*@__PURE__*/
-  fileDesc("Chhzb3JhbXV4L3YxL2NsdXN0ZXIucHJvdG8SCnNvcmFtdXgudjEi2QIKE0NsdXN0ZXJJbmZvUmVzcG9uc2USJAoEc2VsZhgBIAEoCzIWLnNvcmFtdXgudjEuQ2x1c3RlclJlZhIWCg5kYWVtb25fdmVyc2lvbhgCIAEoCRIYChBsYXRlc3RfZXZlbnRfc2VxGAMgASgEEhcKD2FjdGl2ZV9zZXNzaW9ucxgEIAEoDRI1ChJkZXRlY3RlZF9wcm92aWRlcnMYBSADKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISMwoSYXZhaWxhYmxlX3J1bnRpbWVzGAYgAygOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIyCg9kZXRlY3RlZF9hZ2VudHMYByADKAsyGS5zb3JhbXV4LnYxLkRldGVjdGVkQWdlbnQSFgoOZWQyNTUxOV9wdWJrZXkYCCABKAkSGQoRcGVlcl9lbmRwb2ludF91cmwYCSABKAkikAEKDURldGVjdGVkQWdlbnQSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISFQoNYWNwX2F2YWlsYWJsZRgCIAEoCBIVCg1wdHlfYXZhaWxhYmxlGAMgASgIEhMKC2FjcF9jb21tYW5kGAQgASgJEg8KB3ZlcnNpb24YBSABKAkimAEKCFBlZXJOb2RlEiMKA3JlZhgBIAEoCzIWLnNvcmFtdXgudjEuQ2x1c3RlclJlZhIUCgxlbmRwb2ludF91cmwYAiABKAkSFgoOZWQyNTUxOV9wdWJrZXkYAyABKAkSDgoGb25saW5lGAQgASgIEhkKEWxhc3Rfc2Vlbl91bml4X21zGAUgASgDEg4KBnJ0dF9tcxgGIAEoDSJeChFMaXN0UGVlcnNSZXNwb25zZRIkCgRzZWxmGAEgASgLMhYuc29yYW11eC52MS5DbHVzdGVyUmVmEiMKBXBlZXJzGAIgAygLMhQuc29yYW11eC52MS5QZWVyTm9kZSJmChNSZWdpc3RlclBlZXJSZXF1ZXN0Eg0KBWFsaWFzGAEgASgJEhQKDGVuZHBvaW50X3VybBgCIAEoCRIWCg5lZDI1NTE5X3B1YmtleRgDIAEoCRISCgphdXRoX3Rva2VuGAQgASgJIicKEVJlbW92ZVBlZXJSZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkiJQoLUGluZ1JlcXVlc3QSFgoOY2xpZW50X3VuaXhfbXMYASABKAMiOgoMUGluZ1Jlc3BvbnNlEhYKDnNlcnZlcl91bml4X21zGAEgASgDEhIKCmNsdXN0ZXJfaWQYAiABKAky1wIKDkNsdXN0ZXJTZXJ2aWNlEkQKDkdldENsdXN0ZXJJbmZvEhEuc29yYW11eC52MS5FbXB0eRofLnNvcmFtdXgudjEuQ2x1c3RlckluZm9SZXNwb25zZRI9CglMaXN0UGVlcnMSES5zb3JhbXV4LnYxLkVtcHR5Gh0uc29yYW11eC52MS5MaXN0UGVlcnNSZXNwb25zZRJFCgxSZWdpc3RlclBlZXISHy5zb3JhbXV4LnYxLlJlZ2lzdGVyUGVlclJlcXVlc3QaFC5zb3JhbXV4LnYxLlBlZXJOb2RlEj4KClJlbW92ZVBlZXISHS5zb3JhbXV4LnYxLlJlbW92ZVBlZXJSZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eRI5CgRQaW5nEhcuc29yYW11eC52MS5QaW5nUmVxdWVzdBoYLnNvcmFtdXgudjEuUGluZ1Jlc3BvbnNlYgZwcm90bzM", [file_soramux_v1_common]);
+  fileDesc("Chhzb3JhbXV4L3YxL2NsdXN0ZXIucHJvdG8SCnNvcmFtdXgudjEi2QIKE0NsdXN0ZXJJbmZvUmVzcG9uc2USJAoEc2VsZhgBIAEoCzIWLnNvcmFtdXgudjEuQ2x1c3RlclJlZhIWCg5kYWVtb25fdmVyc2lvbhgCIAEoCRIYChBsYXRlc3RfZXZlbnRfc2VxGAMgASgEEhcKD2FjdGl2ZV9zZXNzaW9ucxgEIAEoDRI1ChJkZXRlY3RlZF9wcm92aWRlcnMYBSADKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISMwoSYXZhaWxhYmxlX3J1bnRpbWVzGAYgAygOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIyCg9kZXRlY3RlZF9hZ2VudHMYByADKAsyGS5zb3JhbXV4LnYxLkRldGVjdGVkQWdlbnQSFgoOZWQyNTUxOV9wdWJrZXkYCCABKAkSGQoRcGVlcl9lbmRwb2ludF91cmwYCSABKAkikAEKDURldGVjdGVkQWdlbnQSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISFQoNYWNwX2F2YWlsYWJsZRgCIAEoCBIVCg1wdHlfYXZhaWxhYmxlGAMgASgIEhMKC2FjcF9jb21tYW5kGAQgASgJEg8KB3ZlcnNpb24YBSABKAkiPAoLTW9kZWxPcHRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCSI9CgxFZmZvcnRPcHRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCSLsAgoPQWdlbnRDYXBhYmlsaXR5EisKCHByb3ZpZGVyGAEgASgOMhkuc29yYW11eC52MS5BZ2VudFByb3ZpZGVyEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIVCg1hY3BfYXZhaWxhYmxlGAMgASgIEhUKDXB0eV9hdmFpbGFibGUYBCABKAgSEwoLYWNwX2NvbW1hbmQYBSABKAkSDwoHdmVyc2lvbhgGIAEoCRInCgZtb2RlbHMYByADKAsyFy5zb3JhbXV4LnYxLk1vZGVsT3B0aW9uEhgKEGRlZmF1bHRfbW9kZWxfaWQYCCABKAkSKQoHZWZmb3J0cxgJIAMoCzIYLnNvcmFtdXgudjEuRWZmb3J0T3B0aW9uEiAKGGRlZmF1bHRfcmVhc29uaW5nX2VmZm9ydBgKIAEoCRIiChpzdXBwb3J0c19saXZlX21vZGVsX3N3aXRjaBgLIAEoCBIOCgZzb3VyY2UYDCABKAkiTAodTGlzdEFnZW50Q2FwYWJpbGl0aWVzUmVzcG9uc2USKwoGYWdlbnRzGAEgAygLMhsuc29yYW11eC52MS5BZ2VudENhcGFiaWxpdHkimAEKCFBlZXJOb2RlEiMKA3JlZhgBIAEoCzIWLnNvcmFtdXgudjEuQ2x1c3RlclJlZhIUCgxlbmRwb2ludF91cmwYAiABKAkSFgoOZWQyNTUxOV9wdWJrZXkYAyABKAkSDgoGb25saW5lGAQgASgIEhkKEWxhc3Rfc2Vlbl91bml4X21zGAUgASgDEg4KBnJ0dF9tcxgGIAEoDSJeChFMaXN0UGVlcnNSZXNwb25zZRIkCgRzZWxmGAEgASgLMhYuc29yYW11eC52MS5DbHVzdGVyUmVmEiMKBXBlZXJzGAIgAygLMhQuc29yYW11eC52MS5QZWVyTm9kZSJmChNSZWdpc3RlclBlZXJSZXF1ZXN0Eg0KBWFsaWFzGAEgASgJEhQKDGVuZHBvaW50X3VybBgCIAEoCRIWCg5lZDI1NTE5X3B1YmtleRgDIAEoCRISCgphdXRoX3Rva2VuGAQgASgJIicKEVJlbW92ZVBlZXJSZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkiJQoLUGluZ1JlcXVlc3QSFgoOY2xpZW50X3VuaXhfbXMYASABKAMiOgoMUGluZ1Jlc3BvbnNlEhYKDnNlcnZlcl91bml4X21zGAEgASgDEhIKCmNsdXN0ZXJfaWQYAiABKAkyrgMKDkNsdXN0ZXJTZXJ2aWNlEkQKDkdldENsdXN0ZXJJbmZvEhEuc29yYW11eC52MS5FbXB0eRofLnNvcmFtdXgudjEuQ2x1c3RlckluZm9SZXNwb25zZRJVChVMaXN0QWdlbnRDYXBhYmlsaXRpZXMSES5zb3JhbXV4LnYxLkVtcHR5Gikuc29yYW11eC52MS5MaXN0QWdlbnRDYXBhYmlsaXRpZXNSZXNwb25zZRI9CglMaXN0UGVlcnMSES5zb3JhbXV4LnYxLkVtcHR5Gh0uc29yYW11eC52MS5MaXN0UGVlcnNSZXNwb25zZRJFCgxSZWdpc3RlclBlZXISHy5zb3JhbXV4LnYxLlJlZ2lzdGVyUGVlclJlcXVlc3QaFC5zb3JhbXV4LnYxLlBlZXJOb2RlEj4KClJlbW92ZVBlZXISHS5zb3JhbXV4LnYxLlJlbW92ZVBlZXJSZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eRI5CgRQaW5nEhcuc29yYW11eC52MS5QaW5nUmVxdWVzdBoYLnNvcmFtdXgudjEuUGluZ1Jlc3BvbnNlYgZwcm90bzM", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.ClusterInfoResponse
@@ -127,6 +127,171 @@ export const DetectedAgentSchema: GenMessage<DetectedAgent> = /*@__PURE__*/
   messageDesc(file_soramux_v1_cluster, 1);
 
 /**
+ * One selectable model for an agent provider.
+ *
+ * @generated from message soramux.v1.ModelOption
+ */
+export type ModelOption = Message<"soramux.v1.ModelOption"> & {
+  /**
+   * Passed to CreateSessionRequest.model_id / SetSessionModelRequest.model_id
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Human-readable label
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * Optional short summary
+   *
+   * @generated from field: string description = 3;
+   */
+  description: string;
+};
+
+/**
+ * Describes the message soramux.v1.ModelOption.
+ * Use `create(ModelOptionSchema)` to create a new message.
+ */
+export const ModelOptionSchema: GenMessage<ModelOption> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 2);
+
+/**
+ * One selectable reasoning/thought effort level for an agent provider.
+ *
+ * @generated from message soramux.v1.EffortOption
+ */
+export type EffortOption = Message<"soramux.v1.EffortOption"> & {
+  /**
+   * Passed to CreateSessionRequest.reasoning_effort / SetSessionModelRequest.reasoning_effort
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Human-readable label
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * Optional short summary
+   *
+   * @generated from field: string description = 3;
+   */
+  description: string;
+};
+
+/**
+ * Describes the message soramux.v1.EffortOption.
+ * Use `create(EffortOptionSchema)` to create a new message.
+ */
+export const EffortOptionSchema: GenMessage<EffortOption> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 3);
+
+/**
+ * Per-provider detection plus selectable models and reasoning-effort options.
+ *
+ * @generated from message soramux.v1.AgentCapability
+ */
+export type AgentCapability = Message<"soramux.v1.AgentCapability"> & {
+  /**
+   * @generated from field: soramux.v1.AgentProvider provider = 1;
+   */
+  provider: AgentProvider;
+
+  /**
+   * @generated from field: string display_name = 2;
+   */
+  displayName: string;
+
+  /**
+   * @generated from field: bool acp_available = 3;
+   */
+  acpAvailable: boolean;
+
+  /**
+   * @generated from field: bool pty_available = 4;
+   */
+  ptyAvailable: boolean;
+
+  /**
+   * @generated from field: string acp_command = 5;
+   */
+  acpCommand: string;
+
+  /**
+   * @generated from field: string version = 6;
+   */
+  version: string;
+
+  /**
+   * @generated from field: repeated soramux.v1.ModelOption models = 7;
+   */
+  models: ModelOption[];
+
+  /**
+   * @generated from field: string default_model_id = 8;
+   */
+  defaultModelId: string;
+
+  /**
+   * @generated from field: repeated soramux.v1.EffortOption efforts = 9;
+   */
+  efforts: EffortOption[];
+
+  /**
+   * @generated from field: string default_reasoning_effort = 10;
+   */
+  defaultReasoningEffort: string;
+
+  /**
+   * True when SetSessionModel is supported on live ACP sessions
+   *
+   * @generated from field: bool supports_live_model_switch = 11;
+   */
+  supportsLiveModelSwitch: boolean;
+
+  /**
+   * "acp_cached" (observed via ACP configOptions), "static", or "none"
+   *
+   * @generated from field: string source = 12;
+   */
+  source: string;
+};
+
+/**
+ * Describes the message soramux.v1.AgentCapability.
+ * Use `create(AgentCapabilitySchema)` to create a new message.
+ */
+export const AgentCapabilitySchema: GenMessage<AgentCapability> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 4);
+
+/**
+ * @generated from message soramux.v1.ListAgentCapabilitiesResponse
+ */
+export type ListAgentCapabilitiesResponse = Message<"soramux.v1.ListAgentCapabilitiesResponse"> & {
+  /**
+   * @generated from field: repeated soramux.v1.AgentCapability agents = 1;
+   */
+  agents: AgentCapability[];
+};
+
+/**
+ * Describes the message soramux.v1.ListAgentCapabilitiesResponse.
+ * Use `create(ListAgentCapabilitiesResponseSchema)` to create a new message.
+ */
+export const ListAgentCapabilitiesResponseSchema: GenMessage<ListAgentCapabilitiesResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 5);
+
+/**
  * @generated from message soramux.v1.PeerNode
  */
 export type PeerNode = Message<"soramux.v1.PeerNode"> & {
@@ -166,7 +331,7 @@ export type PeerNode = Message<"soramux.v1.PeerNode"> & {
  * Use `create(PeerNodeSchema)` to create a new message.
  */
 export const PeerNodeSchema: GenMessage<PeerNode> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_cluster, 2);
+  messageDesc(file_soramux_v1_cluster, 6);
 
 /**
  * @generated from message soramux.v1.ListPeersResponse
@@ -188,7 +353,7 @@ export type ListPeersResponse = Message<"soramux.v1.ListPeersResponse"> & {
  * Use `create(ListPeersResponseSchema)` to create a new message.
  */
 export const ListPeersResponseSchema: GenMessage<ListPeersResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_cluster, 3);
+  messageDesc(file_soramux_v1_cluster, 7);
 
 /**
  * @generated from message soramux.v1.RegisterPeerRequest
@@ -220,7 +385,7 @@ export type RegisterPeerRequest = Message<"soramux.v1.RegisterPeerRequest"> & {
  * Use `create(RegisterPeerRequestSchema)` to create a new message.
  */
 export const RegisterPeerRequestSchema: GenMessage<RegisterPeerRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_cluster, 4);
+  messageDesc(file_soramux_v1_cluster, 8);
 
 /**
  * @generated from message soramux.v1.RemovePeerRequest
@@ -237,7 +402,7 @@ export type RemovePeerRequest = Message<"soramux.v1.RemovePeerRequest"> & {
  * Use `create(RemovePeerRequestSchema)` to create a new message.
  */
 export const RemovePeerRequestSchema: GenMessage<RemovePeerRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_cluster, 5);
+  messageDesc(file_soramux_v1_cluster, 9);
 
 /**
  * @generated from message soramux.v1.PingRequest
@@ -254,7 +419,7 @@ export type PingRequest = Message<"soramux.v1.PingRequest"> & {
  * Use `create(PingRequestSchema)` to create a new message.
  */
 export const PingRequestSchema: GenMessage<PingRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_cluster, 6);
+  messageDesc(file_soramux_v1_cluster, 10);
 
 /**
  * @generated from message soramux.v1.PingResponse
@@ -276,7 +441,7 @@ export type PingResponse = Message<"soramux.v1.PingResponse"> & {
  * Use `create(PingResponseSchema)` to create a new message.
  */
 export const PingResponseSchema: GenMessage<PingResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_cluster, 7);
+  messageDesc(file_soramux_v1_cluster, 11);
 
 /**
  * @generated from service soramux.v1.ClusterService
@@ -289,6 +454,14 @@ export const ClusterService: GenService<{
     methodKind: "unary";
     input: typeof EmptySchema;
     output: typeof ClusterInfoResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.ClusterService.ListAgentCapabilities
+   */
+  listAgentCapabilities: {
+    methodKind: "unary";
+    input: typeof EmptySchema;
+    output: typeof ListAgentCapabilitiesResponseSchema;
   },
   /**
    * @generated from rpc soramux.v1.ClusterService.ListPeers

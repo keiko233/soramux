@@ -11,6 +11,7 @@ import "soramux/v1/common.proto";
 
 service ClusterService {
   rpc GetClusterInfo(Empty) returns (ClusterInfoResponse);
+  rpc ListAgentCapabilities(Empty) returns (ListAgentCapabilitiesResponse);
   rpc ListPeers(Empty) returns (ListPeersResponse);
   rpc RegisterPeer(RegisterPeerRequest) returns (PeerNode);
   rpc RemovePeer(RemovePeerRequest) returns (Empty);
@@ -36,6 +37,40 @@ message DetectedAgent {
   bool pty_available = 3; // The interactive TUI binary was found
   string acp_command = 4; // e.g. "agy acp", "opencode acp", "claude-agent-acp"
   string version = 5;
+}
+
+// One selectable model for an agent provider.
+message ModelOption {
+  string id = 1; // Passed to CreateSessionRequest.model_id / SetSessionModelRequest.model_id
+  string name = 2; // Human-readable label
+  string description = 3; // Optional short summary
+}
+
+// One selectable reasoning/thought effort level for an agent provider.
+message EffortOption {
+  string id = 1; // Passed to CreateSessionRequest.reasoning_effort / SetSessionModelRequest.reasoning_effort
+  string name = 2; // Human-readable label
+  string description = 3; // Optional short summary
+}
+
+// Per-provider detection plus selectable models and reasoning-effort options.
+message AgentCapability {
+  AgentProvider provider = 1;
+  string display_name = 2;
+  bool acp_available = 3;
+  bool pty_available = 4;
+  string acp_command = 5;
+  string version = 6;
+  repeated ModelOption models = 7;
+  string default_model_id = 8;
+  repeated EffortOption efforts = 9;
+  string default_reasoning_effort = 10;
+  bool supports_live_model_switch = 11; // True when SetSessionModel is supported on live ACP sessions
+  string source = 12; // "acp_cached" (observed via ACP configOptions), "static", or "none"
+}
+
+message ListAgentCapabilitiesResponse {
+  repeated AgentCapability agents = 1;
 }
 
 message PeerNode {

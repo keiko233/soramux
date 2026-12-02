@@ -18,14 +18,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_client_protocol::v1::schema::{EnvVariable, McpServer, McpServerStdio};
+use agent_client_protocol::v1::schema::{
+    EnvVariable, McpServer, McpServerStdio, SessionConfigOption,
+};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
+use soramux_core::agent::is_valid_option_value;
 use soramux_core::ids::AskId;
 use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
-    PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded, SendPromptRequest, Session,
-    SessionStatus,
+    AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest, EffortOption,
+    ModelOption, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded,
+    SendPromptRequest, Session, SessionStatus,
 };
 use soramux_core::runtime::{
     AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
@@ -34,7 +37,8 @@ use soramux_core::storage::{SessionStore as _, TranscriptStore as _};
 use soramux_runtime::RuntimeError;
 use soramux_runtime::acp::{
     AcpClientEvent, AcpInitInfo, AcpPermissionDecision, AcpPermissionPrompt, AcpSessionConfig,
-    AcpSessionHandle, HelperExecTarget, forward_stderr,
+    AcpSessionHandle, HelperExecTarget, extract_model_and_effort, extract_select_choices,
+    find_effort_config_option, find_model_config_option, forward_stderr,
 };
 use soramux_runtime::apple_container::{
     APPLE_CONTAINER_AGENT_SOCKET, APPLE_CONTAINER_HOME, APPLE_CONTAINER_WORKSPACE,
@@ -55,6 +59,7 @@ use tokio::task::JoinHandle;
 
 use crate::actors::coordination::CoordinationMsg;
 use crate::actors::pty_io::{PtyIoActor, PtyIoArgs, PtyIoMsg};
+use crate::actors::session_supervisor::{ObservedProviderCapabilities, SessionSupervisorMsg};
 use crate::actors::usage::{AcpUsageSample, UsageScannerMsg};
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal_status, status_of};
@@ -180,6 +185,26 @@ pub enum SessionMsg {
         /// Original `SetMode` reply port.
         reply: RpcReplyPort<DaemonResult<Session>>,
     },
+    /// ACP `session/set_config_option` for `model` and/or `thought_level`.
+    SetModel {
+        /// Optional model id (empty leaves current model unchanged).
+        model_id: String,
+        /// Optional reasoning effort (empty leaves current effort unchanged).
+        reasoning_effort: String,
+        /// Reply with the updated session.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// Internal: the agent accepted a model/effort config change.
+    ModelApplied {
+        /// Full refreshed ACP `configOptions` returned by the agent.
+        config_options: Vec<SessionConfigOption>,
+        /// Requested model id (if changed).
+        requested_model: String,
+        /// Requested reasoning effort (if changed).
+        requested_effort: String,
+        /// Original `SetModel` reply port.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
     /// Rebind the session to another account profile and restart its agent.
     SwitchAccount {
         /// The new profile.
@@ -257,6 +282,10 @@ pub struct SessionArgs {
     pub inject_orchestrator_prompt: bool,
     /// Initial ACP mode.
     pub mode_id: String,
+    /// Optional requested model id (applied via ACP `session/set_config_option` on start).
+    pub model_id: String,
+    /// Optional requested reasoning effort (applied via ACP `session/set_config_option` on start).
+    pub reasoning_effort: String,
     /// Run in a Podman/Docker container instead of on the host.
     pub launch: Option<PlatformLaunch>,
 }
@@ -292,6 +321,9 @@ pub struct SessionState {
     initial_prompt: String,
     inject_orchestrator_prompt: bool,
     mode_id: String,
+    model_id: String,
+    reasoning_effort: String,
+    config_options: Vec<SessionConfigOption>,
     channel: Channel,
     /// Bumped whenever the channel is replaced; events from older channels are ignored.
     generation: u64,
@@ -424,9 +456,72 @@ fn init_json(info: &AcpInitInfo) -> String {
         "agentCapabilities": { "loadSession": info.load_session_supported },
         "authMethods": parse(&info.auth_methods_json),
         "modes": info.modes_json.as_deref().map(parse),
+        "configOptions": info.config_options_json.as_deref().map(parse),
         "resumed": info.resumed,
     })
     .to_string()
+}
+
+fn update_init_json_config_options(init_json: &mut String, options: &[SessionConfigOption]) {
+    let Ok(options_val) = serde_json::to_value(options) else {
+        return;
+    };
+    let mut root = serde_json::from_str::<serde_json::Value>(init_json)
+        .ok()
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Some(map) = root.as_object_mut() {
+        map.insert("configOptions".to_owned(), options_val);
+        *init_json = root.to_string();
+    }
+}
+
+fn capabilities_from_config_options(
+    options: &[SessionConfigOption],
+) -> Option<ObservedProviderCapabilities> {
+    let model_opt = find_model_config_option(options);
+    let effort_opt = find_effort_config_option(options);
+    if model_opt.is_none() && effort_opt.is_none() {
+        return None;
+    }
+    let (default_model_id, models) = model_opt.and_then(extract_select_choices).map_or_else(
+        || (String::new(), Vec::new()),
+        |(current, choices)| {
+            let models = choices
+                .into_iter()
+                .map(|c| ModelOption {
+                    id: c.id,
+                    name: c.name,
+                    description: c.description,
+                    ..Default::default()
+                })
+                .collect();
+            (current, models)
+        },
+    );
+    let (default_reasoning_effort, efforts) =
+        effort_opt.and_then(extract_select_choices).map_or_else(
+            || (String::new(), Vec::new()),
+            |(current, choices)| {
+                let efforts = choices
+                    .into_iter()
+                    .map(|c| EffortOption {
+                        id: c.id,
+                        name: c.name,
+                        description: c.description,
+                        ..Default::default()
+                    })
+                    .collect();
+                (current, efforts)
+            },
+        );
+    Some(ObservedProviderCapabilities {
+        models,
+        default_model_id,
+        efforts,
+        default_reasoning_effort,
+        supports_live_model_switch: model_opt.is_some() || effort_opt.is_some(),
+    })
 }
 
 impl SessionState {
@@ -1041,6 +1136,7 @@ impl SessionState {
         self.session.acp_session_id.clone_from(&info.acp_session_id);
         self.session.current_mode_id = info.current_mode_id.clone().unwrap_or_default();
         self.session.acp_init_json = init_json(&info);
+        self.apply_config_options(info.config_options);
         let handle = Arc::new(handle);
         let (prompts, prompt_rx) = mpsc::unbounded_channel();
         let pump = tokio::spawn(acp_pump(
@@ -1060,8 +1156,72 @@ impl SessionState {
             handle.set_mode(&self.mode_id).await?;
             self.session.current_mode_id.clone_from(&self.mode_id);
         }
+        self.apply_initial_model_effort(&handle).await?;
         self.set_status(SessionStatus::SESSION_STATUS_IDLE).await;
         Ok(())
+    }
+
+    /// Applies initial `model_id` then `reasoning_effort` over ACP `session/set_config_option`.
+    /// Model is applied first because changing the model can alter available thought levels.
+    async fn apply_initial_model_effort(&mut self, handle: &AcpSessionHandle) -> DaemonResult<()> {
+        if !self.model_id.is_empty() {
+            if let Some(opt) = find_model_config_option(&self.config_options) {
+                let config_id = opt.id.0.to_string();
+                if self.session.model_id != self.model_id {
+                    let updated = handle.set_config_option(&config_id, &self.model_id).await?;
+                    self.apply_config_options(updated);
+                }
+            } else {
+                tracing::warn!(
+                    session_id = %self.session.session_id,
+                    requested_model = %self.model_id,
+                    "ACP agent does not advertise a model config option; ignoring model_id"
+                );
+            }
+        }
+        if !self.reasoning_effort.is_empty() {
+            if let Some(opt) = find_effort_config_option(&self.config_options) {
+                let config_id = opt.id.0.to_string();
+                if self.session.reasoning_effort != self.reasoning_effort {
+                    let updated = handle
+                        .set_config_option(&config_id, &self.reasoning_effort)
+                        .await?;
+                    self.apply_config_options(updated);
+                }
+            } else {
+                tracing::warn!(
+                    session_id = %self.session.session_id,
+                    requested_effort = %self.reasoning_effort,
+                    "ACP agent does not advertise a thought_level config option; ignoring reasoning_effort"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Syncs `config_options`, `Session.model_id`, `Session.reasoning_effort`, and the
+    /// `"configOptions"` entry inside `Session.acp_init_json`, and caches observed provider
+    /// capabilities on `SessionSupervisor`.
+    fn apply_config_options(&mut self, options: Vec<SessionConfigOption>) {
+        let (model, effort) = extract_model_and_effort(&options);
+        if let Some(model) = model {
+            self.session.model_id = model;
+        }
+        if let Some(effort) = effort {
+            self.session.reasoning_effort = effort;
+        }
+        if !options.is_empty() {
+            update_init_json_config_options(&mut self.session.acp_init_json, &options);
+            if let Some(capabilities) = capabilities_from_config_options(&options)
+                && let Ok(supervisor) = self.ctx.sessions()
+            {
+                let _ = supervisor.send_message(SessionSupervisorMsg::RecordProviderCapabilities {
+                    provider: self.provider(),
+                    capabilities,
+                });
+            }
+        }
+        self.config_options = options;
     }
 
     async fn teardown_process(&self, process: AgentProcess) {
@@ -1265,6 +1425,18 @@ impl SessionState {
                     self.persist_and_publish(None).await;
                 }
             }
+            "config_option_update" => {
+                if let Some(options) =
+                    serde_json::from_str::<serde_json::Value>(&update.update_json)
+                        .ok()
+                        .and_then(|v| v.get("configOptions").cloned())
+                        .and_then(|v| serde_json::from_value::<Vec<SessionConfigOption>>(v).ok())
+                {
+                    self.apply_config_options(options);
+                    self.session.updated_unix_ms = now_ms();
+                    self.persist_and_publish(None).await;
+                }
+            }
             "usage_update" => self.forward_usage(&update),
             _ => {}
         }
@@ -1459,6 +1631,9 @@ impl Actor for SessionActor {
             initial_prompt: args.initial_prompt,
             inject_orchestrator_prompt: args.inject_orchestrator_prompt,
             mode_id: args.mode_id,
+            model_id: args.model_id,
+            reasoning_effort: args.reasoning_effort,
+            config_options: Vec::new(),
             channel: Channel::None,
             generation: 0,
             pending: HashMap::new(),
@@ -1596,6 +1771,127 @@ impl Actor for SessionActor {
             } => {
                 state.session.current_mode_id.clone_from(&mode_id);
                 state.mode_id = mode_id;
+                state.session.updated_unix_ms = now_ms();
+                state.persist_and_publish(None).await;
+                reply(port, Ok(state.session.clone()));
+            }
+            SessionMsg::SetModel {
+                model_id,
+                reasoning_effort,
+                reply: port,
+            } => {
+                let model_id = model_id.trim().to_owned();
+                let reasoning_effort = reasoning_effort.trim().to_owned();
+                if model_id.is_empty() && reasoning_effort.is_empty() {
+                    reply(
+                        port,
+                        Err(DaemonError::invalid(
+                            "at least one of model_id or reasoning_effort is required",
+                        )),
+                    );
+                    return Ok(());
+                }
+                if !is_valid_option_value(&model_id) || !is_valid_option_value(&reasoning_effort) {
+                    reply(
+                        port,
+                        Err(DaemonError::invalid(
+                            "model_id and reasoning_effort must not start with '-' or contain control characters",
+                        )),
+                    );
+                    return Ok(());
+                }
+                match &state.channel {
+                    Channel::Acp { handle, .. } => {
+                        let handle = Arc::clone(handle);
+                        let mut options = state.config_options.clone();
+                        let me = myself.clone();
+                        tokio::spawn(async move {
+                            if !model_id.is_empty() {
+                                let Some(config_id) =
+                                    find_model_config_option(&options).map(|o| o.id.0.to_string())
+                                else {
+                                    reply(
+                                        port,
+                                        Err(DaemonError::precondition(
+                                            "agent does not advertise a model config option",
+                                        )),
+                                    );
+                                    return;
+                                };
+                                match handle.set_config_option(&config_id, &model_id).await {
+                                    Ok(updated) => options = updated,
+                                    Err(error) => {
+                                        reply(port, Err(error.into()));
+                                        return;
+                                    }
+                                }
+                            }
+                            if !reasoning_effort.is_empty() {
+                                let Some(config_id) =
+                                    find_effort_config_option(&options).map(|o| o.id.0.to_string())
+                                else {
+                                    reply(
+                                        port,
+                                        Err(DaemonError::precondition(
+                                            "agent does not advertise a thought_level config option",
+                                        )),
+                                    );
+                                    return;
+                                };
+                                match handle
+                                    .set_config_option(&config_id, &reasoning_effort)
+                                    .await
+                                {
+                                    Ok(updated) => options = updated,
+                                    Err(error) => {
+                                        reply(port, Err(error.into()));
+                                        return;
+                                    }
+                                }
+                            }
+                            if let Err(e) = me.send_message(SessionMsg::ModelApplied {
+                                config_options: options,
+                                requested_model: model_id,
+                                requested_effort: reasoning_effort,
+                                reply: port,
+                            }) {
+                                tracing::debug!(error = %e, "session stopped during set_model");
+                            }
+                        });
+                    }
+                    Channel::Pty { .. } => reply(
+                        port,
+                        Err(DaemonError::precondition(
+                            "SetSessionModel is only supported for ACP sessions",
+                        )),
+                    ),
+                    Channel::None => reply(
+                        port,
+                        Err(DaemonError::precondition("session is not running")),
+                    ),
+                }
+            }
+            SessionMsg::ModelApplied {
+                config_options,
+                requested_model,
+                requested_effort,
+                reply: port,
+            } => {
+                state.apply_config_options(config_options);
+                if !requested_model.is_empty() {
+                    state.model_id = if state.session.model_id.is_empty() {
+                        requested_model
+                    } else {
+                        state.session.model_id.clone()
+                    };
+                }
+                if !requested_effort.is_empty() {
+                    state.reasoning_effort = if state.session.reasoning_effort.is_empty() {
+                        requested_effort
+                    } else {
+                        state.session.reasoning_effort.clone()
+                    };
+                }
                 state.session.updated_unix_ms = now_ms();
                 state.persist_and_publish(None).await;
                 reply(port, Ok(state.session.clone()));

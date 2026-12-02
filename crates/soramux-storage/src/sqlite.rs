@@ -288,6 +288,8 @@ fn session_from_row(row: &SqliteRow) -> Result<Session, StorageError> {
         acp_session_id: optional_text(row, "acp_session_id")?.unwrap_or_default(),
         current_mode_id: optional_text(row, "current_mode_id")?.unwrap_or_default(),
         acp_init_json: optional_text(row, "acp_init_json")?.unwrap_or_default(),
+        model_id: optional_text(row, "model_id")?.unwrap_or_default(),
+        reasoning_effort: optional_text(row, "reasoning_effort")?.unwrap_or_default(),
         ..Default::default()
     })
 }
@@ -764,9 +766,9 @@ impl SessionStore for SqliteStore {
                 session_id, cluster_id, title, provider, profile_id, runtime_kind,
                 container_id, project_id, working_dir, git_branch, is_worktree,
                 status, parent_session_id, failure_reason, transport, acp_session_id,
-                current_mode_id, acp_init_json, created_unix_ms, updated_unix_ms,
-                stopped_unix_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                current_mode_id, acp_init_json, model_id, reasoning_effort,
+                created_unix_ms, updated_unix_ms, stopped_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (session_id) DO UPDATE SET
                 cluster_id = excluded.cluster_id,
                 title = excluded.title,
@@ -785,6 +787,8 @@ impl SessionStore for SqliteStore {
                 acp_session_id = excluded.acp_session_id,
                 current_mode_id = excluded.current_mode_id,
                 acp_init_json = excluded.acp_init_json,
+                model_id = excluded.model_id,
+                reasoning_effort = excluded.reasoning_effort,
                 updated_unix_ms = excluded.updated_unix_ms,
                 stopped_unix_ms = excluded.stopped_unix_ms",
         )
@@ -806,6 +810,8 @@ impl SessionStore for SqliteStore {
         .bind(nullable(&session.acp_session_id))
         .bind(nullable(&session.current_mode_id))
         .bind(nullable(&session.acp_init_json))
+        .bind(nullable(&session.model_id))
+        .bind(nullable(&session.reasoning_effort))
         .bind(session.created_unix_ms)
         .bind(session.updated_unix_ms)
         .bind(stopped_unix_ms)
@@ -1335,6 +1341,8 @@ mod tests {
             acp_session_id: "acp-session-1".to_owned(),
             current_mode_id: "default".to_owned(),
             acp_init_json: "{}".to_owned(),
+            model_id: "opus".to_owned(),
+            reasoning_effort: "high".to_owned(),
             ..Default::default()
         }
     }
@@ -2067,6 +2075,95 @@ mod tests {
         assert!(empty.rows.is_empty());
         assert_eq!(empty.total_estimated_api_usd, 0.0);
         assert_eq!(empty.avg_cache_hit_ratio, 0.0);
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn migrates_v1_database_with_existing_projects_and_sessions() {
+        let dir = TempDir::new().unwrap();
+        let path = db_path(&dir);
+        tokio::fs::create_dir_all(path.parent().unwrap())
+            .await
+            .unwrap();
+
+        // Simulate a database created at schema version 0001 before migrations 0002 and 0003.
+        let options = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let v1_migrations_dir = dir.path().join("v1_migrations");
+        tokio::fs::create_dir_all(&v1_migrations_dir).await.unwrap();
+        tokio::fs::write(
+            v1_migrations_dir.join("0001_initial.sql"),
+            include_str!("../migrations/0001_initial.sql"),
+        )
+        .await
+        .unwrap();
+        let v1_migrator = sqlx::migrate::Migrator::new(v1_migrations_dir)
+            .await
+            .unwrap();
+        v1_migrator.run(&pool).await.unwrap();
+
+        sqlx::query(
+            "INSERT INTO clusters (cluster_id, display_name, os, arch, created_unix_ms, updated_unix_ms)
+             VALUES ('local', 'Local box', 'linux', 'x86_64', 100, 100)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO projects (
+                project_id, cluster_id, name, repo_root, default_runtime,
+                share_rust_build_cache, created_unix_ms, updated_unix_ms
+             ) VALUES ('p1', 'local', 'soramux', '/tmp/soramux', 'RUNTIME_KIND_HOST', 0, 500, 600)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO account_profiles (
+                profile_id, cluster_id, name, provider, isolated_config_dir,
+                extra_env_json, auth_ready, created_unix_ms, updated_unix_ms
+             ) VALUES ('prof1', 'local', 'default', 'AGENT_PROVIDER_CLAUDE_CODE', '/tmp/prof1', '{}', 1, 500, 500)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (
+                session_id, cluster_id, title, provider, profile_id, runtime_kind,
+                container_id, project_id, working_dir, git_branch, is_worktree, status,
+                parent_session_id, created_unix_ms, updated_unix_ms, transport,
+                acp_session_id, current_mode_id, acp_init_json
+             ) VALUES (
+                's1', 'local', 'legacy', 'AGENT_PROVIDER_CLAUDE_CODE', 'prof1', 'RUNTIME_KIND_HOST',
+                NULL, 'p1', '/tmp/soramux', 'main', 0, 'SESSION_STATUS_IDLE',
+                NULL, 1000, 42000, 'AGENT_TRANSPORT_ACP',
+                'acp-1', 'default', '{}'
+             )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
+
+        // Opening via SqliteStore applies migrations 0002 + 0003 and preserves legacy data.
+        let store = SqliteStore::open(&path).await.unwrap();
+        let project = store.get_project("p1").await.unwrap().unwrap();
+        assert_eq!(project.last_used_unix_ms, 600);
+        assert_eq!(project.cluster_display_name, "Local box");
+
+        let session = store.get_session("s1").await.unwrap().unwrap();
+        assert!(session.model_id.is_empty());
+        assert!(session.reasoning_effort.is_empty());
 
         store.close().await.unwrap();
     }

@@ -69,20 +69,63 @@ mod mock_agent {
         AgentCapabilities, ContentBlock, ContentChunk, Implementation, InitializeRequest,
         InitializeResponse, McpServer, NewSessionRequest, NewSessionResponse, PermissionOption,
         PermissionOptionKind, PromptRequest, PromptResponse, RequestPermissionOutcome,
-        RequestPermissionRequest, SessionMode, SessionModeState, SessionNotification,
-        SessionUpdate, SetSessionModeRequest, SetSessionModeResponse, StopReason, TextContent,
-        ToolCallUpdate, ToolCallUpdateFields, WriteTextFileRequest,
+        RequestPermissionRequest, SessionConfigOption, SessionConfigOptionCategory,
+        SessionConfigSelectOption, SessionMode, SessionModeState, SessionNotification,
+        SessionUpdate, SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
+        SetSessionModeRequest, SetSessionModeResponse, StopReason, TextContent, ToolCallUpdate,
+        ToolCallUpdateFields, WriteTextFileRequest,
     };
-    use agent_client_protocol::{Agent, ByteStreams};
+    use agent_client_protocol::{Agent, ByteStreams, ErrorCode};
     use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
     pub const ACP_SESSION: &str = "mock-acp-1";
 
-    #[derive(Debug, Default)]
+    #[derive(Debug)]
     struct Observed {
         cwd: Option<PathBuf>,
         mcp: Vec<String>,
         mcp_has_token: bool,
+        model: String,
+        effort: String,
+    }
+
+    impl Default for Observed {
+        fn default() -> Self {
+            Self {
+                cwd: None,
+                mcp: Vec::new(),
+                mcp_has_token: false,
+                model: "sonnet".to_owned(),
+                effort: "high".to_owned(),
+            }
+        }
+    }
+
+    fn config_options(model: &str, effort: &str) -> Vec<SessionConfigOption> {
+        vec![
+            SessionConfigOption::select(
+                "model",
+                "Model",
+                model.to_owned(),
+                vec![
+                    SessionConfigSelectOption::new("opus", "Opus").description("Most capable"),
+                    SessionConfigSelectOption::new("sonnet", "Sonnet").description("Balanced"),
+                ],
+            )
+            .category(SessionConfigOptionCategory::Model),
+            SessionConfigOption::select(
+                "thought_level",
+                "Reasoning Effort",
+                effort.to_owned(),
+                vec![
+                    SessionConfigSelectOption::new("low", "Low"),
+                    SessionConfigSelectOption::new("medium", "Medium"),
+                    SessionConfigSelectOption::new("high", "High"),
+                    SessionConfigSelectOption::new("max", "Max"),
+                ],
+            )
+            .category(SessionConfigOptionCategory::ThoughtLevel),
+        ]
     }
 
     fn chunk(text: &str) -> SessionNotification {
@@ -122,7 +165,11 @@ mod mock_agent {
     )]
     async fn serve() {
         let observed: Arc<Mutex<Observed>> = Arc::default();
-        let (o1, o2) = (Arc::clone(&observed), Arc::clone(&observed));
+        let (o1, o2, o3) = (
+            Arc::clone(&observed),
+            Arc::clone(&observed),
+            Arc::clone(&observed),
+        );
         let result = Agent
             .v1()
             .name("mock-agent")
@@ -138,7 +185,7 @@ mod mock_agent {
             )
             .on_receive_request(
                 async move |req: NewSessionRequest, responder, _cx| {
-                    {
+                    let (model, effort) = {
                         let mut seen = o1.lock().unwrap();
                         seen.cwd = Some(req.cwd.clone());
                         for server in &req.mcp_servers {
@@ -150,19 +197,51 @@ mod mock_agent {
                                     .any(|v| v.name == "SORAMUX_SESSION_TOKEN" && !v.value.is_empty());
                             }
                         }
-                    }
-                    responder.respond(NewSessionResponse::new(ACP_SESSION).modes(
-                        SessionModeState::new(
-                            "ask",
-                            vec![SessionMode::new("ask", "Ask"), SessionMode::new("code", "Code")],
-                        ),
-                    ))
+                        (seen.model.clone(), seen.effort.clone())
+                    };
+                    responder.respond(
+                        NewSessionResponse::new(ACP_SESSION)
+                            .modes(SessionModeState::new(
+                                "ask",
+                                vec![SessionMode::new("ask", "Ask"), SessionMode::new("code", "Code")],
+                            ))
+                            .config_options(config_options(&model, &effort)),
+                    )
                 },
                 agent_client_protocol::on_receive_request!(),
             )
             .on_receive_request(
                 async |_req: SetSessionModeRequest, responder, _cx| {
                     responder.respond(SetSessionModeResponse::new())
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .on_receive_request(
+                async move |req: SetSessionConfigOptionRequest, responder, _cx| {
+                    let Some(value) = req.value.as_value_id().map(|v| v.0.as_ref()) else {
+                        return responder.respond_with_error(agent_client_protocol::Error::new(
+                            ErrorCode::INVALID_PARAMS,
+                            "expected value_id",
+                        ));
+                    };
+                    let mut seen = o3.lock().unwrap();
+                    match req.config_id.0.as_ref() {
+                        "model" if matches!(value, "opus" | "sonnet") => {
+                            value.clone_into(&mut seen.model);
+                        }
+                        "thought_level" if matches!(value, "low" | "medium" | "high" | "max") => {
+                            value.clone_into(&mut seen.effort);
+                        }
+                        other => {
+                            return responder.respond_with_error(agent_client_protocol::Error::new(
+                                ErrorCode::INVALID_PARAMS,
+                                format!("unsupported config option `{other}` = `{value}`"),
+                            ));
+                        }
+                    }
+                    let opts = config_options(&seen.model, &seen.effort);
+                    drop(seen);
+                    responder.respond(SetSessionConfigOptionResponse::new(opts))
                 },
                 agent_client_protocol::on_receive_request!(),
             )
@@ -209,9 +288,15 @@ mod mock_agent {
                             return responder.respond(PromptResponse::new(StopReason::Cancelled));
                         }
 
-                        let (cwd, mcp, mcp_has_token) = {
+                        let (cwd, mcp, mcp_has_token, model, effort) = {
                             let seen = observed.lock().unwrap();
-                            (seen.cwd.clone().unwrap(), seen.mcp.join(","), seen.mcp_has_token)
+                            (
+                                seen.cwd.clone().unwrap(),
+                                seen.mcp.join(","),
+                                seen.mcp_has_token,
+                                seen.model.clone(),
+                                seen.effort.clone(),
+                            )
                         };
                         let inside = cx
                             .send_request(WriteTextFileRequest::new(
@@ -232,7 +317,7 @@ mod mock_agent {
                             .await;
                         let escape_code = escape.err().map_or(0, |e| i32::from(e.code));
                         cx.send_notification(chunk(&format!(
-                            "RESULT outcome={outcome} inside={inside} escape_code={escape_code} mcp={mcp} mcp_token={mcp_has_token} {}",
+                            "RESULT outcome={outcome} inside={inside} escape_code={escape_code} mcp={mcp} mcp_token={mcp_has_token} model={model} effort={effort} {}",
                             env_report()
                         )))?;
                         responder.respond(PromptResponse::new(StopReason::EndTurn))
@@ -263,8 +348,8 @@ mod e2e {
         AgentProvider, AgentTransport, AskKind, CancelPromptRequest, CreateAccountProfileRequest,
         CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest, GetTranscriptRequest,
         PermissionOptionKind, PromptStopReason, RegisterProjectRequest, ResolveAskRequest,
-        SendPromptRequest, SessionStatus, SetSessionModeRequest, StopSessionRequest,
-        WatchEventsRequest,
+        SendPromptRequest, SessionStatus, SetSessionModeRequest, SetSessionModelRequest,
+        StopSessionRequest, WatchEventsRequest,
     };
 
     use crate::common::{EventStream, TestDaemon, assert_code, git_repo, wait_for};
@@ -348,6 +433,8 @@ mod e2e {
                 create_worktree: true,
                 custom_command: format!("{} --mock-acp-agent", exe.display()),
                 transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                model_id: "opus".to_owned(),
+                reasoning_effort: "max".to_owned(),
                 ..Default::default()
             })
             .await
@@ -358,8 +445,15 @@ mod e2e {
         assert_eq!(session.transport, AgentTransport::AGENT_TRANSPORT_ACP);
         assert_eq!(session.acp_session_id, ACP_SESSION);
         assert_eq!(session.current_mode_id, "ask");
+        assert_eq!(session.model_id, "opus");
+        assert_eq!(session.reasoning_effort, "max");
         assert!(
             session.acp_init_json.contains("mock-agent"),
+            "{}",
+            session.acp_init_json
+        );
+        assert!(
+            session.acp_init_json.contains("configOptions"),
             "{}",
             session.acp_init_json
         );
@@ -382,6 +476,53 @@ mod e2e {
             .expect("SetSessionMode")
             .into_owned();
         assert_eq!(moded.current_mode_id, "code");
+
+        // Live ACP model + effort change via `session/set_config_option`.
+        assert_code(
+            daemon
+                .session(None)
+                .set_session_model(SetSessionModelRequest {
+                    session_id: sid.clone(),
+                    ..Default::default()
+                })
+                .await,
+            ErrorCode::InvalidArgument,
+        );
+        assert_code(
+            daemon
+                .session(None)
+                .set_session_model(SetSessionModelRequest {
+                    session_id: sid.clone(),
+                    model_id: "nonexistent-model".to_owned(),
+                    ..Default::default()
+                })
+                .await,
+            ErrorCode::FailedPrecondition,
+        );
+        let switched = daemon
+            .session(None)
+            .set_session_model(SetSessionModelRequest {
+                session_id: sid.clone(),
+                model_id: "sonnet".to_owned(),
+                reasoning_effort: "medium".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("SetSessionModel")
+            .into_owned();
+        assert_eq!(switched.model_id, "sonnet");
+        assert_eq!(switched.reasoning_effort, "medium");
+        let reloaded = daemon
+            .session(None)
+            .get_session(GetSessionRequest {
+                session_id: sid.clone(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        assert_eq!(reloaded.model_id, "sonnet");
+        assert_eq!(reloaded.reasoning_effort, "medium");
 
         // Turn 1: prompt → streamed updates → permission ask → WAITING_ASK.
         daemon
@@ -495,6 +636,8 @@ mod e2e {
             "escape_code=-32602",
             "mcp=soramux:mcp",
             "mcp_token=true",
+            "model=sonnet",
+            "effort=medium",
             "token=true",
             "session_env=true",
             "leak=false",

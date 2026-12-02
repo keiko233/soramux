@@ -11,10 +11,11 @@ use soramux_proto::connect::soramux::v1::{
 use soramux_proto::v1::{
     AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, AskHumanRequest, AskRequest,
     AskResolution, ClusterInfoResponse, DelegateTaskRequest, DelegateTaskResponse, Empty,
-    ListMessagesRequest, ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse,
-    LockWorktreeRequest, PeerNode, PingRequest, PingResponse, PruneWorktreesRequest,
-    PruneWorktreesResponse, RegisterPeerRequest, RemovePeerRequest, ReportTaskStatusRequest,
-    ResolveAskRequest, SendMessageRequest, TaskReport, UnlockWorktreeRequest, WorktreeInfo,
+    ListAgentCapabilitiesResponse, ListMessagesRequest, ListMessagesResponse, ListPeersResponse,
+    ListPendingAsksResponse, LockWorktreeRequest, PeerNode, PingRequest, PingResponse,
+    PruneWorktreesRequest, PruneWorktreesResponse, RegisterPeerRequest, RemovePeerRequest,
+    ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, TaskReport,
+    UnlockWorktreeRequest, WorktreeInfo,
 };
 use soramux_transport::{LocalConnector, LocalEndpoint};
 
@@ -188,6 +189,18 @@ impl SoramuxClient {
     pub async fn get_cluster_info(&self) -> Result<ClusterInfoResponse, SdkError> {
         self.cluster()
             .get_cluster_info(Empty::default())
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Returns per-provider agent detection plus selectable models and reasoning-effort options.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn list_agent_capabilities(&self) -> Result<ListAgentCapabilitiesResponse, SdkError> {
+        self.cluster()
+            .list_agent_capabilities(Empty::default())
             .await
             .map(connectrpc::UnaryResponse::into_owned)
             .map_err(SdkError::from)
@@ -418,6 +431,7 @@ impl SoramuxClient {
         Session
     );
     unary_rpc!(set_session_mode, session, SetSessionModeRequest, Session);
+    unary_rpc!(set_session_model, session, SetSessionModelRequest, Session);
     unary_rpc!(
         get_transcript,
         session,

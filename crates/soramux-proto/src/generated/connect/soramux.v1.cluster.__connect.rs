@@ -2,6 +2,10 @@
 pub type OwnedClusterInfoResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::ClusterInfoResponseView<'static>,
 >;
+///Shorthand for `OwnedView<ListAgentCapabilitiesResponseView<'static>>`.
+pub type OwnedListAgentCapabilitiesResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<ListPeersResponseView<'static>>`.
 pub type OwnedListPeersResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::ListPeersResponseView<'static>,
@@ -38,6 +42,40 @@ for crate::proto::soramux::v1::__buffa::view::ClusterInfoResponseView<'_> {
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::ClusterInfoResponse>
 for ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::ClusterInfoResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListAgentCapabilitiesResponse>
+for crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListAgentCapabilitiesResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<'static>,
 > {
     fn encode(
         &self,
@@ -170,6 +208,12 @@ pub const CLUSTER_SERVICE_GET_CLUSTER_INFO_SPEC: ::connectrpc::Spec = ::connectr
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListAgentCapabilities` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/ListAgentCapabilities",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `ListPeers` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const CLUSTER_SERVICE_LIST_PEERS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.ClusterService/ListPeers",
@@ -262,6 +306,26 @@ pub trait ClusterService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::ClusterInfoResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ListAgentCapabilities RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_agent_capabilities<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, crate::proto::soramux::v1::Empty>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -410,6 +474,33 @@ impl<S: ClusterService> ClusterServiceExt for S {
                 },
             )
             .with_spec(CLUSTER_SERVICE_GET_CLUSTER_INFO_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "ListAgentCapabilities",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::Empty,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_agent_capabilities(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC)
             .route_view(
                 CLUSTER_SERVICE_SERVICE_NAME,
                 "ListPeers",
@@ -578,6 +669,12 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                         .with_spec(CLUSTER_SERVICE_GET_CLUSTER_INFO_SPEC),
                 )
             }
+            "ListAgentCapabilities" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC),
+                )
+            }
             "ListPeers" => {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -633,6 +730,26 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                     svc.get_cluster_info(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::ClusterInfoResponse>(format)
+                })
+            }
+            "ListAgentCapabilities" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::Empty,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::EmptyView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::Empty,
+                    >::from_parts(&req, &body);
+                    svc.list_agent_capabilities(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                        >(format)
                 })
             }
             "ListPeers" => {
@@ -880,6 +997,51 @@ where
                 &self.transport,
                 &self.config,
                 CLUSTER_SERVICE_GET_CLUSTER_INFO_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListAgentCapabilities RPC. Sends a request to /soramux.v1.ClusterService/ListAgentCapabilities.
+    pub async fn list_agent_capabilities(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_agent_capabilities_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListAgentCapabilities RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_agent_capabilities_with_options(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_LIST_AGENT_CAPABILITIES_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

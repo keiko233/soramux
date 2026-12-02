@@ -25,8 +25,8 @@ use agent_client_protocol::v1::schema::{
     InitializeResponse, LoadSessionRequest, LoadSessionResponse, NewSessionRequest,
     NewSessionResponse, PermissionOption, PermissionOptionKind as AcpPermissionOptionKind,
     PromptRequest, PromptResponse, RequestPermissionOutcome, RequestPermissionRequest,
-    SessionModeState, SetSessionModeRequest, SetSessionModeResponse, StopReason, ToolCallUpdate,
-    ToolCallUpdateFields,
+    SessionConfigOption, SessionModeState, SetSessionModeRequest, SetSessionModeResponse,
+    StopReason, ToolCallUpdate, ToolCallUpdateFields,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Agent, ByteStreams, Client, ErrorCode, JsonRpcNotification};
@@ -168,8 +168,9 @@ impl AcpBridge {
             .map_err(|error| rpc_internal(format!("create session failed: {error}")))?
             .into_owned();
         lock(&self.sessions).insert(session.session_id.clone(), session.session_id.clone());
-        let response =
-            NewSessionResponse::new(session.session_id.clone()).modes(session_modes(&session));
+        let response = NewSessionResponse::new(session.session_id.clone())
+            .modes(session_modes(&session))
+            .config_options(session_config_options(&session));
         Ok(response)
     }
 
@@ -267,7 +268,9 @@ impl AcpBridge {
             }
             after_index = page.next_index;
         }
-        Ok(LoadSessionResponse::new().modes(session_modes(&session)))
+        Ok(LoadSessionResponse::new()
+            .modes(session_modes(&session))
+            .config_options(session_config_options(&session)))
     }
 
     #[expect(
@@ -691,6 +694,15 @@ fn session_modes(session: &Session) -> Option<SessionModeState> {
         return None;
     }
     serde_json::from_value(modes.clone()).ok()
+}
+
+fn session_config_options(session: &Session) -> Option<Vec<SessionConfigOption>> {
+    let init: serde_json::Value = serde_json::from_str(&session.acp_init_json).ok()?;
+    let options = init.get("configOptions")?;
+    if options.is_null() {
+        return None;
+    }
+    serde_json::from_value(options.clone()).ok()
 }
 
 /// Runs the stdio ACP agent bridge used by `soramux acp`.

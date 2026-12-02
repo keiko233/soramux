@@ -12,7 +12,7 @@ use ractor::ActorRef;
 use soramux_core::proto::{
     CancelPromptRequest, CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest,
     GetTranscriptRequest, GetTranscriptResponse, ListSessionsRequest, ListSessionsResponse,
-    SendPromptRequest, Session, SetSessionModeRequest, StopSessionRequest,
+    SendPromptRequest, Session, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
     SwitchSessionAccountRequest, WatchEventsRequest,
 };
 use soramux_core::storage::{AccountStore as _, SessionStore as _, TranscriptStore as _};
@@ -344,6 +344,29 @@ impl SessionService for SessionRpc {
                 &session,
                 |r| SessionMsg::SetMode {
                     mode_id: request.mode_id,
+                    reply: r,
+                },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn set_session_model(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, SetSessionModelRequest>,
+    ) -> ServiceResult<Session> {
+        let request = request.to_owned_message();
+        let result = async {
+            let session = live_session(&self.ctx, &request.session_id).await?;
+            call(
+                &session,
+                |r| SessionMsg::SetModel {
+                    model_id: request.model_id,
+                    reasoning_effort: request.reasoning_effort,
                     reply: r,
                 },
                 None,

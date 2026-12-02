@@ -33,9 +33,11 @@ use agent_client_protocol::v1::schema::{
     PermissionOptionKind, PromptRequest, ReadTextFileRequest, ReadTextFileResponse,
     ReleaseTerminalRequest, ReleaseTerminalResponse, RequestPermissionOutcome,
     RequestPermissionRequest, RequestPermissionResponse, ResourceLink, SelectedPermissionOutcome,
-    SessionId, SetSessionModeRequest, StopReason, TerminalExitStatus, TerminalOutputRequest,
-    TerminalOutputResponse, TextContent, WaitForTerminalExitRequest, WaitForTerminalExitResponse,
-    WriteTextFileRequest, WriteTextFileResponse,
+    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
+    SessionConfigSelectOptions, SessionId, SetSessionConfigOptionRequest, SetSessionModeRequest,
+    StopReason, TerminalExitStatus, TerminalOutputRequest, TerminalOutputResponse, TextContent,
+    WaitForTerminalExitRequest, WaitForTerminalExitResponse, WriteTextFileRequest,
+    WriteTextFileResponse,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Agent, ByteStreams, Client, ErrorCode, JsonRpcNotification};
@@ -140,6 +142,106 @@ pub struct AcpInitInfo {
     pub modes_json: Option<String>,
     /// Current mode id, if the agent advertises modes.
     pub current_mode_id: Option<String>,
+    /// Typed session configuration options (`model`, `thought_level`, etc.), if advertised.
+    pub config_options: Vec<SessionConfigOption>,
+    /// Verbatim `configOptions` JSON array, if the agent advertises config options.
+    pub config_options_json: Option<String>,
+}
+
+/// One flattened choice extracted from a select-type ACP [`SessionConfigOption`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcpSelectChoice {
+    /// ACP `SessionConfigValueId`.
+    pub id: String,
+    /// Human-readable option label.
+    pub name: String,
+    /// Optional short description.
+    pub description: String,
+}
+
+/// Finds the ACP config option representing the session's model selector.
+///
+/// Prefers `category == Model` per ACP spec; falls back to an uncategorized option whose
+/// id is `"model"`.
+#[must_use]
+pub fn find_model_config_option(options: &[SessionConfigOption]) -> Option<&SessionConfigOption> {
+    options
+        .iter()
+        .find(|o| o.category == Some(SessionConfigOptionCategory::Model))
+        .or_else(|| {
+            options
+                .iter()
+                .find(|o| o.category.is_none() && o.id.0.as_ref() == "model")
+        })
+}
+
+/// Finds the ACP config option representing reasoning / thought effort.
+///
+/// Prefers `category == ThoughtLevel` per ACP spec; falls back to an uncategorized option
+/// whose id is `"thought_level"`, `"reasoning_effort"`, or `"effort"`.
+#[must_use]
+pub fn find_effort_config_option(options: &[SessionConfigOption]) -> Option<&SessionConfigOption> {
+    options
+        .iter()
+        .find(|o| o.category == Some(SessionConfigOptionCategory::ThoughtLevel))
+        .or_else(|| {
+            options.iter().find(|o| {
+                o.category.is_none()
+                    && matches!(
+                        o.id.0.as_ref(),
+                        "thought_level" | "reasoning_effort" | "effort"
+                    )
+            })
+        })
+}
+
+/// Extracts `(current_value, flattened_choices)` from a select-kind [`SessionConfigOption`].
+#[must_use]
+pub fn extract_select_choices(
+    option: &SessionConfigOption,
+) -> Option<(String, Vec<AcpSelectChoice>)> {
+    let SessionConfigKind::Select(select) = &option.kind else {
+        return None;
+    };
+    let mut choices = Vec::new();
+    match &select.options {
+        SessionConfigSelectOptions::Ungrouped(items) => {
+            for item in items {
+                choices.push(AcpSelectChoice {
+                    id: item.value.0.to_string(),
+                    name: item.name.clone(),
+                    description: item.description.clone().unwrap_or_default(),
+                });
+            }
+        }
+        SessionConfigSelectOptions::Grouped(groups) => {
+            for group in groups {
+                for item in &group.options {
+                    choices.push(AcpSelectChoice {
+                        id: item.value.0.to_string(),
+                        name: item.name.clone(),
+                        description: item.description.clone().unwrap_or_default(),
+                    });
+                }
+            }
+        }
+        _ => {}
+    }
+    Some((select.current_value.0.to_string(), choices))
+}
+
+/// Extracts `(current_model_id, current_reasoning_effort)` from ACP `configOptions`.
+#[must_use]
+pub fn extract_model_and_effort(
+    options: &[SessionConfigOption],
+) -> (Option<String>, Option<String>) {
+    let model = find_model_config_option(options)
+        .and_then(extract_select_choices)
+        .map(|(current, _)| current);
+    let effort = find_effort_config_option(options)
+        .and_then(extract_select_choices)
+        .map(|(current, _)| current);
+    (model, effort)
 }
 
 /// Events emitted by an ACP connection, in arrival order.
@@ -674,7 +776,7 @@ impl AcpSessionHandle {
         let load_session_supported = init.agent_capabilities.load_session;
         let cwd = config.agent_root.as_ref().unwrap_or(&config.working_dir);
 
-        let (acp_session_id, modes, resumed) = match &config.resume_acp_session_id {
+        let (acp_session_id, modes, config_options, resumed) = match &config.resume_acp_session_id {
             Some(id) if load_session_supported => {
                 let id = SessionId::new(id.as_str());
                 let resp = self
@@ -685,7 +787,7 @@ impl AcpSessionHandle {
                     )
                     .block_task()
                     .await?;
-                (id, resp.modes, true)
+                (id, resp.modes, resp.config_options, true)
             }
             _ => {
                 let resp = self
@@ -695,9 +797,15 @@ impl AcpSessionHandle {
                     )
                     .block_task()
                     .await?;
-                (resp.session_id, resp.modes, false)
+                (resp.session_id, resp.modes, resp.config_options, false)
             }
         };
+
+        let config_options_json = config_options
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|e| RuntimeError::InvalidSpec(format!("config_options: {e}")))?;
 
         let info = AcpInitInfo {
             protocol_version: ACP_PROTOCOL_VERSION,
@@ -714,6 +822,8 @@ impl AcpSessionHandle {
                 .transpose()
                 .map_err(|e| RuntimeError::InvalidSpec(format!("modes: {e}")))?,
             current_mode_id: modes.as_ref().map(|m| m.current_mode_id.0.to_string()),
+            config_options: config_options.unwrap_or_default(),
+            config_options_json,
         };
         Ok((acp_session_id, info))
     }
@@ -828,6 +938,28 @@ impl AcpSessionHandle {
             .block_task()
             .await
             .map(|_| ())
+            .map_err(RuntimeError::from)
+    }
+
+    /// Calls `session/set_config_option` with a select value id (used for `model`,
+    /// `thought_level`, etc.) and returns the agent's full updated `configOptions` list.
+    ///
+    /// # Errors
+    /// Agent errors (unknown config id or invalid value) or [`RuntimeError::ConnectionClosed`].
+    pub async fn set_config_option(
+        &self,
+        config_id: &str,
+        value_id: &str,
+    ) -> Result<Vec<SessionConfigOption>, RuntimeError> {
+        self.cx
+            .send_request(SetSessionConfigOptionRequest::new(
+                self.acp_session_id.clone(),
+                config_id.to_owned(),
+                SessionConfigOptionValue::value_id(value_id.to_owned()),
+            ))
+            .block_task()
+            .await
+            .map(|resp| resp.config_options)
             .map_err(RuntimeError::from)
     }
 
@@ -951,5 +1083,49 @@ mod tests {
             map_stop_reason(StopReason::EndTurn),
             PromptStopReason::PROMPT_STOP_REASON_END_TURN
         );
+    }
+
+    #[test]
+    fn extracts_model_and_effort_from_grouped_and_ungrouped_config_options() {
+        use agent_client_protocol::v1::schema::{
+            SessionConfigSelectGroup, SessionConfigSelectOption,
+        };
+
+        let model_opt = SessionConfigOption::select(
+            "llm_model",
+            "Model",
+            "opus",
+            vec![SessionConfigSelectGroup::new(
+                "anthropic",
+                "Anthropic",
+                vec![
+                    SessionConfigSelectOption::new("opus", "Opus").description("Most capable"),
+                    SessionConfigSelectOption::new("sonnet", "Sonnet").description("Balanced"),
+                ],
+            )],
+        )
+        .category(SessionConfigOptionCategory::Model);
+
+        let effort_opt = SessionConfigOption::select(
+            "effort_level",
+            "Effort",
+            "high",
+            vec![
+                SessionConfigSelectOption::new("low", "Low"),
+                SessionConfigSelectOption::new("high", "High"),
+            ],
+        )
+        .category(SessionConfigOptionCategory::ThoughtLevel);
+
+        let options = vec![model_opt, effort_opt];
+        let (model, effort) = extract_model_and_effort(&options);
+        assert_eq!(model.as_deref(), Some("opus"));
+        assert_eq!(effort.as_deref(), Some("high"));
+
+        let (_, model_choices) =
+            extract_select_choices(find_model_config_option(&options).unwrap()).unwrap();
+        assert_eq!(model_choices.len(), 2);
+        assert_eq!(model_choices[0].id, "opus");
+        assert_eq!(model_choices[0].description, "Most capable");
     }
 }
