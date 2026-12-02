@@ -84,24 +84,24 @@ function agentName(acpInitJson: string): string {
 function ToolItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "tool" }> }) {
   const tone =
     item.status === "completed"
-      ? "running"
+      ? "success"
       : item.status === "failed"
-        ? "danger"
+        ? "destructive"
         : item.status === "in_progress"
-          ? "accent"
-          : "neutral";
+          ? "secondary"
+          : "muted";
   const body = toolItemText(item);
   return (
-    <div className="rounded-md border border-border bg-surface-base p-2.5">
+    <div className="rounded-lg border border-border bg-card/50 p-2.5">
       <div className="flex items-center gap-2">
-        <Badge tone={tone}>{item.status ?? "pending"}</Badge>
-        <span className="truncate text-xs font-medium text-text-primary">{item.title}</span>
+        <Badge variant={tone}>{item.status ?? "pending"}</Badge>
+        <span className="truncate text-xs font-medium text-foreground">{item.title}</span>
         {item.toolKind ? (
-          <span className="text-[10px] text-text-muted">{item.toolKind}</span>
+          <span className="text-[10px] text-muted-foreground">{item.toolKind}</span>
         ) : null}
       </div>
       {body.length > 0 ? (
-        <pre className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-text-muted">
+        <pre className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-muted-foreground">
           {body}
         </pre>
       ) : null}
@@ -111,8 +111,8 @@ function ToolItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "to
 
 function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "plan" }> }) {
   return (
-    <div className="rounded-md border border-border bg-surface-base p-2.5">
-      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+    <div className="rounded-lg border border-border bg-card/50 p-2.5">
+      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
         Plan
       </p>
       <ul className="space-y-1">
@@ -122,15 +122,15 @@ function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "pl
               className={cn(
                 "mt-1 inline-block size-2 shrink-0 rounded-full",
                 entry.status === "completed"
-                  ? "bg-status-running"
+                  ? "bg-success"
                   : entry.status === "in_progress"
-                    ? "bg-status-waiting-ask"
-                    : "bg-status-idle",
+                    ? "bg-warning"
+                    : "bg-muted-foreground/40",
               )}
             />
             <span
               className={cn(
-                "text-text-secondary",
+                "text-muted-foreground",
                 entry.status === "completed" && "line-through opacity-70",
               )}
             >
@@ -148,10 +148,10 @@ function TranscriptRow({ item }: { readonly item: TranscriptItem }) {
     case "message":
       return (
         <div className="flex gap-2">
-          <span className="mt-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-accent">
+          <span className="mt-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             Agent
           </span>
-          <p className="min-w-0 whitespace-pre-wrap break-words text-xs leading-relaxed text-text-primary">
+          <p className="min-w-0 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
             {item.text}
           </p>
         </div>
@@ -159,10 +159,10 @@ function TranscriptRow({ item }: { readonly item: TranscriptItem }) {
     case "thought":
       return (
         <div className="border-l-2 border-border pl-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             Thinking
           </span>
-          <p className="whitespace-pre-wrap break-words text-xs italic leading-relaxed text-text-muted">
+          <p className="whitespace-pre-wrap break-words text-xs italic leading-relaxed text-muted-foreground">
             {item.text}
           </p>
         </div>
@@ -173,23 +173,23 @@ function TranscriptRow({ item }: { readonly item: TranscriptItem }) {
       return <PlanItem item={item} />;
     case "mode":
       return (
-        <p className="text-[10px] text-text-muted">
-          Mode changed to <span className="text-text-secondary">{item.modeId}</span>
+        <p className="text-[10px] text-muted-foreground">
+          Mode changed to <span className="text-foreground/80">{item.modeId}</span>
         </p>
       );
     case "usage": {
       const usedPercent = item.size > 0 ? Math.min(100, (item.used / item.size) * 100) : 0;
       return (
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] text-text-muted">
+          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
             <span>Context</span>
             <span>
               {item.used.toLocaleString()} / {item.size.toLocaleString()} tokens
               {item.costUsd !== undefined ? ` · $${item.costUsd.toFixed(4)}` : ""}
             </span>
           </div>
-          <div className="h-1 overflow-hidden rounded-full bg-surface-overlay">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${usedPercent}%` }} />
+          <div className="h-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-primary" style={{ width: `${usedPercent}%` }} />
           </div>
         </div>
       );
@@ -240,10 +240,10 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-text-primary">
+          <span className="text-xs font-medium text-foreground">
             {agentName(session.acpInitJson)}
           </span>
-          {session.currentModeId ? <Badge tone="neutral">{session.currentModeId}</Badge> : null}
+          {session.currentModeId ? <Badge variant="muted">{session.currentModeId}</Badge> : null}
         </div>
         <div className="flex items-center gap-2">
           {modeInfo.modes.length > 0 ? (
@@ -284,12 +284,10 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
 
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
         {transcriptQuery.isPending ? (
-          <p className="text-xs text-text-muted">Loading transcript…</p>
+          <p className="text-xs text-muted-foreground">Loading transcript…</p>
         ) : null}
         {transcriptQuery.isError ? (
-          <p className="text-xs text-status-failed">
-            {describeConnectError(transcriptQuery.error)}
-          </p>
+          <p className="text-xs text-destructive">{describeConnectError(transcriptQuery.error)}</p>
         ) : null}
         {!transcriptQuery.isPending && !transcriptQuery.isError && items.length === 0 ? (
           <EmptyState
@@ -302,18 +300,17 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
         ))}
       </div>
 
-      <div className="border-t border-border p-3">
-        <div className="flex items-end gap-2">
+      <div className="px-4 pb-4">
+        <div className="mx-auto flex w-full max-w-[760px] items-end gap-2">
           <TextArea
             aria-label="Prompt"
-            className="min-h-16"
+            className="min-h-16 rounded-2xl bg-card"
             placeholder={running ? "Agent is working…" : "Send a prompt to the agent…"}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
           />
           <Button
-            variant="primary"
-            size="md"
+            size="default"
             disabled={running || sendPrompt.isPending || prompt.trim().length === 0}
             onClick={() => void submit()}
           >
@@ -322,12 +319,12 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
           </Button>
         </div>
         {sendPrompt.error ? (
-          <p className="mt-1.5 text-[10px] text-status-failed">
+          <p className="mt-1.5 text-[10px] text-destructive">
             {describeConnectError(sendPrompt.error)}
           </p>
         ) : null}
         {setMode.error ? (
-          <p className="mt-1.5 text-[10px] text-status-failed">
+          <p className="mt-1.5 text-[10px] text-destructive">
             {describeConnectError(setMode.error)}
           </p>
         ) : null}

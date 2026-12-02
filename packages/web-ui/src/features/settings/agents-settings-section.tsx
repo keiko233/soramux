@@ -12,16 +12,16 @@ export function AgentsSettingsSection() {
 
   return (
     <section className="space-y-4">
-      <header className="border-b border-border pb-3">
-        <h2 className="text-sm font-semibold text-text-primary">Detected Agents</h2>
-        <p className="mt-0.5 text-xs text-text-muted">
+      <header className="border-b border-border pb-4">
+        <h2 className="text-base font-semibold text-foreground">Detected Agents</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
           ACP-native entrypoints and PTY fallback binaries discovered by the daemon.
         </p>
       </header>
 
-      {cluster.isPending ? <p className="text-xs text-text-muted">Probing agents…</p> : null}
+      {cluster.isPending ? <p className="text-xs text-muted-foreground">Probing agents…</p> : null}
       {cluster.isError ? (
-        <p className="text-xs text-status-failed">{describeConnectError(cluster.error)}</p>
+        <p className="text-xs text-destructive">{describeConnectError(cluster.error)}</p>
       ) : null}
       {!cluster.isPending && !cluster.isError && agents.length === 0 ? (
         <EmptyState title="No agents detected" description="Provider probes run at startup." />
@@ -29,28 +29,25 @@ export function AgentsSettingsSection() {
 
       <ul className="space-y-2">
         {agents.map((agent) => (
-          <li
-            key={agent.provider}
-            className="rounded-md border border-border bg-surface-raised p-3"
-          >
+          <li key={agent.provider} className="rounded-lg border border-border bg-card p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-text-primary">
+              <span className="text-sm font-medium text-foreground">
                 {SETTINGS_PROVIDER_LABEL[agent.provider]}
               </span>
               <div className="flex gap-1.5">
-                <Badge tone={agent.acpAvailable ? "running" : "neutral"}>
+                <Badge variant={agent.acpAvailable ? "success" : "muted"}>
                   ACP {agent.acpAvailable ? "available" : "missing"}
                 </Badge>
-                <Badge tone={agent.ptyAvailable ? "info" : "neutral"}>
+                <Badge variant={agent.ptyAvailable ? "secondary" : "muted"}>
                   PTY {agent.ptyAvailable ? "available" : "missing"}
                 </Badge>
               </div>
             </div>
-            <p className="mt-1.5 font-mono text-[10px] text-text-muted">
+            <p className="mt-1.5 font-mono text-[10px] text-muted-foreground">
               {agent.acpCommand || agent.version || "No entrypoint resolved"}
             </p>
             {!agent.acpAvailable ? (
-              <p className="mt-1.5 text-[10px] text-status-waiting-ask">
+              <p className="mt-1.5 text-[10px] text-warning">
                 ACP adapter missing. {SETTINGS_INSTALL_HINT[agent.provider]}
               </p>
             ) : null}

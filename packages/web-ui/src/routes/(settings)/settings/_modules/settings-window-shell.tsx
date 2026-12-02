@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link, Outlet } from "@tanstack/react-router";
-import { ArrowLeft, Boxes, Cpu, FolderGit2, Server, UserCog } from "lucide-react";
+import { ArrowLeft, Boxes, Cpu, FolderGit2, Server, UserCog, X } from "lucide-react";
 import type { ComponentType } from "react";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
+import { cn } from "../../../../components/ui/cn";
+import { Separator } from "../../../../components/ui/separator";
 import { WindowHostProvider, useWindowHost } from "../../../../platform/window-host-provider";
 import type { SettingsPath } from "../../../../platform/window-spec";
 
@@ -30,23 +32,35 @@ export function SettingsWindowShell() {
 
   return (
     <WindowHostProvider currentWindow="settings">
-      <div className="flex h-screen min-h-0 flex-col bg-surface-base text-text-primary">
-        {!isEmbedded ? (
-          <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface-raised px-4">
-            <div className="flex items-center gap-2">
-              <span className="inline-block size-3 rounded-sm bg-accent" aria-hidden="true" />
-              <h1 className="text-sm font-semibold tracking-tight">Settings</h1>
-            </div>
-            <Button variant="ghost" size="sm" onClick={closeCurrentWindow}>
-              <ArrowLeft className="size-3.5" />
-              Back to Workspace
+      <div className="flex h-screen min-h-0 flex-col bg-background text-foreground">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 px-4">
+          <div className="flex items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+              S
+            </span>
+            <h1 className="text-sm font-semibold tracking-tight">Settings</h1>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {!isEmbedded ? (
+              <Button variant="ghost" size="sm" onClick={closeCurrentWindow}>
+                <ArrowLeft />
+                Back to workspace
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close settings"
+              onClick={closeCurrentWindow}
+            >
+              <X />
             </Button>
-          </header>
-        ) : null}
+          </div>
+        </header>
 
-        <div className="grid min-h-0 flex-1 grid-cols-[13rem_minmax(0,1fr)] overflow-hidden">
-          <aside className="flex min-h-0 flex-col justify-between border-r border-border bg-surface-raised p-3">
-            <nav aria-label="Settings sections" className="space-y-1">
+        <div className="grid min-h-0 flex-1 grid-cols-[13rem_minmax(0,1fr)] overflow-hidden border-t border-border">
+          <aside className="flex min-h-0 flex-col justify-between bg-sidebar p-3">
+            <nav aria-label="Settings sections" className="flex flex-col gap-0.5">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -54,30 +68,38 @@ export function SettingsWindowShell() {
                     key={item.to}
                     to={item.to}
                     activeOptions={item.exact ? { exact: true } : { exact: false }}
-                    className="flex items-center gap-2 rounded-md border border-transparent px-2.5 py-2 text-xs text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    className={cn(
+                      "flex items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
+                      "focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+                    )}
                     activeProps={{
-                      className: "border-border bg-surface-overlay font-medium text-text-primary",
+                      className: "bg-sidebar-accent font-medium text-foreground",
                     }}
                   >
-                    <Icon className="size-3.5 shrink-0" />
+                    <Icon className="size-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </Link>
                 );
               })}
             </nav>
 
-            <div className="border-t border-border pt-3">
-              <p className="text-[10px] uppercase tracking-wide text-text-muted">Active Cluster</p>
-              <div className="mt-1">
-                <Badge tone={activeClusterId === LOCAL_CLUSTER_ID ? "neutral" : "accent"}>
+            <div className="px-1">
+              <Separator className="mb-3" />
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                Active cluster
+              </p>
+              <div className="mt-1.5">
+                <Badge variant={activeClusterId === LOCAL_CLUSTER_ID ? "muted" : "outline"}>
                   {activeClusterId}
                 </Badge>
               </div>
             </div>
           </aside>
 
-          <main className="min-h-0 min-w-0 overflow-auto p-5">
-            <Outlet />
+          <main className="min-h-0 min-w-0 overflow-auto bg-background px-8 py-6">
+            <div className="mx-auto max-w-3xl">
+              <Outlet />
+            </div>
           </main>
         </div>
       </div>

@@ -6,7 +6,13 @@ import { useAnalyzeWorktrees, useProjects } from "../../api/workspace";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { EmptyState } from "../../components/ui/empty-state";
-import { NativeSelect } from "../../components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/ui/select";
 
 function formatBytes(bytes: bigint): string {
   const numeric = Number(bytes);
@@ -24,22 +30,22 @@ function formatBytes(bytes: bigint): string {
 
 function WorktreeRow({ worktree }: { readonly worktree: WorktreeInfo }) {
   return (
-    <li className="rounded-md border border-border bg-surface-raised px-3 py-2 text-[10px]">
+    <li className="rounded-lg border border-border bg-card px-3.5 py-2.5 text-[10px]">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate font-mono text-xs text-text-primary">
+        <span className="truncate font-mono text-xs text-foreground">
           {worktree.slug || worktree.path}
         </span>
         <div className="flex shrink-0 items-center gap-1">
-          {worktree.locked ? <Badge tone="warning">Locked</Badge> : null}
+          {worktree.locked ? <Badge variant="warning">Locked</Badge> : null}
           {worktree.isDirty ? (
-            <Badge tone="danger">Dirty</Badge>
+            <Badge variant="destructive">Dirty</Badge>
           ) : (
-            <Badge tone="neutral">Clean</Badge>
+            <Badge variant="muted">Clean</Badge>
           )}
-          {worktree.boundSessionId.length === 0 ? <Badge tone="info">Orphan</Badge> : null}
+          {worktree.boundSessionId.length === 0 ? <Badge variant="info">Orphan</Badge> : null}
         </div>
       </div>
-      <p className="mt-1 text-text-muted">
+      <p className="mt-1 text-muted-foreground">
         {worktree.branch || "detached"} · {formatBytes(worktree.diskBytes)} ·{" "}
         {worktree.unmergedCommits} unmerged
       </p>
@@ -73,26 +79,26 @@ export function WorktreesSettingsSection({
 
   return (
     <section className="space-y-4">
-      <header className="border-b border-border pb-3">
-        <h2 className="text-sm font-semibold text-text-primary">Worktree Analysis</h2>
-        <p className="mt-0.5 text-xs text-text-muted">
+      <header className="border-b border-border pb-4">
+        <h2 className="text-base font-semibold text-foreground">Worktree Analysis</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
           Inspect disk footprint, dirty state, and orphaned `.worktree/` directories per project.
         </p>
       </header>
 
       <div className="flex gap-2">
-        <NativeSelect
-          aria-label="Project"
-          value={projectId}
-          onChange={(event) => onProjectChange(event.target.value)}
-        >
-          <option value="">Select a project…</option>
-          {(projects.data?.projects ?? []).map((project) => (
-            <option key={project.projectId} value={project.projectId}>
-              {project.name}
-            </option>
-          ))}
-        </NativeSelect>
+        <Select value={projectId} onValueChange={onProjectChange}>
+          <SelectTrigger aria-label="Project" className="h-8">
+            <SelectValue placeholder="Select a project…" />
+          </SelectTrigger>
+          <SelectContent>
+            {(projects.data?.projects ?? []).map((project) => (
+              <SelectItem key={project.projectId} value={project.projectId}>
+                {project.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button
           variant="secondary"
           size="sm"
@@ -104,15 +110,15 @@ export function WorktreesSettingsSection({
       </div>
 
       {projects.isError ? (
-        <p className="text-xs text-status-failed">{describeConnectError(projects.error)}</p>
+        <p className="text-xs text-destructive">{describeConnectError(projects.error)}</p>
       ) : null}
       {analyze.error ? (
-        <p className="text-xs text-status-failed">{describeConnectError(analyze.error)}</p>
+        <p className="text-xs text-destructive">{describeConnectError(analyze.error)}</p>
       ) : null}
 
       {analysis ? (
         <div className="space-y-3">
-          <div className="flex gap-3 text-xs text-text-muted">
+          <div className="flex gap-3 text-xs text-muted-foreground">
             <span>{formatBytes(analysis.totalDiskBytes)} total</span>
             <span>· {analysis.orphanedCount} orphaned</span>
             <span>· {analysis.worktrees.length} worktree(s)</span>

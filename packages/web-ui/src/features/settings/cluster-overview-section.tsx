@@ -12,52 +12,58 @@ export function ClusterOverviewSection() {
 
   return (
     <section className="space-y-4">
-      <header className="flex items-center justify-between gap-2 border-b border-border pb-3">
+      <header className="flex items-center justify-between gap-2 border-b border-border pb-4">
         <div>
-          <h2 className="text-sm font-semibold text-text-primary">Cluster Overview</h2>
-          <p className="mt-0.5 text-xs text-text-muted">
+          <h2 className="text-base font-semibold text-foreground">Cluster Overview</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
             Daemon status, active cluster identity, and runtime availability.
           </p>
         </div>
-        <Badge tone={activeClusterId === "local" ? "neutral" : "accent"}>{activeClusterId}</Badge>
+        <Badge variant={activeClusterId === "local" ? "muted" : "secondary"}>
+          {activeClusterId}
+        </Badge>
       </header>
 
-      {cluster.isPending ? <p className="text-xs text-text-muted">Loading cluster…</p> : null}
+      {cluster.isPending ? <p className="text-xs text-muted-foreground">Loading cluster…</p> : null}
       {cluster.isError ? (
-        <p className="text-xs text-status-failed">{describeConnectError(cluster.error)}</p>
+        <p className="text-xs text-destructive">{describeConnectError(cluster.error)}</p>
       ) : null}
 
       {info ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-md border border-border bg-surface-raised p-3">
-            <p className="text-[10px] uppercase tracking-wide text-text-muted">Cluster</p>
-            <p className="mt-1 truncate text-xs font-medium text-text-primary">
+          <div className="rounded-lg border border-border bg-card p-3.5">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Cluster</p>
+            <p className="mt-1 truncate text-sm font-medium text-foreground">
               {info.self?.displayName || info.self?.clusterId || "local"}
             </p>
           </div>
-          <div className="rounded-md border border-border bg-surface-raised p-3">
-            <p className="text-[10px] uppercase tracking-wide text-text-muted">Daemon Version</p>
-            <p className="mt-1 truncate font-mono text-xs text-text-primary">
+          <div className="rounded-lg border border-border bg-card p-3.5">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              Daemon Version
+            </p>
+            <p className="mt-1 truncate font-mono text-xs text-foreground">
               {info.daemonVersion || "unknown"}
             </p>
           </div>
-          <div className="rounded-md border border-border bg-surface-raised p-3">
-            <p className="text-[10px] uppercase tracking-wide text-text-muted">Platform</p>
-            <p className="mt-1 font-mono text-xs text-text-primary">
+          <div className="rounded-lg border border-border bg-card p-3.5">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Platform</p>
+            <p className="mt-1 font-mono text-xs text-foreground">
               {info.self?.os || "?"}/{info.self?.arch || "?"}
             </p>
           </div>
-          <div className="rounded-md border border-border bg-surface-raised p-3">
-            <p className="text-[10px] uppercase tracking-wide text-text-muted">Event Cursor</p>
-            <p className="mt-1 font-mono text-xs text-text-primary">
+          <div className="rounded-lg border border-border bg-card p-3.5">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              Event Cursor
+            </p>
+            <p className="mt-1 font-mono text-xs text-foreground">
               {info.latestEventSeq.toString()}
             </p>
           </div>
-          <div className="rounded-md border border-border bg-surface-raised p-3 sm:col-span-2">
-            <p className="text-[10px] uppercase tracking-wide text-text-muted">
+          <div className="rounded-lg border border-border bg-card p-3.5 sm:col-span-2">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
               Active Sessions &amp; Runtimes
             </p>
-            <p className="mt-1 text-xs text-text-primary">
+            <p className="mt-1 text-xs text-foreground">
               {info.activeSessions} active session(s) · {info.availableRuntimes.length} runtime(s)
             </p>
           </div>

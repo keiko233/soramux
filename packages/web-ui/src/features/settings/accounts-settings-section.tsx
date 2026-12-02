@@ -10,6 +10,7 @@ import { useAccounts, useCreateAccountProfile } from "../../api/accounts";
 import { describeConnectError } from "../../api/errors";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Field, NativeSelect, TextArea, TextInput } from "../../components/ui/form";
 import { invalidateAcrossWindows } from "../../platform/use-window-lifecycle";
@@ -53,16 +54,16 @@ export function AccountsListSection() {
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div>
-          <h2 className="text-sm font-semibold text-text-primary">Account Profiles</h2>
-          <p className="mt-0.5 text-xs text-text-muted">
+          <h2 className="text-base font-semibold text-foreground">Account Profiles</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
             Profiles isolate provider config and credentials per account.
           </p>
         </div>
         <Link
           to="/settings/accounts/new"
-          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface-overlay px-2.5 text-xs font-medium text-text-primary transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <Plus className="size-3.5" />
           New Profile
@@ -70,10 +71,10 @@ export function AccountsListSection() {
       </header>
 
       {accountsQuery.isPending ? (
-        <p className="text-xs text-text-muted">Loading profiles…</p>
+        <p className="text-xs text-muted-foreground">Loading profiles…</p>
       ) : null}
       {accountsQuery.isError ? (
-        <p className="text-xs text-status-failed">{describeConnectError(accountsQuery.error)}</p>
+        <p className="text-xs text-destructive">{describeConnectError(accountsQuery.error)}</p>
       ) : null}
 
       {!accountsQuery.isPending && !accountsQuery.isError && accounts.length === 0 ? (
@@ -83,24 +84,24 @@ export function AccountsListSection() {
         />
       ) : null}
 
-      <ul className="space-y-2">
+      <div className="space-y-2">
         {accounts.map((account) => (
-          <li
+          <Card
             key={account.profileId}
-            className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface-raised p-3"
+            className="flex-row items-center justify-between gap-3 rounded-lg p-3 shadow-none"
           >
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-text-primary">{account.name}</p>
-              <p className="mt-0.5 truncate font-mono text-[10px] text-text-muted">
+            <CardHeader className="min-w-0 gap-0.5 p-0">
+              <CardTitle className="truncate text-sm font-medium">{account.name}</CardTitle>
+              <CardDescription className="truncate font-mono text-[10px]">
                 {SETTINGS_PROVIDER_LABEL[account.provider]} · {account.profileId}
-              </p>
-            </div>
-            <Badge tone={account.authReady ? "running" : "warning"}>
+              </CardDescription>
+            </CardHeader>
+            <Badge variant={account.authReady ? "success" : "warning"}>
               {account.authReady ? "Auth ready" : "Login required"}
             </Badge>
-          </li>
+          </Card>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }
@@ -138,9 +139,9 @@ export function CreateAccountProfileSection({
 
   return (
     <section className="space-y-4">
-      <header className="border-b border-border pb-3">
-        <h2 className="text-sm font-semibold text-text-primary">Create Account Profile</h2>
-        <p className="mt-0.5 text-xs text-text-muted">
+      <header className="border-b border-border pb-4">
+        <h2 className="text-base font-semibold text-foreground">Create Account Profile</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
           Dedicated profile route inside Settings (no nested modal dialog).
         </p>
       </header>
@@ -166,13 +167,13 @@ export function CreateAccountProfileSection({
           <TextArea id="profile-env" placeholder="ANTHROPIC_BASE_URL=…" {...register("extraEnv")} />
         </Field>
         {createProfile.error ? (
-          <p className="text-xs text-status-failed">{describeConnectError(createProfile.error)}</p>
+          <p className="text-xs text-destructive">{describeConnectError(createProfile.error)}</p>
         ) : null}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" disabled={isSubmitting}>
+          <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Creating…" : "Create Profile"}
           </Button>
         </div>

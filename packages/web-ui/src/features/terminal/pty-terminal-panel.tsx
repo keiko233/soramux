@@ -47,7 +47,8 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
     const terminal = new Terminal({
       cursorBlink: true,
       fontFamily:
-        styles.getPropertyValue("--font-mono").trim() || "JetBrains Mono, ui-monospace, monospace",
+        styles.getPropertyValue("--font-mono").trim() ||
+        "Geist Mono Variable, ui-monospace, monospace",
       fontSize: Number.isFinite(fontSize) ? fontSize : 12,
       lineHeight: 1.2,
       scrollback: 10_000,
@@ -104,7 +105,7 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div className="flex items-center gap-2 text-xs text-text-secondary">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <StatusDot
             tone={status === "connected" ? "running" : "idle"}
             label={statusLabel(status)}
@@ -112,16 +113,16 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
           <span>{statusLabel(status)}</span>
         </div>
         {exitCode !== undefined ? (
-          <span className="text-[10px] text-text-muted">Exited with code {exitCode}</span>
+          <span className="text-[10px] text-muted-foreground">Exited with code {exitCode}</span>
         ) : null}
       </div>
       {error ? (
-        <p className="border-b border-border bg-status-failed/10 px-3 py-1.5 text-[10px] text-status-failed">
+        <p className="border-b border-border bg-destructive/10 px-3 py-1.5 text-[10px] text-destructive">
           {error}
         </p>
       ) : null}
       {exitCode !== undefined ? (
-        <p className="border-b border-border bg-surface-overlay px-3 py-1.5 text-[10px] text-status-waiting-ask">
+        <p className="border-b border-border bg-muted px-3 py-1.5 text-[10px] text-warning">
           The PTY process exited. Restart the session to reconnect.
         </p>
       ) : null}

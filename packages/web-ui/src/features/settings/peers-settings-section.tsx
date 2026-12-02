@@ -30,15 +30,15 @@ function PeerRow({
 }) {
   const clusterId = normalizeClusterId(peer.ref?.clusterId);
   return (
-    <li className="rounded-md border border-border bg-surface-raised p-3">
+    <li className="rounded-lg border border-border bg-card p-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <StatusDot
             tone={peer.online ? "running" : "failed"}
             label={peer.online ? "Online" : "Offline"}
           />
-          <span className="truncate text-xs font-medium text-text-primary">{peerLabel(peer)}</span>
-          {active ? <Badge tone="accent">Active</Badge> : null}
+          <span className="truncate text-sm font-medium text-foreground">{peerLabel(peer)}</span>
+          {active ? <Badge variant="secondary">Active</Badge> : null}
         </div>
         <Button
           variant={active ? "ghost" : "secondary"}
@@ -49,13 +49,13 @@ function PeerRow({
           {active ? "Selected" : "Switch"}
         </Button>
       </div>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[10px] text-text-muted">
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
         <dt>Cluster</dt>
-        <dd className="truncate font-mono text-text-secondary">{clusterId}</dd>
+        <dd className="truncate font-mono text-foreground/80">{clusterId}</dd>
         <dt>Endpoint</dt>
-        <dd className="truncate font-mono text-text-secondary">{peer.endpointUrl || "—"}</dd>
+        <dd className="truncate font-mono text-foreground/80">{peer.endpointUrl || "—"}</dd>
         <dt>RTT</dt>
-        <dd className="text-text-secondary">{peer.online ? `${peer.rttMs} ms` : "unreachable"}</dd>
+        <dd className="text-foreground/80">{peer.online ? `${peer.rttMs} ms` : "unreachable"}</dd>
       </dl>
     </li>
   );
@@ -76,10 +76,10 @@ export function PeersSettingsSection() {
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
-          <h2 className="text-sm font-semibold text-text-primary">Federated Peers</h2>
-          <p className="mt-0.5 text-xs text-text-muted">
+          <h2 className="text-base font-semibold text-foreground">Federated Peers</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
             Switch the active cluster across all open workspace windows.
           </p>
         </div>
@@ -107,9 +107,9 @@ export function PeersSettingsSection() {
         </NativeSelect>
       </header>
 
-      {peers.isPending ? <p className="text-xs text-text-muted">Loading peers…</p> : null}
+      {peers.isPending ? <p className="text-xs text-muted-foreground">Loading peers…</p> : null}
       {peers.isError ? (
-        <p className="text-xs text-status-failed">{describeConnectError(peers.error)}</p>
+        <p className="text-xs text-destructive">{describeConnectError(peers.error)}</p>
       ) : null}
       {!peers.isPending && !peers.isError && remotePeers.length === 0 ? (
         <EmptyState
