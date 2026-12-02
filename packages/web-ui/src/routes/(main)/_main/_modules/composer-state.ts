@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AgentProvider, RuntimeKind, type AgentCapability, type Project } from "@soramux/proto-ts";
+import {
+  AgentProvider,
+  AgentTransport,
+  RuntimeKind,
+  type AgentCapability,
+  type EffortOption,
+  type Project,
+} from "@soramux/proto-ts";
 import { NO_PROJECT_SENTINEL } from "./project-picker-state";
 
 export const COMPOSER_PREFS_STORAGE_KEY = "soramux:composer-preferences";
@@ -95,6 +102,47 @@ export function resolveSelectedProject(
 
 export function isAgentAvailable(agent: AgentCapability): boolean {
   return agent.acpAvailable || agent.ptyAvailable;
+}
+
+/**
+ * The transport the daemon will use for a new session when the caller leaves
+ * `transport` unspecified: ACP whenever the provider advertises an ACP
+ * entrypoint, otherwise PTY.
+ */
+export function resolvedTransport(agent: AgentCapability | undefined): AgentTransport {
+  if (agent === undefined) {
+    return AgentTransport.ACP;
+  }
+  return agent.acpAvailable ? AgentTransport.ACP : AgentTransport.PTY;
+}
+
+export function supportsCustomModelId(
+  agent: AgentCapability | undefined,
+  transport: AgentTransport = resolvedTransport(agent),
+): boolean {
+  return agent !== undefined && transport === AgentTransport.PTY;
+}
+
+/**
+ * Mirrors `is_valid_option_value` on the daemon: model ids reach provider
+ * argv/config and must not begin with `-`, contain ASCII whitespace, or
+ * contain control characters.
+ */
+export function isValidCustomModelId(value: string): boolean {
+  if (value.length === 0) {
+    return true;
+  }
+  if (value.trim() !== value) {
+    return false;
+  }
+  return (
+    !value.startsWith("-") &&
+    !/\s/u.test(value) &&
+    !Array.from(value).some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
+    })
+  );
 }
 
 export function providerMonogram(provider: AgentProvider): string {
@@ -247,6 +295,88 @@ export function resolveChoiceForAgent(
     reasoningEffort,
     profileId: saved?.profileId ?? "",
   };
+}
+
+/**
+ * Resolves a saved choice against a profile-scoped capability record. The
+ * selected model drives the available effort list (`supportedEfforts`), with
+ * the agent-level `efforts` list used only when no model is selected.
+ */
+export function resolveProfileChoice(
+  agent: AgentCapability | undefined,
+  preferences: ComposerPreferences,
+): ProviderChoice {
+  if (agent === undefined) {
+    return { modelId: "", reasoningEffort: "", profileId: "" };
+  }
+  const saved = preferences.byProvider[String(agent.provider)];
+  const hasSavedModel =
+    saved !== undefined &&
+    (saved.modelId === "" || agent.models.some((model) => model.id === saved.modelId));
+  const modelId = hasSavedModel ? saved.modelId : agent.defaultModelId;
+
+  const selectedModel =
+    modelId.length > 0 ? agent.models.find((model) => model.id === modelId) : undefined;
+  const efforts = resolveEffortsForChoice(agent, modelId);
+  const defaultEffort =
+    selectedModel !== undefined && selectedModel.defaultEffort.length > 0
+      ? selectedModel.defaultEffort
+      : agent.defaultReasoningEffort;
+  const hasSavedEffort =
+    saved !== undefined &&
+    (saved.reasoningEffort === "" || efforts.some((effort) => effort.id === saved.reasoningEffort));
+  const chosenEffort = hasSavedEffort ? saved.reasoningEffort : defaultEffort;
+  const reasoningEffort =
+    chosenEffort.length === 0 || efforts.some((effort) => effort.id === chosenEffort)
+      ? chosenEffort
+      : (efforts[0]?.id ?? "");
+
+  return {
+    modelId,
+    reasoningEffort,
+    profileId: saved?.profileId ?? "",
+  };
+}
+
+/**
+ * Picks the effort to carry over when the model changes: keep the current
+ * effort when the new model supports it, otherwise use the model default (or
+ * its first advertised effort).
+ */
+export function resolveEffortForModelChange(
+  agent: AgentCapability | undefined,
+  modelId: string,
+  currentEffort: string,
+): string {
+  const efforts = resolveEffortsForChoice(agent, modelId);
+  if (efforts.some((effort) => effort.id === currentEffort)) {
+    return currentEffort;
+  }
+  const model = agent?.models.find((option) => option.id === modelId);
+  const defaultEffort =
+    model !== undefined && model.defaultEffort.length > 0
+      ? model.defaultEffort
+      : (agent?.defaultReasoningEffort ?? "");
+  return efforts.some((effort) => effort.id === defaultEffort)
+    ? defaultEffort
+    : (efforts[0]?.id ?? "");
+}
+
+export function resolveEffortsForChoice(
+  agent: AgentCapability | undefined,
+  modelId: string,
+  fallbackEfforts: readonly EffortOption[] = [],
+): readonly EffortOption[] {
+  if (agent === undefined) {
+    return [];
+  }
+  if (modelId.length === 0) {
+    return agent.efforts.length > 0 ? agent.efforts : fallbackEfforts;
+  }
+  const model = agent.models.find((option) => option.id === modelId);
+  return model !== undefined && model.supportedEfforts.length > 0
+    ? model.supportedEfforts
+    : agent.efforts;
 }
 
 export function resolveInitialProvider(

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AgentProvider, type AgentCapability } from "@soramux/proto-ts";
-import { Check, ChevronDown } from "lucide-react";
+import { AgentProvider, type AgentCapability, type EffortOption } from "@soramux/proto-ts";
+import { Check, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAccounts, useQuotaSnapshots } from "../../../../api/accounts";
+import { useRefreshAgentCapabilities } from "../../../../api/cluster";
 import { cn } from "../../../../components/ui/cn";
 import { Input } from "../../../../components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../components/ui/popover";
@@ -15,7 +16,14 @@ import {
   SelectValue,
 } from "../../../../components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
-import { isAgentAvailable, providerMonogram } from "./composer-state";
+import {
+  isValidCustomModelId,
+  isAgentAvailable,
+  providerMonogram,
+  resolveEffortsForChoice,
+  resolvedTransport,
+  supportsCustomModelId,
+} from "./composer-state";
 
 const DEFAULT_ACCOUNT_SENTINEL = "__default__";
 
@@ -34,35 +42,44 @@ function findFiveHourQuota(
 export interface AgentModelPickerProps {
   readonly agents: readonly AgentCapability[];
   readonly loading: boolean;
+  readonly capability: AgentCapability | undefined;
+  readonly capabilityLoading: boolean;
   readonly selectedProvider: AgentProvider;
   readonly selectedModelId: string;
   readonly selectedEffort: string;
   readonly selectedProfileId: string;
+  readonly customModelId: string;
   readonly customCommand: string;
   readonly onSelectProvider: (provider: AgentProvider) => void;
   readonly onSelectModel: (modelId: string) => void;
   readonly onSelectEffort: (effort: string) => void;
   readonly onSelectProfile: (profileId: string) => void;
+  readonly onCustomModelIdChange: (value: string) => void;
   readonly onCustomCommandChange: (command: string) => void;
 }
 
 export function AgentModelPicker({
   agents,
   loading,
+  capability,
+  capabilityLoading,
   selectedProvider,
   selectedModelId,
   selectedEffort,
   selectedProfileId,
+  customModelId,
   customCommand,
   onSelectProvider,
   onSelectModel,
   onSelectEffort,
   onSelectProfile,
+  onCustomModelIdChange,
   onCustomCommandChange,
 }: AgentModelPickerProps) {
   const [open, setOpen] = useState(false);
   const accountsQuery = useAccounts(selectedProvider);
   const snapshotsQuery = useQuotaSnapshots([]);
+  const refreshCapabilities = useRefreshAgentCapabilities();
 
   const activeAgent = useMemo(
     () => agents.find((agent) => agent.provider === selectedProvider),
@@ -87,7 +104,8 @@ export function AgentModelPicker({
     const targetAccountId =
       effectiveProfileId.length > 0
         ? effectiveProfileId
-        : (providerAccounts.find((account) => account.authReady) ?? providerAccounts[0])?.profileId;
+        : ((providerAccounts.find((account) => account.authReady) ?? providerAccounts[0])
+            ?.profileId ?? (capability?.profileId.length ? capability.profileId : undefined));
     if (targetAccountId === undefined) {
       return undefined;
     }
@@ -95,7 +113,9 @@ export function AgentModelPicker({
       (entry) => entry.profileId === targetAccountId,
     );
     return snapshot === undefined ? undefined : findFiveHourQuota(snapshot.windows);
-  }, [effectiveProfileId, providerAccounts, snapshotsQuery.data?.snapshots]);
+  }, [capability, effectiveProfileId, providerAccounts, snapshotsQuery.data?.snapshots]);
+
+  const resolvedCapability = capability ?? activeAgent;
 
   const activeModelName = useMemo(() => {
     if (selectedProvider === AgentProvider.CUSTOM) {
@@ -105,27 +125,40 @@ export function AgentModelPicker({
       return "Agent default";
     }
     return (
-      activeAgent?.models.find((model) => model.id === selectedModelId)?.name ?? selectedModelId
+      resolvedCapability?.models.find((model) => model.id === selectedModelId)?.name ??
+      selectedModelId
     );
-  }, [activeAgent, customCommand, selectedModelId, selectedProvider]);
+  }, [customCommand, resolvedCapability, selectedModelId, selectedProvider]);
 
   const activeEffortName = useMemo(() => {
     if (selectedProvider === AgentProvider.CUSTOM || selectedEffort.length === 0) {
       return undefined;
     }
+    const efforts = resolveEffortsForChoice(resolvedCapability, selectedModelId);
     return (
-      activeAgent?.efforts.find((effort) => effort.id === selectedEffort)?.name ?? selectedEffort
+      efforts.find((effort: EffortOption) => effort.id === selectedEffort)?.name ?? selectedEffort
     );
-  }, [activeAgent, selectedEffort, selectedProvider]);
+  }, [resolvedCapability, selectedEffort, selectedModelId, selectedProvider]);
 
   const providerDisplayName =
     activeAgent?.displayName || (loading ? "Loading agents…" : "Select agent");
 
+  const transport = resolvedTransport(activeAgent);
+  const showCustomModelInput =
+    selectedProvider !== AgentProvider.CUSTOM && supportsCustomModelId(activeAgent, transport);
+  const customModelInvalid = customModelId.length > 0 && !isValidCustomModelId(customModelId);
+  const efforts = resolveEffortsForChoice(resolvedCapability, selectedModelId);
+  const models = resolvedCapability?.models ?? [];
+  const authRequired = capability?.authRequired ?? false;
+  const inFlight = capability?.inFlight ?? false;
+  const refreshFailed = refreshCapabilities.isError;
+  const refreshError = refreshCapabilities.error;
+
   const showDefaultModelRow =
     selectedProvider !== AgentProvider.CUSTOM &&
-    (activeAgent === undefined ||
-      activeAgent.models.length === 0 ||
-      activeAgent.defaultModelId.length === 0 ||
+    (resolvedCapability === undefined ||
+      models.length === 0 ||
+      resolvedCapability.defaultModelId.length === 0 ||
       selectedModelId.length === 0);
 
   return (
@@ -210,6 +243,50 @@ export function AgentModelPicker({
             <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">
               {selectedProvider === AgentProvider.CUSTOM ? "Command" : "Model"}
             </div>
+            {selectedProvider !== AgentProvider.CUSTOM ? (
+              <div className="flex items-center gap-2 px-2 pb-1.5">
+                <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                  {capabilityLoading
+                    ? "Loading profile capabilities…"
+                    : authRequired
+                      ? "Sign in with the provider CLI, then refresh."
+                      : refreshFailed
+                        ? "Could not refresh capabilities."
+                        : capability?.errorMessage.length
+                          ? capability.errorMessage
+                          : capability?.profileId.length
+                            ? `Profile ${capability.profileId.slice(0, 8)}`
+                            : "Default profile"}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Refresh agent capabilities"
+                  title="Refresh agent capabilities"
+                  disabled={refreshCapabilities.isPending || inFlight}
+                  onClick={() => {
+                    refreshCapabilities.mutate({
+                      provider: selectedProvider,
+                      profileId: selectedProfileId,
+                      force: true,
+                    });
+                  }}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                >
+                  {refreshCapabilities.isPending || inFlight ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="size-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            ) : null}
+            {refreshFailed && !authRequired ? (
+              <p role="alert" className="px-2 pb-1.5 text-xs text-destructive">
+                {refreshError instanceof Error
+                  ? refreshError.message
+                  : "Could not refresh capabilities."}
+              </p>
+            ) : null}
             {selectedProvider === AgentProvider.CUSTOM ? (
               <div className="flex flex-col gap-2 p-2">
                 <label htmlFor="composer-custom-command" className="sr-only">
@@ -240,7 +317,7 @@ export function AgentModelPicker({
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="text-[13px] text-foreground">Agent default</span>
                       <span className="text-xs text-muted-foreground">
-                        {activeAgent && activeAgent.models.length > 0
+                        {models.length > 0
                           ? "Let the agent choose its configured default model"
                           : "Model list is reported by the agent over ACP"}
                       </span>
@@ -250,7 +327,7 @@ export function AgentModelPicker({
                     ) : null}
                   </button>
                 ) : null}
-                {(activeAgent?.models ?? []).map((model) => {
+                {models.map((model) => {
                   const selected = model.id === selectedModelId;
                   return (
                     <button
@@ -274,12 +351,39 @@ export function AgentModelPicker({
                     </button>
                   );
                 })}
+                {showCustomModelInput ? (
+                  <div className="mt-1 border-t border-border px-2 pt-2 pb-1">
+                    <label
+                      htmlFor="composer-custom-model"
+                      className="text-[11px] font-medium text-muted-foreground"
+                    >
+                      Custom model ID…
+                    </label>
+                    <Input
+                      id="composer-custom-model"
+                      value={customModelId}
+                      onChange={(event) => onCustomModelIdChange(event.target.value)}
+                      placeholder="e.g. gpt-5.1-codex"
+                      aria-invalid={customModelInvalid}
+                      className="mt-1 h-8 font-mono text-xs"
+                    />
+                    {customModelInvalid ? (
+                      <p role="alert" className="mt-1 text-xs text-destructive">
+                        Must not start with “-”, contain whitespace or control characters.
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Used only when the selected provider runs over PTY.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
               </div>
             )}
           </div>
         </div>
 
-        {selectedProvider !== AgentProvider.CUSTOM && (activeAgent?.efforts.length ?? 0) > 0 ? (
+        {selectedProvider !== AgentProvider.CUSTOM && efforts.length > 0 ? (
           <div className="flex items-center gap-3 border-t border-border px-3.5 py-3">
             <span className="w-12 shrink-0 text-xs text-muted-foreground">Effort</span>
             <ToggleGroup
@@ -293,7 +397,7 @@ export function AgentModelPicker({
               }}
               className="flex-1"
             >
-              {(activeAgent?.efforts ?? []).map((effort) => (
+              {efforts.map((effort) => (
                 <ToggleGroupItem key={effort.id} value={effort.id} title={effort.description}>
                   {effort.name}
                 </ToggleGroupItem>

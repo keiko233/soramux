@@ -6,6 +6,7 @@ import {
   SessionService,
   SessionStatus,
   type AcpUpdate,
+  type AgentCapability,
   type AskRequest,
   type DaemonEvent,
   type GetTranscriptResponse,
@@ -28,6 +29,7 @@ export type ResyncListener = () => void;
 const SESSION_SERVICE = "soramux.v1.SessionService";
 const COORDINATION_SERVICE = "soramux.v1.CoordinationService";
 const ACCOUNT_SERVICE = "soramux.v1.AccountService";
+const CLUSTER_SERVICE = "soramux.v1.ClusterService";
 
 interface ConnectQueryMeta {
   readonly serviceName?: string;
@@ -187,6 +189,95 @@ function patchQuotaUpdated(
   }
 }
 
+function capabilityMatchesProvider(
+  input: Record<string, unknown>,
+  capability: AgentCapability,
+): boolean {
+  return input.provider === undefined || input.provider === capability.provider;
+}
+
+function cachedCapabilityForProvider(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+  provider: AgentCapability["provider"],
+): AgentCapability | undefined {
+  const previous = queryClient.getQueryData<{ agents: AgentCapability[] }>(queryKey);
+  return previous?.agents.find((agent) => agent.provider === provider);
+}
+
+function upsertCapability(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+  capability: AgentCapability,
+  identity: (item: AgentCapability) => string,
+): void {
+  queryClient.setQueryData(queryKey, (previous: unknown) => {
+    if (!isRecord(previous) || !Array.isArray(previous.agents)) {
+      return previous;
+    }
+    const response = previous as unknown as { agents: AgentCapability[] };
+    return {
+      ...response,
+      agents: upsertById(response.agents, capability, identity),
+    };
+  });
+}
+
+function patchCapabilityUpdated(
+  queryClient: QueryClient,
+  capability: AgentCapability,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(
+    queryClient,
+    CLUSTER_SERVICE,
+    "GetProfileCapabilities",
+    clusterId,
+  )) {
+    const input = queryInput(query.queryKey);
+    if (!capabilityMatchesProvider(input, capability)) {
+      continue;
+    }
+    const requestProfile = typeof input.profileId === "string" ? input.profileId : "";
+    if (requestProfile.length > 0) {
+      if (requestProfile !== capability.profileId) {
+        continue;
+      }
+    } else {
+      // An empty profile id resolves to the provider's default profile. The
+      // event does not say which profile is the default, so only patch once the
+      // cache has resolved it; otherwise refetch to learn the mapping.
+      const cached = cachedCapabilityForProvider(queryClient, query.queryKey, capability.provider);
+      if (cached === undefined) {
+        void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+        continue;
+      }
+      if (cached.profileId !== capability.profileId) {
+        continue;
+      }
+    }
+    upsertCapability(queryClient, query.queryKey, capability, (item) => item.provider.toString());
+  }
+  for (const query of findQueries(
+    queryClient,
+    CLUSTER_SERVICE,
+    "ListAgentCapabilities",
+    clusterId,
+  )) {
+    // The legacy list has one entry per provider; only replace it when the
+    // event describes the same profile that entry already represents.
+    const cached = cachedCapabilityForProvider(queryClient, query.queryKey, capability.provider);
+    if (
+      cached !== undefined &&
+      cached.profileId.length > 0 &&
+      cached.profileId !== capability.profileId
+    ) {
+      continue;
+    }
+    upsertCapability(queryClient, query.queryKey, capability, (item) => item.provider.toString());
+  }
+}
+
 function patchTranscriptUpdate(
   queryClient: QueryClient,
   update: AcpUpdate,
@@ -265,6 +356,9 @@ export function patchQueryCache(
       break;
     case "acpUpdate":
       patchTranscriptUpdate(queryClient, event.payload.value, clusterId);
+      break;
+    case "capabilityUpdated":
+      patchCapabilityUpdated(queryClient, event.payload.value, clusterId);
       break;
     case "turnEnded": {
       const status =

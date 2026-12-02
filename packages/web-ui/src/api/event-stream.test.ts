@@ -5,6 +5,8 @@ import type { Transport } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
 import {
   AcpUpdateSchema,
+  AgentCapabilitySchema,
+  AgentProvider,
   AskRequestSchema,
   DaemonEventSchema,
   GetTranscriptResponseSchema,
@@ -20,12 +22,15 @@ import { LOCAL_CLUSTER_ID, clusterTransportKey, setActiveClusterId } from "./clu
 import { EventStreamManager, patchQueryCache, shouldApplyEvent } from "./event-stream";
 
 function queryKey(serviceName: string, methodName: string, input: Record<string, unknown> = {}) {
+  const serializedInput = Object.fromEntries(
+    Object.entries(input).filter(([, value]) => value !== ""),
+  );
   return [
     "connect-query",
     {
       serviceName,
       methodName,
-      input,
+      input: serializedInput,
       cardinality: "finite",
       transport: clusterTransportKey("local"),
     },
@@ -218,6 +223,179 @@ describe("patchQueryCache", () => {
     );
     expect(
       client.getQueryData<{ snapshots: { profileId: string }[] }>(key)?.snapshots[0]?.profileId,
+    ).toBe("p1");
+  });
+
+  it("patches profile-scoped capabilities by provider and profile", () => {
+    const client = queryClient();
+    const matchingKey = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CODEX,
+      profileId: "p1",
+    });
+    const otherProfileKey = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CODEX,
+      profileId: "p2",
+    });
+    const otherProviderKey = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CLAUDE_CODE,
+      profileId: "p1",
+    });
+    for (const key of [matchingKey, otherProfileKey, otherProviderKey]) {
+      client.setQueryData(key, { agents: [] });
+    }
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 3n,
+        payload: {
+          case: "capabilityUpdated",
+          value: create(AgentCapabilitySchema, {
+            provider: AgentProvider.CODEX,
+            profileId: "p1",
+            displayName: "Codex",
+            inFlight: true,
+          }),
+        },
+      }),
+    );
+
+    expect(
+      client.getQueryData<{ agents: { profileId: string }[] }>(matchingKey)?.agents[0]?.profileId,
+    ).toBe("p1");
+    expect(client.getQueryData<{ agents: unknown[] }>(otherProfileKey)?.agents).toHaveLength(0);
+    expect(client.getQueryData<{ agents: unknown[] }>(otherProviderKey)?.agents).toHaveLength(0);
+  });
+
+  it("patches an empty-profile query once its default profile is resolved", () => {
+    const client = queryClient();
+    const key = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CODEX,
+      profileId: "",
+    });
+    client.setQueryData(key, {
+      agents: [create(AgentCapabilitySchema, { provider: AgentProvider.CODEX, profileId: "p1" })],
+    });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 4n,
+        payload: {
+          case: "capabilityUpdated",
+          value: create(AgentCapabilitySchema, {
+            provider: AgentProvider.CODEX,
+            profileId: "p1",
+            displayName: "Codex",
+          }),
+        },
+      }),
+    );
+
+    expect(
+      client.getQueryData<{ agents: { displayName: string }[] }>(key)?.agents[0]?.displayName,
+    ).toBe("Codex");
+  });
+
+  it("leaves an empty-profile query for another profile untouched", () => {
+    const client = queryClient();
+    const key = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CODEX,
+      profileId: "",
+    });
+    client.setQueryData(key, {
+      agents: [create(AgentCapabilitySchema, { provider: AgentProvider.CODEX, profileId: "p2" })],
+    });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 4n,
+        payload: {
+          case: "capabilityUpdated",
+          value: create(AgentCapabilitySchema, {
+            provider: AgentProvider.CODEX,
+            profileId: "p1",
+            displayName: "Other profile",
+          }),
+        },
+      }),
+    );
+
+    expect(
+      client.getQueryData<{ agents: { profileId: string }[] }>(key)?.agents[0]?.profileId,
+    ).toBe("p2");
+  });
+
+  it("invalidates an unresolved empty-profile capability query", () => {
+    const client = queryClient();
+    const key = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CODEX,
+      profileId: "",
+    });
+    client.setQueryData(key, { agents: [] });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 4n,
+        payload: {
+          case: "capabilityUpdated",
+          value: create(AgentCapabilitySchema, {
+            provider: AgentProvider.CODEX,
+            profileId: "p1",
+          }),
+        },
+      }),
+    );
+
+    expect(client.getQueryData<{ agents: unknown[] }>(key)?.agents).toHaveLength(0);
+    expect(client.getQueryCache().find({ queryKey: key, exact: true })?.state.isInvalidated).toBe(
+      true,
+    );
+  });
+
+  it("patches the legacy provider list only for its resolved profile", () => {
+    const client = queryClient();
+    const key = queryKey("soramux.v1.ClusterService", "ListAgentCapabilities");
+    client.setQueryData(key, {
+      agents: [create(AgentCapabilitySchema, { provider: AgentProvider.CODEX, profileId: "p1" })],
+    });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 5n,
+        payload: {
+          case: "capabilityUpdated",
+          value: create(AgentCapabilitySchema, {
+            provider: AgentProvider.CODEX,
+            profileId: "p1",
+            displayName: "Codex",
+          }),
+        },
+      }),
+    );
+    expect(
+      client.getQueryData<{ agents: { displayName: string }[] }>(key)?.agents[0]?.displayName,
+    ).toBe("Codex");
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 6n,
+        payload: {
+          case: "capabilityUpdated",
+          value: create(AgentCapabilitySchema, {
+            provider: AgentProvider.CODEX,
+            profileId: "p2",
+            displayName: "Other profile",
+          }),
+        },
+      }),
+    );
+    expect(
+      client.getQueryData<{ agents: { profileId: string }[] }>(key)?.agents[0]?.profileId,
     ).toBe("p1");
   });
 

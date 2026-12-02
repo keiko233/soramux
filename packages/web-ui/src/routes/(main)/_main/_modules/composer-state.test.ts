@@ -4,6 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   AgentCapabilitySchema,
   AgentProvider,
+  AgentTransport,
   EffortOptionSchema,
   ModelOptionSchema,
   ProjectSchema,
@@ -17,9 +18,14 @@ import {
   loadComposerPreferences,
   parseMainSearch,
   resolveChoiceForAgent,
+  resolveEffortForModelChange,
+  resolveEffortsForChoice,
   resolveInitialProvider,
+  resolveProfileChoice,
   resolveSelectedProject,
   saveComposerPreferences,
+  isValidCustomModelId,
+  supportsCustomModelId,
   updateComposerPreferences,
   type StorageLike,
 } from "./composer-state";
@@ -159,6 +165,85 @@ describe("composer last-choice persistence", () => {
       reasoningEffort: "medium",
       profileId: "prof-codex",
     });
+  });
+});
+
+describe("profile-scoped model/effort selection", () => {
+  it("prefers per-model supported efforts and default effort", () => {
+    const agent = create(AgentCapabilitySchema, {
+      provider: AgentProvider.CODEX,
+      displayName: "Codex",
+      acpAvailable: true,
+      ptyAvailable: true,
+      defaultModelId: "gpt-5-codex",
+      defaultReasoningEffort: "medium",
+      models: [
+        create(ModelOptionSchema, {
+          id: "gpt-5-codex",
+          name: "GPT-5 Codex",
+          defaultEffort: "high",
+          supportedEfforts: [
+            create(EffortOptionSchema, { id: "medium", name: "Medium" }),
+            create(EffortOptionSchema, { id: "high", name: "High" }),
+          ],
+        }),
+      ],
+      efforts: [create(EffortOptionSchema, { id: "medium", name: "Medium" })],
+    });
+
+    expect(resolveProfileChoice(agent, { byProvider: {} })).toEqual({
+      modelId: "gpt-5-codex",
+      reasoningEffort: "high",
+      profileId: "",
+    });
+    expect(resolveEffortsForChoice(agent, "gpt-5-codex").map((effort) => effort.id)).toEqual([
+      "medium",
+      "high",
+    ]);
+    expect(resolveEffortsForChoice(agent, "").map((effort) => effort.id)).toEqual(["medium"]);
+    expect(resolveEffortForModelChange(agent, "gpt-5-codex", "low")).toBe("high");
+    expect(resolveEffortForModelChange(agent, "gpt-5-codex", "medium")).toBe("medium");
+  });
+
+  it("falls back to the agent-level effort catalog for a model without one", () => {
+    const agent = create(AgentCapabilitySchema, {
+      provider: AgentProvider.CLAUDE_CODE,
+      models: [create(ModelOptionSchema, { id: "sonnet", name: "Sonnet" })],
+      efforts: [create(EffortOptionSchema, { id: "low", name: "Low" })],
+    });
+    expect(resolveEffortsForChoice(agent, "sonnet").map((effort) => effort.id)).toEqual(["low"]);
+  });
+});
+
+describe("PTY custom model id validation", () => {
+  it("allows custom ids only for providers that resolve to PTY", () => {
+    const acpAgent = create(AgentCapabilitySchema, {
+      provider: AgentProvider.CLAUDE_CODE,
+      acpAvailable: true,
+      ptyAvailable: true,
+    });
+    const ptyAgent = create(AgentCapabilitySchema, {
+      provider: AgentProvider.CLAUDE_CODE,
+      acpAvailable: false,
+      ptyAvailable: true,
+    });
+    expect(supportsCustomModelId(acpAgent)).toBe(false);
+    expect(supportsCustomModelId(ptyAgent)).toBe(true);
+    expect(supportsCustomModelId(ptyAgent, AgentTransport.ACP)).toBe(false);
+    expect(supportsCustomModelId(undefined)).toBe(false);
+  });
+
+  it("rejects leading dashes, ASCII whitespace, and control characters", () => {
+    expect(isValidCustomModelId("")).toBe(true);
+    expect(isValidCustomModelId("gpt-5.1-codex")).toBe(true);
+    expect(isValidCustomModelId("openrouter/anthropic/claude-sonnet")).toBe(true);
+    expect(isValidCustomModelId("--dangerously-skip-permissions")).toBe(false);
+    expect(isValidCustomModelId("-m")).toBe(false);
+    expect(isValidCustomModelId("gpt 5")).toBe(false);
+    expect(isValidCustomModelId(" gpt-5 ")).toBe(false);
+    expect(isValidCustomModelId("gpt\t5")).toBe(false);
+    expect(isValidCustomModelId("gpt\n5")).toBe(false);
+    expect(isValidCustomModelId("gpt\u00005")).toBe(false);
   });
 });
 

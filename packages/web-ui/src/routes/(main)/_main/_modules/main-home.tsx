@@ -14,7 +14,11 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useAgentCapabilities, useClusterInfo } from "../../../../api/cluster";
+import {
+  useAgentCapabilities,
+  useClusterInfo,
+  useProfileCapabilities,
+} from "../../../../api/cluster";
 import { describeConnectError } from "../../../../api/errors";
 import { useCreateSession } from "../../../../api/sessions";
 import { useProjects } from "../../../../api/workspace";
@@ -42,12 +46,16 @@ import { AgentModelPicker } from "./agent-model-picker";
 import {
   buildCreateSessionInput,
   isAgentAvailable,
+  isValidCustomModelId,
   loadComposerPreferences,
   resolveChoiceForAgent,
+  resolveEffortForModelChange,
+  resolveProfileChoice,
   resolveInitialProvider,
   resolveSelectedProject,
   runtimeLabel,
   saveComposerPreferences,
+  supportsCustomModelId,
   updateComposerPreferences,
   type ComposerPreferences,
   type ProviderChoice,
@@ -112,6 +120,7 @@ export function MainHome({
   );
   const [explicitProvider, setExplicitProvider] = useState<AgentProvider | undefined>(undefined);
   const [customCommand, setCustomCommand] = useState("");
+  const [customModelId, setCustomModelId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [createWorktree, setCreateWorktree] = useState(true);
   const [explicitRuntime, setExplicitRuntime] = useState<RuntimeKind | undefined>(undefined);
@@ -143,10 +152,23 @@ export function MainHome({
     [agents, selectedProvider],
   );
 
-  const activeChoice = useMemo(
-    () => resolveChoiceForAgent(activeAgent, preferences),
-    [activeAgent, preferences],
+  const selectedProfileId = preferences.byProvider[String(selectedProvider)]?.profileId ?? "";
+  const profileCapabilities = useProfileCapabilities(selectedProvider, selectedProfileId);
+  const profileCapability = useMemo(
+    () => profileCapabilities.data?.agents.find((agent) => agent.provider === selectedProvider),
+    [profileCapabilities.data?.agents, selectedProvider],
   );
+
+  const activeChoice = useMemo(
+    () => resolveProfileChoice(profileCapability ?? activeAgent, preferences),
+    [activeAgent, preferences, profileCapability],
+  );
+
+  const customModelActive =
+    customModelId.length > 0 &&
+    isValidCustomModelId(customModelId) &&
+    supportsCustomModelId(activeAgent);
+  const effectiveModelId = customModelActive ? customModelId : activeChoice.modelId;
 
   const selectedRuntime = useMemo(() => {
     if (explicitRuntime !== undefined && availableRuntimes.includes(explicitRuntime)) {
@@ -172,13 +194,23 @@ export function MainHome({
 
   const handleSelectProvider = (provider: AgentProvider) => {
     setExplicitProvider(provider);
+    setCustomModelId("");
     const nextAgent = agents.find((agent) => agent.provider === provider);
     const nextChoice = resolveChoiceForAgent(nextAgent, preferences);
     persistChoice(provider, nextChoice);
   };
 
   const handleSelectModel = (modelId: string) => {
-    persistChoice(selectedProvider, { ...activeChoice, modelId });
+    setCustomModelId("");
+    persistChoice(selectedProvider, {
+      ...activeChoice,
+      modelId,
+      reasoningEffort: resolveEffortForModelChange(
+        profileCapability ?? activeAgent,
+        modelId,
+        activeChoice.reasoningEffort,
+      ),
+    });
   };
 
   const handleSelectEffort = (reasoningEffort: string) => {
@@ -186,6 +218,7 @@ export function MainHome({
   };
 
   const handleSelectProfile = (profileId: string) => {
+    setCustomModelId("");
     persistChoice(selectedProvider, { ...activeChoice, profileId });
   };
 
@@ -193,6 +226,8 @@ export function MainHome({
     prompt.trim().length > 0 &&
     !createSession.isPending &&
     (activeAgent === undefined || isAgentAvailable(activeAgent)) &&
+    (customModelId.length === 0 ||
+      (isValidCustomModelId(customModelId) && supportsCustomModelId(activeAgent))) &&
     (selectedProvider !== AgentProvider.CUSTOM || customCommand.trim().length > 0);
 
   const handleSubmit = async () => {
@@ -205,7 +240,7 @@ export function MainHome({
       project: selectedProject,
       provider: selectedProvider,
       profileId: activeChoice.profileId,
-      modelId: activeChoice.modelId,
+      modelId: effectiveModelId,
       reasoningEffort: activeChoice.reasoningEffort,
       createWorktree,
       runtimeKind: selectedRuntime,
@@ -364,15 +399,19 @@ export function MainHome({
             <AgentModelPicker
               agents={agents}
               loading={capabilities.isPending}
+              capability={profileCapability}
+              capabilityLoading={profileCapabilities.isPending}
               selectedProvider={selectedProvider}
-              selectedModelId={activeChoice.modelId}
+              selectedModelId={effectiveModelId}
               selectedEffort={activeChoice.reasoningEffort}
               selectedProfileId={activeChoice.profileId}
+              customModelId={customModelId}
               customCommand={customCommand}
               onSelectProvider={handleSelectProvider}
               onSelectModel={handleSelectModel}
               onSelectEffort={handleSelectEffort}
               onSelectProfile={handleSelectProfile}
+              onCustomModelIdChange={setCustomModelId}
               onCustomCommandChange={setCustomCommand}
             />
 
