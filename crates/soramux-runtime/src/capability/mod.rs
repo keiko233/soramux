@@ -6,6 +6,8 @@
 //! Concrete probe implementations (such as `HostCapabilityProbe`) and per-provider
 //! output parsers live alongside this module.
 
+pub mod parsers;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
@@ -16,6 +18,8 @@ use std::time::Duration;
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::proto::{AgentProvider, RuntimeKind};
 use soramux_core::runtime::AccountEnvSpec;
+
+pub use parsers::{ParseError, ParsedCatalog, ParsedEffort, ParsedModel, codex, opencode, redact};
 
 use crate::RuntimeError;
 

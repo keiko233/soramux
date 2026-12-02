@@ -1,7 +1,8 @@
-//! Fixture tests for pure provider capability parsers.
+//! Fixture tests for pure provider capability parsers and outcome conversion.
 
-use soramux_runtime::capability_parsers::{
-    ParseError,
+use soramux_core::proto::CapabilitySource;
+use soramux_runtime::capability::parsers::{
+    ParseError, ParsedCatalog, ParsedEffort, ParsedModel,
     codex::{parse_debug_models, parse_models_cache},
     opencode::parse_models,
 };
@@ -100,4 +101,95 @@ fn opencode_models_requires_at_least_one_model() {
         parse_models("\n  \nFetching models...\n# none\ninvalid\n"),
         Err(ParseError::NoModels)
     ));
+}
+
+#[test]
+fn parsed_catalog_converts_models_efforts_and_default_into_probe_outcome() {
+    let cache = parse_models_cache(CACHE).expect("fixture should parse");
+    let outcome = cache
+        .catalog
+        .into_probe_outcome(CapabilitySource::CAPABILITY_SOURCE_LOCAL_CACHE);
+
+    assert_eq!(
+        outcome.source,
+        CapabilitySource::CAPABILITY_SOURCE_LOCAL_CACHE
+    );
+    assert_eq!(outcome.default_model_id, "");
+    assert_eq!(outcome.efforts, Vec::new());
+    assert_eq!(outcome.default_reasoning_effort, "");
+    assert!(!outcome.supports_live_model_switch);
+    assert!(!outcome.auth_required);
+    assert_eq!(outcome.error_message, "");
+    assert_eq!(outcome.models.len(), 2);
+
+    let luna = &outcome.models[0];
+    assert_eq!(luna.id, "gpt-6-luna");
+    assert_eq!(luna.name, "GPT-6-Luna");
+    assert_eq!(luna.default_effort, "medium");
+    assert_eq!(luna.supported_efforts.len(), 3);
+    assert_eq!(luna.supported_efforts[0].id, "low");
+    assert_eq!(
+        luna.supported_efforts[1].description,
+        "Balances speed and reasoning depth for everyday tasks"
+    );
+
+    let routing = &outcome.models[1];
+    assert_eq!(routing.id, "anonymized/routing/model");
+    assert_eq!(routing.default_effort, "");
+    assert_eq!(routing.supported_efforts, Vec::new());
+}
+
+#[test]
+fn parsed_catalog_default_model_mirrors_efforts_from_explicit_or_flag_default() {
+    let flagged_catalog = ParsedCatalog {
+        models: vec![
+            ParsedModel {
+                id: "m-1".to_owned(),
+                name: "Model 1".to_owned(),
+                description: "First".to_owned(),
+                supported_efforts: vec![ParsedEffort {
+                    id: "low".to_owned(),
+                    name: "Low".to_owned(),
+                    description: "Light".to_owned(),
+                }],
+                default_effort: Some("low".to_owned()),
+                is_default: false,
+            },
+            ParsedModel {
+                id: "m-2".to_owned(),
+                name: "Model 2".to_owned(),
+                description: "Second".to_owned(),
+                supported_efforts: vec![
+                    ParsedEffort {
+                        id: "medium".to_owned(),
+                        name: "Medium".to_owned(),
+                        description: "Balanced".to_owned(),
+                    },
+                    ParsedEffort {
+                        id: "high".to_owned(),
+                        name: "High".to_owned(),
+                        description: "Deep".to_owned(),
+                    },
+                ],
+                default_effort: Some("high".to_owned()),
+                is_default: true,
+            },
+        ],
+        default_model_id: None,
+    };
+
+    let from_flag = flagged_catalog.to_probe_outcome(CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE);
+    assert_eq!(from_flag.default_model_id, "m-2");
+    assert_eq!(from_flag.default_reasoning_effort, "high");
+    assert_eq!(from_flag.efforts.len(), 2);
+    assert_eq!(from_flag.efforts[1].id, "high");
+
+    let mut explicit_catalog = flagged_catalog;
+    explicit_catalog.default_model_id = Some("m-1".to_owned());
+    let from_explicit =
+        explicit_catalog.into_probe_outcome(CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE);
+    assert_eq!(from_explicit.default_model_id, "m-1");
+    assert_eq!(from_explicit.default_reasoning_effort, "low");
+    assert_eq!(from_explicit.efforts.len(), 1);
+    assert_eq!(from_explicit.efforts[0].id, "low");
 }
