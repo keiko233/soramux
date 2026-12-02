@@ -49,11 +49,11 @@ export function WindowDialog({ target, onClose }: WindowDialogProps) {
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/70" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 flex h-[min(86vh,46rem)] w-[min(94vw,62rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl focus-visible:outline-none">
-          <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4">
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px]" />
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 flex h-[min(92vh,40rem)] w-[min(96vw,60rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl focus-visible:outline-none">
+          <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/60 px-4">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="truncate text-sm font-semibold text-foreground">
+              <DialogPrimitive.Title className="truncate text-[13px] font-semibold text-foreground">
                 {target?.title ?? "Window"}
               </DialogPrimitive.Title>
               <DialogPrimitive.Description className="sr-only">

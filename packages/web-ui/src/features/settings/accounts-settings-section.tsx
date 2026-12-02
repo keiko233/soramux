@@ -10,7 +10,13 @@ import { useAccounts, useCreateAccountProfile } from "../../api/accounts";
 import { describeConnectError } from "../../api/errors";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Field, NativeSelect, TextArea, TextInput } from "../../components/ui/form";
 import { invalidateAcrossWindows } from "../../platform/use-window-lifecycle";
@@ -54,13 +60,7 @@ export function AccountsListSection() {
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Account Profiles</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Profiles isolate provider config and credentials per account.
-          </p>
-        </div>
+      <div className="flex justify-end">
         <Link
           to="/settings/accounts/new"
           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
@@ -68,7 +68,7 @@ export function AccountsListSection() {
           <Plus className="size-3.5" />
           New Profile
         </Link>
-      </header>
+      </div>
 
       {accountsQuery.isPending ? (
         <p className="text-xs text-muted-foreground">Loading profiles…</p>
@@ -77,31 +77,39 @@ export function AccountsListSection() {
         <p className="text-xs text-destructive">{describeConnectError(accountsQuery.error)}</p>
       ) : null}
 
-      {!accountsQuery.isPending && !accountsQuery.isError && accounts.length === 0 ? (
-        <EmptyState
-          title="No account profiles"
-          description="Create an account profile to isolate provider credentials and track quota."
-        />
-      ) : null}
-
-      <div className="space-y-2">
-        {accounts.map((account) => (
-          <Card
-            key={account.profileId}
-            className="flex-row items-center justify-between gap-3 rounded-lg p-3 shadow-none"
-          >
-            <CardHeader className="min-w-0 gap-0.5 p-0">
-              <CardTitle className="truncate text-sm font-medium">{account.name}</CardTitle>
-              <CardDescription className="truncate font-mono text-[10px]">
-                {SETTINGS_PROVIDER_LABEL[account.provider]} · {account.profileId}
-              </CardDescription>
-            </CardHeader>
-            <Badge variant={account.authReady ? "success" : "warning"}>
-              {account.authReady ? "Auth ready" : "Login required"}
-            </Badge>
-          </Card>
-        ))}
-      </div>
+      <Card className="gap-0 py-0">
+        <CardHeader className="border-b border-border px-5 py-4">
+          <CardTitle className="text-sm">Profiles</CardTitle>
+          <CardDescription>
+            One row per provider account. Sessions pin to a profile.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="divide-y divide-border px-0 py-0">
+          {!accountsQuery.isPending && !accountsQuery.isError && accounts.length === 0 ? (
+            <EmptyState
+              className="m-5"
+              title="No account profiles"
+              description="Create an account profile to isolate provider credentials and track quota."
+            />
+          ) : null}
+          {accounts.map((account) => (
+            <div
+              key={account.profileId}
+              className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-accent/30"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">{account.name}</p>
+                <p className="truncate font-mono text-[10px] text-muted-foreground">
+                  {SETTINGS_PROVIDER_LABEL[account.provider]} · {account.profileId}
+                </p>
+              </div>
+              <Badge variant={account.authReady ? "success" : "warning"}>
+                {account.authReady ? "Auth ready" : "Login required"}
+              </Badge>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -139,44 +147,56 @@ export function CreateAccountProfileSection({
 
   return (
     <section className="space-y-4">
-      <header className="border-b border-border pb-4">
-        <h2 className="text-base font-semibold text-foreground">Create Account Profile</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Dedicated profile route inside Settings (no nested modal dialog).
-        </p>
-      </header>
-
-      <form className="max-w-lg space-y-3" onSubmit={(event) => void submit(event)}>
-        <Field label="Profile name" htmlFor="profile-name" error={errors.name?.message}>
-          <TextInput id="profile-name" placeholder="claude-work" {...register("name")} />
-        </Field>
-        <Field label="Provider" htmlFor="profile-provider">
-          <NativeSelect id="profile-provider" {...register("provider", { valueAsNumber: true })}>
-            {CREATE_PROVIDERS.map((provider) => (
-              <option key={provider} value={provider}>
-                {SETTINGS_PROVIDER_LABEL[provider]}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field
-          label="Extra environment"
-          htmlFor="profile-env"
-          hint="Optional KEY=VALUE pairs, one per line"
-        >
-          <TextArea id="profile-env" placeholder="ANTHROPIC_BASE_URL=…" {...register("extraEnv")} />
-        </Field>
-        {createProfile.error ? (
-          <p className="text-xs text-destructive">{describeConnectError(createProfile.error)}</p>
-        ) : null}
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Creating…" : "Create Profile"}
-          </Button>
-        </div>
+      <form onSubmit={(event) => void submit(event)}>
+        <Card className="gap-0 py-0">
+          <CardHeader className="border-b border-border px-5 py-4">
+            <CardTitle className="text-sm">Profile details</CardTitle>
+            <CardDescription>
+              Credentials are read from the provider CLI or the extra environment.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 px-5 py-4">
+            <Field label="Profile name" htmlFor="profile-name" error={errors.name?.message}>
+              <TextInput id="profile-name" placeholder="claude-work" {...register("name")} />
+            </Field>
+            <Field label="Provider" htmlFor="profile-provider">
+              <NativeSelect
+                id="profile-provider"
+                {...register("provider", { valueAsNumber: true })}
+              >
+                {CREATE_PROVIDERS.map((provider) => (
+                  <option key={provider} value={provider}>
+                    {SETTINGS_PROVIDER_LABEL[provider]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field
+              label="Extra environment"
+              htmlFor="profile-env"
+              hint="Optional KEY=VALUE pairs, one per line"
+            >
+              <TextArea
+                id="profile-env"
+                placeholder="ANTHROPIC_BASE_URL=…"
+                {...register("extraEnv")}
+              />
+            </Field>
+            {createProfile.error ? (
+              <p className="text-xs text-destructive">
+                {describeConnectError(createProfile.error)}
+              </p>
+            ) : null}
+          </CardContent>
+          <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
+            <Button variant="ghost" onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "Creating…" : "Create Profile"}
+            </Button>
+          </div>
+        </Card>
       </form>
     </section>
   );

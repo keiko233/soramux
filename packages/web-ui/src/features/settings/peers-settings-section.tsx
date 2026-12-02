@@ -10,6 +10,13 @@ import {
 import { describeConnectError } from "../../api/errors";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
 import { NativeSelect } from "../../components/ui/form";
 import { StatusDot } from "../../components/ui/status-dot";
@@ -30,7 +37,7 @@ function PeerRow({
 }) {
   const clusterId = normalizeClusterId(peer.ref?.clusterId);
   return (
-    <li className="rounded-lg border border-border bg-card p-3.5">
+    <li className="px-5 py-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <StatusDot
@@ -49,7 +56,7 @@ function PeerRow({
           {active ? "Selected" : "Switch"}
         </Button>
       </div>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
         <dt>Cluster</dt>
         <dd className="truncate font-mono text-foreground/80">{clusterId}</dd>
         <dt>Endpoint</dt>
@@ -76,13 +83,10 @@ export function PeersSettingsSection() {
 
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Federated Peers</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Switch the active cluster across all open workspace windows.
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs text-muted-foreground">
+          Switching the active cluster applies to every open window.
+        </span>
         <NativeSelect
           aria-label="Active cluster"
           className="w-auto"
@@ -111,28 +115,38 @@ export function PeersSettingsSection() {
       {peers.isError ? (
         <p className="text-xs text-destructive">{describeConnectError(peers.error)}</p>
       ) : null}
-      {!peers.isPending && !peers.isError && remotePeers.length === 0 ? (
-        <EmptyState
-          title="No federated peers"
-          description="Pair another soramux daemon to switch clusters from here."
-        />
-      ) : null}
-
-      {remotePeers.length > 0 ? (
-        <ul className="space-y-2">
-          {remotePeers.map((peer) => {
-            const clusterId = normalizeClusterId(peer.ref?.clusterId);
-            return (
-              <PeerRow
-                key={`${clusterId}-${peer.endpointUrl}`}
-                peer={peer}
-                active={clusterId === activeClusterId}
-                onSelect={() => selectCluster(clusterId)}
-              />
-            );
-          })}
-        </ul>
-      ) : null}
+      <Card className="gap-0 py-0">
+        <CardHeader className="border-b border-border px-5 py-4">
+          <CardTitle className="text-sm">Federated peers</CardTitle>
+          <CardDescription>
+            Switching a peer changes the active cluster in every open window.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-0 py-0">
+          {!peers.isPending && !peers.isError && remotePeers.length === 0 ? (
+            <EmptyState
+              className="m-5"
+              title="No federated peers"
+              description="Pair another soramux daemon to switch clusters from here."
+            />
+          ) : null}
+          {remotePeers.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {remotePeers.map((peer) => {
+                const clusterId = normalizeClusterId(peer.ref?.clusterId);
+                return (
+                  <PeerRow
+                    key={`${clusterId}-${peer.endpointUrl}`}
+                    peer={peer}
+                    active={clusterId === activeClusterId}
+                    onSelect={() => selectCluster(clusterId)}
+                  />
+                );
+              })}
+            </ul>
+          ) : null}
+        </CardContent>
+      </Card>
 
       {activeClusterId !== LOCAL_CLUSTER_ID ? (
         <Button variant="ghost" size="sm" onClick={() => selectCluster(LOCAL_CLUSTER_ID)}>

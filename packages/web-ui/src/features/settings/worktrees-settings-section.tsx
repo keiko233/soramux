@@ -5,6 +5,13 @@ import { describeConnectError } from "../../api/errors";
 import { useAnalyzeWorktrees, useProjects } from "../../api/workspace";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
 import {
   Select,
@@ -30,7 +37,7 @@ function formatBytes(bytes: bigint): string {
 
 function WorktreeRow({ worktree }: { readonly worktree: WorktreeInfo }) {
   return (
-    <li className="rounded-lg border border-border bg-card px-3.5 py-2.5 text-[10px]">
+    <li className="px-5 py-3 text-[10px]">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate font-mono text-xs text-foreground">
           {worktree.slug || worktree.path}
@@ -79,14 +86,7 @@ export function WorktreesSettingsSection({
 
   return (
     <section className="space-y-4">
-      <header className="border-b border-border pb-4">
-        <h2 className="text-base font-semibold text-foreground">Worktree Analysis</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Inspect disk footprint, dirty state, and orphaned `.worktree/` directories per project.
-        </p>
-      </header>
-
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Select value={projectId} onValueChange={onProjectChange}>
           <SelectTrigger aria-label="Project" className="h-8">
             <SelectValue placeholder="Select a project…" />
@@ -116,27 +116,46 @@ export function WorktreesSettingsSection({
         <p className="text-xs text-destructive">{describeConnectError(analyze.error)}</p>
       ) : null}
 
-      {analysis ? (
-        <div className="space-y-3">
-          <div className="flex gap-3 text-xs text-muted-foreground">
-            <span>{formatBytes(analysis.totalDiskBytes)} total</span>
-            <span>· {analysis.orphanedCount} orphaned</span>
-            <span>· {analysis.worktrees.length} worktree(s)</span>
+      <Card className="gap-0 py-0">
+        <CardHeader className="border-b border-border px-5 py-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm">Worktree analysis</CardTitle>
+              <CardDescription>
+                Read-only scan of worktrees for the selected project.
+              </CardDescription>
+            </div>
+            {analysis ? (
+              <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+                <span>{formatBytes(analysis.totalDiskBytes)} total</span>
+                <span>· {analysis.orphanedCount} orphaned</span>
+                <span>· {analysis.worktrees.length} worktree(s)</span>
+              </div>
+            ) : null}
           </div>
-          {analysis.worktrees.length === 0 ? (
-            <EmptyState
-              title="No worktrees found"
-              description="Worktrees created under .worktree/ will appear here."
-            />
+        </CardHeader>
+        <CardContent className="px-0 py-0">
+          {analysis ? (
+            analysis.worktrees.length === 0 ? (
+              <EmptyState
+                className="m-5"
+                title="No worktrees found"
+                description="Worktrees created under .worktree/ will appear here."
+              />
+            ) : (
+              <ul className="divide-y divide-border">
+                {analysis.worktrees.map((worktree) => (
+                  <WorktreeRow key={worktree.path} worktree={worktree} />
+                ))}
+              </ul>
+            )
           ) : (
-            <ul className="space-y-2">
-              {analysis.worktrees.map((worktree) => (
-                <WorktreeRow key={worktree.path} worktree={worktree} />
-              ))}
-            </ul>
+            <p className="px-5 py-6 text-xs text-muted-foreground">
+              Choose a project and run Analyze to inspect it.
+            </p>
           )}
-        </div>
-      ) : null}
+        </CardContent>
+      </Card>
     </section>
   );
 }

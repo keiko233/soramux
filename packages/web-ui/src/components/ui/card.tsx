@@ -29,6 +29,10 @@ export function CardHeader({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
+export function CardContent({ className, ...props }: ComponentProps<"div">) {
+  return <div data-slot="card-content" className={cn("px-6", className)} {...props} />;
+}
+
 export function CardTitle({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
