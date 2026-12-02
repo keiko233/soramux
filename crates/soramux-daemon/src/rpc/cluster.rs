@@ -4,18 +4,23 @@
 //! (`soramux cluster pair`), while a peer daemon on the federation listener registers itself
 //! (its key already proven by mTLS and its header signature).
 
+use std::collections::BTreeMap;
+
 use buffa::{EnumValue, MessageField};
-use connectrpc::{ConnectError, RequestContext, ServiceRequest, ServiceResult};
+use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use soramux_core::agent::CustomAgentConfig;
 use soramux_core::proto::{
-    AgentCapability, AgentProvider, ClusterInfoResponse, Empty, GetProfileCapabilitiesRequest,
-    InstallAgentAdapterRequest, InstallAgentAdapterResponse, ListAcpRegistryRequest,
-    ListAcpRegistryResponse, ListAgentCapabilitiesResponse, ListPeersResponse, PeerNode,
-    PingRequest, PingResponse, RefreshAgentCapabilitiesRequest, RegisterPeerRequest,
-    RemoveCustomAgentRequest, RemovePeerRequest, RuntimeKind, UpsertCustomAgentRequest,
+    AgentCapability, AgentProvider, AgentTransport, ClusterInfoResponse, Empty,
+    GetProfileCapabilitiesRequest, InstallAgentAdapterRequest, InstallAgentAdapterResponse,
+    ListAcpRegistryRequest, ListAcpRegistryResponse, ListAgentCapabilitiesResponse,
+    ListPeersResponse, PeerNode, PingRequest, PingResponse, RefreshAgentCapabilitiesRequest,
+    RegisterPeerRequest, RemoveCustomAgentRequest, RemovePeerRequest, RuntimeKind,
+    UpsertCustomAgentRequest,
 };
 use soramux_proto::connect::soramux::v1::ClusterService;
 
 use crate::actors::capability::CapabilityRegistryMsg;
+use crate::actors::catalog::AgentCatalogMsg;
 use crate::actors::event_bus::EventBusMsg;
 use crate::actors::peer::PeerRegistryMsg;
 use crate::actors::session_supervisor::SessionSupervisorMsg;
@@ -23,6 +28,7 @@ use soramux_transport::PeerPublicKey;
 
 use crate::context::{SharedCtx, call, call_infallible, now_ms};
 use crate::error::{DaemonError, DaemonResult};
+use crate::registry::{load_cached_registry, project_registry_entries, sync_registry_to_cache};
 use crate::rpc::{Caller, rpc};
 
 /// Upper bound for the outbound pairing ceremony (two TLS dials and two RPCs).
@@ -236,6 +242,168 @@ impl ClusterRpc {
             )),
         }
     }
+
+    async fn sync_registry(&self) -> DaemonResult<ListAcpRegistryResponse> {
+        let catalog = self.ctx.catalog();
+        let (entries, synced_unix_ms) = sync_registry_to_cache(
+            self.ctx.adapter_installer.fetcher(),
+            &self.ctx.data_dir,
+            &catalog.acp.registry_url,
+        )
+        .await?;
+        let projected = project_registry_entries(&entries, &catalog, "");
+        Ok(ListAcpRegistryResponse {
+            entries: projected,
+            synced_unix_ms,
+            ..Default::default()
+        })
+    }
+
+    async fn list_registry(
+        &self,
+        request: ListAcpRegistryRequest,
+    ) -> DaemonResult<ListAcpRegistryResponse> {
+        let data_dir = self.ctx.data_dir.clone();
+        let (entries, synced_unix_ms) =
+            tokio::task::spawn_blocking(move || load_cached_registry(&data_dir))
+                .await
+                .map_err(|e| DaemonError::Internal(format!("load cached registry: {e}")))??;
+        let catalog = self.ctx.catalog();
+        let projected = project_registry_entries(&entries, &catalog, &request.query);
+        Ok(ListAcpRegistryResponse {
+            entries: projected,
+            synced_unix_ms,
+            ..Default::default()
+        })
+    }
+
+    async fn install_adapter(
+        &self,
+        caller: &Caller,
+        request: InstallAgentAdapterRequest,
+    ) -> DaemonResult<InstallAgentAdapterResponse> {
+        if matches!(caller, Caller::Agent(_)) {
+            return Err(DaemonError::PermissionDenied(
+                "agents cannot install adapters".into(),
+            ));
+        }
+        self.ctx
+            .adapter_installer
+            .start_install(&self.ctx, request)
+            .await
+    }
+
+    async fn upsert_custom(
+        &self,
+        request: UpsertCustomAgentRequest,
+    ) -> DaemonResult<AgentCapability> {
+        let transport = match request.transport {
+            EnumValue::Known(AgentTransport::AGENT_TRANSPORT_ACP) => {
+                AgentTransport::AGENT_TRANSPORT_ACP
+            }
+            EnumValue::Known(AgentTransport::AGENT_TRANSPORT_TERMINAL) => {
+                AgentTransport::AGENT_TRANSPORT_TERMINAL
+            }
+            EnumValue::Known(other) => {
+                return Err(DaemonError::invalid(format!(
+                    "custom agent transport must be AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL (got {other:?})"
+                )));
+            }
+            EnumValue::Unknown(raw) => {
+                return Err(DaemonError::invalid(format!(
+                    "unknown agent transport value {raw}"
+                )));
+            }
+        };
+        let slug = request.slug.trim().to_owned();
+        let env: BTreeMap<String, String> = request.env.into_iter().collect();
+        let config_dir_env = (!request.config_dir_env.trim().is_empty())
+            .then_some(request.config_dir_env);
+        let config = CustomAgentConfig {
+            slug: slug.clone(),
+            display_name: request.display_name,
+            transport,
+            command: request.command,
+            env,
+            config_dir_env,
+            from_config_file: false,
+        };
+        let catalog_actor = self.ctx.agent_catalog()?;
+        call(
+            &catalog_actor,
+            |reply| AgentCatalogMsg::UpsertCustomAgent { config, reply },
+            None,
+        )
+        .await?;
+
+        let registry = self.ctx.capabilities()?;
+        call_infallible(
+            &registry,
+            |reply| CapabilityRegistryMsg::SyncCatalog { reply },
+            None,
+        )
+        .await?;
+        let provider_id = format!("custom:{slug}");
+        let mut caps = call(
+            &registry,
+            |reply| CapabilityRegistryMsg::Get {
+                provider: None,
+                provider_id: Some(provider_id.clone()),
+                profile_id: None,
+                reply,
+            },
+            None,
+        )
+        .await?;
+        caps.pop().ok_or_else(|| {
+            DaemonError::Internal(format!(
+                "capability row missing after upserting `{provider_id}`"
+            ))
+        })
+    }
+
+    async fn remove_custom(&self, request: RemoveCustomAgentRequest) -> DaemonResult<Empty> {
+        let catalog_actor = self.ctx.agent_catalog()?;
+        call(
+            &catalog_actor,
+            |reply| AgentCatalogMsg::RemoveCustomAgent {
+                slug: request.slug,
+                reply,
+            },
+            None,
+        )
+        .await?;
+        let registry = self.ctx.capabilities()?;
+        call_infallible(
+            &registry,
+            |reply| CapabilityRegistryMsg::SyncCatalog { reply },
+            None,
+        )
+        .await?;
+        Ok(Empty::default())
+    }
+
+    async fn reload_config(&self) -> DaemonResult<ListAgentCapabilitiesResponse> {
+        let catalog_actor = self.ctx.agent_catalog()?;
+        call(&catalog_actor, |reply| AgentCatalogMsg::Reload { reply }, None).await?;
+        let registry = self.ctx.capabilities()?;
+        call_infallible(
+            &registry,
+            |reply| CapabilityRegistryMsg::SyncCatalog { reply },
+            None,
+        )
+        .await?;
+        let agents = call(
+            &registry,
+            |reply| CapabilityRegistryMsg::List { reply },
+            None,
+        )
+        .await?;
+        Ok(ListAgentCapabilitiesResponse {
+            agents,
+            ..Default::default()
+        })
+    }
 }
 
 #[allow(
@@ -337,63 +505,54 @@ impl ClusterService for ClusterRpc {
         })))
     }
 
-    fn sync_acp_registry(
+    async fn sync_acp_registry(
         &self,
         _ctx: RequestContext,
         _request: ServiceRequest<'_, Empty>,
-    ) -> impl Future<Output = ServiceResult<ListAcpRegistryResponse>> + Send {
-        std::future::ready(Err(ConnectError::unimplemented(
-            "SyncAcpRegistry is not implemented yet",
-        )))
+    ) -> ServiceResult<ListAcpRegistryResponse> {
+        rpc(self.sync_registry().await)
     }
 
-    fn list_acp_registry(
+    async fn list_acp_registry(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, ListAcpRegistryRequest>,
-    ) -> impl Future<Output = ServiceResult<ListAcpRegistryResponse>> + Send {
-        std::future::ready(Err(ConnectError::unimplemented(
-            "ListAcpRegistry is not implemented yet",
-        )))
+        request: ServiceRequest<'_, ListAcpRegistryRequest>,
+    ) -> ServiceResult<ListAcpRegistryResponse> {
+        rpc(self.list_registry(request.to_owned_message()).await)
     }
 
-    fn install_agent_adapter(
+    async fn install_agent_adapter(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, InstallAgentAdapterRequest>,
+    ) -> ServiceResult<InstallAgentAdapterResponse> {
+        let caller = Caller::of(&ctx);
+        rpc(self
+            .install_adapter(&caller, request.to_owned_message())
+            .await)
+    }
+
+    async fn upsert_custom_agent(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, InstallAgentAdapterRequest>,
-    ) -> impl Future<Output = ServiceResult<InstallAgentAdapterResponse>> + Send {
-        std::future::ready(Err(ConnectError::unimplemented(
-            "InstallAgentAdapter is not implemented yet",
-        )))
+        request: ServiceRequest<'_, UpsertCustomAgentRequest>,
+    ) -> ServiceResult<AgentCapability> {
+        rpc(self.upsert_custom(request.to_owned_message()).await)
     }
 
-    fn upsert_custom_agent(
+    async fn remove_custom_agent(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, UpsertCustomAgentRequest>,
-    ) -> impl Future<Output = ServiceResult<AgentCapability>> + Send {
-        std::future::ready(Err(ConnectError::unimplemented(
-            "UpsertCustomAgent is not implemented yet",
-        )))
+        request: ServiceRequest<'_, RemoveCustomAgentRequest>,
+    ) -> ServiceResult<Empty> {
+        rpc(self.remove_custom(request.to_owned_message()).await)
     }
 
-    fn remove_custom_agent(
-        &self,
-        _ctx: RequestContext,
-        _request: ServiceRequest<'_, RemoveCustomAgentRequest>,
-    ) -> impl Future<Output = ServiceResult<Empty>> + Send {
-        std::future::ready(Err(ConnectError::unimplemented(
-            "RemoveCustomAgent is not implemented yet",
-        )))
-    }
-
-    fn reload_agent_config(
+    async fn reload_agent_config(
         &self,
         _ctx: RequestContext,
         _request: ServiceRequest<'_, Empty>,
-    ) -> impl Future<Output = ServiceResult<ListAgentCapabilitiesResponse>> + Send {
-        std::future::ready(Err(ConnectError::unimplemented(
-            "ReloadAgentConfig is not implemented yet",
-        )))
+    ) -> ServiceResult<ListAgentCapabilitiesResponse> {
+        rpc(self.reload_config().await)
     }
 }
