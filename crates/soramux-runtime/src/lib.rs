@@ -22,6 +22,7 @@ mod git;
 pub mod host;
 pub mod oci;
 pub mod pty;
+pub mod resolver;
 pub mod workspace;
 pub mod worktree;
 pub mod wsl;
