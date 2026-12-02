@@ -1,0 +1,9 @@
+opencode/big-pickle
+anthropic/claude-sonnet-4
+openrouter/anthropic/claude-sonnet
+
+# comment line
+Fetching models...
+  opencode/gpt-5.1-codex
+opencode/big-pickle
+invalid-line-without-provider

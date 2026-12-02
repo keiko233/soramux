@@ -16,6 +16,7 @@
 pub mod acp;
 pub mod apple_container;
 pub mod capability;
+pub mod capability_parsers;
 mod error;
 pub mod fs_sandbox;
 mod git;

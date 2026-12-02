@@ -1,0 +1,46 @@
+{
+  "models": [
+    {
+      "slug": "gpt-6.2-sol",
+      "display_name": "GPT-6.2-Sol",
+      "description": "Fast, go-to model for coding and everyday work.",
+      "default_reasoning_level": "low",
+      "supported_reasoning_levels": [
+        {
+          "effort": "low",
+          "description": "Fast responses with lighter reasoning"
+        },
+        {
+          "effort": "medium",
+          "description": "Balances speed and reasoning depth for everyday tasks"
+        },
+        {
+          "effort": "high",
+          "description": "Greater reasoning depth for complex problems"
+        },
+        {
+          "effort": "xhigh",
+          "description": "Extra high reasoning depth for complex problems"
+        }
+      ],
+      "visibility": "list",
+      "priority": 1,
+      "service_tiers": [
+        {
+          "id": "priority",
+          "name": "Fast",
+          "description": "2x speed, increased usage"
+        }
+      ],
+      "base_instructions": "Anonymized fixture instructions that the parser must ignore."
+    },
+    {
+      "slug": "anonymized/reserve-model",
+      "display_name": "Reserve Model",
+      "description": "Anonymized hidden fallback.",
+      "default_reasoning_level": "medium",
+      "supported_reasoning_levels": [],
+      "visibility": "hide"
+    }
+  ]
+}
