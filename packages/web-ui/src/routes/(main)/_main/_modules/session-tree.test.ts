@@ -47,8 +47,20 @@ describe("buildSessionTree", () => {
       ],
     });
 
-    expect(groups.map((group) => group.name)).toEqual(["soramux", "No project"]);
+    expect(groups.map((group) => group.name)).toEqual(["soramux", "empty", "No project"]);
     expect(groups[0]?.sessions.map((entry) => entry.session.sessionId)).toEqual(["b", "a"]);
-    expect(groups[1]?.sessions.map((entry) => entry.session.sessionId)).toEqual(["c"]);
+    expect(groups[1]?.sessions).toEqual([]);
+    expect(groups[2]?.sessions.map((entry) => entry.session.sessionId)).toEqual(["c"]);
+  });
+
+  it("keeps every registered project even when none have sessions", () => {
+    const groups = buildSessionTree({
+      projects: [
+        create(ProjectSchema, { projectId: "p1", name: "alpha", repoRoot: "/alpha" }),
+        create(ProjectSchema, { projectId: "p2", name: "beta", repoRoot: "/beta" }),
+      ],
+      sessions: [],
+    });
+    expect(groups.map((group) => group.name)).toEqual(["alpha", "beta"]);
   });
 });

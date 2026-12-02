@@ -46,29 +46,28 @@ function compareSessions(left: Session, right: Session): number {
 }
 
 /**
- * Groups sessions under their registered project, newest first. Sessions with
- * no project—or a project the daemon no longer lists—go into one "No project"
- * group so they are never hidden from the sidebar.
+ * Groups sessions under every registered project, newest first. Projects with
+ * no sessions still produce a group so they stay visible in the sidebar.
+ * Sessions with no project—or a project the daemon no longer lists—go into one
+ * "No project" group so they are never hidden.
  */
 export function buildSessionTree({
   projects,
   sessions,
   pendingAskSessionIds,
 }: SessionTreeInput): readonly SessionTreeGroup[] {
-  const groups: SessionTreeGroup[] = projects
-    .map((project) => ({
-      projectId: project.projectId,
-      name: project.name || project.repoRoot || project.projectId,
-      path: project.repoRoot.length > 0 ? project.repoRoot : undefined,
-      sessions: sessions
-        .filter((session) => session.projectId === project.projectId)
-        .sort(compareSessions)
-        .map((session) => ({
-          session,
-          status: sessionVisualStatus(session, pendingAskSessionIds),
-        })),
-    }))
-    .filter((group) => group.sessions.length > 0);
+  const groups: SessionTreeGroup[] = projects.map((project) => ({
+    projectId: project.projectId,
+    name: project.name || project.repoRoot || project.projectId,
+    path: project.repoRoot.length > 0 ? project.repoRoot : undefined,
+    sessions: sessions
+      .filter((session) => session.projectId === project.projectId)
+      .sort(compareSessions)
+      .map((session) => ({
+        session,
+        status: sessionVisualStatus(session, pendingAskSessionIds),
+      })),
+  }));
 
   const knownProjectIds = new Set(projects.map((project) => project.projectId));
   const unassigned = sessions

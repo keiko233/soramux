@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Folder, Plus, Search, SquarePen } from "lucide-react";
+import { ChevronRight, Folder, FolderPlus, Plus, Search, SquarePen } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { usePendingAsks } from "../../../../api/asks";
@@ -114,11 +114,12 @@ export function ProjectSidebar({
     return groups
       .map((group) => ({
         ...group,
+        nameMatch: group.name.toLowerCase().includes(query),
         sessions: group.sessions.filter((entry) =>
           entry.session.title.toLowerCase().includes(query),
         ),
       }))
-      .filter((group) => group.sessions.length > 0);
+      .filter((group) => group.nameMatch || group.sessions.length > 0);
   }, [filter, groups]);
 
   const toggleProject = (projectId: string) => {
@@ -263,6 +264,7 @@ export function ProjectSidebar({
 
             {filteredGroups.map((group) => {
               const isCollapsed = collapsedProjects.has(group.projectId);
+              const projectMissing = group.projectId.length === 0;
               const attentionCount = group.sessions.filter(
                 (entry) => entry.status === "attention",
               ).length;
@@ -295,6 +297,11 @@ export function ProjectSidebar({
 
                   {!isCollapsed ? (
                     <div className="flex flex-col gap-px py-0.5">
+                      {group.sessions.length === 0 ? (
+                        <p className="py-1 pr-2 pl-9 text-[11px] text-muted-foreground/70">
+                          No sessions yet
+                        </p>
+                      ) : null}
                       {group.sessions.map((entry) => {
                         const active = entry.session.sessionId === selectedSessionId;
                         return (
@@ -325,6 +332,16 @@ export function ProjectSidebar({
                           </Link>
                         );
                       })}
+                      {!projectMissing ? (
+                        <button
+                          type="button"
+                          onClick={onNewSession}
+                          className="flex h-7 items-center gap-2 rounded-md pr-2 pl-9 text-[12px] text-muted-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+                        >
+                          <FolderPlus className="size-3.5 shrink-0" />
+                          <span className="truncate">New session in {group.name}</span>
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                 </section>
