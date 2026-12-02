@@ -123,6 +123,13 @@ pub enum AccountQuotaMsg {
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<Option<AccountProfile>>>,
     },
+    /// Look up one profile by id without mutating state.
+    GetProfile {
+        /// Profile id.
+        profile_id: String,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<Option<AccountProfile>>>,
+    },
     /// Delete a profile.
     DeleteProfile {
         /// Profile id.
@@ -576,6 +583,16 @@ impl Actor for AccountQuotaActor {
             } => {
                 reply(port, find_default_profile(&ctx.sqlite, provider).await);
             }
+            AccountQuotaMsg::GetProfile {
+                profile_id,
+                reply: port,
+            } => reply(
+                port,
+                ctx.sqlite
+                    .get_profile(&profile_id)
+                    .await
+                    .map_err(Into::into),
+            ),
             AccountQuotaMsg::DeleteProfile {
                 profile_id,
                 wipe_config_dir,

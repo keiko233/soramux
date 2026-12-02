@@ -28,6 +28,11 @@ use soramux_runtime::resolver::{ResolverEnv, is_container_runtime, resolve_acp_e
 use soramux_runtime::wsl::WslDriver;
 
 use crate::actors::account::AccountQuotaMsg;
+use crate::actors::operator_terminal::{
+    DEFAULT_IDLE_TIMEOUT, OperatorTerminalActor, OperatorTerminalArgs, OperatorTerminalMsg,
+    hydrate_and_spawn_pty,
+};
+use crate::actors::pty_io::PtyIoMsg;
 use crate::actors::session::{
     AppleContainerLaunch, ContainerLaunch, LaunchEnv, PlatformLaunch, SessionActor, SessionArgs,
     SessionMsg, WslLaunch,
@@ -35,7 +40,7 @@ use crate::actors::session::{
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal, status_of};
 use crate::agent_config::ensure_isolated_npm_cache;
-use crate::context::{CALL_TIMEOUT, SharedCtx, call, now_ms, reply};
+use crate::context::{CALL_TIMEOUT, SharedCtx, call, call_infallible, now_ms, reply};
 use crate::error::{DaemonError, DaemonResult};
 
 /// Directory (under the data dir) for sessions without a project.
@@ -74,6 +79,21 @@ pub enum SessionSupervisorMsg {
         /// Reply port.
         reply: RpcReplyPort<u32>,
     },
+    /// Open (or reuse) the on-demand operator terminal PTY for `session_id` (ADR 0010 §5.3.3).
+    /// Only for `AGENT_TRANSPORT_ACP` and `AGENT_TRANSPORT_PTY` sessions; never counted in
+    /// `ActiveCount`.
+    OpenOperatorTerminal {
+        /// Session id.
+        session_id: String,
+        /// Reply with the terminal's `PtyIoActor`.
+        reply: RpcReplyPort<DaemonResult<ActorRef<PtyIoMsg>>>,
+    },
+    /// Tear down any active `OperatorTerminalActor` bound to `session_id` (e.g. on
+    /// `SwitchSessionAccount` or session removal).
+    CloseOperatorTerminal {
+        /// Session id.
+        session_id: String,
+    },
     /// Shutdown phase: reject new sessions, stop every session, wait for the actors.
     ShutdownAll {
         /// Reply port.
@@ -91,6 +111,9 @@ pub struct SupervisorState {
     ctx: SharedCtx,
     sessions: HashMap<String, ActorRef<SessionMsg>>,
     by_actor: HashMap<ActorId, String>,
+    /// On-demand operator shells (at most one per session; not counted in `ActiveCount`).
+    operator_terminals: HashMap<String, ActorRef<OperatorTerminalMsg>>,
+    terminal_by_actor: HashMap<ActorId, String>,
     accepting: bool,
 }
 
@@ -855,6 +878,9 @@ impl SupervisorState {
         cleanup_worktree: bool,
         port: RpcReplyPort<DaemonResult<()>>,
     ) {
+        // ADR 0010 §5.3.3: always tear down any OperatorTerminalActor BEFORE stopping the
+        // session (which may remove its worktree) AND BEFORE the terminal-status early return.
+        self.stop_operator_terminal(&session_id).await;
         if let Some(actor) = self.sessions.get(&session_id).cloned() {
             let timeout = self.ctx.tunables.shutdown_grace + Duration::from_secs(15);
             tokio::spawn(async move {
@@ -893,9 +919,190 @@ impl SupervisorState {
         reply(port, result);
     }
 
+    async fn hydrate_session_for_terminal(
+        &self,
+        session_id: &str,
+    ) -> DaemonResult<(Session, bool)> {
+        if let Some(actor) = self.sessions.get(session_id).cloned()
+            && let Ok(session) = call_infallible(
+                &actor,
+                |r| SessionMsg::Snapshot { reply: r },
+                Some(Duration::from_secs(5)),
+            )
+            .await
+        {
+            return Ok((session, true));
+        }
+        self.ctx
+            .sqlite
+            .get_session(session_id)
+            .await?
+            .map(|session| (session, false))
+            .ok_or_else(|| DaemonError::not_found(format!("session `{session_id}` not found")))
+    }
+
+    async fn open_operator_terminal(
+        &mut self,
+        myself: &ActorRef<SessionSupervisorMsg>,
+        session_id: String,
+        port: RpcReplyPort<DaemonResult<ActorRef<PtyIoMsg>>>,
+    ) {
+        if !self.accepting {
+            reply(
+                port,
+                Err(DaemonError::unavailable("daemon is shutting down")),
+            );
+            return;
+        }
+        if let Some(existing) = self.operator_terminals.get(&session_id).cloned() {
+            if let Ok(Some(io)) = call_infallible(
+                &existing,
+                |r| OperatorTerminalMsg::PtyChannel { reply: r },
+                Some(Duration::from_secs(5)),
+            )
+            .await
+            {
+                reply(port, Ok(io));
+                return;
+            }
+            self.operator_terminals.remove(&session_id);
+            self.terminal_by_actor.remove(&existing.get_id());
+        }
+
+        let (session, is_live) = match self.hydrate_session_for_terminal(&session_id).await {
+            Ok(pair) => pair,
+            Err(error) => {
+                reply(port, Err(error));
+                return;
+            }
+        };
+        if session.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+            reply(
+                port,
+                Err(DaemonError::precondition(
+                    "standalone terminal sessions use their own PTY channel",
+                )),
+            );
+            return;
+        }
+
+        let pty = match hydrate_and_spawn_pty(&self.ctx, &session, is_live, false).await {
+            Ok(pty) => pty,
+            Err(error) => {
+                reply(port, Err(error));
+                return;
+            }
+        };
+
+        let spawned = Actor::spawn_linked(
+            None,
+            OperatorTerminalActor,
+            OperatorTerminalArgs {
+                ctx: Arc::clone(&self.ctx),
+                session_id: session_id.clone(),
+                pty,
+                idle_timeout: DEFAULT_IDLE_TIMEOUT,
+            },
+            myself.get_cell(),
+        )
+        .await;
+        let actor = match spawned {
+            Ok((actor, _join)) => actor,
+            Err(error) => {
+                reply(
+                    port,
+                    Err(DaemonError::Internal(format!(
+                        "spawn OperatorTerminalActor: {error}"
+                    ))),
+                );
+                return;
+            }
+        };
+        match call_infallible(
+            &actor,
+            |r| OperatorTerminalMsg::PtyChannel { reply: r },
+            Some(Duration::from_secs(5)),
+        )
+        .await
+        {
+            Ok(Some(io)) => {
+                self.terminal_by_actor
+                    .insert(actor.get_id(), session_id.clone());
+                self.operator_terminals.insert(session_id, actor);
+                reply(port, Ok(io));
+            }
+            Ok(None) => {
+                actor.stop(None);
+                reply(
+                    port,
+                    Err(DaemonError::unavailable(
+                        "operator terminal shell exited immediately",
+                    )),
+                );
+            }
+            Err(error) => {
+                actor.stop(None);
+                reply(port, Err(error));
+            }
+        }
+    }
+
+    async fn stop_operator_terminal(&mut self, session_id: &str) {
+        let Some(actor) = self.operator_terminals.remove(session_id) else {
+            return;
+        };
+        self.terminal_by_actor.remove(&actor.get_id());
+        let grace = self.ctx.tunables.shutdown_grace;
+        let _ = call_infallible(
+            &actor,
+            |r| OperatorTerminalMsg::Stop { reply: r },
+            Some(grace),
+        )
+        .await;
+        let _ = actor.stop_and_wait(None, Some(grace)).await;
+    }
+
+    fn on_terminal_exit(&mut self, id: ActorId) -> bool {
+        let Some(session_id) = self.terminal_by_actor.remove(&id) else {
+            return false;
+        };
+        if self
+            .operator_terminals
+            .get(&session_id)
+            .is_some_and(|actor| actor.get_id() == id)
+        {
+            self.operator_terminals.remove(&session_id);
+        }
+        true
+    }
+
     async fn shutdown_all(&mut self) {
         self.accepting = false;
         let grace = self.ctx.tunables.shutdown_grace;
+        let terminals: Vec<_> = self
+            .operator_terminals
+            .drain()
+            .map(|(_, actor)| actor)
+            .collect();
+        self.terminal_by_actor.clear();
+        let terminal_stops = terminals.iter().map(|actor| {
+            call_infallible(
+                actor,
+                |r| OperatorTerminalMsg::Stop { reply: r },
+                Some(grace),
+            )
+        });
+        for result in join_all(terminal_stops).await {
+            if let Err(error) = result {
+                tracing::debug!(%error, "operator terminal did not stop cleanly");
+            }
+        }
+        for actor in terminals {
+            if let Err(error) = actor.stop_and_wait(None, Some(grace)).await {
+                tracing::debug!(%error, "operator terminal actor did not terminate in time");
+            }
+        }
+
         let actors: Vec<_> = self.sessions.values().cloned().collect();
         let stops = actors.iter().map(|actor| {
             call(
@@ -964,6 +1171,8 @@ impl Actor for SessionSupervisor {
             ctx,
             sessions: HashMap::new(),
             by_actor: HashMap::new(),
+            operator_terminals: HashMap::new(),
+            terminal_by_actor: HashMap::new(),
             accepting: true,
         }))
     }
@@ -1003,6 +1212,17 @@ impl Actor for SessionSupervisor {
                     u32::try_from(state.sessions.len()).unwrap_or(u32::MAX),
                 );
             }
+            SessionSupervisorMsg::OpenOperatorTerminal {
+                session_id,
+                reply: port,
+            } => {
+                state
+                    .open_operator_terminal(&myself, session_id, port)
+                    .await;
+            }
+            SessionSupervisorMsg::CloseOperatorTerminal { session_id } => {
+                state.stop_operator_terminal(&session_id).await;
+            }
             SessionSupervisorMsg::ShutdownAll { reply: port } => {
                 state.shutdown_all().await;
                 reply(port, ());
@@ -1017,9 +1237,11 @@ impl Actor for SessionSupervisor {
         event: SupervisionEvent,
         state: &mut Self::State,
     ) -> Result<(), ActorProcessingErr> {
-        // OneForOne: a dead session never affects its siblings or this supervisor.
+        // OneForOne: a dead session or operator terminal never affects siblings or this supervisor.
         match event {
-            SupervisionEvent::ActorTerminated(cell, _, reason) => {
+            SupervisionEvent::ActorTerminated(cell, _, reason)
+                if !state.on_terminal_exit(cell.get_id()) =>
+            {
                 state
                     .on_session_exit(
                         cell.get_id(),
@@ -1027,7 +1249,9 @@ impl Actor for SessionSupervisor {
                     )
                     .await;
             }
-            SupervisionEvent::ActorFailed(cell, error) => {
+            SupervisionEvent::ActorFailed(cell, error)
+                if !state.on_terminal_exit(cell.get_id()) =>
+            {
                 state
                     .on_session_exit(cell.get_id(), error.to_string())
                     .await;

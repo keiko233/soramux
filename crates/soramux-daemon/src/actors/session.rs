@@ -61,6 +61,7 @@ use tokio::task::JoinHandle;
 use crate::actors::capability::CapabilityRegistryMsg;
 use crate::actors::coordination::CoordinationMsg;
 use crate::actors::pty_io::{PtyIoActor, PtyIoArgs, PtyIoMsg, PtyOwner};
+use crate::actors::session_supervisor::SessionSupervisorMsg;
 use crate::actors::usage::{AcpUsageSample, UsageScannerMsg};
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal_status, status_of};
@@ -1943,6 +1944,12 @@ impl Actor for SessionActor {
                 }
                 let resume = (auto_resume && !state.session.acp_session_id.is_empty())
                     .then(|| state.session.acp_session_id.clone());
+                // ADR 0010 §5.3.3: stop any operator terminal bound to the old container/profile.
+                if let Ok(supervisor) = state.ctx.sessions() {
+                    let _ = supervisor.send_message(SessionSupervisorMsg::CloseOperatorTerminal {
+                        session_id: state.session.session_id.clone(),
+                    });
+                }
                 state.teardown_channel().await;
                 state.session.profile_id.clone_from(&profile.profile_id);
                 state.profile = profile;
