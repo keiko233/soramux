@@ -32,7 +32,8 @@ use soramux_core::proto::{
     RuntimeKind, SendPromptRequest, Session, SessionStatus,
 };
 use soramux_core::runtime::{
-    AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
+    AccountEnvSpec, EMPTY_ENV, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec,
+    build_sanitized_env,
 };
 use soramux_core::storage::{SessionStore as _, TranscriptStore as _};
 use soramux_runtime::RuntimeError;
@@ -567,9 +568,14 @@ impl SessionState {
         build_sanitized_env(
             &AccountEnvSpec {
                 provider: self.provider(),
-                isolated_config_dir: Path::new(&self.profile.isolated_config_dir),
+                isolated_config_dir: Some(Path::new(&self.profile.isolated_config_dir)),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
                 extra_env: &extra_env,
                 soramux_env: Some(&injected),
+                node_bin_dir: None,
+                provider_slug: None,
+                config_dir_env: None,
                 is_macos: cfg!(target_os = "macos"),
             },
             |key| std::env::var(key).ok(),
@@ -586,9 +592,14 @@ impl SessionState {
         let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider,
-                isolated_config_dir: Path::new(container_config_dir(provider)),
+                isolated_config_dir: Some(Path::new(container_config_dir(provider))),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
                 extra_env: &extra_env,
                 soramux_env: Some(&injected),
+                node_bin_dir: None,
+                provider_slug: None,
+                config_dir_env: None,
                 is_macos: false,
             },
             |key| {
@@ -616,9 +627,14 @@ impl SessionState {
         Ok(build_sanitized_env(
             &AccountEnvSpec {
                 provider,
-                isolated_config_dir: Path::new(&profile_dir),
+                isolated_config_dir: Some(Path::new(&profile_dir)),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
                 extra_env: &extra_env,
                 soramux_env: None,
+                node_bin_dir: None,
+                provider_slug: None,
+                config_dir_env: None,
                 is_macos: false,
             },
             |key| {
@@ -644,9 +660,14 @@ impl SessionState {
         let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider,
-                isolated_config_dir: Path::new(container_config_dir(provider)),
+                isolated_config_dir: Some(Path::new(container_config_dir(provider))),
+                runner_env: &EMPTY_ENV,
+                override_env: &EMPTY_ENV,
                 extra_env: &extra_env,
                 soramux_env: Some(&injected),
+                node_bin_dir: None,
+                provider_slug: None,
+                config_dir_env: None,
                 is_macos,
             },
             |key| {

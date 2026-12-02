@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::proto::{AgentProvider, RuntimeKind};
-use soramux_core::runtime::AccountEnvSpec;
+use soramux_core::runtime::{AccountEnvSpec, EMPTY_ENV};
 
 pub use host::{
     ACP_PROBE_TIMEOUT, CLI_PROBE_MAX_OUTPUT_BYTES, CLI_PROBE_TIMEOUT, HostCapabilityProbe,
@@ -64,9 +64,14 @@ impl CapabilityProbeRequest {
     pub fn account_env_spec(&self, is_macos: bool) -> AccountEnvSpec<'_> {
         AccountEnvSpec {
             provider: self.provider,
-            isolated_config_dir: &self.isolated_config_dir,
+            isolated_config_dir: Some(&self.isolated_config_dir),
+            runner_env: &EMPTY_ENV,
+            override_env: &EMPTY_ENV,
             extra_env: &self.extra_env,
             soramux_env: None,
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
             is_macos,
         }
     }
@@ -223,7 +228,7 @@ mod tests {
         assert_eq!(env_spec.provider, AgentProvider::AGENT_PROVIDER_CODEX);
         assert_eq!(
             env_spec.isolated_config_dir,
-            PathBuf::from("/data/profiles/codex-work").as_path()
+            Some(PathBuf::from("/data/profiles/codex-work").as_path())
         );
         assert!(env_spec.soramux_env.is_none());
 

@@ -307,6 +307,54 @@ impl ClusterService for MockDaemon {
     ) -> ServiceResult<PingResponse> {
         accepted(PingResponse::default())
     }
+
+    async fn sync_acp_registry(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_sdk::v1::ListAcpRegistryResponse> {
+        Err(ConnectError::unimplemented("not implemented in mock"))
+    }
+
+    async fn list_acp_registry(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::ListAcpRegistryRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ListAcpRegistryResponse> {
+        Err(ConnectError::unimplemented("not implemented in mock"))
+    }
+
+    async fn install_agent_adapter(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::InstallAgentAdapterRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::InstallAgentAdapterResponse> {
+        Err(ConnectError::unimplemented("not implemented in mock"))
+    }
+
+    async fn upsert_custom_agent(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::UpsertCustomAgentRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::AgentCapability> {
+        Err(ConnectError::unimplemented("not implemented in mock"))
+    }
+
+    async fn remove_custom_agent(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::RemoveCustomAgentRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(ConnectError::unimplemented("not implemented in mock"))
+    }
+
+    async fn reload_agent_config(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_sdk::v1::ListAgentCapabilitiesResponse> {
+        Err(ConnectError::unimplemented("not implemented in mock"))
+    }
 }
 
 impl WorkspaceService for MockDaemon {

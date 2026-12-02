@@ -1399,7 +1399,11 @@ mod tests {
         assert!(
             harness
                 .hot
-                .get_capability_cache(&harness.profile.profile_id, RuntimeKind::RUNTIME_KIND_HOST)
+                .get_capability_cache(
+                    &harness.profile.profile_id,
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    "claude_code",
+                )
                 .await
                 .unwrap()
                 .is_none()
@@ -1409,7 +1413,8 @@ mod tests {
                 .hot
                 .get_capability_cache(
                     &harness.profile.profile_id,
-                    RuntimeKind::RUNTIME_KIND_PODMAN
+                    RuntimeKind::RUNTIME_KIND_PODMAN,
+                    "claude_code",
                 )
                 .await
                 .unwrap()
@@ -1418,7 +1423,7 @@ mod tests {
         assert_eq!(
             harness
                 .hot
-                .get_capability_cache(&sibling.profile_id, RuntimeKind::RUNTIME_KIND_HOST)
+                .get_capability_cache(&sibling.profile_id, RuntimeKind::RUNTIME_KIND_HOST, "codex",)
                 .await
                 .unwrap(),
             Some(env_sibling)

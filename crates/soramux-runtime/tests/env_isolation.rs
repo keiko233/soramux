@@ -13,7 +13,9 @@ use std::path::Path;
 use tokio::io::AsyncReadExt as _;
 
 use soramux_core::proto::{AgentProvider, AgentTransport};
-use soramux_core::runtime::{AccountEnvSpec, RuntimeDriver as _, SpawnSpec, build_sanitized_env};
+use soramux_core::runtime::{
+    AccountEnvSpec, EMPTY_ENV, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
+};
 use soramux_runtime::host::{HostDriver, HostProcess};
 
 /// The daemon's ambient environment, including credentials that must never leak.
@@ -70,9 +72,14 @@ async fn two_profiles_never_see_each_other_or_host_credentials() {
     let work_env = build_sanitized_env(
         &AccountEnvSpec {
             provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
-            isolated_config_dir: &work,
+            isolated_config_dir: Some(&work),
+            runner_env: &EMPTY_ENV,
+            override_env: &EMPTY_ENV,
             extra_env: &work_extra,
             soramux_env: None,
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
             is_macos: false,
         },
         host_env,
@@ -82,9 +89,14 @@ async fn two_profiles_never_see_each_other_or_host_credentials() {
     let personal_env = build_sanitized_env(
         &AccountEnvSpec {
             provider: AgentProvider::AGENT_PROVIDER_CODEX,
-            isolated_config_dir: &personal,
+            isolated_config_dir: Some(&personal),
+            runner_env: &EMPTY_ENV,
+            override_env: &EMPTY_ENV,
             extra_env: &personal_extra,
             soramux_env: None,
+            node_bin_dir: None,
+            provider_slug: None,
+            config_dir_env: None,
             is_macos: false,
         },
         host_env,

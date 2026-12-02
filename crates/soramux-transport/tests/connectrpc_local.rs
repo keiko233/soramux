@@ -108,6 +108,66 @@ impl ClusterService for TestClusterService {
             ..Default::default()
         }))
     }
+
+    async fn sync_acp_registry(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::ListAcpRegistryResponse> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn list_acp_registry(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ListAcpRegistryRequest>,
+    ) -> ServiceResult<soramux_proto::v1::ListAcpRegistryResponse> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn install_agent_adapter(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::InstallAgentAdapterRequest>,
+    ) -> ServiceResult<soramux_proto::v1::InstallAgentAdapterResponse> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn upsert_custom_agent(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::UpsertCustomAgentRequest>,
+    ) -> ServiceResult<soramux_proto::v1::AgentCapability> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn remove_custom_agent(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RemoveCustomAgentRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn reload_agent_config(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::ListAgentCapabilitiesResponse> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

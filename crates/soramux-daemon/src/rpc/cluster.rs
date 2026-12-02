@@ -5,11 +5,13 @@
 //! (its key already proven by mTLS and its header signature).
 
 use buffa::{EnumValue, MessageField};
-use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use connectrpc::{ConnectError, RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
-    AgentProvider, ClusterInfoResponse, Empty, GetProfileCapabilitiesRequest,
-    ListAgentCapabilitiesResponse, ListPeersResponse, PeerNode, PingRequest, PingResponse,
-    RefreshAgentCapabilitiesRequest, RegisterPeerRequest, RemovePeerRequest, RuntimeKind,
+    AgentCapability, AgentProvider, ClusterInfoResponse, Empty, GetProfileCapabilitiesRequest,
+    InstallAgentAdapterRequest, InstallAgentAdapterResponse, ListAcpRegistryRequest,
+    ListAcpRegistryResponse, ListAgentCapabilitiesResponse, ListPeersResponse, PeerNode,
+    PingRequest, PingResponse, RefreshAgentCapabilitiesRequest, RegisterPeerRequest,
+    RemoveCustomAgentRequest, RemovePeerRequest, RuntimeKind, UpsertCustomAgentRequest,
 };
 use soramux_proto::connect::soramux::v1::ClusterService;
 
@@ -317,5 +319,65 @@ impl ClusterService for ClusterRpc {
             cluster_id: self.ctx.cluster.cluster_id.clone(),
             ..Default::default()
         })))
+    }
+
+    fn sync_acp_registry(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> impl Future<Output = ServiceResult<ListAcpRegistryResponse>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "SyncAcpRegistry is not implemented yet",
+        )))
+    }
+
+    fn list_acp_registry(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, ListAcpRegistryRequest>,
+    ) -> impl Future<Output = ServiceResult<ListAcpRegistryResponse>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "ListAcpRegistry is not implemented yet",
+        )))
+    }
+
+    fn install_agent_adapter(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, InstallAgentAdapterRequest>,
+    ) -> impl Future<Output = ServiceResult<InstallAgentAdapterResponse>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "InstallAgentAdapter is not implemented yet",
+        )))
+    }
+
+    fn upsert_custom_agent(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, UpsertCustomAgentRequest>,
+    ) -> impl Future<Output = ServiceResult<AgentCapability>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "UpsertCustomAgent is not implemented yet",
+        )))
+    }
+
+    fn remove_custom_agent(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, RemoveCustomAgentRequest>,
+    ) -> impl Future<Output = ServiceResult<Empty>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "RemoveCustomAgent is not implemented yet",
+        )))
+    }
+
+    fn reload_agent_config(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> impl Future<Output = ServiceResult<ListAgentCapabilitiesResponse>> + Send {
+        std::future::ready(Err(ConnectError::unimplemented(
+            "ReloadAgentConfig is not implemented yet",
+        )))
     }
 }

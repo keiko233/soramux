@@ -30,11 +30,12 @@ use soramux_proto::v1::{
     BrowseHostDirectoryRequest, CancelPromptRequest, CapabilitySource, CreateAccountProfileRequest,
     CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetGitStatusRequest,
     GetPrStatusRequest, GetProfileCapabilitiesRequest, GetQuotaSnapshotsRequest, GetSessionRequest,
-    ListAccountsRequest, ListMessagesRequest, ListSessionsRequest, PingRequest, PtyResize,
-    RefreshAgentCapabilitiesRequest, RefreshQuotaRequest, RegisterPeerRequest,
-    RegisterProjectRequest, ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind,
-    SendMessageRequest, SendPromptRequest, Session, SessionStatus, SetSessionModeRequest,
-    SetSessionModelRequest, StopSessionRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
+    InstallAgentAdapterRequest, ListAccountsRequest, ListAcpRegistryRequest, ListMessagesRequest,
+    ListSessionsRequest, PingRequest, PtyResize, RefreshAgentCapabilitiesRequest,
+    RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest, RemoveCustomAgentRequest,
+    ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest,
+    Session, SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
+    UpsertCustomAgentRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -1561,6 +1562,114 @@ async fn get_git_status_reports_worktree_changes_and_handles_scratch_sessions() 
                 ..Default::default()
             })
             .await,
+        ErrorCode::PermissionDenied,
+    );
+
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn adr0010_slice_a_rejects_terminal_mode_and_gates_operator_rpcs() {
+    let daemon = TestDaemon::start().await;
+
+    // 1. CreateSession rejects AGENT_TRANSPORT_TERMINAL until Milestone 2.
+    let err = daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            title: "terminal test".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+            custom_command: "cat".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+            ..Default::default()
+        })
+        .await
+        .expect_err("AGENT_TRANSPORT_TERMINAL must be rejected in Milestone 1");
+    assert_eq!(err.code, ErrorCode::Unimplemented);
+    assert!(
+        err.to_string().contains("Milestone 2"),
+        "unexpected error message: {err}"
+    );
+
+    // 2. All six new ClusterService RPCs return UNIMPLEMENTED to operators.
+    assert_code(
+        daemon
+            .cluster(None)
+            .sync_acp_registry(Empty::default())
+            .await,
+        ErrorCode::Unimplemented,
+    );
+    assert_code(
+        daemon
+            .cluster(None)
+            .list_acp_registry(ListAcpRegistryRequest::default())
+            .await,
+        ErrorCode::Unimplemented,
+    );
+    assert_code(
+        daemon
+            .cluster(None)
+            .install_agent_adapter(InstallAgentAdapterRequest::default())
+            .await,
+        ErrorCode::Unimplemented,
+    );
+    assert_code(
+        daemon
+            .cluster(None)
+            .upsert_custom_agent(UpsertCustomAgentRequest::default())
+            .await,
+        ErrorCode::Unimplemented,
+    );
+    assert_code(
+        daemon
+            .cluster(None)
+            .remove_custom_agent(RemoveCustomAgentRequest::default())
+            .await,
+        ErrorCode::Unimplemented,
+    );
+    assert_code(
+        daemon
+            .cluster(None)
+            .reload_agent_config(Empty::default())
+            .await,
+        ErrorCode::Unimplemented,
+    );
+
+    // 3. Scoped agent tokens are refused with PERMISSION_DENIED on all six operator RPCs.
+    let session = pty_session(&daemon, "", false).await;
+    let agent_token = daemon
+        .handle()
+        .mint_session_token(&session.session_id, None);
+    let agent_cluster = daemon.cluster(Some(&agent_token));
+    assert_code(
+        agent_cluster.sync_acp_registry(Empty::default()).await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        agent_cluster
+            .list_acp_registry(ListAcpRegistryRequest::default())
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        agent_cluster
+            .install_agent_adapter(InstallAgentAdapterRequest::default())
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        agent_cluster
+            .upsert_custom_agent(UpsertCustomAgentRequest::default())
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        agent_cluster
+            .remove_custom_agent(RemoveCustomAgentRequest::default())
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        agent_cluster.reload_agent_config(Empty::default()).await,
         ErrorCode::PermissionDenied,
     );
 

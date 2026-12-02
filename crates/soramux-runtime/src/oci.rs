@@ -1656,6 +1656,9 @@ impl RuntimeDriver for OciDriver {
                     exit: None,
                 })))
             }
+            AgentTransport::AGENT_TRANSPORT_TERMINAL => Err(RuntimeError::Core(
+                soramux_core::CoreError::TerminalModeUnsupported,
+            )),
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => Err(RuntimeError::InvalidSpec(
                 "transport must be resolved (ACP or PTY) before spawn".to_owned(),
             )),

@@ -99,6 +99,11 @@ fn resolve_launch(
     profile_dir: &str,
     in_container: bool,
 ) -> DaemonResult<(AgentTransport, Vec<String>)> {
+    if requested == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+        return Err(DaemonError::unimplemented(
+            "Terminal mode ships in Milestone 2",
+        ));
+    }
     if !custom_command.trim().is_empty() {
         // Custom commands are split on whitespace; quote-free paths/args only. Whether a custom
         // command speaks ACP cannot be detected, so UNSPECIFIED means the PTY fallback.
@@ -146,6 +151,11 @@ fn resolve_launch(
                 spec.display_name,
                 spec.tui_command.map_or_default(|c| c.join(" "))
             )));
+        }
+        AgentTransport::AGENT_TRANSPORT_TERMINAL => {
+            return Err(DaemonError::unimplemented(
+                "Terminal mode ships in Milestone 2",
+            ));
         }
         AgentTransport::AGENT_TRANSPORT_UNSPECIFIED if pty_ok => {
             AgentTransport::AGENT_TRANSPORT_PTY
@@ -230,6 +240,11 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         .transport
         .as_known()
         .unwrap_or(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED);
+    if requested_transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+        return Err(DaemonError::unimplemented(
+            "Terminal mode ships in Milestone 2",
+        ));
+    }
 
     let project: Option<Project> = if request.project_id.is_empty() {
         None

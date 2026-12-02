@@ -138,7 +138,7 @@ fn concerned_sessions(state: &mut EventBusState, payload: &Payload) -> Option<Ve
         }
         Payload::AcpUpdate(u) => Some(vec![u.session_id.clone()]),
         Payload::TurnEnded(t) => Some(vec![t.session_id.clone()]),
-        Payload::CapabilityUpdated(_) => None,
+        Payload::CapabilityUpdated(_) | Payload::AdapterInstallUpdated(_) => None,
     }
 }
 

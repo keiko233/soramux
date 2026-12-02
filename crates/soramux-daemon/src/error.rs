@@ -39,6 +39,9 @@ pub enum DaemonError {
     /// Daemon shutting down, actor mailbox gone, or peer unreachable.
     #[error("{0}")]
     Unavailable(String),
+    /// Method or feature is not yet implemented.
+    #[error("{0}")]
+    Unimplemented(String),
     /// Unexpected internal failure.
     #[error("{0}")]
     Internal(String),
@@ -76,11 +79,17 @@ impl DaemonError {
     pub fn unavailable(msg: impl Into<String>) -> Self {
         Self::Unavailable(msg.into())
     }
+
+    /// `unimplemented` helper.
+    pub fn unimplemented(msg: impl Into<String>) -> Self {
+        Self::Unimplemented(msg.into())
+    }
 }
 
 fn runtime_to_connect(err: &RuntimeError) -> ConnectError {
     let msg = err.to_string();
     match err {
+        RuntimeError::Core(CoreError::TerminalModeUnsupported) => ConnectError::unimplemented(msg),
         RuntimeError::Core(CoreError::TransportUnavailable { .. })
         | RuntimeError::Git { .. }
         | RuntimeError::Gh { .. }
@@ -121,6 +130,7 @@ impl DaemonError {
             ErrorCode::Unavailable | ErrorCode::DeadlineExceeded | ErrorCode::Aborted => {
                 Self::Unavailable(message)
             }
+            ErrorCode::Unimplemented => Self::Unimplemented(message),
             _ => Self::Internal(format!("peer error ({:?}): {message}", err.code)),
         }
     }
@@ -138,6 +148,7 @@ impl From<DaemonError> for ConnectError {
             DaemonError::OutOfRange(m) => Self::out_of_range(m),
             DaemonError::AlreadyExists(m) => Self::already_exists(m),
             DaemonError::Unavailable(m) => Self::unavailable(m),
+            DaemonError::Unimplemented(m) => Self::unimplemented(m),
             DaemonError::Internal(m) => {
                 tracing::error!(error = %m, "internal daemon error");
                 Self::internal(m)
@@ -147,6 +158,7 @@ impl From<DaemonError> for ConnectError {
             }
             DaemonError::Storage(StorageError::Core(e)) | DaemonError::Core(e) => match e {
                 CoreError::TransportUnavailable { .. } => Self::failed_precondition(e.to_string()),
+                CoreError::TerminalModeUnsupported => Self::unimplemented(e.to_string()),
                 CoreError::InvalidId { .. } | CoreError::InvalidSlug { .. } => {
                     Self::invalid_argument(e.to_string())
                 }

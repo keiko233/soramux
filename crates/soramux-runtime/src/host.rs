@@ -234,6 +234,9 @@ impl RuntimeDriver for HostDriver {
         match spec.transport {
             AgentTransport::AGENT_TRANSPORT_ACP => Self::spawn_piped(&spec).map(HostProcess::Acp),
             AgentTransport::AGENT_TRANSPORT_PTY => PtyHandle::spawn(&spec).map(HostProcess::Pty),
+            AgentTransport::AGENT_TRANSPORT_TERMINAL => Err(RuntimeError::Core(
+                soramux_core::CoreError::TerminalModeUnsupported,
+            )),
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => Err(RuntimeError::InvalidSpec(
                 "transport must be resolved (ACP or PTY) before spawn".to_owned(),
             )),
