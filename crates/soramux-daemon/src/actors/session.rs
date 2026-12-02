@@ -28,7 +28,7 @@ use soramux_core::ids::AskId;
 use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
-    CapabilitySource, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded,
+    CapabilitySource, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded, PtyKind,
     RuntimeKind, SendPromptRequest, Session, SessionStatus,
 };
 use soramux_core::runtime::{
@@ -60,7 +60,7 @@ use tokio::task::JoinHandle;
 
 use crate::actors::capability::CapabilityRegistryMsg;
 use crate::actors::coordination::CoordinationMsg;
-use crate::actors::pty_io::{PtyIoActor, PtyIoArgs, PtyIoMsg};
+use crate::actors::pty_io::{PtyIoActor, PtyIoArgs, PtyIoMsg, PtyOwner};
 use crate::actors::usage::{AcpUsageSample, UsageScannerMsg};
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal_status, status_of};
@@ -973,7 +973,10 @@ impl SessionState {
         self.apple = Some(driver.clone());
         let process = process?;
         self.generation += 1;
-        self.session.container_id = driver.container().name().to_owned();
+        driver
+            .container()
+            .name()
+            .clone_into(&mut self.session.container_id);
         match process {
             AppleContainerProcess::Acp(mut piped) => {
                 let (Some(stdin), Some(stdout)) = (piped.stdin.take(), piped.stdout.take()) else {
@@ -1066,14 +1069,20 @@ impl SessionState {
         myself: &ActorRef<SessionMsg>,
         pty: PtyHandle,
     ) -> DaemonResult<()> {
+        let kind = if self.transport() == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+            PtyKind::PTY_KIND_TERMINAL
+        } else {
+            PtyKind::PTY_KIND_AGENT
+        };
         let (io, _join) = Actor::spawn_linked(
             None,
             PtyIoActor,
             PtyIoArgs {
                 ctx: Arc::clone(&self.ctx),
                 session_id: self.session.session_id.clone(),
+                kind,
                 pty,
-                parent: myself.clone(),
+                owner: PtyOwner::Session(myself.clone()),
             },
             myself.get_cell(),
         )

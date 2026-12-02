@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::proto::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
-use soramux_core::proto::{PtyExit, WsServerFrame};
+use soramux_core::proto::{PtyExit, PtyKind, WsServerFrame};
 use soramux_core::runtime::PtySize;
 use soramux_core::storage::ScrollbackStore as _;
 use soramux_runtime::RuntimeError;
@@ -21,6 +21,7 @@ use soramux_storage::SCROLLBACK_MAX_BYTES;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
+use crate::actors::operator_terminal::OperatorTerminalMsg;
 use crate::actors::session::SessionMsg;
 use crate::context::{SharedCtx, reply};
 use crate::error::{DaemonError, DaemonResult};
@@ -80,6 +81,16 @@ pub enum PtyIoMsg {
     },
 }
 
+/// Who owns a [`PtyIoActor`] and receives its lifecycle notifications (ADR 0010 §5.3.3).
+#[derive(Debug, Clone)]
+pub enum PtyOwner {
+    /// A [`SessionActor`](crate::actors::session::SessionActor) owning the session's primary
+    /// PTY channel (`AGENT_TRANSPORT_PTY` or standalone `AGENT_TRANSPORT_TERMINAL`).
+    Session(ActorRef<SessionMsg>),
+    /// An on-demand operator terminal actor attached to an ACP or PTY session.
+    Terminal(ActorRef<OperatorTerminalMsg>),
+}
+
 /// Start-up arguments.
 #[derive(Debug)]
 pub struct PtyIoArgs {
@@ -87,10 +98,13 @@ pub struct PtyIoArgs {
     pub ctx: SharedCtx,
     /// Owning session id.
     pub session_id: String,
+    /// PTY kind (`PTY_KIND_TERMINAL` skips redb scrollback persistence, keeping only the
+    /// in-memory ring).
+    pub kind: PtyKind,
     /// The spawned PTY.
     pub pty: PtyHandle,
-    /// Owning session actor (receives the exit code).
-    pub parent: ActorRef<SessionMsg>,
+    /// Owning actor (receives exit and, for operator terminals, client-count notifications).
+    pub owner: PtyOwner,
 }
 
 /// The PTY I/O actor.
@@ -106,10 +120,11 @@ struct Subscriber {
 pub struct PtyIoState {
     ctx: SharedCtx,
     session_id: String,
-    parent: ActorRef<SessionMsg>,
+    kind: PtyKind,
+    owner: PtyOwner,
     io: mpsc::UnboundedSender<IoCmd>,
     io_task: JoinHandle<()>,
-    flush_timer: JoinHandle<()>,
+    flush_timer: Option<JoinHandle<()>>,
     ring: VecDeque<u8>,
     dirty: bool,
     exited: Option<i32>,
@@ -121,6 +136,7 @@ impl std::fmt::Debug for PtyIoState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PtyIoState")
             .field("session_id", &self.session_id)
+            .field("kind", &self.kind)
             .field("exited", &self.exited)
             .field("subscribers", &self.subscribers.len())
             .finish_non_exhaustive()
@@ -191,7 +207,16 @@ async fn pty_io(
 }
 
 impl PtyIoState {
+    fn notify_clients(&self) {
+        if let PtyOwner::Terminal(terminal) = &self.owner {
+            let _ = terminal.send_message(OperatorTerminalMsg::ClientsChanged {
+                count: self.subscribers.len(),
+            });
+        }
+    }
+
     fn fan_out(&mut self, frame: &WsServerFrame) {
+        let before = self.subscribers.len();
         self.subscribers
             .retain(|id, sub| match sub.sink.try_send(frame.clone()) {
                 Ok(()) => true,
@@ -202,10 +227,14 @@ impl PtyIoState {
                 }
                 Err(mpsc::error::TrySendError::Closed(_)) => false,
             });
+        if self.subscribers.len() != before {
+            self.notify_clients();
+        }
     }
 
     async fn flush(&mut self) {
-        if !self.dirty {
+        // ADR 0010 §5.3.4: never persist interactive terminal scrollback to redb.
+        if self.kind == PtyKind::PTY_KIND_TERMINAL || !self.dirty {
             return;
         }
         let bytes: Vec<u8> = self.ring.iter().copied().collect();
@@ -221,6 +250,24 @@ impl PtyIoState {
             }
         }
     }
+
+    async fn resize(&self, cols: u32, rows: u32) -> DaemonResult<()> {
+        let (Ok(cols), Ok(rows)) = (u16::try_from(cols), u16::try_from(rows)) else {
+            return Err(DaemonError::invalid("cols/rows must fit in u16"));
+        };
+        if cols == 0 || rows == 0 {
+            return Err(DaemonError::invalid(
+                "resize requires non-zero cols and rows",
+            ));
+        }
+        let (done, wait) = oneshot::channel();
+        self.io
+            .send(IoCmd::Resize(PtySize { cols, rows }, done))
+            .map_err(|_| DaemonError::unavailable("PTY has exited"))?;
+        wait.await
+            .map_err(|_| DaemonError::unavailable("PTY has exited"))?
+            .map_err(DaemonError::from)
+    }
 }
 
 impl Actor for PtyIoActor {
@@ -235,11 +282,13 @@ impl Actor for PtyIoActor {
     ) -> impl Future<Output = Result<Self::State, ActorProcessingErr>> + Send {
         let (io, cmds) = mpsc::unbounded_channel();
         let io_task = tokio::spawn(pty_io(args.pty, cmds, myself.clone()));
-        let flush_timer = myself.send_interval(FLUSH_INTERVAL, || PtyIoMsg::Flush);
+        let flush_timer = (args.kind != PtyKind::PTY_KIND_TERMINAL)
+            .then(|| myself.send_interval(FLUSH_INTERVAL, || PtyIoMsg::Flush));
         std::future::ready(Ok(PtyIoState {
             ctx: args.ctx,
             session_id: args.session_id,
-            parent: args.parent,
+            kind: args.kind,
+            owner: args.owner,
             io,
             io_task,
             flush_timer,
@@ -256,7 +305,9 @@ impl Actor for PtyIoActor {
         _myself: ActorRef<Self::Msg>,
         state: &mut Self::State,
     ) -> Result<(), ActorProcessingErr> {
-        state.flush_timer.abort();
+        if let Some(timer) = &state.flush_timer {
+            timer.abort();
+        }
         state.flush().await;
         if state.exited.is_none() {
             let (done, wait) = oneshot::channel();
@@ -279,7 +330,9 @@ impl Actor for PtyIoActor {
                 state.ring.extend(bytes.iter().copied());
                 let overflow = state.ring.len().saturating_sub(SCROLLBACK_MAX_BYTES);
                 state.ring.drain(..overflow);
-                state.dirty = true;
+                if state.kind != PtyKind::PTY_KIND_TERMINAL {
+                    state.dirty = true;
+                }
                 state.fan_out(&frame(ServerPayload::StdoutData(bytes)));
             }
             PtyIoMsg::Exited(code) => {
@@ -288,9 +341,15 @@ impl Actor for PtyIoActor {
                 // Dropping the sinks lets every socket close with 1000 after `exited`.
                 state.subscribers.clear();
                 state.flush().await;
-                let _ = state
-                    .parent
-                    .send_message(SessionMsg::PtyExited { exit_code: code });
+                match &state.owner {
+                    PtyOwner::Session(session) => {
+                        let _ = session.send_message(SessionMsg::PtyExited { exit_code: code });
+                    }
+                    PtyOwner::Terminal(terminal) => {
+                        let _ = terminal
+                            .send_message(OperatorTerminalMsg::ShellExited { exit_code: code });
+                    }
+                }
             }
             PtyIoMsg::Attach {
                 replay_scrollback,
@@ -313,13 +372,16 @@ impl Actor for PtyIoActor {
                     let _ = sink.try_send(exited_frame(code));
                 } else if ok {
                     state.subscribers.insert(id, Subscriber { sink, lagged });
+                    state.notify_clients();
                 } else {
                     lagged.store(true, Ordering::Release);
                 }
                 reply(port, id);
             }
             PtyIoMsg::Detach(id) => {
-                state.subscribers.remove(&id);
+                if state.subscribers.remove(&id).is_some() {
+                    state.notify_clients();
+                }
             }
             PtyIoMsg::Input(bytes) => {
                 if state.exited.is_none() && state.io.send(IoCmd::Write(bytes)).is_err() {
@@ -331,25 +393,7 @@ impl Actor for PtyIoActor {
                 rows,
                 reply: port,
             } => {
-                let result = async {
-                    let (Ok(cols), Ok(rows)) = (u16::try_from(cols), u16::try_from(rows)) else {
-                        return Err(DaemonError::invalid("cols/rows must fit in u16"));
-                    };
-                    if cols == 0 || rows == 0 {
-                        return Err(DaemonError::invalid(
-                            "resize requires non-zero cols and rows",
-                        ));
-                    }
-                    let (done, wait) = oneshot::channel();
-                    state
-                        .io
-                        .send(IoCmd::Resize(PtySize { cols, rows }, done))
-                        .map_err(|_| DaemonError::unavailable("PTY has exited"))?;
-                    wait.await
-                        .map_err(|_| DaemonError::unavailable("PTY has exited"))?
-                        .map_err(DaemonError::from)
-                }
-                .await;
+                let result = state.resize(cols, rows).await;
                 reply(port, result);
             }
             PtyIoMsg::Flush => state.flush().await,

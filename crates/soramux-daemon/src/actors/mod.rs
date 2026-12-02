@@ -19,6 +19,7 @@ pub mod capability;
 pub mod catalog;
 pub mod coordination;
 pub mod event_bus;
+pub mod operator_terminal;
 pub mod peer;
 pub mod pty_io;
 pub mod root;
