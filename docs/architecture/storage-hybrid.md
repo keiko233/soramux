@@ -13,6 +13,8 @@
 
 Paths follow the platform data directory convention used by the daemon. Tests and CI use a per-test temporary directory and never a shared global database. SQLite is opened with `journal_mode = WAL` and `foreign_keys = ON` on every connection that can write.
 
+Pending migrations run on a **single dedicated `SqliteConnection`** opened before the pool (ADR 0010 §4.3), never through the pool: migration `0004` disables `PRAGMA foreign_keys` for a table rebuild, and a failed migration must not leave an enforcement-off connection or an open transaction in the pool. After migrating, the same connection verifies `PRAGMA foreign_keys = 1` and an empty `PRAGMA foreign_key_check`, is closed, and only then is the pool opened (also verifying `foreign_keys = 1` from a pooled connection).
+
 ## SQLite Schema
 
 All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds since the Unix epoch. The proposed columns below are Phase 1 scaffolding; migrations are the source of truth once applied.
@@ -103,7 +105,8 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 | `cluster_id`        | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                                            |
 | `title`             | `TEXT NOT NULL`              | Display title                                                                          |
 | `provider`          | `TEXT NOT NULL`              | `AgentProvider` name                                                                   |
-| `profile_id`        | `TEXT NOT NULL`              | FK to `account_profiles.profile_id`                                                    |
+| `provider_id`       | `TEXT NOT NULL DEFAULT ''`   | Canonical provider id (`claude_code`, `registry:<id>`, `custom:<slug>`, `terminal`; migration `0004`). Backfilled from `provider`; `CUSTOM`/`UNSPECIFIED` rows stay `''` |
+| `profile_id`        | `TEXT`                       | FK to `account_profiles.profile_id`; **nullable** for standalone Terminal sessions (migration `0004`). SQL `NULL` ↔ empty `Session.profile_id` on the wire |
 | `runtime_kind`      | `TEXT NOT NULL`              | `RuntimeKind` name                                                                     |
 | `container_id`      | `TEXT`                       | Empty if host runtime                                                                  |
 | `project_id`        | `TEXT`                       | FK to `projects.project_id`                                                            |
@@ -124,6 +127,43 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 | `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                                          |
 
 Indexes: `(cluster_id, status, updated_unix_ms)` and `(project_id, status)`.
+
+Migration `0004` rebuilds this table with SQLite's documented FK-safe recipe (`-- no-transaction`, `PRAGMA foreign_keys = OFF`, `BEGIN IMMEDIATE`, create/copy/drop/rename, verify `PRAGMA foreign_key_check` before `COMMIT` through a temporary abort trigger, then `PRAGMA foreign_keys = ON`) because five tables reference `sessions(session_id)` (`sessions.parent_session_id` self-FK, `worktrees.bound_session_id`, `transcript_items.session_id`, `asks.session_id`, `task_reports.session_id`). A violation aborts the script; sqlx records no version `4` and the open transaction rolls back on connection close.
+
+### `custom_agents` (migration `0004`)
+
+RPC-managed custom agents (`UpsertCustomAgent` / `RemoveCustomAgent`), layered underneath the read-only `<data_dir>/agents.toml` (ADR 0010 §4.1). Enums are stored as proto names.
+
+| Column            | Type                         | Notes                                                       |
+| ----------------- | ---------------------------- | ----------------------------------------------------------- |
+| `slug`            | `TEXT PRIMARY KEY`           | Validated by `validate_identifier_segment` (`^[a-z0-9][a-z0-9._-]{0,63}$`) |
+| `display_name`    | `TEXT NOT NULL`              | Human-readable label                                        |
+| `transport`       | `TEXT NOT NULL`              | `AGENT_TRANSPORT_ACP` or `AGENT_TRANSPORT_TERMINAL`         |
+| `command_json`    | `TEXT NOT NULL`              | Serialized argv                                             |
+| `env_json`        | `TEXT NOT NULL DEFAULT '{}'` | Serialized layer-4 env overrides                            |
+| `config_dir_env`  | `TEXT`                       | Optional config-dir env var name                            |
+| `created_unix_ms` | `INTEGER NOT NULL`           | Preserved across upserts                                    |
+| `updated_unix_ms` | `INTEGER NOT NULL`           | Last upsert                                                 |
+
+### `installed_adapters` (migration `0004`)
+
+Verified Tier 3 ACP adapter installs under `<data_dir>/tools/` (ADR 0010 §3.2, §4.2). All paths are relative to `<data_dir>/tools/`; absolute paths and `.`/`..` components are rejected before write.
+
+| Column             | Type                         | Notes                                                          |
+| ------------------ | ---------------------------- | -------------------------------------------------------------- |
+| `agent_id`         | `TEXT NOT NULL`              | Registry id or built-in id (`claude_code`, `codex`)            |
+| `provider_id`      | `TEXT NOT NULL`              | Built-in or `registry:<id>` `provider_id` (not `custom:*`)     |
+| `display_name`     | `TEXT NOT NULL`              | Human-readable label                                           |
+| `version`          | `TEXT NOT NULL`              | Exact installed version                                        |
+| `target`           | `TEXT NOT NULL`              | Platform target, or `npm` / `uvx` / empty for runner installs  |
+| `distribution_kind`| `TEXT NOT NULL`              | `binary`, `npx`, or `uvx`                                      |
+| `entry_rel_path`   | `TEXT NOT NULL`              | Entrypoint path relative to `<data_dir>/tools/`                |
+| `args_json`        | `TEXT NOT NULL DEFAULT '[]'` | Registry-manifest argv                                         |
+| `env_json`         | `TEXT NOT NULL DEFAULT '{}'` | Registry-manifest env                                          |
+| `sha256`           | `TEXT`                       | Verified digest, when the manifest provided one                |
+| `installed_unix_ms`| `INTEGER NOT NULL`           | Install timestamp                                              |
+
+Primary key `(agent_id, version, target)`.
 
 ### `transcript_items` (Proposed)
 
@@ -218,9 +258,9 @@ redb tables are versioned by name suffix. The current tables are:
 | `events_v1`             | `u64` monotonic `seq`           | `DaemonEvent` protobuf bytes                                       | Latest 50,000 events                                  |
 | `pty_scrollback_v1`     | `&str` session ID               | Raw terminal bytes                                                 | 256 KiB per session                                   |
 | `quota_cache_v1`        | `&str` profile ID               | `QuotaSnapshot` protobuf plus backoff metadata                     | One entry per profile                                 |
-| `capabilities_cache_v1` | `"{profile_id}:{runtime_kind}"` | Versioned JSON `CachedCapabilityEnvelopeV1` (models, efforts, CAS) | One entry per `(resolved_profile_uuid, runtime_kind)` |
+| `capabilities_cache_v1` | `"{profile_id}:{runtime_kind}"`, plus `":{provider_id}"` for `registry:*` / `custom:*` (ADR 0010) | Versioned JSON `CachedCapabilityEnvelopeV1` (models, efforts, CAS) | One entry per `(resolved_profile_uuid, runtime_kind)` (built-ins) or `(…, provider_id)` (non-built-ins) |
 
-The event table is a capped ring: after insertion, prune the smallest keys until the count is at most 50,000. `WatchEvents(after_seq)` replays from the smallest available key and reports a gap if the requested cursor is older than the retained window. Scrollback writes replace the previous snapshot atomically, truncating from the front when over 256 KiB. Quota cache values carry `fetched_unix_ms`, failure count, and next-allowed-probe time alongside the protobuf payload as a small versioned envelope. Capability cache values store `CachedCapabilityEnvelopeV1` (see `docs/architecture/agent-capability-discovery.md` §4.1) keyed by resolved profile UUID and `RuntimeKind`; `AccountQuotaActor::delete_profile` sweeps all runtime entries for a deleted profile via prefix removal (`"{profile_id}:"`) directly through `HotStore` (`CapabilityCacheStore::delete_capabilities_cache_for_profile`).
+The event table is a capped ring: after insertion, prune the smallest keys until the count is at most 50,000. `WatchEvents(after_seq)` replays from the smallest available key and reports a gap if the requested cursor is older than the retained window. Scrollback writes replace the previous snapshot atomically, truncating from the front when over 256 KiB. Quota cache values carry `fetched_unix_ms`, failure count, and next-allowed-probe time alongside the protobuf payload as a small versioned envelope. Capability cache values store `CachedCapabilityEnvelopeV1` (see `docs/architecture/agent-capability-discovery.md` §4.1) keyed by resolved profile UUID and `RuntimeKind`, with an extra `provider_id` component for `registry:*` / `custom:*` agents so several custom agents on one profile do not collide; legacy two-part rows decode with `provider_id = ""` and are normalized to the built-in id on read. `AccountQuotaActor::delete_profile` sweeps all runtime entries for a deleted profile via prefix removal (`"{profile_id}:"`) directly through `HotStore` (`CapabilityCacheStore::delete_capabilities_cache_for_profile`).
 
 `acp_update` `DaemonEvent`s are the highest-frequency entries in `events_v1`. **Proposed:** only coalesced transcript items are persisted to the ring (matching `transcript_items`), keeping the 50,000-event window useful for cursor replay; a client whose `after_seq` predates the retained window must re-snapshot via `GetTranscript(after_index)` and then resume `WatchEvents` from the current head.
 
@@ -247,7 +287,7 @@ pub trait WorktreeStore: Send + Sync {
 }
 ```
 
-Additional narrow traits cover clusters, peers, accounts, transcripts, asks, messages, reports, and usage. `soramux-storage` provides SQLite and redb implementations. `soramux-runtime`, `soramux-transport`, and `soramux-sdk` depend only on `soramux-core` and `soramux-proto`; they never depend on `soramux-storage`. Only `soramux-daemon` wires store implementations into actors. `soramux-core` uses `thiserror = "2"` for `StorageError`; `anyhow` is confined to the daemon and CLI boundaries.
+Additional narrow traits cover clusters, peers, accounts, transcripts, asks, messages, reports, usage, and agent configuration (`AgentConfigStore` for `custom_agents` / `installed_adapters`, validating every path- or key-forming segment before writing). `soramux-storage` provides SQLite and redb implementations. `soramux-runtime`, `soramux-transport`, and `soramux-sdk` depend only on `soramux-core` and `soramux-proto`; they never depend on `soramux-storage`. Only `soramux-daemon` wires store implementations into actors. `soramux-core` uses `thiserror = "2"` for `StorageError`; `anyhow` is confined to the daemon and CLI boundaries.
 
 ## Migration Rules
 
@@ -257,6 +297,10 @@ Additional narrow traits cover clusters, peers, accounts, transcripts, asks, mes
 - Additive columns must be nullable or have a safe default so old writers can coexist during a rolling upgrade.
 - Destructive changes require a two-step migration: add and backfill, then remove in a later release.
 - `PRAGMA foreign_keys = ON` is set per connection and verified by a startup check.
+- Pending migrations run on a dedicated connection opened before the pool. A migration that must
+  disable foreign keys (such as the `0004` `sessions` rebuild) may only do so with
+  `-- no-transaction` on the first line, and must re-enable enforcement and pass
+  `PRAGMA foreign_key_check` before `COMMIT`.
 - redb tables are versioned by suffix (`events_v1` -> `events_v2`). A new table is created, backfilled, and switched atomically; old tables are retained for at least one release before cleanup.
 - Every migration must be tested against a fresh tempdir database and a database created by the previous release.
 
