@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as inspectorInspectorRouteImport } from './routes/(inspector)/inspector'
 import { Route as mainMainRouteImport } from './routes/(main)/_main'
 import { Route as settingsSettingsRouteImport } from './routes/(settings)/settings'
 import { Route as mainMainIndexRouteImport } from './routes/(main)/_main/index'
@@ -16,10 +17,20 @@ import { Route as settingsSettingsIndexRouteImport } from './routes/(settings)/s
 import { Route as settingsSettingsAgentsRouteImport } from './routes/(settings)/settings/agents'
 import { Route as settingsSettingsPeersRouteImport } from './routes/(settings)/settings/peers'
 import { Route as settingsSettingsWorktreesRouteImport } from './routes/(settings)/settings/worktrees'
+import { Route as inspectorInspectorSessionIdIndexRouteImport } from './routes/(inspector)/inspector/$sessionId/index'
+import { Route as inspectorInspectorSessionIdChangesRouteImport } from './routes/(inspector)/inspector/$sessionId/changes'
+import { Route as inspectorInspectorSessionIdContextRouteImport } from './routes/(inspector)/inspector/$sessionId/context'
+import { Route as inspectorInspectorSessionIdFilesRouteImport } from './routes/(inspector)/inspector/$sessionId/files'
+import { Route as inspectorInspectorSessionIdTerminalRouteImport } from './routes/(inspector)/inspector/$sessionId/terminal'
 import { Route as mainMainSessionSessionIdRouteImport } from './routes/(main)/_main/session.$sessionId'
 import { Route as settingsSettingsAccountsIndexRouteImport } from './routes/(settings)/settings/accounts/index'
 import { Route as settingsSettingsAccountsNewRouteImport } from './routes/(settings)/settings/accounts/new'
 
+const inspectorInspectorRoute = inspectorInspectorRouteImport.update({
+  id: '/(inspector)/inspector',
+  path: '/inspector',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const mainMainRoute = mainMainRouteImport.update({
   id: '/(main)/_main',
   getParentRoute: () => rootRouteImport,
@@ -55,6 +66,36 @@ const settingsSettingsWorktreesRoute =
     path: '/worktrees',
     getParentRoute: () => settingsSettingsRoute,
   } as any)
+const inspectorInspectorSessionIdIndexRoute =
+  inspectorInspectorSessionIdIndexRouteImport.update({
+    id: '/$sessionId/',
+    path: '/$sessionId/',
+    getParentRoute: () => inspectorInspectorRoute,
+  } as any)
+const inspectorInspectorSessionIdChangesRoute =
+  inspectorInspectorSessionIdChangesRouteImport.update({
+    id: '/$sessionId/changes',
+    path: '/$sessionId/changes',
+    getParentRoute: () => inspectorInspectorRoute,
+  } as any)
+const inspectorInspectorSessionIdContextRoute =
+  inspectorInspectorSessionIdContextRouteImport.update({
+    id: '/$sessionId/context',
+    path: '/$sessionId/context',
+    getParentRoute: () => inspectorInspectorRoute,
+  } as any)
+const inspectorInspectorSessionIdFilesRoute =
+  inspectorInspectorSessionIdFilesRouteImport.update({
+    id: '/$sessionId/files',
+    path: '/$sessionId/files',
+    getParentRoute: () => inspectorInspectorRoute,
+  } as any)
+const inspectorInspectorSessionIdTerminalRoute =
+  inspectorInspectorSessionIdTerminalRouteImport.update({
+    id: '/$sessionId/terminal',
+    path: '/$sessionId/terminal',
+    getParentRoute: () => inspectorInspectorRoute,
+  } as any)
 const mainMainSessionSessionIdRoute =
   mainMainSessionSessionIdRouteImport.update({
     id: '/session/$sessionId',
@@ -75,28 +116,41 @@ const settingsSettingsAccountsNewRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/inspector': typeof inspectorInspectorRouteWithChildren
   '/': typeof mainMainIndexRoute
   '/settings': typeof settingsSettingsRouteWithChildren
   '/settings/agents': typeof settingsSettingsAgentsRoute
   '/settings/peers': typeof settingsSettingsPeersRoute
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/settings/': typeof settingsSettingsIndexRoute
+  '/inspector/$sessionId/changes': typeof inspectorInspectorSessionIdChangesRoute
+  '/inspector/$sessionId/context': typeof inspectorInspectorSessionIdContextRoute
+  '/inspector/$sessionId/files': typeof inspectorInspectorSessionIdFilesRoute
+  '/inspector/$sessionId/terminal': typeof inspectorInspectorSessionIdTerminalRoute
   '/session/$sessionId': typeof mainMainSessionSessionIdRoute
   '/settings/accounts/new': typeof settingsSettingsAccountsNewRoute
+  '/inspector/$sessionId/': typeof inspectorInspectorSessionIdIndexRoute
   '/settings/accounts/': typeof settingsSettingsAccountsIndexRoute
 }
 export interface FileRoutesByTo {
+  '/inspector': typeof inspectorInspectorRouteWithChildren
   '/settings/agents': typeof settingsSettingsAgentsRoute
   '/settings/peers': typeof settingsSettingsPeersRoute
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/': typeof mainMainIndexRoute
   '/settings': typeof settingsSettingsIndexRoute
+  '/inspector/$sessionId/changes': typeof inspectorInspectorSessionIdChangesRoute
+  '/inspector/$sessionId/context': typeof inspectorInspectorSessionIdContextRoute
+  '/inspector/$sessionId/files': typeof inspectorInspectorSessionIdFilesRoute
+  '/inspector/$sessionId/terminal': typeof inspectorInspectorSessionIdTerminalRoute
   '/session/$sessionId': typeof mainMainSessionSessionIdRoute
   '/settings/accounts/new': typeof settingsSettingsAccountsNewRoute
+  '/inspector/$sessionId': typeof inspectorInspectorSessionIdIndexRoute
   '/settings/accounts': typeof settingsSettingsAccountsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/(inspector)/inspector': typeof inspectorInspectorRouteWithChildren
   '/(main)/_main': typeof mainMainRouteWithChildren
   '/(settings)/settings': typeof settingsSettingsRouteWithChildren
   '/(settings)/settings/agents': typeof settingsSettingsAgentsRoute
@@ -104,34 +158,52 @@ export interface FileRoutesById {
   '/(settings)/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/(main)/_main/': typeof mainMainIndexRoute
   '/(settings)/settings/': typeof settingsSettingsIndexRoute
+  '/(inspector)/inspector/$sessionId/changes': typeof inspectorInspectorSessionIdChangesRoute
+  '/(inspector)/inspector/$sessionId/context': typeof inspectorInspectorSessionIdContextRoute
+  '/(inspector)/inspector/$sessionId/files': typeof inspectorInspectorSessionIdFilesRoute
+  '/(inspector)/inspector/$sessionId/terminal': typeof inspectorInspectorSessionIdTerminalRoute
   '/(main)/_main/session/$sessionId': typeof mainMainSessionSessionIdRoute
   '/(settings)/settings/accounts/new': typeof settingsSettingsAccountsNewRoute
+  '/(inspector)/inspector/$sessionId/': typeof inspectorInspectorSessionIdIndexRoute
   '/(settings)/settings/accounts/': typeof settingsSettingsAccountsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/inspector'
     | '/'
     | '/settings'
     | '/settings/agents'
     | '/settings/peers'
     | '/settings/worktrees'
     | '/settings/'
+    | '/inspector/$sessionId/changes'
+    | '/inspector/$sessionId/context'
+    | '/inspector/$sessionId/files'
+    | '/inspector/$sessionId/terminal'
     | '/session/$sessionId'
     | '/settings/accounts/new'
+    | '/inspector/$sessionId/'
     | '/settings/accounts/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/inspector'
     | '/settings/agents'
     | '/settings/peers'
     | '/settings/worktrees'
     | '/'
     | '/settings'
+    | '/inspector/$sessionId/changes'
+    | '/inspector/$sessionId/context'
+    | '/inspector/$sessionId/files'
+    | '/inspector/$sessionId/terminal'
     | '/session/$sessionId'
     | '/settings/accounts/new'
+    | '/inspector/$sessionId'
     | '/settings/accounts'
   id:
     | '__root__'
+    | '/(inspector)/inspector'
     | '/(main)/_main'
     | '/(settings)/settings'
     | '/(settings)/settings/agents'
@@ -139,18 +211,31 @@ export interface FileRouteTypes {
     | '/(settings)/settings/worktrees'
     | '/(main)/_main/'
     | '/(settings)/settings/'
+    | '/(inspector)/inspector/$sessionId/changes'
+    | '/(inspector)/inspector/$sessionId/context'
+    | '/(inspector)/inspector/$sessionId/files'
+    | '/(inspector)/inspector/$sessionId/terminal'
     | '/(main)/_main/session/$sessionId'
     | '/(settings)/settings/accounts/new'
+    | '/(inspector)/inspector/$sessionId/'
     | '/(settings)/settings/accounts/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  inspectorInspectorRoute: typeof inspectorInspectorRouteWithChildren
   mainMainRoute: typeof mainMainRouteWithChildren
   settingsSettingsRoute: typeof settingsSettingsRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/(inspector)/inspector': {
+      id: '/(inspector)/inspector'
+      path: '/inspector'
+      fullPath: '/inspector'
+      preLoaderRoute: typeof inspectorInspectorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(main)/_main': {
       id: '/(main)/_main'
       path: ''
@@ -200,6 +285,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof settingsSettingsWorktreesRouteImport
       parentRoute: typeof settingsSettingsRoute
     }
+    '/(inspector)/inspector/$sessionId/': {
+      id: '/(inspector)/inspector/$sessionId/'
+      path: '/$sessionId'
+      fullPath: '/inspector/$sessionId/'
+      preLoaderRoute: typeof inspectorInspectorSessionIdIndexRouteImport
+      parentRoute: typeof inspectorInspectorRoute
+    }
+    '/(inspector)/inspector/$sessionId/changes': {
+      id: '/(inspector)/inspector/$sessionId/changes'
+      path: '/$sessionId/changes'
+      fullPath: '/inspector/$sessionId/changes'
+      preLoaderRoute: typeof inspectorInspectorSessionIdChangesRouteImport
+      parentRoute: typeof inspectorInspectorRoute
+    }
+    '/(inspector)/inspector/$sessionId/context': {
+      id: '/(inspector)/inspector/$sessionId/context'
+      path: '/$sessionId/context'
+      fullPath: '/inspector/$sessionId/context'
+      preLoaderRoute: typeof inspectorInspectorSessionIdContextRouteImport
+      parentRoute: typeof inspectorInspectorRoute
+    }
+    '/(inspector)/inspector/$sessionId/files': {
+      id: '/(inspector)/inspector/$sessionId/files'
+      path: '/$sessionId/files'
+      fullPath: '/inspector/$sessionId/files'
+      preLoaderRoute: typeof inspectorInspectorSessionIdFilesRouteImport
+      parentRoute: typeof inspectorInspectorRoute
+    }
+    '/(inspector)/inspector/$sessionId/terminal': {
+      id: '/(inspector)/inspector/$sessionId/terminal'
+      path: '/$sessionId/terminal'
+      fullPath: '/inspector/$sessionId/terminal'
+      preLoaderRoute: typeof inspectorInspectorSessionIdTerminalRouteImport
+      parentRoute: typeof inspectorInspectorRoute
+    }
     '/(main)/_main/session/$sessionId': {
       id: '/(main)/_main/session/$sessionId'
       path: '/session/$sessionId'
@@ -223,6 +343,28 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface inspectorInspectorRouteChildren {
+  inspectorInspectorSessionIdChangesRoute: typeof inspectorInspectorSessionIdChangesRoute
+  inspectorInspectorSessionIdContextRoute: typeof inspectorInspectorSessionIdContextRoute
+  inspectorInspectorSessionIdFilesRoute: typeof inspectorInspectorSessionIdFilesRoute
+  inspectorInspectorSessionIdTerminalRoute: typeof inspectorInspectorSessionIdTerminalRoute
+  inspectorInspectorSessionIdIndexRoute: typeof inspectorInspectorSessionIdIndexRoute
+}
+
+const inspectorInspectorRouteChildren: inspectorInspectorRouteChildren = {
+  inspectorInspectorSessionIdChangesRoute:
+    inspectorInspectorSessionIdChangesRoute,
+  inspectorInspectorSessionIdContextRoute:
+    inspectorInspectorSessionIdContextRoute,
+  inspectorInspectorSessionIdFilesRoute: inspectorInspectorSessionIdFilesRoute,
+  inspectorInspectorSessionIdTerminalRoute:
+    inspectorInspectorSessionIdTerminalRoute,
+  inspectorInspectorSessionIdIndexRoute: inspectorInspectorSessionIdIndexRoute,
+}
+
+const inspectorInspectorRouteWithChildren =
+  inspectorInspectorRoute._addFileChildren(inspectorInspectorRouteChildren)
 
 interface mainMainRouteChildren {
   mainMainIndexRoute: typeof mainMainIndexRoute
@@ -260,6 +402,7 @@ const settingsSettingsRouteWithChildren =
   settingsSettingsRoute._addFileChildren(settingsSettingsRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  inspectorInspectorRoute: inspectorInspectorRouteWithChildren,
   mainMainRoute: mainMainRouteWithChildren,
   settingsSettingsRoute: settingsSettingsRouteWithChildren,
 }
