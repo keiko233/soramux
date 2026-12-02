@@ -2,7 +2,7 @@
 
 use buffa::Message as _;
 use futures::{SinkExt, StreamExt};
-use soramux_proto::v1::{AuthHandshake, PtyResize, WsClientFrame, WsServerFrame};
+use soramux_proto::v1::{AuthHandshake, PtyKind, PtyResize, WsClientFrame, WsServerFrame};
 use soramux_transport::{LocalStream, connect_local_stream};
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
@@ -15,7 +15,8 @@ pub struct PtyConnection {
 }
 
 impl PtyConnection {
-    /// Connects and completes the daemon's initial authorization handshake.
+    /// Connects and completes the daemon's initial authorization handshake with
+    /// [`PtyKind::PTY_KIND_UNSPECIFIED`] (resolved server-side from the session's transport).
     ///
     /// # Errors
     /// Returns a typed error for IPC, WebSocket, authorization, or framing failures.
@@ -23,6 +24,27 @@ impl PtyConnection {
         client: &SoramuxClient,
         session_id: &str,
         replay_scrollback: bool,
+    ) -> Result<Self, SdkError> {
+        Self::connect_with_kind(
+            client,
+            session_id,
+            replay_scrollback,
+            PtyKind::PTY_KIND_UNSPECIFIED,
+        )
+        .await
+    }
+
+    /// Connects and completes the daemon's initial authorization handshake with an explicit
+    /// [`PtyKind`] (e.g. [`PtyKind::PTY_KIND_TERMINAL`] for an operator shell on any session, or
+    /// [`PtyKind::PTY_KIND_AGENT`] for a legacy `AGENT_TRANSPORT_PTY` session).
+    ///
+    /// # Errors
+    /// Returns a typed error for IPC, WebSocket, authorization, or framing failures.
+    pub async fn connect_with_kind(
+        client: &SoramuxClient,
+        session_id: &str,
+        replay_scrollback: bool,
+        kind: PtyKind,
     ) -> Result<Self, SdkError> {
         let path = format!(
             "ws://localhost/ws/pty?session_id={}&cluster_id={}",
@@ -52,6 +74,7 @@ impl PtyConnection {
                                 .unwrap_or_default()
                                 .to_owned(),
                             replay_scrollback,
+                            kind: kind.into(),
                             ..Default::default()
                         },
                     )),
@@ -212,6 +235,7 @@ mod tests {
             payload: Some(Payload::Auth(Box::new(AuthHandshake {
                 bearer_token: "local-token".to_owned(),
                 replay_scrollback: true,
+                kind: PtyKind::PTY_KIND_TERMINAL.into(),
                 ..Default::default()
             }))),
             ..Default::default()
