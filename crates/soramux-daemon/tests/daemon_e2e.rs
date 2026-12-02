@@ -1773,10 +1773,15 @@ async fn adr0010_custom_agents_registry_install_and_tier1_restart_persistence() 
         let enc = tar.into_inner().unwrap();
         enc.finish().unwrap();
     }
-    let sha_hex: String = Sha256::digest(&tar_buf)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let sha_hex: String = {
+        use std::fmt::Write as _;
+        Sha256::digest(&tar_buf)
+            .iter()
+            .fold(String::with_capacity(64), |mut out, b| {
+                let _ = write!(out, "{b:02x}");
+                out
+            })
+    };
 
     let target = soramux_daemon::agent_config::current_registry_target();
     let registry_url = soramux_core::agent::DEFAULT_ACP_REGISTRY_URL;
@@ -1912,10 +1917,7 @@ command = ["{}"]
         .await
         .expect("InstallAgentAdapter")
         .into_owned();
-    assert_eq!(
-        installed_resp.job.as_option().unwrap().agent_id,
-        "goose"
-    );
+    assert_eq!(installed_resp.job.as_option().unwrap().agent_id, "goose");
 
     let (done_ev, _) = wait_for(&mut events, |ev| {
         matches!(
@@ -2001,7 +2003,10 @@ command = ["{}"]
         .into_owned();
     assert_eq!(after_restart.agents.len(), 1);
     assert_eq!(after_restart.agents[0].models.len(), 1);
-    assert_eq!(after_restart.agents[0].models[0].id, "model-for-claude_code");
+    assert_eq!(
+        after_restart.agents[0].models[0].id,
+        "model-for-claude_code"
+    );
     assert!(!after_restart.agents[0].in_flight);
     assert_eq!(
         probe2.calls.load(Ordering::SeqCst),

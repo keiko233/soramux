@@ -17,8 +17,8 @@ use soramux_core::agent::{
 };
 use soramux_core::ids::SessionId;
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project,
-    ResolutionSource, RuntimeKind, Session, SessionStatus,
+    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, ResolutionSource,
+    RuntimeKind, Session, SessionStatus,
 };
 use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
@@ -202,6 +202,10 @@ fn find_tui_binary(
 
 /// Resolves `(transport, argv, launch_env)` for a new session using the four-tier runtime resolver
 /// on `catalog` and Milestone 1 transport semantics (ADR 0010 §3.2, §3.3.5, §5.2).
+#[expect(
+    clippy::too_many_lines,
+    reason = "implements Milestone 1 transport matrix (UNSPECIFIED, ACP, PTY, TERMINAL) with remediation hints"
+)]
 fn resolve_launch(
     catalog: &AgentCatalog,
     target: &ProviderTarget,
@@ -245,7 +249,9 @@ fn resolve_launch(
     }
 
     let entry = target.entry.as_ref().ok_or_else(|| {
-        DaemonError::invalid("provider has no catalog launch spec; set provider_id or custom_command")
+        DaemonError::invalid(
+            "provider has no catalog launch spec; set provider_id or custom_command",
+        )
     })?;
     if entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
         return Err(DaemonError::unimplemented(
@@ -255,7 +261,8 @@ fn resolve_launch(
 
     let resolution = resolve_acp_entrypoint(entry, &catalog.acp, runtime, resolver_env);
     let pty_ok = entry.tui_command.as_ref().is_some_and(|c| !c.is_empty())
-        && (in_container || find_tui_binary(entry, catalog.acp.node_bin_dir.as_deref(), resolver_env));
+        && (in_container
+            || find_tui_binary(entry, catalog.acp.node_bin_dir.as_deref(), resolver_env));
 
     let pty_launch = |argv: Vec<String>| ResolvedLaunch {
         transport: AgentTransport::AGENT_TRANSPORT_PTY,
@@ -1060,7 +1067,9 @@ pub async fn recover_stale_sessions(ctx: &SharedCtx) -> DaemonResult<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_config::{AgentsTomlConfig, build_agent_catalog_for_target, parse_agents_toml};
+    use crate::agent_config::{
+        AgentsTomlConfig, build_agent_catalog_for_target, parse_agents_toml,
+    };
     use soramux_core::agent::{
         AdapterDistributionKind, InstalledAdapterRecord, PINNED_CLAUDE_ADAPTER_VERSION,
         PINNED_CODEX_ADAPTER_VERSION,
@@ -1077,6 +1086,10 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "covers the entire ADR 0010 Milestone 1 transport matrix, provider_id precedence, and 6-layer env assembly"
+    )]
     fn milestone1_matrix_provider_id_precedence_and_runner_resolution() {
         let tmp = tempfile::tempdir().unwrap();
         let bin_dir = tmp.path().join("bin");
@@ -1365,14 +1378,8 @@ command = ["/bin/sh"]
         // 9. When allow_pty_fallback = false, Cursor UNSPECIFIED fails with remediation hint.
         let mut no_pty = AgentsTomlConfig::default();
         no_pty.acp.allow_pty_fallback = false;
-        let strict_catalog = build_agent_catalog_for_target(
-            2,
-            &no_pty,
-            &[],
-            &[],
-            &BTreeMap::new(),
-            "linux-x86_64",
-        );
+        let strict_catalog =
+            build_agent_catalog_for_target(2, &no_pty, &[], &[], &BTreeMap::new(), "linux-x86_64");
         let strict_target = resolve_provider_target(&strict_catalog, &cursor_req, "").unwrap();
         let strict_err = resolve_launch(
             &strict_catalog,

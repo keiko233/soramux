@@ -212,11 +212,7 @@ fn auth_artifact_paths(provider: AgentProvider) -> &'static [&'static str] {
 /// Walks `<isolated_config_dir>/agents/<provider_slug>/` (including its `data/` and `home/`
 /// subtrees, skipping transient `cache/` and `state/` subtrees) so any auth artifact created by
 /// a `registry:*` or `custom:*` agent invalidates `auth_fingerprint` (ADR 0010 §3.6.7a).
-fn collect_custom_agent_auth_artifacts(
-    agent_root: &Path,
-    prefix: &str,
-    parts: &mut Vec<String>,
-) {
+fn collect_custom_agent_auth_artifacts(agent_root: &Path, prefix: &str, parts: &mut Vec<String>) {
     if !agent_root.is_dir() {
         return;
     }
@@ -559,7 +555,11 @@ fn project_capability(
     let display_name = detected
         .map(|d| d.display_name.as_str())
         .filter(|s| !s.is_empty())
-        .or_else(|| entry.map(|e| e.display_name.as_str()).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            entry
+                .map(|e| e.display_name.as_str())
+                .filter(|s| !s.is_empty())
+        })
         .or_else(|| default_spec(provider).map(|s| s.display_name))
         .unwrap_or(provider_id)
         .to_owned();
@@ -756,12 +756,10 @@ impl CapabilityRegistryState {
             })?;
             let target_provider = entry.provider;
             let opt_profile = if let Some(pid) = profile_id {
-                let profile = self
-                    .ctx
-                    .sqlite
-                    .get_profile(&pid)
-                    .await?
-                    .ok_or_else(|| DaemonError::not_found(format!("profile `{pid}` not found")))?;
+                let profile =
+                    self.ctx.sqlite.get_profile(&pid).await?.ok_or_else(|| {
+                        DaemonError::not_found(format!("profile `{pid}` not found"))
+                    })?;
                 let prof_provider = profile
                     .provider
                     .as_known()
@@ -846,9 +844,10 @@ impl CapabilityRegistryState {
 
     /// Evaluates whether a probe should be spawned for `(profile, HOST, provider_id)` and enqueues
     /// it without waiting. Returns whether the key is currently in flight after the check.
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
-        reason = "probe scheduling inputs are distinct and explicit"
+        clippy::too_many_lines,
+        reason = "probe scheduling inputs and single-flight/runner/cache decision checks are explicit and kept together"
     )]
     fn maybe_enqueue_probe(
         &mut self,
@@ -1010,7 +1009,9 @@ impl CapabilityRegistryState {
         provider_id: Option<String>,
         profile_id: Option<String>,
     ) -> DaemonResult<Vec<AgentCapability>> {
-        let targets = self.resolve_targets(provider, provider_id, profile_id).await?;
+        let targets = self
+            .resolve_targets(provider, provider_id, profile_id)
+            .await?;
         let catalog = self.ctx.catalog();
         let mut out = Vec::with_capacity(targets.len());
 
@@ -1067,7 +1068,9 @@ impl CapabilityRegistryState {
         profile_id: Option<String>,
         force: bool,
     ) -> DaemonResult<Vec<AgentCapability>> {
-        let targets = self.resolve_targets(provider, provider_id, profile_id).await?;
+        let targets = self
+            .resolve_targets(provider, provider_id, profile_id)
+            .await?;
         self.refresh_detection().await;
         let catalog = self.ctx.catalog();
 
@@ -1156,7 +1159,8 @@ impl CapabilityRegistryState {
         let (binary_fingerprint, auth_fingerprint) =
             match self.ctx.sqlite.get_profile(&profile_id).await {
                 Ok(Some(profile)) => {
-                    let (bin_fp, auth_fp) = self.current_fingerprints(&profile, &canonical_pid).await;
+                    let (bin_fp, auth_fp) =
+                        self.current_fingerprints(&profile, &canonical_pid).await;
                     if runtime_kind == RuntimeKind::RUNTIME_KIND_HOST {
                         (bin_fp, auth_fp)
                     } else {
@@ -1228,9 +1232,10 @@ impl CapabilityRegistryState {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
-        reason = "mirrors ProbeCompleted message fields directly"
+        clippy::too_many_lines,
+        reason = "mirrors ProbeCompleted message fields and handles success, unsupported, auth, and transient error outcomes"
     )]
     async fn handle_probe_completed(
         &mut self,
@@ -1696,7 +1701,10 @@ mod tests {
                 if let Some(pid) = builtin_provider_id(p) {
                     installed.insert(pid.to_owned());
                     binary_fps.insert(pid.to_owned(), format!("bin-{pid}-v1"));
-                    sources.insert(pid.to_owned(), ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH);
+                    sources.insert(
+                        pid.to_owned(),
+                        ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+                    );
                 }
             }
             Self {
@@ -2005,9 +2013,9 @@ mod tests {
                 probe_interval: Duration::from_secs(30),
             },
             catalog_rx,
-            adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(
-                Arc::new(crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap()),
-            )),
+            adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(Arc::new(
+                crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap(),
+            ))),
         });
         (ctx, catalog_tx)
     }
@@ -2188,6 +2196,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "exercises single-flight in-flight deduplication, event emission, and cache-hit path"
+    )]
     async fn refresh_returns_immediately_in_flight_single_flight_and_cache_hit() {
         let mut rig = TestRig::start(&[AgentProvider::AGENT_PROVIDER_CODEX], false).await;
         let profile = rig
@@ -2759,12 +2771,17 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "exercises independent caching, probing, and invalidation for two custom agents sharing one CUSTOM profile"
+    )]
     async fn two_custom_agents_on_one_custom_profile_are_independent() {
         let mut catalog = AgentCatalog::builtin_default();
         add_custom_entry(&mut catalog, "alpha", "Alpha Agent");
         add_custom_entry(&mut catalog, "beta", "Beta Agent");
 
-        let mut rig = TestRig::start_with_catalog(catalog, &[], false, |_| Box::pin(async {})).await;
+        let mut rig =
+            TestRig::start_with_catalog(catalog, &[], false, |_| Box::pin(async {})).await;
         rig.env.set_installed(
             "custom:alpha",
             ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
@@ -2778,7 +2795,11 @@ mod tests {
         // Sync detection before seeding the profile so Refresh triggers the probes.
         call_infallible_sync(&rig.registry).await;
         let profile = rig
-            .seed_profile("prof-custom", "default", AgentProvider::AGENT_PROVIDER_CUSTOM)
+            .seed_profile(
+                "prof-custom",
+                "default",
+                AgentProvider::AGENT_PROVIDER_CUSTOM,
+            )
             .await;
 
         rig.probe.push_outcome(CapabilityProbeOutcome {
@@ -2929,7 +2950,7 @@ mod tests {
             rows[0].source_kind.as_known(),
             Some(CapabilitySource::CAPABILITY_SOURCE_NONE)
         );
-        assert!(!rows[0].install_hint.is_empty());
+        assert_ne!(rows[0].install_hint, "");
         assert_eq!(rig.probe.calls(), 0);
 
         // Now simulate Tier 3 adapter installation -> fingerprint & source change -> catalog watch
@@ -2973,7 +2994,8 @@ mod tests {
     }
 
     #[test]
-    fn auth_fingerprint_ignores_codex_config_toml_tracks_custom_agent_dir_and_never_leaks_secrets() {
+    fn auth_fingerprint_ignores_codex_config_toml_tracks_custom_agent_dir_and_never_leaks_secrets()
+    {
         let dir = tempfile::tempdir().unwrap();
         let mut profile = AccountProfile {
             profile_id: "p-auth".to_owned(),

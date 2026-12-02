@@ -498,7 +498,8 @@ impl DaemonHandle {
         let (_initial_toml, initial_catalog) =
             load_initial_catalog(&config.data_dir, &sqlite).await;
         let (catalog_tx, catalog_rx) = tokio::sync::watch::channel(Arc::new(initial_catalog));
-        let adapter_installer = Arc::new(adapter_installer::AdapterInstaller::new(registry_fetcher));
+        let adapter_installer =
+            Arc::new(adapter_installer::AdapterInstaller::new(registry_fetcher));
 
         let ctx: SharedCtx = Arc::new(Ctx {
             ns: soramux_core::ids::SessionId::new().to_string(),

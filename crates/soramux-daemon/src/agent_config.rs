@@ -139,6 +139,9 @@ fn default_custom_transport() -> String {
 }
 
 /// Validates an environment variable name (non-empty, ASCII `[A-Za-z_][A-Za-z0-9_]*`).
+///
+/// # Errors
+/// Returns an error message if `name` is empty or does not match `[A-Za-z_][A-Za-z0-9_]*`.
 pub fn validate_env_var_name(label: &str, name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err(format!("{label} must not be empty"));
@@ -189,7 +192,9 @@ fn validate_https_registry_url(raw: &str) -> Result<String, AgentConfigError> {
         )));
     }
     let uri: http::Uri = trimmed.parse().map_err(|e| {
-        AgentConfigError::Validation(format!("acp.registry_url `{trimmed}` is not a valid URL: {e}"))
+        AgentConfigError::Validation(format!(
+            "acp.registry_url `{trimmed}` is not a valid URL: {e}"
+        ))
     })?;
     if uri.host().is_none_or(str::is_empty) {
         return Err(AgentConfigError::Validation(format!(
@@ -225,6 +230,10 @@ fn validate_npm_registry(raw: Option<String>) -> Result<Option<String>, AgentCon
 /// # Errors
 /// Returns [`AgentConfigError::Parse`] for TOML syntax/field errors or
 /// [`AgentConfigError::Validation`] for invalid identifiers, URLs, commands, or transports.
+#[expect(
+    clippy::too_many_lines,
+    reason = "validates all top-level agents.toml sections ([acp], [terminal], [providers.*], [custom_agents.*]) in one pass"
+)]
 pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfigError> {
     let raw: RawAgentsToml = toml::from_str(contents)?;
 
@@ -398,6 +407,10 @@ pub fn build_agent_catalog(
 
 /// Like [`build_agent_catalog`] with an explicit binary target string for deterministic testing.
 #[must_use]
+#[expect(
+    clippy::too_many_lines,
+    reason = "merges built-in defaults, agents.toml overrides, SQLite custom agents, and installed adapters into one immutable catalog snapshot"
+)]
 pub fn build_agent_catalog_for_target(
     generation: u64,
     toml_cfg: &AgentsTomlConfig,
@@ -606,6 +619,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "comprehensive fixture testing all agents.toml sections and catalog layering"
+    )]
     fn parses_full_agents_toml_and_builds_merged_catalog() {
         let raw = r#"
 [acp]
@@ -645,7 +662,10 @@ command = ["/bin/zsh"]
         );
         assert!(!cfg.acp.auto_runner_fallback);
         assert!(!cfg.acp.allow_pty_fallback);
-        assert_eq!(cfg.acp.node_bin_dir, Some(PathBuf::from("/opt/nvm/v22/bin")));
+        assert_eq!(
+            cfg.acp.node_bin_dir,
+            Some(PathBuf::from("/opt/nvm/v22/bin"))
+        );
         assert_eq!(
             cfg.acp.npm_registry.as_deref(),
             Some("https://registry.npmmirror.com")
@@ -751,34 +771,24 @@ command = ["/bin/zsh"]
     #[test]
     fn rejects_invalid_identifiers_urls_versions_and_transports() {
         // Non-HTTPS registry URL
-        assert!(parse_agents_toml("[acp]\nregistry_url = \"http://evil.example/reg.json\"").is_err());
+        assert!(
+            parse_agents_toml("[acp]\nregistry_url = \"http://evil.example/reg.json\"").is_err()
+        );
         // Floating adapter_version
-        assert!(
-            parse_agents_toml("[providers.codex]\nadapter_version = \"latest\"").is_err()
-        );
-        assert!(
-            parse_agents_toml("[providers.codex]\nadapter_version = \"^2.13.0\"").is_err()
-        );
+        assert!(parse_agents_toml("[providers.codex]\nadapter_version = \"latest\"").is_err());
+        assert!(parse_agents_toml("[providers.codex]\nadapter_version = \"^2.13.0\"").is_err());
         // Path traversal in custom slug
         assert!(
-            parse_agents_toml(
-                "[custom_agents.\"../escape\"]\ncommand = [\"/bin/sh\"]"
-            )
-            .is_err()
+            parse_agents_toml("[custom_agents.\"../escape\"]\ncommand = [\"/bin/sh\"]").is_err()
         );
         // Colon in custom slug
         assert!(
-            parse_agents_toml(
-                "[custom_agents.\"bad:slug\"]\ncommand = [\"/bin/sh\"]"
-            )
-            .is_err()
+            parse_agents_toml("[custom_agents.\"bad:slug\"]\ncommand = [\"/bin/sh\"]").is_err()
         );
         // Invalid transport
         assert!(
-            parse_agents_toml(
-                "[custom_agents.good]\ntransport = \"pty\"\ncommand = [\"/bin/sh\"]"
-            )
-            .is_err()
+            parse_agents_toml("[custom_agents.good]\ntransport = \"pty\"\ncommand = [\"/bin/sh\"]")
+                .is_err()
         );
         // Empty command
         assert!(parse_agents_toml("[custom_agents.good]\ncommand = []").is_err());

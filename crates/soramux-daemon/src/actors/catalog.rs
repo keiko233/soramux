@@ -210,9 +210,7 @@ fn validate_custom_agent_for_rpc(config: &mut CustomAgentConfig) -> DaemonResult
 
     for (k, v) in &config.env {
         if k.is_empty() || k.contains('=') || k.contains('\0') {
-            return Err(DaemonError::invalid(format!(
-                "invalid env var name `{k}`"
-            )));
+            return Err(DaemonError::invalid(format!("invalid env var name `{k}`")));
         }
         if v.contains('\0') {
             return Err(DaemonError::invalid(format!(
@@ -271,7 +269,10 @@ impl AgentCatalogState {
         Ok(catalog)
     }
 
-    async fn reload(&mut self, myself: &ActorRef<AgentCatalogMsg>) -> DaemonResult<Arc<AgentCatalog>> {
+    async fn reload(
+        &mut self,
+        myself: &ActorRef<AgentCatalogMsg>,
+    ) -> DaemonResult<Arc<AgentCatalog>> {
         let data_dir = self.ctx.data_dir.clone();
         let parsed = tokio::task::spawn_blocking(move || load_agents_toml(&data_dir))
             .await
@@ -353,7 +354,10 @@ impl AgentCatalogState {
                 .insert(provider_id.clone(), binary_fingerprint.clone())
                 .as_deref()
                 != Some(binary_fingerprint.as_str())
-        } else if self.verified_tier2_binaries.get(&provider_id).map(String::as_str)
+        } else if self
+            .verified_tier2_binaries
+            .get(&provider_id)
+            .map(String::as_str)
             == Some(binary_fingerprint.as_str())
         {
             self.verified_tier2_binaries.remove(&provider_id).is_some()
@@ -542,8 +546,8 @@ impl Actor for AgentCatalogActor {
 mod tests {
     use super::*;
     use crate::agent_config::AGENTS_CONFIG_FILE;
-    use crate::context::{ActorKind, Ctx, Federation, OciSettings, Tunables};
     use crate::context::call;
+    use crate::context::{ActorKind, Ctx, Federation, OciSettings, Tunables};
     use soramux_core::proto::ClusterRef;
     use soramux_core::storage::{ClusterRecord, ClusterStore as _};
     use soramux_storage::HotStore;
@@ -614,9 +618,9 @@ mod tests {
                 probe_interval: Duration::from_secs(30),
             },
             catalog_rx,
-            adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(
-                Arc::new(crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap()),
-            )),
+            adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(Arc::new(
+                crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap(),
+            ))),
         });
 
         let (actor, _join) = Actor::spawn(
@@ -683,6 +687,10 @@ acp_command = ["/opt/bin/claude-agent-acp"]
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "exercises TOML precedence, SQLite persistence, removal, and concurrent serialization"
+    )]
     async fn custom_agent_rpc_mutations_respect_toml_precedence_and_serialize() {
         let toml = r#"
 [custom_agents.toml-owned]
@@ -747,10 +755,7 @@ command = ["/opt/toml-agent"]
         .unwrap();
         assert!(updated.get("custom:rpc-agent").is_some());
         rx.changed().await.unwrap();
-        assert_eq!(
-            rx.borrow().catalog_generation,
-            updated.catalog_generation
-        );
+        assert_eq!(rx.borrow().catalog_generation, updated.catalog_generation);
 
         // Concurrent mutations serialize cleanly without dropping Tier 2 verification flags.
         actor
@@ -818,8 +823,17 @@ command = ["/opt/toml-agent"]
 
     #[test]
     fn help_advertises_acp_matches_subcommand_tokens_only() {
-        assert!(help_advertises_acp(b"Commands:\n  acp   Start ACP server\n", b""));
-        assert!(help_advertises_acp(b"", b"Usage: cursor-agent acp [OPTIONS]\n"));
-        assert!(!help_advertises_acp(b"Commands:\n  chat  Interactive chat\n  backup\n", b""));
+        assert!(help_advertises_acp(
+            b"Commands:\n  acp   Start ACP server\n",
+            b""
+        ));
+        assert!(help_advertises_acp(
+            b"",
+            b"Usage: cursor-agent acp [OPTIONS]\n"
+        ));
+        assert!(!help_advertises_acp(
+            b"Commands:\n  chat  Interactive chat\n  backup\n",
+            b""
+        ));
     }
 }

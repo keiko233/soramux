@@ -83,10 +83,9 @@ impl TestDaemon {
         config.agent_start_timeout = Duration::from_secs(30);
         config.shutdown_grace = Duration::from_secs(5);
         tweak(&mut config);
-        let handle =
-            DaemonHandle::spawn_with_capability_probe_and_fetcher(config, probe, fetcher)
-                .await
-                .expect("daemon starts");
+        let handle = DaemonHandle::spawn_with_capability_probe_and_fetcher(config, probe, fetcher)
+            .await
+            .expect("daemon starts");
         Self {
             dir,
             endpoint,

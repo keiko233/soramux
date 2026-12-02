@@ -197,6 +197,10 @@ impl AdapterInstaller {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "resolves built-in and registry install plans across binary, npx, and uvx distributions"
+)]
 fn build_install_plan(
     ctx: &SharedCtx,
     request: &InstallAgentAdapterRequest,
@@ -223,13 +227,13 @@ fn build_install_plan(
         } else {
             (PINNED_CODEX_ADAPTER_PACKAGE, PINNED_CODEX_ADAPTER_VERSION)
         };
-        let version = if !requested_version.is_empty() {
-            requested_version.to_owned()
-        } else {
+        let version = if requested_version.is_empty() {
             catalog
                 .get(&agent_id)
                 .and_then(|e| e.adapter_version_pin.clone())
                 .unwrap_or_else(|| compiled_pin.to_owned())
+        } else {
+            requested_version.to_owned()
         };
         if !is_valid_exact_pin_version(&version) {
             return Err(DaemonError::invalid(format!(
@@ -276,10 +280,7 @@ fn build_install_plan(
         validate_identifier_segment("binary target", target)?;
         validate_https_url(&bin.archive)?;
         let format = ArchiveFormat::from_name(&bin.archive)?;
-        let has_sha = bin
-            .sha256
-            .as_deref()
-            .is_some_and(|s| !s.trim().is_empty());
+        let has_sha = bin.sha256.as_deref().is_some_and(|s| !s.trim().is_empty());
         if !has_sha && !request.allow_unverified {
             return Err(DaemonError::precondition(format!(
                 "binary distribution for `{agent_id}` ({target}) omits sha256; pass allow_unverified=true to override"
@@ -396,6 +397,10 @@ async fn emit_event(
     ctx.publish(event.into());
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "install job lifecycle orchestrates distribution execution, catalog notification, and terminal event cleanup"
+)]
 async fn run_install_job(
     ctx: SharedCtx,
     fetcher: Arc<dyn RegistryHttpFetcher>,
@@ -521,9 +526,10 @@ async fn run_install_job(
     }
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "binary install pipeline takes explicit validated distribution parameters"
+    clippy::too_many_lines,
+    reason = "binary install pipeline takes explicit validated distribution parameters and stages download, sha256, extraction, and atomic commit"
 )]
 async fn install_binary(
     ctx: &SharedCtx,
@@ -698,9 +704,10 @@ async fn install_binary(
     })
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "npx install pipeline takes explicit validated package parameters"
+    clippy::too_many_lines,
+    reason = "npx install pipeline takes explicit validated package parameters and stages npm install + bin resolution + atomic commit"
 )]
 async fn install_npx(
     ctx: &SharedCtx,
@@ -727,10 +734,12 @@ async fn install_npx(
     let catalog = ctx.catalog();
     let data_dir = ctx.data_dir.clone();
     let npm_registry = catalog.acp.npm_registry.clone();
-    tokio::task::spawn_blocking(move || ensure_isolated_npm_cache(&data_dir, npm_registry.as_deref()))
-        .await
-        .map_err(|e| DaemonError::Internal(format!("prepare npm cache: {e}")))?
-        .map_err(|e| DaemonError::Internal(format!("prepare npm cache: {e}")))?;
+    tokio::task::spawn_blocking(move || {
+        ensure_isolated_npm_cache(&data_dir, npm_registry.as_deref())
+    })
+    .await
+    .map_err(|e| DaemonError::Internal(format!("prepare npm cache: {e}")))?
+    .map_err(|e| DaemonError::Internal(format!("prepare npm cache: {e}")))?;
 
     let tools_root = ctx.data_dir.join("tools");
     let version_dir = tools_root.join(&plan.agent_id).join(&plan.version);
@@ -763,10 +772,7 @@ async fn install_npx(
         |k| std::env::var(k).ok(),
     );
 
-    let search_path = env
-        .get("PATH")
-        .map(std::ffi::OsString::from)
-        .unwrap_or_default();
+    let search_path = env.get("PATH").map_or_default(std::ffi::OsString::from);
     let pathext = std::env::var_os("PATHEXT");
     let npm_bin = find_on_path("npm", &search_path, pathext.as_deref()).ok_or_else(|| {
         let _ = std::fs::remove_dir_all(&staging_dir);
@@ -775,7 +781,7 @@ async fn install_npx(
         )
     })?;
 
-    let argv = if let Some(lock) = bundled_lock {
+    let npm_cmd_args = if let Some(lock) = bundled_lock {
         tokio::fs::write(staging_dir.join("package.json"), lock.package_json)
             .await
             .map_err(|e| DaemonError::Internal(format!("write package.json: {e}")))?;
@@ -801,7 +807,7 @@ async fn install_npx(
     };
 
     let spec = SpawnSpec {
-        argv,
+        argv: npm_cmd_args,
         cwd: staging_dir.clone(),
         env,
         transport: AgentTransport::AGENT_TRANSPORT_ACP,
@@ -828,9 +834,8 @@ async fn install_npx(
     };
     let _ = output;
 
-    let pkg_bin_rel = resolve_npm_package_bin_rel(&staging_dir, package).map_err(|err| {
+    let pkg_bin_rel = resolve_npm_package_bin_rel(&staging_dir, package).inspect_err(|_err| {
         let _ = std::fs::remove_dir_all(&staging_dir);
-        err
     })?;
 
     let final_dir = version_dir.join("npm");
@@ -858,9 +863,10 @@ async fn install_npx(
     })
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "uvx install pipeline takes explicit validated package parameters"
+    clippy::too_many_lines,
+    reason = "uvx install pipeline takes explicit validated package parameters and stages uv venv, pip install, entrypoint detection, and atomic commit"
 )]
 async fn install_uvx(
     ctx: &SharedCtx,
@@ -911,14 +917,10 @@ async fn install_uvx(
         |k| std::env::var(k).ok(),
     );
 
-    let search_path = env
-        .get("PATH")
-        .map(std::ffi::OsString::from)
-        .unwrap_or_default();
+    let search_path = env.get("PATH").map_or_default(std::ffi::OsString::from);
     let pathext = std::env::var_os("PATHEXT");
-    let uv_bin = find_on_path("uv", &search_path, pathext.as_deref()).ok_or_else(|| {
-        DaemonError::precondition("`uv` was not found on PATH; install uv first")
-    })?;
+    let uv_bin = find_on_path("uv", &search_path, pathext.as_deref())
+        .ok_or_else(|| DaemonError::precondition("`uv` was not found on PATH; install uv first"))?;
 
     let driver = HostDriver::new();
     let venv_out = driver
@@ -1029,10 +1031,13 @@ async fn install_uvx(
 }
 
 /// Computes lowercase hex SHA-256 of a file using streaming 64 KiB reads.
+///
+/// # Errors
+/// Returns an I/O error if `path` cannot be opened or read.
 pub fn compute_file_sha256(path: &Path) -> std::io::Result<String> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 64 * 1024];
+    let mut buf = vec![0u8; 64 * 1024].into_boxed_slice();
     loop {
         let n = file.read(&mut buf)?;
         if n == 0 {
@@ -1091,8 +1096,9 @@ fn resolve_npm_package_bin_rel(staging_dir: &Path, package: &str) -> DaemonResul
             pkg_json_path.display()
         ))
     })?;
-    let val: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| DaemonError::precondition(format!("invalid package.json for {package}: {e}")))?;
+    let val: serde_json::Value = serde_json::from_str(&raw).map_err(|e| {
+        DaemonError::precondition(format!("invalid package.json for {package}: {e}"))
+    })?;
     let bin_rel_str = match val.get("bin") {
         Some(serde_json::Value::String(s)) => s.as_str(),
         Some(serde_json::Value::Object(map)) => map
@@ -1138,9 +1144,8 @@ async fn atomic_replace_dir_async(staging: &Path, final_dir: &Path) -> DaemonRes
             DaemonError::Internal(format!("`{}` has no parent dir", final_dir.display()))
         })?;
         let backup = parent.join(format!(".old-{}", uuid::Uuid::now_v7().hyphenated()));
-        std::fs::rename(&final_dir, &backup).map_err(|e| {
-            DaemonError::Internal(format!("backup `{}`: {e}", final_dir.display()))
-        })?;
+        std::fs::rename(&final_dir, &backup)
+            .map_err(|e| DaemonError::Internal(format!("backup `{}`: {e}", final_dir.display())))?;
         if let Err(err) = std::fs::rename(&staging, &final_dir) {
             let _ = std::fs::rename(&backup, &final_dir);
             return Err(DaemonError::Internal(format!(
@@ -1334,7 +1339,9 @@ mod tests {
         (dir, ctx, installer, rx)
     }
 
-    async fn drain_until_terminal(rx: &mut mpsc::Receiver<DaemonEvent>) -> Vec<AdapterInstallEvent> {
+    async fn drain_until_terminal(
+        rx: &mut mpsc::Receiver<DaemonEvent>,
+    ) -> Vec<AdapterInstallEvent> {
         let mut out = Vec::new();
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
         loop {
@@ -1359,6 +1366,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "end-to-end fixture test exercises verified install, idempotent re-run, and unverified gate"
+    )]
     async fn binary_archive_install_verifies_sha256_updates_catalog_and_handles_unverified() {
         let archive_bytes = build_tar_gz_bytes("goose", b"#!/bin/sh\necho acp\n");
         let sha = {
@@ -1515,7 +1526,11 @@ mod tests {
             last.state.as_known(),
             Some(AdapterInstallState::ADAPTER_INSTALL_STATE_FAILED)
         );
-        assert!(last.message.contains("SHA-256 mismatch"), "{}", last.message);
+        assert!(
+            last.message.contains("SHA-256 mismatch"),
+            "{}",
+            last.message
+        );
         assert!(ctx.catalog().get("registry:badsha-agent").is_none());
 
         ctx.shutdown.cancel();

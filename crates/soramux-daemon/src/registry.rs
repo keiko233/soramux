@@ -1,4 +1,4 @@
-//! Official ACP Registry WebPKI HTTPS client, atomic disk cache, and canonical schema parser
+//! Official ACP Registry `WebPKI` HTTPS client, atomic disk cache, and canonical schema parser
 //! (docs/architecture/acp-provider-resolution-and-terminal-mode.md §4.2, ADR 0010).
 //!
 //! Uses a dedicated public-WebPKI HTTP/1.1 + HTTP/2 client built on `hyper-util` legacy client +
@@ -99,7 +99,9 @@ pub fn validate_https_url(raw: &str) -> DaemonResult<Uri> {
 pub fn resolve_redirect_uri(current: &Uri, location: &str) -> DaemonResult<Uri> {
     let trimmed = location.trim();
     if trimmed.is_empty() {
-        return Err(DaemonError::precondition("redirect missing Location header"));
+        return Err(DaemonError::precondition(
+            "redirect missing Location header",
+        ));
     }
     // Scheme-relative redirect (`//host/path`): always stay on https.
     if let Some(rest) = trimmed.strip_prefix("//") {
@@ -120,9 +122,7 @@ pub fn resolve_redirect_uri(current: &Uri, location: &str) -> DaemonResult<Uri> 
         trimmed.to_owned()
     } else {
         let base_path = current.path();
-        let dir = base_path
-            .rsplit_once('/')
-            .map_or("/", |(prefix, _)| prefix);
+        let dir = base_path.rsplit_once('/').map_or("/", |(prefix, _)| prefix);
         if dir.is_empty() {
             format!("/{trimmed}")
         } else {
@@ -145,7 +145,7 @@ fn is_redirect_status(status: StatusCode) -> bool {
     )
 }
 
-/// Builds the WebPKI `rustls::RootCertStore` from `webpki-roots` plus optional extra PEM roots
+/// Builds the `WebPKI` `rustls::RootCertStore` from `webpki-roots` plus optional extra PEM roots
 /// from `ssl_cert_file` (typically `SSL_CERT_FILE`, ADR 0010 §4.2).
 #[must_use]
 pub fn build_root_cert_store(ssl_cert_file: Option<&Path>) -> RootCertStore {
@@ -196,7 +196,7 @@ impl fmt::Debug for WebPkiRegistryFetcher {
 }
 
 impl WebPkiRegistryFetcher {
-    /// Creates a new WebPKI HTTPS fetcher using the `ring` crypto provider, `webpki-roots`, and
+    /// Creates a new `WebPKI` HTTPS fetcher using the `ring` crypto provider, `webpki-roots`, and
     /// optional extra PEM roots from `SSL_CERT_FILE`.
     ///
     /// # Errors
@@ -327,6 +327,10 @@ fn check_content_length(headers: &HeaderMap, max_bytes: u64) -> DaemonResult<()>
 
 /// Streams an HTTP response body directly to `dest`, enforcing `max_bytes` and per-frame
 /// `read_timeout`. Cleans up `dest` on any error.
+///
+/// # Errors
+/// Returns an error if the destination file cannot be created/written, a frame times out or fails
+/// to read, or the streamed size exceeds `max_bytes`.
 pub async fn stream_body_to_file_capped<B>(
     mut body: B,
     dest: &Path,
@@ -338,9 +342,9 @@ where
     B::Error: fmt::Display,
 {
     if let Some(parent) = dest.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|e| DaemonError::Internal(format!("create dir `{}`: {e}", parent.display())))?;
+        tokio::fs::create_dir_all(parent).await.map_err(|e| {
+            DaemonError::Internal(format!("create dir `{}`: {e}", parent.display()))
+        })?;
     }
     let mut file = tokio::fs::File::create(dest)
         .await
@@ -522,7 +526,10 @@ pub fn parse_registry_json(raw: &str) -> DaemonResult<Vec<ParsedRegistryAgent>> 
 
         if binary.is_empty() && agent.distribution.npx.is_none() && agent.distribution.uvx.is_none()
         {
-            tracing::warn!(id, "dropping ACP registry entry with no supported distribution");
+            tracing::warn!(
+                id,
+                "dropping ACP registry entry with no supported distribution"
+            );
             continue;
         }
 
@@ -580,10 +587,10 @@ pub async fn sync_registry_to_cache(
         uuid::Uuid::now_v7().hyphenated()
     ));
 
-    let fetched = fetcher
+    let download = fetcher
         .fetch_to_file(registry_url, &tmp_path, MAX_REGISTRY_JSON_BYTES)
         .await;
-    if let Err(err) = fetched {
+    if let Err(err) = download {
         let _ = tokio::fs::remove_file(&tmp_path).await;
         return Err(err);
     }
@@ -679,9 +686,7 @@ pub fn project_registry_entries_for_target(
                 if let Some(bin) = e.distribution.binary.get(target) {
                     (
                         "binary".to_owned(),
-                        bin.sha256
-                            .as_deref()
-                            .is_some_and(|s| !s.trim().is_empty()),
+                        bin.sha256.as_deref().is_some_and(|s| !s.trim().is_empty()),
                     )
                 } else if e.distribution.npx.is_some() {
                     ("npx".to_owned(), false)
@@ -721,15 +726,14 @@ mod tests {
         let base: Uri = "https://github.com/org/repo/releases/download/v1/app.tar.gz"
             .parse()
             .unwrap();
-        let ok_abs = resolve_redirect_uri(&base, "https://objects.githubusercontent.com/blob")
-            .unwrap();
+        let ok_abs =
+            resolve_redirect_uri(&base, "https://objects.githubusercontent.com/blob").unwrap();
         assert_eq!(ok_abs.scheme_str(), Some("https"));
 
         let ok_rel = resolve_redirect_uri(&base, "/other/path.tar.gz").unwrap();
         assert_eq!(ok_rel.to_string(), "https://github.com/other/path.tar.gz");
 
-        let ok_scheme_rel =
-            resolve_redirect_uri(&base, "//cdn.example.com/asset.tar.gz").unwrap();
+        let ok_scheme_rel = resolve_redirect_uri(&base, "//cdn.example.com/asset.tar.gz").unwrap();
         assert_eq!(
             ok_scheme_rel.to_string(),
             "https://cdn.example.com/asset.tar.gz"
@@ -839,7 +843,8 @@ mod tests {
         assert_eq!(parsed[1].id, "good-npx");
 
         let catalog = AgentCatalog::builtin_default();
-        let projected = project_registry_entries_for_target(&parsed, &catalog, "goo", "linux-x86_64");
+        let projected =
+            project_registry_entries_for_target(&parsed, &catalog, "goo", "linux-x86_64");
         assert_eq!(projected.len(), 2);
         assert_eq!(projected[0].distribution_kind, "binary");
         assert!(projected[0].sha256_present);

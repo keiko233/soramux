@@ -130,8 +130,7 @@ impl ClusterRpc {
         request: GetProfileCapabilitiesRequest,
     ) -> DaemonResult<ListAgentCapabilitiesResponse> {
         let provider = parse_optional_provider(request.provider)?;
-        let provider_id =
-            (!request.provider_id.trim().is_empty()).then_some(request.provider_id);
+        let provider_id = (!request.provider_id.trim().is_empty()).then_some(request.provider_id);
         let profile_id = (!request.profile_id.trim().is_empty()).then_some(request.profile_id);
         let registry = self.ctx.capabilities()?;
         let agents = call(
@@ -156,8 +155,7 @@ impl ClusterRpc {
         request: RefreshAgentCapabilitiesRequest,
     ) -> DaemonResult<ListAgentCapabilitiesResponse> {
         let provider = parse_optional_provider(request.provider)?;
-        let provider_id =
-            (!request.provider_id.trim().is_empty()).then_some(request.provider_id);
+        let provider_id = (!request.provider_id.trim().is_empty()).then_some(request.provider_id);
         let profile_id = (!request.profile_id.trim().is_empty()).then_some(request.profile_id);
         let force = request.force;
         let registry = self.ctx.capabilities()?;
@@ -317,8 +315,8 @@ impl ClusterRpc {
         };
         let slug = request.slug.trim().to_owned();
         let env: BTreeMap<String, String> = request.env.into_iter().collect();
-        let config_dir_env = (!request.config_dir_env.trim().is_empty())
-            .then_some(request.config_dir_env);
+        let config_dir_env =
+            (!request.config_dir_env.trim().is_empty()).then_some(request.config_dir_env);
         let config = CustomAgentConfig {
             slug: slug.clone(),
             display_name: request.display_name,
@@ -385,7 +383,12 @@ impl ClusterRpc {
 
     async fn reload_config(&self) -> DaemonResult<ListAgentCapabilitiesResponse> {
         let catalog_actor = self.ctx.agent_catalog()?;
-        call(&catalog_actor, |reply| AgentCatalogMsg::Reload { reply }, None).await?;
+        call(
+            &catalog_actor,
+            |reply| AgentCatalogMsg::Reload { reply },
+            None,
+        )
+        .await?;
         let registry = self.ctx.capabilities()?;
         call_infallible(
             &registry,

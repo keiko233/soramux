@@ -355,7 +355,7 @@ pub fn apply_remote_delegation_inheritance(parent: &Session, request: &mut Deleg
     } else if let Some(p) = request.provider.as_known()
         && let Some(id) = builtin_provider_id(p)
     {
-        request.provider_id = id.to_owned();
+        id.clone_into(&mut request.provider_id);
     }
 }
 
@@ -375,21 +375,17 @@ fn remote_child(
             "provider or provider_id is required when the parent session lives on another cluster",
         ));
     }
-    let provider = if !req_pid.is_empty() {
-        if has_provider {
-            request.provider
-        } else {
-            ProviderId::parse(&req_pid)
-                .map_or(AgentProvider::AGENT_PROVIDER_CUSTOM, |p| p.agent_provider())
-                .into()
-        }
-    } else {
+    let provider = if req_pid.is_empty() || has_provider {
         request.provider
-    };
-    let provider_id = if !req_pid.is_empty() {
-        req_pid
     } else {
+        ProviderId::parse(&req_pid)
+            .map_or(AgentProvider::AGENT_PROVIDER_CUSTOM, |p| p.agent_provider())
+            .into()
+    };
+    let provider_id = if req_pid.is_empty() {
         effective_provider_id("", provider)
+    } else {
+        req_pid
     };
     Ok(CreateSessionRequest {
         title: format!(
