@@ -1,13 +1,33 @@
-import { skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { createQueryOptions, skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
 import { SessionService } from "@soramux/proto-ts";
-import { useClusterTransport } from "./transport";
+import { getActiveClusterId } from "./cluster-selection";
+import { getClusterTransport, useClusterTransport } from "./transport";
 
 /**
  * Connect-Query usage lives exclusively in `src/api/`. UI code consumes these
  * hooks and never touches the transport or generated clients directly.
  */
-export function useSessions(includeStopped = true) {
-  const transport = useClusterTransport();
+export function sessionQueryOptions(sessionId: string, clusterId = getActiveClusterId()) {
+  return createQueryOptions(
+    SessionService.method.getSession,
+    { sessionId },
+    { transport: getClusterTransport(clusterId) },
+  );
+}
+
+export function transcriptQueryOptions(sessionId: string, clusterId = getActiveClusterId()) {
+  return createQueryOptions(
+    SessionService.method.getTranscript,
+    { sessionId, limit: 1000 },
+    { transport: getClusterTransport(clusterId) },
+  );
+}
+
+export function useSessions(includeStopped = true, clusterId?: string) {
+  const activeTransport = useClusterTransport();
+  const transport = clusterId === undefined ? activeTransport : getClusterTransport(clusterId);
   return useQuery(SessionService.method.listSessions, { includeStopped }, { transport });
 }
 
@@ -18,6 +38,11 @@ export function useSession(sessionId: string | undefined) {
     sessionId === undefined || sessionId.length === 0 ? skipToken : { sessionId },
     { transport },
   );
+}
+
+export function useCreateSession() {
+  const transport = useClusterTransport();
+  return useMutation(SessionService.method.createSession, { transport });
 }
 
 export function useSendPrompt() {
