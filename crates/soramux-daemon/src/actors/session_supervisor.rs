@@ -986,7 +986,8 @@ impl SupervisorState {
             return;
         }
 
-        let pty = match hydrate_and_spawn_pty(&self.ctx, &session, is_live, false).await {
+        let source_rc_files = self.ctx.catalog().acp.source_rc_files;
+        let pty = match hydrate_and_spawn_pty(&self.ctx, &session, is_live, source_rc_files).await {
             Ok(pty) => pty,
             Err(error) => {
                 reply(port, Err(error));
@@ -1627,20 +1628,21 @@ command = ["/bin/sh"]
 
 #[cfg(test)]
 mod terminal_tests {
-    use std::path::PathBuf;
-
     use soramux_core::proto::ClusterRef;
     use soramux_core::storage::{ClusterRecord, ClusterStore as _};
     use soramux_runtime::host::HostDriver;
     use soramux_storage::{HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
     use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority};
+    use tokio::sync::watch;
     use tokio_util::sync::CancellationToken;
 
+    use crate::adapter_installer::AdapterInstaller;
     use crate::context::{Ctx, Federation, OciSettings, Tunables};
+    use crate::registry::WebPkiRegistryFetcher;
 
     use super::*;
 
-    async fn test_ctx(dir: &std::path::Path) -> SharedCtx {
+    async fn test_ctx(dir: &Path) -> SharedCtx {
         let sqlite = SqliteStore::open(&dir.join(SQLITE_FILE)).await.unwrap();
         let hot = HotStore::open(&dir.join(HOT_FILE)).unwrap();
         let cluster = ClusterRef {
@@ -1660,6 +1662,10 @@ mod terminal_tests {
             .await
             .unwrap();
         let identity = Arc::new(PeerIdentity::load_or_create(dir).unwrap());
+        let (_catalog_tx, catalog_rx) = watch::channel(Arc::new(AgentCatalog::builtin_default()));
+        let adapter_installer = Arc::new(AdapterInstaller::new(Arc::new(
+            WebPkiRegistryFetcher::new().unwrap(),
+        )));
         Arc::new(Ctx {
             ns: SessionId::new().to_string(),
             cluster,
@@ -1687,6 +1693,8 @@ mod terminal_tests {
                 pairing_token: None,
                 probe_interval: Duration::from_secs(30),
             },
+            catalog_rx,
+            adapter_installer,
         })
     }
 
@@ -1756,7 +1764,7 @@ mod terminal_tests {
     async fn operator_terminal_idle_timeout_stops_unattached_shell() {
         let tmp = tempfile::tempdir().unwrap();
         let ctx = test_ctx(tmp.path()).await;
-        let mut env = std::collections::BTreeMap::new();
+        let mut env = BTreeMap::new();
         env.insert("PATH".to_owned(), "/usr/bin:/bin".to_owned());
         env.insert("TERM".to_owned(), "dumb".to_owned());
         let pty = soramux_runtime::pty::spawn_interactive(
