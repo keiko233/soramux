@@ -22,7 +22,7 @@ use std::time::Duration;
 use tokio::process::Command;
 
 use soramux_core::proto::AgentTransport;
-use soramux_core::runtime::{HelperOutput, RuntimeDriver, SpawnSpec};
+use soramux_core::runtime::{HelperOutput, PtySize, RuntimeDriver, SpawnSpec};
 
 use crate::RuntimeError;
 use crate::host::{PipedProcess, exit_code, kill_and_reap, read_capped};
@@ -233,6 +233,96 @@ pub fn build_apple_exec_argv(
     out.push(name.to_owned());
     out.extend(argv.iter().cloned());
     Ok(out)
+}
+
+/// Builds the `container exec --tty --interactive` argv for an operator shell in an existing
+/// Apple Container microVM (ADR 0010 §5.3.3).
+///
+/// Shape: `container exec --tty --interactive --workdir <dir> --env K=V <name> <argv…>`.
+///
+/// # Errors
+/// [`RuntimeError::InvalidSpec`] for an empty argv/name, a relative workdir, or invalid env
+/// keys.
+pub fn build_apple_interactive_exec_argv(
+    name: &str,
+    workdir: &str,
+    env: &BTreeMap<String, String>,
+    argv: &[String],
+) -> Result<Vec<String>, RuntimeError> {
+    if argv.first().is_none_or(String::is_empty) {
+        return Err(RuntimeError::InvalidSpec(
+            "argv must contain a non-empty program".to_owned(),
+        ));
+    }
+    validate_resource_name("container", name)?;
+    if !Path::new(workdir).is_absolute() {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "container workdir `{workdir}` must be absolute"
+        )));
+    }
+    validate_env_keys(env)?;
+
+    let mut out = vec![
+        "container".to_owned(),
+        "exec".to_owned(),
+        "--tty".to_owned(),
+        "--interactive".to_owned(),
+    ];
+    out.extend(["--workdir".to_owned(), workdir.to_owned()]);
+    for (key, value) in env {
+        out.extend(["--env".to_owned(), format!("{key}={value}")]);
+    }
+    out.push(name.to_owned());
+    out.extend(argv.iter().cloned());
+    Ok(out)
+}
+
+/// Spawns an interactive TTY exec inside an existing Apple Container microVM.
+pub(crate) fn spawn_interactive_exec(
+    container_name: &str,
+    argv: &[String],
+    env: &BTreeMap<String, String>,
+    workdir: &str,
+    size: PtySize,
+) -> Result<PtyHandle, RuntimeError> {
+    spawn_interactive_exec_on(
+        container_name,
+        argv,
+        env,
+        workdir,
+        size,
+        cfg!(target_os = "macos"),
+    )
+}
+
+fn spawn_interactive_exec_on(
+    container_name: &str,
+    argv: &[String],
+    env: &BTreeMap<String, String>,
+    workdir: &str,
+    size: PtySize,
+    macos: bool,
+) -> Result<PtyHandle, RuntimeError> {
+    if !macos {
+        return Err(RuntimeError::Precondition(
+            "Apple Container sessions require macOS 26 or later on Apple Silicon".to_owned(),
+        ));
+    }
+    if size.cols == 0 || size.rows == 0 {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "pty size must be non-zero, got {}x{}",
+            size.cols, size.rows
+        )));
+    }
+    let command = build_apple_interactive_exec_argv(container_name, workdir, env, argv)?;
+    let pty_spec = SpawnSpec {
+        argv: command,
+        cwd: std::env::temp_dir(),
+        env: cli_env(),
+        transport: AgentTransport::AGENT_TRANSPORT_PTY,
+        pty_size: (size.cols, size.rows),
+    };
+    PtyHandle::spawn(&pty_spec)
 }
 
 fn validate_env_keys(env: &BTreeMap<String, String>) -> Result<(), RuntimeError> {

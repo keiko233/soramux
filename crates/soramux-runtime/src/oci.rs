@@ -29,7 +29,7 @@ use bollard::exec::{StartExecOptions, StartExecResults};
 use bollard::models::{ContainerCreateBody, ExecConfig, HostConfig, Mount, MountType};
 use bollard::query_parameters::{
     AttachContainerOptions, CreateContainerOptions, RemoveContainerOptions,
-    ResizeContainerTTYOptions, StopContainerOptions, WaitContainerOptions,
+    ResizeContainerTTYOptions, ResizeExecOptions, StopContainerOptions, WaitContainerOptions,
 };
 use futures::{Stream, StreamExt as _};
 use tokio::io::{AsyncWrite, AsyncWriteExt as _, DuplexStream};
@@ -57,6 +57,9 @@ pub const ADMIN_SOCKET_FILE: &str = "soramux.sock";
 pub const LABEL_MANAGED: &str = "io.soramux.managed";
 /// Label carrying the owning session id.
 pub const LABEL_SESSION_ID: &str = "io.soramux.session-id";
+/// Host variables passed into containers and in-container shells (everything else is computed,
+/// never inherited from the host environment).
+pub const CONTAINER_ENV_PASSTHROUGH: &[&str] = &["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE"];
 
 /// Host-home entries that hold credentials and must never be mounted (nor anything inside them).
 const HOST_CREDENTIAL_ENTRIES: &[&str] = &[
@@ -1128,6 +1131,230 @@ impl Drop for OciTty {
         // Matches native PTYs: dropping the handle never leaves the agent running.
         self.container.remove_in_background();
     }
+}
+
+/// Interactive TTY exec inside an already-running session container (ADR 0010 §5.3.3).
+///
+/// Unlike [`OciTty`], killing or dropping this handle **never** stops or removes the container:
+/// the container belongs to the session's agent channel, while this handle backs only an
+/// on-demand operator shell.
+pub(crate) struct OciExecTty {
+    engine: OciEngine,
+    exec_id: String,
+    output: Mutex<OutputStream>,
+    input: OciStdin,
+    pending: Vec<u8>,
+    exit: Option<i32>,
+}
+
+impl std::fmt::Debug for OciExecTty {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OciExecTty")
+            .field("exec_id", &self.exec_id)
+            .field("engine", &self.engine.kind)
+            .field("exit", &self.exit)
+            .finish_non_exhaustive()
+    }
+}
+
+impl OciExecTty {
+    pub(crate) async fn read(&mut self, buf: &mut [u8]) -> Result<usize, RuntimeError> {
+        let output = self
+            .output
+            .get_mut()
+            .map_err(|_| RuntimeError::Pty("container exec tty poisoned".to_owned()))?;
+        while self.pending.is_empty() {
+            match output.next().await {
+                Some(Ok(chunk)) => self.pending.extend_from_slice(chunk.as_ref()),
+                Some(Err(e)) => return Err(oci_err("read container exec tty", &e)),
+                None => return Ok(0),
+            }
+        }
+        let n = buf.len().min(self.pending.len());
+        buf[..n].copy_from_slice(&self.pending[..n]);
+        self.pending.drain(..n);
+        Ok(n)
+    }
+
+    pub(crate) async fn write(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
+        self.input
+            .write_all(bytes)
+            .await
+            .map_err(|e| RuntimeError::io("write container exec tty", e))?;
+        self.input
+            .flush()
+            .await
+            .map_err(|e| RuntimeError::io("flush container exec tty", e))
+    }
+
+    /// Resizes the exec TTY asynchronously via `resize_exec` (fire-and-forget; failures logged).
+    pub(crate) fn resize(&self, size: PtySize) -> Result<(), RuntimeError> {
+        let handle = tokio::runtime::Handle::try_current()
+            .map_err(|e| RuntimeError::Pty(format!("resize outside a runtime: {e}")))?;
+        let docker = self.engine.docker.clone();
+        let exec_id = self.exec_id.clone();
+        handle.spawn(async move {
+            let options = ResizeExecOptions {
+                h: i32::from(size.rows),
+                w: i32::from(size.cols),
+            };
+            if let Err(error) = docker.resize_exec(&exec_id, options).await {
+                tracing::debug!(exec_id = %exec_id, %error, "container exec tty resize failed");
+            }
+        });
+        Ok(())
+    }
+
+    pub(crate) const fn try_wait(&self) -> Option<i32> {
+        self.exit
+    }
+
+    pub(crate) async fn wait(&mut self) -> i32 {
+        if let Some(code) = self.exit {
+            return code;
+        }
+        for _ in 0..50 {
+            match self.engine.docker.inspect_exec(&self.exec_id).await {
+                Ok(info) if info.running != Some(true) => {
+                    let code = info
+                        .exit_code
+                        .and_then(|c| i32::try_from(c).ok())
+                        .unwrap_or(-1);
+                    self.exit = Some(code);
+                    return code;
+                }
+                Ok(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+                Err(_) => break,
+            }
+        }
+        self.exit = Some(-1);
+        -1
+    }
+
+    /// Closes exec stdin so the shell exits without removing the container.
+    pub(crate) async fn kill(&mut self) -> Result<(), RuntimeError> {
+        let _ = self.input.shutdown().await;
+        self.exit.get_or_insert(-1);
+        Ok(())
+    }
+}
+
+/// Validates parameters for an interactive OCI container exec without contacting the engine.
+///
+/// # Errors
+/// [`RuntimeError::InvalidSpec`] if `container_id`, `argv`, `workdir`, or `size` is invalid.
+pub fn validate_interactive_exec_params(
+    container_id: &str,
+    argv: &[String],
+    workdir: &str,
+    size: PtySize,
+) -> Result<(), RuntimeError> {
+    if container_id.trim().is_empty()
+        || container_id
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "container id `{container_id}` is invalid"
+        )));
+    }
+    if argv.first().is_none_or(String::is_empty) {
+        return Err(RuntimeError::InvalidSpec(
+            "argv must contain a non-empty program".to_owned(),
+        ));
+    }
+    if !workdir.starts_with('/') || workdir.contains('\0') {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "container workdir `{workdir}` must be an absolute POSIX path"
+        )));
+    }
+    if size.cols == 0 || size.rows == 0 {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "pty size must be non-zero, got {}x{}",
+            size.cols, size.rows
+        )));
+    }
+    Ok(())
+}
+
+/// Starts an interactive TTY exec inside an already-running OCI container (ADR 0010 §5.3.3).
+pub(crate) async fn spawn_interactive_exec(
+    engine: &OciEngine,
+    container_id: &str,
+    argv: &[String],
+    env: &BTreeMap<String, String>,
+    workdir: &str,
+    size: PtySize,
+) -> Result<OciExecTty, RuntimeError> {
+    validate_interactive_exec_params(container_id, argv, workdir, size)?;
+    let created = engine
+        .docker
+        .create_exec(
+            container_id,
+            ExecConfig {
+                attach_stdin: Some(true),
+                attach_stdout: Some(true),
+                attach_stderr: Some(true),
+                tty: Some(true),
+                env: Some(env_list(env)),
+                cmd: Some(argv.to_vec()),
+                working_dir: Some(workdir.to_owned()),
+                user: default_user(),
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|e| {
+            if is_status(&e, 404) || is_status(&e, 409) {
+                RuntimeError::Precondition(
+                    "runtime released; open a standalone Terminal session for this project"
+                        .to_owned(),
+                )
+            } else {
+                oci_err("create interactive exec", &e)
+            }
+        })?;
+    let started = engine
+        .docker
+        .start_exec(
+            &created.id,
+            Some(StartExecOptions {
+                detach: false,
+                tty: true,
+                output_capacity: None,
+            }),
+        )
+        .await
+        .map_err(|e| {
+            if is_status(&e, 404) || is_status(&e, 409) {
+                RuntimeError::Precondition(
+                    "runtime released; open a standalone Terminal session for this project"
+                        .to_owned(),
+                )
+            } else {
+                oci_err("start interactive exec", &e)
+            }
+        })?;
+    let StartExecResults::Attached { output, input } = started else {
+        return Err(RuntimeError::InvalidSpec(
+            "interactive exec started detached".to_owned(),
+        ));
+    };
+    let resize_opts = ResizeExecOptions {
+        h: i32::from(size.rows),
+        w: i32::from(size.cols),
+    };
+    if let Err(error) = engine.docker.resize_exec(&created.id, resize_opts).await {
+        tracing::debug!(exec_id = %created.id, %error, "initial interactive exec tty resize failed");
+    }
+    Ok(OciExecTty {
+        engine: engine.clone(),
+        exec_id: created.id,
+        output: Mutex::new(output),
+        input: OciStdin::new(input),
+        pending: Vec::new(),
+        exit: None,
+    })
 }
 
 /// Where helpers for an ACP session's `terminal/*` run: the session container plus the

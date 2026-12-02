@@ -23,7 +23,7 @@ use std::time::Duration;
 use tokio::process::Command;
 
 use soramux_core::proto::AgentTransport;
-use soramux_core::runtime::{HelperOutput, RuntimeDriver, SpawnSpec};
+use soramux_core::runtime::{HelperOutput, PtySize, RuntimeDriver, SpawnSpec};
 
 use crate::RuntimeError;
 use crate::host::{PipedProcess, exit_code, kill_and_reap, read_capped};
@@ -219,6 +219,73 @@ pub fn build_wsl_argv(
     }
     out.extend(argv.iter().cloned());
     Ok(out)
+}
+
+/// Builds the `wsl.exe` argv for an interactive shell in `distro` at `windows_cwd` (translated to
+/// `/mnt/<drive>/…`, ADR 0010 §5.3.3).
+///
+/// # Errors
+/// [`RuntimeError::InvalidSpec`] if `distro`, `windows_cwd`, `env`, or `argv` is invalid.
+pub fn build_wsl_interactive_argv(
+    distro: Option<&str>,
+    windows_cwd: &Path,
+    env: &BTreeMap<String, String>,
+    argv: &[String],
+) -> Result<Vec<String>, RuntimeError> {
+    let config = WslConfig {
+        distro: distro.map(str::to_owned),
+        cli: WSL_CLI.to_owned(),
+    };
+    let wsl_cwd = windows_to_wsl_path(&windows_cwd.to_string_lossy())?;
+    build_wsl_argv(&config, &wsl_cwd, env, argv)
+}
+
+/// Spawns an interactive shell inside WSL2 via a native Windows PTY bridge.
+pub(crate) fn spawn_interactive_exec(
+    distro: Option<&str>,
+    argv: &[String],
+    env: &BTreeMap<String, String>,
+    windows_cwd: &Path,
+    size: PtySize,
+) -> Result<PtyHandle, RuntimeError> {
+    spawn_interactive_exec_on(
+        distro,
+        argv,
+        env,
+        windows_cwd,
+        size,
+        cfg!(target_os = "windows"),
+    )
+}
+
+fn spawn_interactive_exec_on(
+    distro: Option<&str>,
+    argv: &[String],
+    env: &BTreeMap<String, String>,
+    windows_cwd: &Path,
+    size: PtySize,
+    windows: bool,
+) -> Result<PtyHandle, RuntimeError> {
+    if !windows {
+        return Err(RuntimeError::Precondition(
+            "WSL sessions require Windows 11 with WSL2 enabled".to_owned(),
+        ));
+    }
+    if size.cols == 0 || size.rows == 0 {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "pty size must be non-zero, got {}x{}",
+            size.cols, size.rows
+        )));
+    }
+    let wsl_argv = build_wsl_interactive_argv(distro, windows_cwd, env, argv)?;
+    let pty_spec = SpawnSpec {
+        argv: wsl_argv,
+        cwd: windows_cwd.to_path_buf(),
+        env: windows_env(),
+        transport: AgentTransport::AGENT_TRANSPORT_PTY,
+        pty_size: (size.cols, size.rows),
+    };
+    PtyHandle::spawn(&pty_spec)
 }
 
 /// Builds the `wsl.exe --status` availability probe argv.
