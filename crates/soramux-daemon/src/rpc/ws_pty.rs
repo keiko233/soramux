@@ -39,7 +39,10 @@ use serde::Deserialize;
 use soramux_core::ids::SessionId;
 use soramux_core::proto::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
 use soramux_core::proto::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
-use soramux_core::proto::{AuthAck, AuthHandshake, WsClientFrame, WsServerFrame};
+use soramux_core::proto::{
+    AgentTransport, AuthAck, AuthHandshake, PtyKind, WsClientFrame, WsServerFrame,
+};
+use soramux_core::storage::SessionStore as _;
 use soramux_transport::TransportKind;
 use soramux_transport::peer::PeerWebSocket;
 use tokio::sync::mpsc;
@@ -49,6 +52,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode as PeerCl
 
 use crate::actors::pty_io::PtyIoMsg;
 use crate::actors::session::SessionMsg;
+use crate::actors::session_supervisor::SessionSupervisorMsg;
 use crate::context::{SharedCtx, call, call_infallible, now_ms};
 use crate::error::DaemonError;
 use crate::rpc::Caller;
@@ -136,15 +140,69 @@ async fn read_auth(socket: &mut WebSocket) -> Result<(AuthHandshake, Bytes), (u1
     }
 }
 
-/// Validates the handshake and resolves the session's `PtyIoActor`.
-async fn authorize(
+/// Authenticated caller class for a `/ws/pty` connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WsCaller {
+    /// Local IPC operator, `--web` loopback token operator, or verified paired peer operator.
+    Operator,
+    /// Scoped agent session token (`SORAMUX_SESSION_TOKEN`).
+    Agent,
+}
+
+/// Validates and resolves `(requested_kind, session_transport, caller)` according to ADR 0010
+/// §5.3.1–§5.3.2.
+fn resolve_pty_kind(
+    requested_kind: PtyKind,
+    session_transport: AgentTransport,
+    caller: WsCaller,
+) -> Result<PtyKind, (u16, String)> {
+    let resolved = match requested_kind {
+        PtyKind::PTY_KIND_UNSPECIFIED => match session_transport {
+            AgentTransport::AGENT_TRANSPORT_TERMINAL => PtyKind::PTY_KIND_TERMINAL,
+            AgentTransport::AGENT_TRANSPORT_PTY => PtyKind::PTY_KIND_AGENT,
+            AgentTransport::AGENT_TRANSPORT_ACP => {
+                return Err((
+                    close_code::POLICY,
+                    "specify PTY_KIND_TERMINAL to open an operator shell on an ACP session"
+                        .to_owned(),
+                ));
+            }
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => {
+                return Err((
+                    close_code::POLICY,
+                    "session has an unspecified transport".to_owned(),
+                ));
+            }
+        },
+        PtyKind::PTY_KIND_AGENT => {
+            if session_transport != AgentTransport::AGENT_TRANSPORT_PTY {
+                return Err((
+                    close_code::POLICY,
+                    "PTY_KIND_AGENT is only valid on AGENT_TRANSPORT_PTY sessions".to_owned(),
+                ));
+            }
+            PtyKind::PTY_KIND_AGENT
+        }
+        PtyKind::PTY_KIND_TERMINAL => PtyKind::PTY_KIND_TERMINAL,
+    };
+    if resolved == PtyKind::PTY_KIND_TERMINAL && caller != WsCaller::Operator {
+        return Err((
+            close_code::POLICY,
+            "PTY_KIND_TERMINAL requires operator authentication; agent tokens are rejected"
+                .to_owned(),
+        ));
+    }
+    Ok(resolved)
+}
+
+/// Authenticates the `AuthHandshake.bearer_token` before any session lookup.
+fn authenticate_ws_caller(
     ctx: &SharedCtx,
     transport: TransportKind,
     peer_caller: bool,
     query: &PtyQuery,
     handshake: &AuthHandshake,
-) -> Result<ActorRef<PtyIoMsg>, (u16, String)> {
-    // Authenticate before revealing anything about clusters or sessions.
+) -> Result<WsCaller, (u16, String)> {
     let token = handshake.bearer_token.as_str();
     if token.is_empty() {
         // Empty token: only the OS-authenticated local IPC operator, or a verified paired peer
@@ -160,41 +218,159 @@ async fn authorize(
                 "the web bridge requires AuthHandshake.bearer_token".to_owned(),
             ));
         }
-    } else if !ctx.is_web_token(token) {
-        // Otherwise the loopback web token (operator) or a scoped agent token for exactly
-        // this session. Error texts never echo the token.
-        let claims = ctx
-            .tokens
-            .verify(token, now_ms())
-            .map_err(|e| (close_code::POLICY, e.to_string()))?;
-        if claims.cluster_id != ctx.cluster.cluster_id || claims.session_id != query.session_id {
-            return Err((
-                close_code::POLICY,
-                "the token does not cover this session".to_owned(),
-            ));
-        }
+        return Ok(WsCaller::Operator);
     }
+    if ctx.is_web_token(token) {
+        return Ok(WsCaller::Operator);
+    }
+    // Otherwise a scoped agent token for exactly this session. Error texts never echo it.
+    let claims = ctx
+        .tokens
+        .verify(token, now_ms())
+        .map_err(|e| (close_code::POLICY, e.to_string()))?;
+    if claims.cluster_id != ctx.cluster.cluster_id || claims.session_id != query.session_id {
+        return Err((
+            close_code::POLICY,
+            "the token does not cover this session".to_owned(),
+        ));
+    }
+    Ok(WsCaller::Agent)
+}
+
+/// Validates the handshake, enforces operator-only gating on `PTY_KIND_TERMINAL`, and dispatches
+/// to either the live `SessionActor` PTY channel or `OperatorTerminalActor` (ADR 0010 §5.3).
+async fn authorize(
+    ctx: &SharedCtx,
+    transport: TransportKind,
+    peer_caller: bool,
+    query: &PtyQuery,
+    handshake: &AuthHandshake,
+) -> Result<ActorRef<PtyIoMsg>, (u16, String)> {
+    // Authenticate before revealing anything about clusters or sessions.
+    let caller = authenticate_ws_caller(ctx, transport, peer_caller, query, handshake)?;
     if !ctx.is_local_cluster(&query.cluster_id) {
         return Err((
             close_code::POLICY,
             format!("cluster `{}` is not served here", query.cluster_id),
         ));
     }
-    let session = live_session(ctx, &query.session_id)
-        .await
-        .map_err(|e| match e {
-            DaemonError::NotFound(m) | DaemonError::InvalidArgument(m) => (close_code::POLICY, m),
-            other => (CLOSE_INTERNAL, other.to_string()),
-        })?;
-    let io = call_infallible(&session, |r| SessionMsg::PtyChannel { reply: r }, None)
-        .await
-        .map_err(|e| (CLOSE_INTERNAL, e.to_string()))?;
-    io.ok_or_else(|| {
+
+    // Reject unknown PtyKind enum values and short-circuit explicit PTY_KIND_TERMINAL for agent
+    // tokens before looking up the session (ADR 0010 §5.3.1–§5.3.2).
+    let requested_kind = handshake.kind.as_known().ok_or_else(|| {
         (
             close_code::POLICY,
-            "not a PTY session; ACP sessions stream through WatchEvents".to_owned(),
+            format!("unknown PtyKind value `{}`", handshake.kind.to_i32()),
         )
-    })
+    })?;
+    if requested_kind == PtyKind::PTY_KIND_TERMINAL && caller != WsCaller::Operator {
+        return Err((
+            close_code::POLICY,
+            "PTY_KIND_TERMINAL requires operator authentication; agent tokens are rejected"
+                .to_owned(),
+        ));
+    }
+
+    if query.session_id.is_empty() {
+        return Err((close_code::POLICY, "session_id is required".to_owned()));
+    }
+    let stored = ctx
+        .sqlite
+        .get_session(&query.session_id)
+        .await
+        .map_err(|e| (CLOSE_INTERNAL, e.to_string()))?
+        .ok_or_else(|| {
+            (
+                close_code::POLICY,
+                format!("session `{}` not found", query.session_id),
+            )
+        })?;
+    let session_transport = stored
+        .transport
+        .as_known()
+        .unwrap_or(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED);
+
+    // Resolve PTY_KIND_UNSPECIFIED from the stored session transport and re-check the
+    // operator-only gate on the resolved kind.
+    let resolved_kind = resolve_pty_kind(requested_kind, session_transport, caller)?;
+
+    dispatch_pty_channel(ctx, &query.session_id, resolved_kind, session_transport).await
+}
+
+async fn dispatch_pty_channel(
+    ctx: &SharedCtx,
+    session_id: &str,
+    resolved_kind: PtyKind,
+    session_transport: AgentTransport,
+) -> Result<ActorRef<PtyIoMsg>, (u16, String)> {
+    match (resolved_kind, session_transport) {
+        (PtyKind::PTY_KIND_AGENT, AgentTransport::AGENT_TRANSPORT_PTY) => {
+            let session = live_session(ctx, session_id)
+                .await
+                .map_err(map_session_lookup_error)?;
+            let io = call_infallible(&session, |r| SessionMsg::PtyChannel { reply: r }, None)
+                .await
+                .map_err(|e| (CLOSE_INTERNAL, e.to_string()))?;
+            io.ok_or_else(|| {
+                (
+                    close_code::POLICY,
+                    "not a PTY session; ACP sessions stream through WatchEvents".to_owned(),
+                )
+            })
+        }
+        (PtyKind::PTY_KIND_TERMINAL, AgentTransport::AGENT_TRANSPORT_TERMINAL) => {
+            // Standalone Terminal session: attach directly to its own live Channel::Pty.
+            let session = live_session(ctx, session_id).await.map_err(|e| match e {
+                DaemonError::FailedPrecondition(_) => (
+                    close_code::POLICY,
+                    "standalone terminal session is stopped; open a new Terminal session"
+                        .to_owned(),
+                ),
+                other => map_session_lookup_error(other),
+            })?;
+            let io = call_infallible(&session, |r| SessionMsg::PtyChannel { reply: r }, None)
+                .await
+                .map_err(|e| (CLOSE_INTERNAL, e.to_string()))?;
+            io.ok_or_else(|| {
+                (
+                    close_code::POLICY,
+                    "standalone terminal session has no active PTY".to_owned(),
+                )
+            })
+        }
+        (PtyKind::PTY_KIND_TERMINAL, _) => {
+            // ACP or PTY session: on-demand OperatorTerminalActor owned by SessionSupervisor.
+            let supervisor = ctx
+                .sessions()
+                .map_err(|e| (CLOSE_INTERNAL, e.to_string()))?;
+            call(
+                &supervisor,
+                |r| SessionSupervisorMsg::OpenOperatorTerminal {
+                    session_id: session_id.to_owned(),
+                    reply: r,
+                },
+                None,
+            )
+            .await
+            .map_err(|e| match e {
+                DaemonError::NotFound(m)
+                | DaemonError::InvalidArgument(m)
+                | DaemonError::FailedPrecondition(m) => (close_code::POLICY, m),
+                other => (CLOSE_INTERNAL, other.to_string()),
+            })
+        }
+        _ => Err((
+            close_code::POLICY,
+            "invalid PTY kind and session transport combination".to_owned(),
+        )),
+    }
+}
+
+fn map_session_lookup_error(error: DaemonError) -> (u16, String) {
+    match error {
+        DaemonError::NotFound(m) | DaemonError::InvalidArgument(m) => (close_code::POLICY, m),
+        other => (CLOSE_INTERNAL, other.to_string()),
+    }
 }
 
 /// Applies one client frame. Returns `false` when the socket must close.
@@ -350,6 +526,21 @@ async fn refuse(socket: &mut WebSocket, code: u16, reason: &str) {
     }
 }
 
+/// Re-encodes a `--web` operator `AuthHandshake` with an empty bearer token for a paired peer,
+/// preserving `replay_scrollback` and `kind` (ADR 0010 §5.3.1).
+fn rewrite_web_operator_auth(handshake: &AuthHandshake) -> Bytes {
+    let frame = WsClientFrame {
+        payload: Some(ClientPayload::Auth(Box::new(AuthHandshake {
+            bearer_token: String::new(),
+            replay_scrollback: handshake.replay_scrollback,
+            kind: handshake.kind,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    frame.encode_to_vec().into()
+}
+
 /// Decides which `auth` frame goes upstream for a remote attach (see the module docs).
 fn upstream_auth(
     ctx: &SharedCtx,
@@ -369,15 +560,7 @@ fn upstream_auth(
     }
     if ctx.is_web_token(token) {
         // The operator on the web bridge: this daemon's token must never reach a peer.
-        let frame = WsClientFrame {
-            payload: Some(ClientPayload::Auth(Box::new(AuthHandshake {
-                bearer_token: String::new(),
-                replay_scrollback: handshake.replay_scrollback,
-                ..Default::default()
-            }))),
-            ..Default::default()
-        };
-        return Ok(frame.encode_to_vec().into());
+        return Ok(rewrite_web_operator_auth(handshake));
     }
     if ctx.tokens.verify(token, now_ms()).is_ok() {
         return Err("this daemon's session tokens do not cover sessions on other clusters".into());
@@ -530,5 +713,106 @@ async fn pump(
                 }
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_pty_kind_enforces_transport_and_operator_matrix() {
+        use AgentTransport as T;
+        use PtyKind as K;
+
+        // UNSPECIFIED resolves by session transport.
+        assert_eq!(
+            resolve_pty_kind(
+                K::PTY_KIND_UNSPECIFIED,
+                T::AGENT_TRANSPORT_PTY,
+                WsCaller::Operator
+            )
+            .unwrap(),
+            K::PTY_KIND_AGENT
+        );
+        assert_eq!(
+            resolve_pty_kind(
+                K::PTY_KIND_UNSPECIFIED,
+                T::AGENT_TRANSPORT_PTY,
+                WsCaller::Agent
+            )
+            .unwrap(),
+            K::PTY_KIND_AGENT
+        );
+        assert_eq!(
+            resolve_pty_kind(
+                K::PTY_KIND_UNSPECIFIED,
+                T::AGENT_TRANSPORT_TERMINAL,
+                WsCaller::Operator
+            )
+            .unwrap(),
+            K::PTY_KIND_TERMINAL
+        );
+        // Agent sending UNSPECIFIED to TERMINAL session resolves to TERMINAL and is rejected.
+        let (code, _) = resolve_pty_kind(
+            K::PTY_KIND_UNSPECIFIED,
+            T::AGENT_TRANSPORT_TERMINAL,
+            WsCaller::Agent,
+        )
+        .unwrap_err();
+        assert_eq!(code, close_code::POLICY);
+        // UNSPECIFIED on ACP session is rejected for both callers.
+        for caller in [WsCaller::Operator, WsCaller::Agent] {
+            let (code, msg) =
+                resolve_pty_kind(K::PTY_KIND_UNSPECIFIED, T::AGENT_TRANSPORT_ACP, caller)
+                    .unwrap_err();
+            assert_eq!(code, close_code::POLICY);
+            assert!(msg.contains("PTY_KIND_TERMINAL"), "{msg}");
+        }
+
+        // PTY_KIND_AGENT is valid ONLY on AGENT_TRANSPORT_PTY sessions.
+        assert_eq!(
+            resolve_pty_kind(K::PTY_KIND_AGENT, T::AGENT_TRANSPORT_PTY, WsCaller::Agent).unwrap(),
+            K::PTY_KIND_AGENT
+        );
+        for transport in [T::AGENT_TRANSPORT_ACP, T::AGENT_TRANSPORT_TERMINAL] {
+            for caller in [WsCaller::Operator, WsCaller::Agent] {
+                let (code, _) = resolve_pty_kind(K::PTY_KIND_AGENT, transport, caller).unwrap_err();
+                assert_eq!(code, close_code::POLICY);
+            }
+        }
+
+        // PTY_KIND_TERMINAL is operator-only across all transports.
+        for transport in [
+            T::AGENT_TRANSPORT_ACP,
+            T::AGENT_TRANSPORT_PTY,
+            T::AGENT_TRANSPORT_TERMINAL,
+        ] {
+            assert_eq!(
+                resolve_pty_kind(K::PTY_KIND_TERMINAL, transport, WsCaller::Operator).unwrap(),
+                K::PTY_KIND_TERMINAL
+            );
+            let (code, _) =
+                resolve_pty_kind(K::PTY_KIND_TERMINAL, transport, WsCaller::Agent).unwrap_err();
+            assert_eq!(code, close_code::POLICY);
+        }
+    }
+
+    #[test]
+    fn rewrite_web_operator_auth_strips_token_and_preserves_kind_and_replay() {
+        let handshake = AuthHandshake {
+            bearer_token: "secret-web-token".to_owned(),
+            replay_scrollback: true,
+            kind: PtyKind::PTY_KIND_TERMINAL.into(),
+            ..Default::default()
+        };
+        let encoded = rewrite_web_operator_auth(&handshake);
+        let decoded = WsClientFrame::decode_from_slice(&encoded).unwrap();
+        let Some(ClientPayload::Auth(relayed)) = decoded.payload else {
+            panic!("expected auth frame");
+        };
+        assert_eq!(relayed.bearer_token, "");
+        assert!(relayed.replay_scrollback);
+        assert_eq!(relayed.kind.as_known(), Some(PtyKind::PTY_KIND_TERMINAL));
     }
 }
