@@ -14,6 +14,7 @@ import { WindowDialog } from "./window-dialog";
 import { getWindowBus } from "./window-bus";
 import {
   resolveWindowTarget,
+  WINDOW_DESCRIPTORS,
   type OpenWindowRequest,
   type ResolvedWindowTarget,
   type WindowKind,
@@ -126,7 +127,7 @@ export function WindowHostProvider({ currentWindow, children }: WindowHostProvid
   }, [activeTarget, currentWindow]);
 
   useEffect(() => {
-    if (!isEmbedded || currentWindow === "main") {
+    if (!isEmbedded || WINDOW_DESCRIPTORS[currentWindow].presentation !== "dialog") {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {

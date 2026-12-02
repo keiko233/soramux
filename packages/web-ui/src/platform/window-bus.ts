@@ -4,6 +4,7 @@ import type { QueryInvalidationScope } from "../api/query-client";
 import type { WindowKind } from "./window-spec";
 
 const WINDOW_BUS_CHANNEL = "soramux-window-bus";
+const POST_MESSAGE_ENVELOPE_TAG = "soramux:window-bus-envelope";
 
 export type WindowBusMessage =
   | {
@@ -21,6 +22,13 @@ export type WindowBusMessage =
       readonly type: "window:close";
       readonly kind: WindowKind;
       readonly sourceId: string;
+    }
+  | {
+      readonly type: "inspector:send-prompt";
+      readonly sessionId: string;
+      readonly text: string;
+      readonly clusterId: string;
+      readonly sourceId: string;
     };
 
 export type WindowBusListener = (message: WindowBusMessage) => void;
@@ -33,6 +41,11 @@ export interface ChannelLike {
 
 export type ChannelFactory = (name: string) => ChannelLike;
 
+interface PostMessageEnvelope {
+  readonly tag: typeof POST_MESSAGE_ENVELOPE_TAG;
+  readonly message: WindowBusMessage;
+}
+
 function createSourceId(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
     return globalThis.crypto.randomUUID();
@@ -42,6 +55,10 @@ function createSourceId(): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function isWindowKind(value: unknown): value is WindowKind {
+  return value === "main" || value === "settings" || value === "inspector";
 }
 
 function isWindowBusMessage(value: unknown): value is WindowBusMessage {
@@ -54,10 +71,24 @@ function isWindowBusMessage(value: unknown): value is WindowBusMessage {
     case "queries:invalidate":
       return typeof value.scope === "string" && typeof value.clusterId === "string";
     case "window:close":
-      return value.kind === "main" || value.kind === "settings";
+      return isWindowKind(value.kind);
+    case "inspector:send-prompt":
+      return (
+        typeof value.sessionId === "string" &&
+        value.sessionId.length > 0 &&
+        typeof value.text === "string" &&
+        value.text.length > 0 &&
+        typeof value.clusterId === "string"
+      );
     default:
       return false;
   }
+}
+
+export function isWindowBusEnvelope(value: unknown): value is PostMessageEnvelope {
+  return (
+    isRecord(value) && value.tag === POST_MESSAGE_ENVELOPE_TAG && isWindowBusMessage(value.message)
+  );
 }
 
 function defaultChannelFactory(name: string): ChannelLike | undefined {
@@ -68,8 +99,9 @@ function defaultChannelFactory(name: string): ChannelLike | undefined {
 }
 
 /**
- * Cross-window event bus. On Web this wraps `BroadcastChannel`; native desktop
- * clients swap in an OS/IPC transport with the exact same typed messages.
+ * Cross-window event bus. On Web this wraps `BroadcastChannel` (falling back to
+ * same-origin `postMessage` when embedded without `BroadcastChannel`); native
+ * desktop clients swap in an OS/IPC transport with the exact same typed messages.
  */
 export class WindowBus {
   readonly sourceId: string;
@@ -83,18 +115,44 @@ export class WindowBus {
       : defaultChannelFactory(WINDOW_BUS_CHANNEL);
     if (this.#channel !== undefined) {
       this.#channel.onmessage = (event) => {
-        if (!isWindowBusMessage(event.data) || event.data.sourceId === this.sourceId) {
+        if (!isWindowBusMessage(event.data)) {
           return;
         }
-        for (const listener of this.#listeners) {
-          listener(event.data);
-        }
+        this.receiveExternal(event.data);
       };
     }
   }
 
   publish(message: WindowBusMessage): void {
-    this.#channel?.postMessage(message);
+    if (this.#channel !== undefined) {
+      this.#channel.postMessage(message);
+      return;
+    }
+    if (
+      typeof globalThis.window !== "undefined" &&
+      typeof globalThis.location !== "undefined" &&
+      globalThis.window.parent !== globalThis.window
+    ) {
+      const envelope: PostMessageEnvelope = {
+        tag: POST_MESSAGE_ENVELOPE_TAG,
+        message,
+      };
+      globalThis.window.parent.postMessage(envelope, globalThis.location.origin);
+    }
+  }
+
+  /**
+   * Delivers a validated message received over a fallback bridge (such as
+   * same-origin `postMessage` from an embedded `WindowPane` iframe) into local
+   * subscribers, ignoring self-echoes.
+   */
+  receiveExternal(message: WindowBusMessage): void {
+    if (message.sourceId === this.sourceId) {
+      return;
+    }
+    for (const listener of this.#listeners) {
+      listener(message);
+    }
   }
 
   subscribe(listener: WindowBusListener): () => void {

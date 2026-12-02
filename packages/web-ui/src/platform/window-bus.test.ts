@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from "vitest";
-import { WindowBus, type ChannelLike } from "./window-bus";
+import { isWindowBusEnvelope, WindowBus, type ChannelLike } from "./window-bus";
 
 class MockChannel implements ChannelLike {
   onmessage: ((event: MessageEvent<unknown>) => unknown) | null = null;
@@ -54,6 +54,82 @@ describe("WindowBus", () => {
     settingsBus.close();
   });
 
+  it("delivers inspector:send-prompt and inspector window:close messages", () => {
+    const peers = new Set<MockChannel>();
+    const mainBus = new WindowBus(() => new MockChannel(peers), "main-win");
+    const inspectorBus = new WindowBus(() => new MockChannel(peers), "inspector-win");
+
+    const mainListener = vi.fn();
+    mainBus.subscribe(mainListener);
+
+    inspectorBus.publish({
+      type: "inspector:send-prompt",
+      sessionId: "sess-1",
+      text: "Commit the current changes",
+      clusterId: "local",
+      sourceId: inspectorBus.sourceId,
+    });
+    inspectorBus.publish({
+      type: "window:close",
+      kind: "inspector",
+      sourceId: inspectorBus.sourceId,
+    });
+
+    expect(mainListener).toHaveBeenCalledTimes(2);
+    expect(mainListener).toHaveBeenNthCalledWith(1, {
+      type: "inspector:send-prompt",
+      sessionId: "sess-1",
+      text: "Commit the current changes",
+      clusterId: "local",
+      sourceId: "inspector-win",
+    });
+    expect(mainListener).toHaveBeenNthCalledWith(2, {
+      type: "window:close",
+      kind: "inspector",
+      sourceId: "inspector-win",
+    });
+
+    mainBus.close();
+    inspectorBus.close();
+  });
+
+  it("validates postMessage envelopes and ignores self-echoes in receiveExternal", () => {
+    const peers = new Set<MockChannel>();
+    const mainBus = new WindowBus(() => new MockChannel(peers), "main-win");
+    const listener = vi.fn();
+    mainBus.subscribe(listener);
+
+    const validEnvelope = {
+      tag: "soramux:window-bus-envelope",
+      message: {
+        type: "inspector:send-prompt",
+        sessionId: "sess-9",
+        text: "Open a pull request",
+        clusterId: "local",
+        sourceId: "inspector-win",
+      },
+    };
+    expect(isWindowBusEnvelope(validEnvelope)).toBe(true);
+    expect(
+      isWindowBusEnvelope({
+        tag: "soramux:window-bus-envelope",
+        message: { type: "inspector:send-prompt", sessionId: "", text: "x", clusterId: "local" },
+      }),
+    ).toBe(false);
+
+    if (isWindowBusEnvelope(validEnvelope)) {
+      mainBus.receiveExternal(validEnvelope.message);
+    }
+    mainBus.receiveExternal({
+      type: "window:close",
+      kind: "inspector",
+      sourceId: "main-win",
+    });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    mainBus.close();
+  });
+
   it("ignores malformed messages", () => {
     const peers = new Set<MockChannel>();
     const sender = new MockChannel(peers);
@@ -63,6 +139,21 @@ describe("WindowBus", () => {
 
     sender.postMessage({ type: "unknown", sourceId: "x" });
     sender.postMessage({ type: "cluster:changed" });
+    sender.postMessage({
+      type: "inspector:send-prompt",
+      sessionId: "",
+      text: "hi",
+      clusterId: "local",
+      sourceId: "x",
+    });
+    sender.postMessage({
+      type: "inspector:send-prompt",
+      sessionId: "s1",
+      text: "",
+      clusterId: "local",
+      sourceId: "x",
+    });
+    sender.postMessage({ type: "window:close", kind: "unknown", sourceId: "x" });
     sender.postMessage(null);
 
     expect(listener).not.toHaveBeenCalled();

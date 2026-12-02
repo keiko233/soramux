@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { getActiveClusterId, switchActiveCluster } from "../api/cluster-selection";
-import { EventStreamManager } from "../api/event-stream";
+import { EventStreamManager, type EventListener, type ResyncListener } from "../api/event-stream";
 import {
   invalidateClusterScope,
   queryClient,
@@ -11,18 +11,31 @@ import {
 import { getClusterTransport } from "../api/transport";
 import { getWindowBus } from "./window-bus";
 
+const windowEventListeners = new Set<EventListener>();
+const windowResyncListeners = new Set<ResyncListener>();
+
 /**
  * Manages one independent window's daemon event stream and cross-window state
- * synchronization. Each window route group (`(main)` / `(settings)`) mounts
- * this in its layout route so opening/closing a window owns its full lifecycle.
+ * synchronization. Each window route group (`(main)`, `(settings)`, `(inspector)`)
+ * mounts this in its layout route so opening/closing a window owns its full lifecycle.
  */
 export function useWindowLifecycle(): void {
   useEffect(() => {
     const stream = new EventStreamManager(getClusterTransport, queryClient);
+    const unsubscribeEvents = stream.subscribe((event) => {
+      for (const listener of windowEventListeners) {
+        listener(event);
+      }
+    });
+    const unsubscribeResync = stream.onResync(() => {
+      for (const listener of windowResyncListeners) {
+        listener();
+      }
+    });
     stream.start();
 
     const bus = getWindowBus();
-    const unsubscribe = bus.subscribe((message) => {
+    const unsubscribeBus = bus.subscribe((message) => {
       if (message.type === "cluster:changed") {
         switchActiveCluster(queryClient, message.clusterId);
       } else if (message.type === "queries:invalidate") {
@@ -31,8 +44,39 @@ export function useWindowLifecycle(): void {
     });
 
     return () => {
-      unsubscribe();
+      unsubscribeBus();
+      unsubscribeEvents();
+      unsubscribeResync();
       stream.stop();
+    };
+  }, []);
+}
+
+/**
+ * Subscribes to live daemon events (and optional resync notifications) delivered
+ * by the current window's own `EventStreamManager`.
+ */
+export function useWindowEvents(listener: EventListener, onResync?: ResyncListener): void {
+  const listenerRef = useRef(listener);
+  const resyncRef = useRef(onResync);
+
+  useEffect(() => {
+    listenerRef.current = listener;
+    resyncRef.current = onResync;
+  }, [listener, onResync]);
+
+  useEffect(() => {
+    const wrappedEvent: EventListener = (event) => {
+      listenerRef.current(event);
+    };
+    const wrappedResync: ResyncListener = () => {
+      resyncRef.current?.();
+    };
+    windowEventListeners.add(wrappedEvent);
+    windowResyncListeners.add(wrappedResync);
+    return () => {
+      windowEventListeners.delete(wrappedEvent);
+      windowResyncListeners.delete(wrappedResync);
     };
   }, []);
 }
@@ -58,6 +102,26 @@ export function invalidateAcrossWindows(scope: QueryInvalidationScope): void {
     type: "queries:invalidate",
     scope,
     clusterId,
+    sourceId: bus.sourceId,
+  });
+}
+
+/**
+ * Posts a prompt action from an embedded inspector window to the hosting main
+ * window over `WindowBus`, where the main session view dispatches `SendPrompt`.
+ */
+export function postInspectorPrompt(sessionId: string, text: string): void {
+  const trimmedSessionId = sessionId.trim();
+  const trimmedText = text.trim();
+  if (trimmedSessionId.length === 0 || trimmedText.length === 0) {
+    return;
+  }
+  const bus = getWindowBus();
+  bus.publish({
+    type: "inspector:send-prompt",
+    sessionId: trimmedSessionId,
+    text: trimmedText,
+    clusterId: getActiveClusterId(),
     sourceId: bus.sourceId,
   });
 }
