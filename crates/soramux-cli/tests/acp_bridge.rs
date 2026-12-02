@@ -47,16 +47,16 @@ use soramux_sdk::v1::{
     BrowseHostDirectoryRequest, BrowseHostDirectoryResponse, CancelPromptRequest,
     ClusterInfoResponse, CreateSessionRequest, DaemonEvent, DelegateTaskRequest,
     DelegateTaskResponse, DetectedAgent, Empty, GetGitDiffRequest, GetGitDiffResponse,
-    GetPrStatusRequest, GetPrStatusResponse, GetSessionRequest, GetTranscriptRequest,
-    GetTranscriptResponse, ListDirectoryRequest, ListDirectoryResponse, ListMessagesRequest,
-    ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse, ListProjectsResponse,
-    ListSessionsRequest, ListSessionsResponse, LockWorktreeRequest, PeerNode, PermissionOptionKind,
-    PingRequest, PingResponse, Project, PromptStopReason, PromptTurnEnded, PruneWorktreesRequest,
-    PruneWorktreesResponse, ReadFileRequest, ReadFileResponse, RegisterPeerRequest,
-    RegisterProjectRequest, RemovePeerRequest, ReportTaskStatusRequest, ResolveAskRequest,
-    RuntimeKind, SendMessageRequest, SendPromptRequest, Session, SessionStatus, StopSessionRequest,
-    SwitchSessionAccountRequest, TaskReport, UnlockWorktreeRequest, WatchEventsRequest,
-    WorktreeInfo,
+    GetGitStatusRequest, GetGitStatusResponse, GetPrStatusRequest, GetPrStatusResponse,
+    GetSessionRequest, GetTranscriptRequest, GetTranscriptResponse, ListDirectoryRequest,
+    ListDirectoryResponse, ListMessagesRequest, ListMessagesResponse, ListPeersResponse,
+    ListPendingAsksResponse, ListProjectsResponse, ListSessionsRequest, ListSessionsResponse,
+    LockWorktreeRequest, PeerNode, PermissionOptionKind, PingRequest, PingResponse, Project,
+    PromptStopReason, PromptTurnEnded, PruneWorktreesRequest, PruneWorktreesResponse,
+    ReadFileRequest, ReadFileResponse, RegisterPeerRequest, RegisterProjectRequest,
+    RemovePeerRequest, ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind, SendMessageRequest,
+    SendPromptRequest, Session, SessionStatus, StopSessionRequest, SwitchSessionAccountRequest,
+    TaskReport, UnlockWorktreeRequest, WatchEventsRequest, WorktreeInfo,
 };
 use soramux_sdk::{ClusterId, LocalEndpoint, SoramuxClient, SoramuxClientConfig};
 use soramux_sdk::{LocalListener, TransportError};
@@ -386,6 +386,14 @@ impl WorkspaceService for MockDaemon {
         _request: ServiceRequest<'_, GetGitDiffRequest>,
     ) -> ServiceResult<GetGitDiffResponse> {
         accepted(GetGitDiffResponse::default())
+    }
+
+    async fn get_git_status(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, GetGitStatusRequest>,
+    ) -> ServiceResult<GetGitStatusResponse> {
+        accepted(GetGitStatusResponse::default())
     }
 
     async fn get_pr_status(

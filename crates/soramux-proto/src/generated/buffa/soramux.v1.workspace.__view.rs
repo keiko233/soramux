@@ -5401,6 +5401,1250 @@ impl ::serde::Serialize for GetGitDiffResponseOwnedView {
     }
 }
 #[derive(Clone, Debug, Default)]
+pub struct GetGitStatusRequestView<'a> {
+    /// Field 1: `session_id`
+    pub session_id: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for GetGitStatusRequestView<'a> {
+    type Owned = super::super::GetGitStatusRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.session_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::GetGitStatusRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::GetGitStatusRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::GetGitStatusRequest {
+            session_id: self.session_id.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for GetGitStatusRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for GetGitStatusRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.session_id) {
+            __map.serialize_entry("sessionId", self.session_id)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for GetGitStatusRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetGitStatusRequest";
+    const FULL_NAME: &'static str = "soramux.v1.GetGitStatusRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetGitStatusRequest";
+}
+::buffa::impl_default_view_instance!(GetGitStatusRequestView);
+::buffa::impl_view_reborrow!(GetGitStatusRequestView);
+/** Self-contained, `'static` owned view of a `GetGitStatusRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`GetGitStatusRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`GetGitStatusRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct GetGitStatusRequestOwnedView(
+    ::buffa::OwnedView<GetGitStatusRequestView<'static>>,
+);
+impl GetGitStatusRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetGitStatusRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetGitStatusRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::GetGitStatusRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetGitStatusRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`GetGitStatusRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &GetGitStatusRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::GetGitStatusRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `session_id`
+    #[must_use]
+    pub fn session_id(&self) -> &'_ str {
+        self.0.reborrow().session_id
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<GetGitStatusRequestView<'static>>>
+for GetGitStatusRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<GetGitStatusRequestView<'static>>) -> Self {
+        GetGitStatusRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<GetGitStatusRequestOwnedView>
+for ::buffa::OwnedView<GetGitStatusRequestView<'static>> {
+    fn from(wrapper: GetGitStatusRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<GetGitStatusRequestView<'static>>>
+for GetGitStatusRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<GetGitStatusRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::GetGitStatusRequest {
+    type View<'a> = GetGitStatusRequestView<'a>;
+    type ViewHandle = GetGitStatusRequestOwnedView;
+}
+impl ::serde::Serialize for GetGitStatusRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct GitFileChangeView<'a> {
+    /// Repository-relative path (destination path for renames/copies)
+    ///
+    /// Field 1: `path`
+    pub path: &'a str,
+    /// Previous path when status is "R" or "C"; empty otherwise
+    ///
+    /// Field 2: `old_path`
+    pub old_path: &'a str,
+    /// Single-letter status: "M", "A", "D", "R", "C", "?", "U"
+    ///
+    /// Field 3: `status`
+    pub status: &'a str,
+    /// Added lines (0 for binary or deleted files)
+    ///
+    /// Field 4: `insertions`
+    pub insertions: u32,
+    /// Removed lines (0 for binary or untracked files)
+    ///
+    /// Field 5: `deletions`
+    pub deletions: u32,
+    /// Has changes staged in the git index
+    ///
+    /// Field 6: `staged`
+    pub staged: bool,
+    /// Has unstaged changes in the working tree (or untracked)
+    ///
+    /// Field 7: `unstaged`
+    pub unstaged: bool,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for GitFileChangeView<'a> {
+    type Owned = super::super::GitFileChange;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.old_path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.status = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.insertions = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.deletions = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.staged = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.unstaged = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<super::super::GitFileChange, ::buffa::DecodeError> {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<super::super::GitFileChange, ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::GitFileChange {
+            path: self.path.to_string(),
+            old_path: self.old_path.to_string(),
+            status: self.status.to_string(),
+            insertions: self.insertions,
+            deletions: self.deletions,
+            staged: self.staged,
+            unstaged: self.unstaged,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for GitFileChangeView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.path) as u64;
+        }
+        if !self.old_path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.old_path) as u64;
+        }
+        if !self.status.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.status) as u64;
+        }
+        if self.insertions != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.insertions) as u64;
+        }
+        if self.deletions != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.deletions) as u64;
+        }
+        if self.staged {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.unstaged {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.path.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.path, buf);
+        }
+        if !self.old_path.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.old_path, buf);
+        }
+        if !self.status.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.status, buf);
+        }
+        if self.insertions != 0u32 {
+            ::buffa::types::put_uint32_field(4u32, self.insertions, buf);
+        }
+        if self.deletions != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.deletions, buf);
+        }
+        if self.staged {
+            ::buffa::types::put_bool_field(6u32, self.staged, buf);
+        }
+        if self.unstaged {
+            ::buffa::types::put_bool_field(7u32, self.unstaged, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for GitFileChangeView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.path) {
+            __map.serialize_entry("path", self.path)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.old_path) {
+            __map.serialize_entry("oldPath", self.old_path)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.status) {
+            __map.serialize_entry("status", self.status)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.insertions) {
+            __map
+                .serialize_entry(
+                    "insertions",
+                    &::buffa::json_helpers::ProtoJson(&self.insertions),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.deletions) {
+            __map
+                .serialize_entry(
+                    "deletions",
+                    &::buffa::json_helpers::ProtoJson(&self.deletions),
+                )?;
+        }
+        if self.staged {
+            __map.serialize_entry("staged", &self.staged)?;
+        }
+        if self.unstaged {
+            __map.serialize_entry("unstaged", &self.unstaged)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for GitFileChangeView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GitFileChange";
+    const FULL_NAME: &'static str = "soramux.v1.GitFileChange";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GitFileChange";
+}
+::buffa::impl_default_view_instance!(GitFileChangeView);
+::buffa::impl_view_reborrow!(GitFileChangeView);
+/** Self-contained, `'static` owned view of a `GitFileChange` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`GitFileChangeView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`GitFileChangeView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct GitFileChangeOwnedView(::buffa::OwnedView<GitFileChangeView<'static>>);
+impl GitFileChangeOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GitFileChangeOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GitFileChangeOwnedView(::buffa::OwnedView::decode_with_options(bytes, opts)?),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::GitFileChange,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GitFileChangeOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`GitFileChangeView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &GitFileChangeView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::GitFileChange {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Repository-relative path (destination path for renames/copies)
+    ///
+    /// Field 1: `path`
+    #[must_use]
+    pub fn path(&self) -> &'_ str {
+        self.0.reborrow().path
+    }
+    /// Previous path when status is "R" or "C"; empty otherwise
+    ///
+    /// Field 2: `old_path`
+    #[must_use]
+    pub fn old_path(&self) -> &'_ str {
+        self.0.reborrow().old_path
+    }
+    /// Single-letter status: "M", "A", "D", "R", "C", "?", "U"
+    ///
+    /// Field 3: `status`
+    #[must_use]
+    pub fn status(&self) -> &'_ str {
+        self.0.reborrow().status
+    }
+    /// Added lines (0 for binary or deleted files)
+    ///
+    /// Field 4: `insertions`
+    #[must_use]
+    pub fn insertions(&self) -> u32 {
+        self.0.reborrow().insertions
+    }
+    /// Removed lines (0 for binary or untracked files)
+    ///
+    /// Field 5: `deletions`
+    #[must_use]
+    pub fn deletions(&self) -> u32 {
+        self.0.reborrow().deletions
+    }
+    /// Has changes staged in the git index
+    ///
+    /// Field 6: `staged`
+    #[must_use]
+    pub fn staged(&self) -> bool {
+        self.0.reborrow().staged
+    }
+    /// Has unstaged changes in the working tree (or untracked)
+    ///
+    /// Field 7: `unstaged`
+    #[must_use]
+    pub fn unstaged(&self) -> bool {
+        self.0.reborrow().unstaged
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<GitFileChangeView<'static>>>
+for GitFileChangeOwnedView {
+    fn from(inner: ::buffa::OwnedView<GitFileChangeView<'static>>) -> Self {
+        GitFileChangeOwnedView(inner)
+    }
+}
+impl ::core::convert::From<GitFileChangeOwnedView>
+for ::buffa::OwnedView<GitFileChangeView<'static>> {
+    fn from(wrapper: GitFileChangeOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<GitFileChangeView<'static>>>
+for GitFileChangeOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<GitFileChangeView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::GitFileChange {
+    type View<'a> = GitFileChangeView<'a>;
+    type ViewHandle = GitFileChangeOwnedView;
+}
+impl ::serde::Serialize for GitFileChangeOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct GetGitStatusResponseView<'a> {
+    /// False for scratch / non-git session directories
+    ///
+    /// Field 1: `is_git_repo`
+    pub is_git_repo: bool,
+    /// Current branch name, 7-char SHA when detached, or unborn branch name
+    ///
+    /// Field 2: `branch`
+    pub branch: &'a str,
+    /// Upstream tracking branch (e.g. "origin/main") or inferred base branch
+    ///
+    /// Field 3: `base_branch`
+    pub base_branch: &'a str,
+    /// Commits ahead of base_branch (0 when unborn or no base_branch)
+    ///
+    /// Field 4: `ahead`
+    pub ahead: u32,
+    /// Commits behind base_branch (0 when unborn or no base_branch)
+    ///
+    /// Field 5: `behind`
+    pub behind: u32,
+    /// True when the session working directory is a linked git worktree
+    ///
+    /// Field 6: `is_worktree`
+    pub is_worktree: bool,
+    /// Canonical working tree root path (or session working_dir if non-git)
+    ///
+    /// Field 7: `worktree_path`
+    pub worktree_path: &'a str,
+    /// Sum of insertions across files
+    ///
+    /// Field 8: `total_insertions`
+    pub total_insertions: u32,
+    /// Sum of deletions across files
+    ///
+    /// Field 9: `total_deletions`
+    pub total_deletions: u32,
+    /// Changed and untracked files, sorted by path
+    ///
+    /// Field 10: `files`
+    pub files: ::buffa::RepeatedView<
+        'a,
+        super::super::__buffa::view::GitFileChangeView<'a>,
+    >,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for GetGitStatusResponseView<'a> {
+    type Owned = super::super::GetGitStatusResponse;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.is_git_repo = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.branch = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.base_branch = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.ahead = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.behind = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.is_worktree = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.worktree_path = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.total_insertions = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.total_deletions = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                ctx.register_element_memory(
+                    ::core::mem::size_of::<
+                        super::super::__buffa::view::GitFileChangeView,
+                    >(),
+                )?;
+                view.files
+                    .push(
+                        <super::super::__buffa::view::GitFileChangeView as ::buffa::MessageView>::decode_view_ctx(
+                            sub,
+                            __sub_ctx,
+                        )?,
+                    );
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::GetGitStatusResponse,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::GetGitStatusResponse,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::GetGitStatusResponse {
+            is_git_repo: self.is_git_repo,
+            branch: self.branch.to_string(),
+            base_branch: self.base_branch.to_string(),
+            ahead: self.ahead,
+            behind: self.behind,
+            is_worktree: self.is_worktree,
+            worktree_path: self.worktree_path.to_string(),
+            total_insertions: self.total_insertions,
+            total_deletions: self.total_deletions,
+            files: self
+                .files
+                .iter()
+                .map(|v| v.to_owned_from_source(__buffa_src))
+                .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for GetGitStatusResponseView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.is_git_repo {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.branch.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.branch) as u64;
+        }
+        if !self.base_branch.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.base_branch) as u64;
+        }
+        if self.ahead != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.ahead) as u64;
+        }
+        if self.behind != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.behind) as u64;
+        }
+        if self.is_worktree {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.worktree_path.is_empty() {
+            size
+                += 1u64 + ::buffa::types::string_encoded_len(&self.worktree_path) as u64;
+        }
+        if self.total_insertions != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.total_insertions) as u64;
+        }
+        if self.total_deletions != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.total_deletions) as u64;
+        }
+        for v in &self.files {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.is_git_repo {
+            ::buffa::types::put_bool_field(1u32, self.is_git_repo, buf);
+        }
+        if !self.branch.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.branch, buf);
+        }
+        if !self.base_branch.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.base_branch, buf);
+        }
+        if self.ahead != 0u32 {
+            ::buffa::types::put_uint32_field(4u32, self.ahead, buf);
+        }
+        if self.behind != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.behind, buf);
+        }
+        if self.is_worktree {
+            ::buffa::types::put_bool_field(6u32, self.is_worktree, buf);
+        }
+        if !self.worktree_path.is_empty() {
+            ::buffa::types::put_string_field(7u32, &self.worktree_path, buf);
+        }
+        if self.total_insertions != 0u32 {
+            ::buffa::types::put_uint32_field(8u32, self.total_insertions, buf);
+        }
+        if self.total_deletions != 0u32 {
+            ::buffa::types::put_uint32_field(9u32, self.total_deletions, buf);
+        }
+        for v in &self.files {
+            ::buffa::types::put_len_delimited_header(
+                10u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for GetGitStatusResponseView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if self.is_git_repo {
+            __map.serialize_entry("isGitRepo", &self.is_git_repo)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.branch) {
+            __map.serialize_entry("branch", self.branch)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.base_branch) {
+            __map.serialize_entry("baseBranch", self.base_branch)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.ahead) {
+            __map
+                .serialize_entry(
+                    "ahead",
+                    &::buffa::json_helpers::ProtoJson(&self.ahead),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.behind) {
+            __map
+                .serialize_entry(
+                    "behind",
+                    &::buffa::json_helpers::ProtoJson(&self.behind),
+                )?;
+        }
+        if self.is_worktree {
+            __map.serialize_entry("isWorktree", &self.is_worktree)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.worktree_path) {
+            __map.serialize_entry("worktreePath", self.worktree_path)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.total_insertions) {
+            __map
+                .serialize_entry(
+                    "totalInsertions",
+                    &::buffa::json_helpers::ProtoJson(&self.total_insertions),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.total_deletions) {
+            __map
+                .serialize_entry(
+                    "totalDeletions",
+                    &::buffa::json_helpers::ProtoJson(&self.total_deletions),
+                )?;
+        }
+        if !self.files.is_empty() {
+            __map.serialize_entry("files", &*self.files)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for GetGitStatusResponseView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetGitStatusResponse";
+    const FULL_NAME: &'static str = "soramux.v1.GetGitStatusResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetGitStatusResponse";
+}
+::buffa::impl_default_view_instance!(GetGitStatusResponseView);
+::buffa::impl_view_reborrow!(GetGitStatusResponseView);
+/** Self-contained, `'static` owned view of a `GetGitStatusResponse` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`GetGitStatusResponseView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`GetGitStatusResponseView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct GetGitStatusResponseOwnedView(
+    ::buffa::OwnedView<GetGitStatusResponseView<'static>>,
+);
+impl GetGitStatusResponseOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetGitStatusResponseOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetGitStatusResponseOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::GetGitStatusResponse,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            GetGitStatusResponseOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`GetGitStatusResponseView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &GetGitStatusResponseView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::GetGitStatusResponse {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// False for scratch / non-git session directories
+    ///
+    /// Field 1: `is_git_repo`
+    #[must_use]
+    pub fn is_git_repo(&self) -> bool {
+        self.0.reborrow().is_git_repo
+    }
+    /// Current branch name, 7-char SHA when detached, or unborn branch name
+    ///
+    /// Field 2: `branch`
+    #[must_use]
+    pub fn branch(&self) -> &'_ str {
+        self.0.reborrow().branch
+    }
+    /// Upstream tracking branch (e.g. "origin/main") or inferred base branch
+    ///
+    /// Field 3: `base_branch`
+    #[must_use]
+    pub fn base_branch(&self) -> &'_ str {
+        self.0.reborrow().base_branch
+    }
+    /// Commits ahead of base_branch (0 when unborn or no base_branch)
+    ///
+    /// Field 4: `ahead`
+    #[must_use]
+    pub fn ahead(&self) -> u32 {
+        self.0.reborrow().ahead
+    }
+    /// Commits behind base_branch (0 when unborn or no base_branch)
+    ///
+    /// Field 5: `behind`
+    #[must_use]
+    pub fn behind(&self) -> u32 {
+        self.0.reborrow().behind
+    }
+    /// True when the session working directory is a linked git worktree
+    ///
+    /// Field 6: `is_worktree`
+    #[must_use]
+    pub fn is_worktree(&self) -> bool {
+        self.0.reborrow().is_worktree
+    }
+    /// Canonical working tree root path (or session working_dir if non-git)
+    ///
+    /// Field 7: `worktree_path`
+    #[must_use]
+    pub fn worktree_path(&self) -> &'_ str {
+        self.0.reborrow().worktree_path
+    }
+    /// Sum of insertions across files
+    ///
+    /// Field 8: `total_insertions`
+    #[must_use]
+    pub fn total_insertions(&self) -> u32 {
+        self.0.reborrow().total_insertions
+    }
+    /// Sum of deletions across files
+    ///
+    /// Field 9: `total_deletions`
+    #[must_use]
+    pub fn total_deletions(&self) -> u32 {
+        self.0.reborrow().total_deletions
+    }
+    /// Changed and untracked files, sorted by path
+    ///
+    /// Field 10: `files`
+    #[must_use]
+    pub fn files(
+        &self,
+    ) -> &::buffa::RepeatedView<'_, super::super::__buffa::view::GitFileChangeView<'_>> {
+        &self.0.reborrow().files
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<GetGitStatusResponseView<'static>>>
+for GetGitStatusResponseOwnedView {
+    fn from(inner: ::buffa::OwnedView<GetGitStatusResponseView<'static>>) -> Self {
+        GetGitStatusResponseOwnedView(inner)
+    }
+}
+impl ::core::convert::From<GetGitStatusResponseOwnedView>
+for ::buffa::OwnedView<GetGitStatusResponseView<'static>> {
+    fn from(wrapper: GetGitStatusResponseOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<GetGitStatusResponseView<'static>>>
+for GetGitStatusResponseOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<GetGitStatusResponseView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::GetGitStatusResponse {
+    type View<'a> = GetGitStatusResponseView<'a>;
+    type ViewHandle = GetGitStatusResponseOwnedView;
+}
+impl ::serde::Serialize for GetGitStatusResponseOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
 pub struct GetPrStatusRequestView<'a> {
     /// Field 1: `session_id`
     pub session_id: &'a str,

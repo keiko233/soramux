@@ -30,6 +30,7 @@ const AGENT_ALLOWED_PROCEDURES: &[&str] = &[
     "/soramux.v1.WorkspaceService/ListDirectory",
     "/soramux.v1.WorkspaceService/ReadFile",
     "/soramux.v1.WorkspaceService/GetGitDiff",
+    "/soramux.v1.WorkspaceService/GetGitStatus",
     "/soramux.v1.WorkspaceService/GetPrStatus",
 ];
 

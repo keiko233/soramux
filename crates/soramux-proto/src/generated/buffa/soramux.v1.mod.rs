@@ -129,6 +129,9 @@ pub mod __buffa {
         reg.register_json_any(super::__READ_FILE_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__GET_GIT_DIFF_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_GIT_DIFF_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_GIT_STATUS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GIT_FILE_CHANGE_JSON_ANY);
+        reg.register_json_any(super::__GET_GIT_STATUS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__GET_PR_STATUS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_PR_STATUS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__BROWSE_HOST_DIRECTORY_REQUEST_JSON_ANY);
@@ -460,6 +463,18 @@ pub use self::__buffa::view::GetGitDiffRequestOwnedView;
 pub use self::__buffa::view::GetGitDiffResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::GetGitDiffResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetGitStatusRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetGitStatusRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GitFileChangeView;
+#[doc(inline)]
+pub use self::__buffa::view::GitFileChangeOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetGitStatusResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetGitStatusResponseOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::GetPrStatusRequestView;
 #[doc(inline)]

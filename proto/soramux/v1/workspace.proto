@@ -23,6 +23,7 @@ service WorkspaceService {
   rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
   rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
   rpc GetGitDiff(GetGitDiffRequest) returns (GetGitDiffResponse);
+  rpc GetGitStatus(GetGitStatusRequest) returns (GetGitStatusResponse);
   rpc GetPrStatus(GetPrStatusRequest) returns (GetPrStatusResponse);
 
   // Read-Only Host Directory Browser for the Project Picker ("Open folder…").
@@ -135,6 +136,33 @@ message GetGitDiffResponse {
   uint32 files_changed = 2;
   uint32 insertions = 3;
   uint32 deletions = 4;
+}
+
+message GetGitStatusRequest {
+  string session_id = 1;
+}
+
+message GitFileChange {
+  string path = 1; // Repository-relative path (destination path for renames/copies)
+  string old_path = 2; // Previous path when status is "R" or "C"; empty otherwise
+  string status = 3; // Single-letter status: "M", "A", "D", "R", "C", "?", "U"
+  uint32 insertions = 4; // Added lines (0 for binary or deleted files)
+  uint32 deletions = 5; // Removed lines (0 for binary or untracked files)
+  bool staged = 6; // Has changes staged in the git index
+  bool unstaged = 7; // Has unstaged changes in the working tree (or untracked)
+}
+
+message GetGitStatusResponse {
+  bool is_git_repo = 1; // False for scratch / non-git session directories
+  string branch = 2; // Current branch name, 7-char SHA when detached, or unborn branch name
+  string base_branch = 3; // Upstream tracking branch (e.g. "origin/main") or inferred base branch
+  uint32 ahead = 4; // Commits ahead of base_branch (0 when unborn or no base_branch)
+  uint32 behind = 5; // Commits behind base_branch (0 when unborn or no base_branch)
+  bool is_worktree = 6; // True when the session working directory is a linked git worktree
+  string worktree_path = 7; // Canonical working tree root path (or session working_dir if non-git)
+  uint32 total_insertions = 8; // Sum of insertions across files
+  uint32 total_deletions = 9; // Sum of deletions across files
+  repeated GitFileChange files = 10; // Changed and untracked files, sorted by path
 }
 
 message GetPrStatusRequest {

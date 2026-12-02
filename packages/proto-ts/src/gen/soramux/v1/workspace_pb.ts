@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/workspace.proto.
  */
 export const file_soramux_v1_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSLdAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIEhkKEWxhc3RfdXNlZF91bml4X21zGAcgASgDEhwKFGNsdXN0ZXJfZGlzcGxheV9uYW1lGAggASgJIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCK5AQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNEgwKBHNsdWcYByABKAkSDgoGbG9ja2VkGAggASgIEhMKC2xvY2tfcmVhc29uGAkgASgJIkcKE0xvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI5ChVVbmxvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIigKEkdldFByU3RhdHVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJInYKE0dldFByU3RhdHVzUmVzcG9uc2USDgoGaGFzX3ByGAEgASgIEhEKCXByX251bWJlchgCIAEoDRINCgV0aXRsZRgDIAEoCRILCgN1cmwYBCABKAkSDQoFc3RhdGUYBSABKAkSEQoJY2lfc3RhdHVzGAYgASgJIkIKGkJyb3dzZUhvc3REaXJlY3RvcnlSZXF1ZXN0EgwKBHBhdGgYASABKAkSFgoOaW5jbHVkZV9oaWRkZW4YAiABKAgiYwoMSG9zdERpckVudHJ5EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIOCgZpc19kaXIYAyABKAgSEwoLaXNfZ2l0X3JlcG8YBCABKAgSEgoKZ2l0X2JyYW5jaBgFIAEoCSKdAQobQnJvd3NlSG9zdERpcmVjdG9yeVJlc3BvbnNlEhQKDGN1cnJlbnRfcGF0aBgBIAEoCRITCgtwYXJlbnRfcGF0aBgCIAEoCRIRCglob21lX3BhdGgYAyABKAkSFQoNYWxsb3dlZF9yb290cxgEIAMoCRIpCgdlbnRyaWVzGAUgAygLMhguc29yYW11eC52MS5Ib3N0RGlyRW50cnkylwcKEFdvcmtzcGFjZVNlcnZpY2USSgoPUmVnaXN0ZXJQcm9qZWN0EiIuc29yYW11eC52MS5SZWdpc3RlclByb2plY3RSZXF1ZXN0GhMuc29yYW11eC52MS5Qcm9qZWN0EkMKDExpc3RQcm9qZWN0cxIRLnNvcmFtdXgudjEuRW1wdHkaIC5zb3JhbXV4LnYxLkxpc3RQcm9qZWN0c1Jlc3BvbnNlEl0KEEFuYWx5emVXb3JrdHJlZXMSIy5zb3JhbXV4LnYxLkFuYWx5emVXb3JrdHJlZXNSZXF1ZXN0GiQuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVzcG9uc2USVwoOUHJ1bmVXb3JrdHJlZXMSIS5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVxdWVzdBoiLnNvcmFtdXgudjEuUHJ1bmVXb3JrdHJlZXNSZXNwb25zZRJJCgxMb2NrV29ya3RyZWUSHy5zb3JhbXV4LnYxLkxvY2tXb3JrdHJlZVJlcXVlc3QaGC5zb3JhbXV4LnYxLldvcmt0cmVlSW5mbxJNCg5VbmxvY2tXb3JrdHJlZRIhLnNvcmFtdXgudjEuVW5sb2NrV29ya3RyZWVSZXF1ZXN0Ghguc29yYW11eC52MS5Xb3JrdHJlZUluZm8SVAoNTGlzdERpcmVjdG9yeRIgLnNvcmFtdXgudjEuTGlzdERpcmVjdG9yeVJlcXVlc3QaIS5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXNwb25zZRJFCghSZWFkRmlsZRIbLnNvcmFtdXgudjEuUmVhZEZpbGVSZXF1ZXN0Ghwuc29yYW11eC52MS5SZWFkRmlsZVJlc3BvbnNlEksKCkdldEdpdERpZmYSHS5zb3JhbXV4LnYxLkdldEdpdERpZmZSZXF1ZXN0Gh4uc29yYW11eC52MS5HZXRHaXREaWZmUmVzcG9uc2USTgoLR2V0UHJTdGF0dXMSHi5zb3JhbXV4LnYxLkdldFByU3RhdHVzUmVxdWVzdBofLnNvcmFtdXgudjEuR2V0UHJTdGF0dXNSZXNwb25zZRJmChNCcm93c2VIb3N0RGlyZWN0b3J5EiYuc29yYW11eC52MS5Ccm93c2VIb3N0RGlyZWN0b3J5UmVxdWVzdBonLnNvcmFtdXgudjEuQnJvd3NlSG9zdERpcmVjdG9yeVJlc3BvbnNlYgZwcm90bzM", [file_soramux_v1_common]);
+  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSLdAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIEhkKEWxhc3RfdXNlZF91bml4X21zGAcgASgDEhwKFGNsdXN0ZXJfZGlzcGxheV9uYW1lGAggASgJIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCK5AQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNEgwKBHNsdWcYByABKAkSDgoGbG9ja2VkGAggASgIEhMKC2xvY2tfcmVhc29uGAkgASgJIkcKE0xvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI5ChVVbmxvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIikKE0dldEdpdFN0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSKIAQoNR2l0RmlsZUNoYW5nZRIMCgRwYXRoGAEgASgJEhAKCG9sZF9wYXRoGAIgASgJEg4KBnN0YXR1cxgDIAEoCRISCgppbnNlcnRpb25zGAQgASgNEhEKCWRlbGV0aW9ucxgFIAEoDRIOCgZzdGFnZWQYBiABKAgSEAoIdW5zdGFnZWQYByABKAgi+AEKFEdldEdpdFN0YXR1c1Jlc3BvbnNlEhMKC2lzX2dpdF9yZXBvGAEgASgIEg4KBmJyYW5jaBgCIAEoCRITCgtiYXNlX2JyYW5jaBgDIAEoCRINCgVhaGVhZBgEIAEoDRIOCgZiZWhpbmQYBSABKA0SEwoLaXNfd29ya3RyZWUYBiABKAgSFQoNd29ya3RyZWVfcGF0aBgHIAEoCRIYChB0b3RhbF9pbnNlcnRpb25zGAggASgNEhcKD3RvdGFsX2RlbGV0aW9ucxgJIAEoDRIoCgVmaWxlcxgKIAMoCzIZLnNvcmFtdXgudjEuR2l0RmlsZUNoYW5nZSIoChJHZXRQclN0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSJ2ChNHZXRQclN0YXR1c1Jlc3BvbnNlEg4KBmhhc19wchgBIAEoCBIRCglwcl9udW1iZXIYAiABKA0SDQoFdGl0bGUYAyABKAkSCwoDdXJsGAQgASgJEg0KBXN0YXRlGAUgASgJEhEKCWNpX3N0YXR1cxgGIAEoCSJCChpCcm93c2VIb3N0RGlyZWN0b3J5UmVxdWVzdBIMCgRwYXRoGAEgASgJEhYKDmluY2x1ZGVfaGlkZGVuGAIgASgIImMKDEhvc3REaXJFbnRyeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSDgoGaXNfZGlyGAMgASgIEhMKC2lzX2dpdF9yZXBvGAQgASgIEhIKCmdpdF9icmFuY2gYBSABKAkinQEKG0Jyb3dzZUhvc3REaXJlY3RvcnlSZXNwb25zZRIUCgxjdXJyZW50X3BhdGgYASABKAkSEwoLcGFyZW50X3BhdGgYAiABKAkSEQoJaG9tZV9wYXRoGAMgASgJEhUKDWFsbG93ZWRfcm9vdHMYBCADKAkSKQoHZW50cmllcxgFIAMoCzIYLnNvcmFtdXgudjEuSG9zdERpckVudHJ5MuoHChBXb3Jrc3BhY2VTZXJ2aWNlEkoKD1JlZ2lzdGVyUHJvamVjdBIiLnNvcmFtdXgudjEuUmVnaXN0ZXJQcm9qZWN0UmVxdWVzdBoTLnNvcmFtdXgudjEuUHJvamVjdBJDCgxMaXN0UHJvamVjdHMSES5zb3JhbXV4LnYxLkVtcHR5GiAuc29yYW11eC52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJdChBBbmFseXplV29ya3RyZWVzEiMuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVxdWVzdBokLnNvcmFtdXgudjEuQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlElcKDlBydW5lV29ya3RyZWVzEiEuc29yYW11eC52MS5QcnVuZVdvcmt0cmVlc1JlcXVlc3QaIi5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVzcG9uc2USSQoMTG9ja1dvcmt0cmVlEh8uc29yYW11eC52MS5Mb2NrV29ya3RyZWVSZXF1ZXN0Ghguc29yYW11eC52MS5Xb3JrdHJlZUluZm8STQoOVW5sb2NrV29ya3RyZWUSIS5zb3JhbXV4LnYxLlVubG9ja1dvcmt0cmVlUmVxdWVzdBoYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvElQKDUxpc3REaXJlY3RvcnkSIC5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXF1ZXN0GiEuc29yYW11eC52MS5MaXN0RGlyZWN0b3J5UmVzcG9uc2USRQoIUmVhZEZpbGUSGy5zb3JhbXV4LnYxLlJlYWRGaWxlUmVxdWVzdBocLnNvcmFtdXgudjEuUmVhZEZpbGVSZXNwb25zZRJLCgpHZXRHaXREaWZmEh0uc29yYW11eC52MS5HZXRHaXREaWZmUmVxdWVzdBoeLnNvcmFtdXgudjEuR2V0R2l0RGlmZlJlc3BvbnNlElEKDEdldEdpdFN0YXR1cxIfLnNvcmFtdXgudjEuR2V0R2l0U3RhdHVzUmVxdWVzdBogLnNvcmFtdXgudjEuR2V0R2l0U3RhdHVzUmVzcG9uc2USTgoLR2V0UHJTdGF0dXMSHi5zb3JhbXV4LnYxLkdldFByU3RhdHVzUmVxdWVzdBofLnNvcmFtdXgudjEuR2V0UHJTdGF0dXNSZXNwb25zZRJmChNCcm93c2VIb3N0RGlyZWN0b3J5EiYuc29yYW11eC52MS5Ccm93c2VIb3N0RGlyZWN0b3J5UmVxdWVzdBonLnNvcmFtdXgudjEuQnJvd3NlSG9zdERpcmVjdG9yeVJlc3BvbnNlYgZwcm90bzM", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.Project
@@ -514,6 +514,166 @@ export const GetGitDiffResponseSchema: GenMessage<GetGitDiffResponse> = /*@__PUR
   messageDesc(file_soramux_v1_workspace, 16);
 
 /**
+ * @generated from message soramux.v1.GetGitStatusRequest
+ */
+export type GetGitStatusRequest = Message<"soramux.v1.GetGitStatusRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message soramux.v1.GetGitStatusRequest.
+ * Use `create(GetGitStatusRequestSchema)` to create a new message.
+ */
+export const GetGitStatusRequestSchema: GenMessage<GetGitStatusRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 17);
+
+/**
+ * @generated from message soramux.v1.GitFileChange
+ */
+export type GitFileChange = Message<"soramux.v1.GitFileChange"> & {
+  /**
+   * Repository-relative path (destination path for renames/copies)
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Previous path when status is "R" or "C"; empty otherwise
+   *
+   * @generated from field: string old_path = 2;
+   */
+  oldPath: string;
+
+  /**
+   * Single-letter status: "M", "A", "D", "R", "C", "?", "U"
+   *
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * Added lines (0 for binary or deleted files)
+   *
+   * @generated from field: uint32 insertions = 4;
+   */
+  insertions: number;
+
+  /**
+   * Removed lines (0 for binary or untracked files)
+   *
+   * @generated from field: uint32 deletions = 5;
+   */
+  deletions: number;
+
+  /**
+   * Has changes staged in the git index
+   *
+   * @generated from field: bool staged = 6;
+   */
+  staged: boolean;
+
+  /**
+   * Has unstaged changes in the working tree (or untracked)
+   *
+   * @generated from field: bool unstaged = 7;
+   */
+  unstaged: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.GitFileChange.
+ * Use `create(GitFileChangeSchema)` to create a new message.
+ */
+export const GitFileChangeSchema: GenMessage<GitFileChange> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 18);
+
+/**
+ * @generated from message soramux.v1.GetGitStatusResponse
+ */
+export type GetGitStatusResponse = Message<"soramux.v1.GetGitStatusResponse"> & {
+  /**
+   * False for scratch / non-git session directories
+   *
+   * @generated from field: bool is_git_repo = 1;
+   */
+  isGitRepo: boolean;
+
+  /**
+   * Current branch name, 7-char SHA when detached, or unborn branch name
+   *
+   * @generated from field: string branch = 2;
+   */
+  branch: string;
+
+  /**
+   * Upstream tracking branch (e.g. "origin/main") or inferred base branch
+   *
+   * @generated from field: string base_branch = 3;
+   */
+  baseBranch: string;
+
+  /**
+   * Commits ahead of base_branch (0 when unborn or no base_branch)
+   *
+   * @generated from field: uint32 ahead = 4;
+   */
+  ahead: number;
+
+  /**
+   * Commits behind base_branch (0 when unborn or no base_branch)
+   *
+   * @generated from field: uint32 behind = 5;
+   */
+  behind: number;
+
+  /**
+   * True when the session working directory is a linked git worktree
+   *
+   * @generated from field: bool is_worktree = 6;
+   */
+  isWorktree: boolean;
+
+  /**
+   * Canonical working tree root path (or session working_dir if non-git)
+   *
+   * @generated from field: string worktree_path = 7;
+   */
+  worktreePath: string;
+
+  /**
+   * Sum of insertions across files
+   *
+   * @generated from field: uint32 total_insertions = 8;
+   */
+  totalInsertions: number;
+
+  /**
+   * Sum of deletions across files
+   *
+   * @generated from field: uint32 total_deletions = 9;
+   */
+  totalDeletions: number;
+
+  /**
+   * Changed and untracked files, sorted by path
+   *
+   * @generated from field: repeated soramux.v1.GitFileChange files = 10;
+   */
+  files: GitFileChange[];
+};
+
+/**
+ * Describes the message soramux.v1.GetGitStatusResponse.
+ * Use `create(GetGitStatusResponseSchema)` to create a new message.
+ */
+export const GetGitStatusResponseSchema: GenMessage<GetGitStatusResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 19);
+
+/**
  * @generated from message soramux.v1.GetPrStatusRequest
  */
 export type GetPrStatusRequest = Message<"soramux.v1.GetPrStatusRequest"> & {
@@ -528,7 +688,7 @@ export type GetPrStatusRequest = Message<"soramux.v1.GetPrStatusRequest"> & {
  * Use `create(GetPrStatusRequestSchema)` to create a new message.
  */
 export const GetPrStatusRequestSchema: GenMessage<GetPrStatusRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 17);
+  messageDesc(file_soramux_v1_workspace, 20);
 
 /**
  * @generated from message soramux.v1.GetPrStatusResponse
@@ -570,7 +730,7 @@ export type GetPrStatusResponse = Message<"soramux.v1.GetPrStatusResponse"> & {
  * Use `create(GetPrStatusResponseSchema)` to create a new message.
  */
 export const GetPrStatusResponseSchema: GenMessage<GetPrStatusResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 18);
+  messageDesc(file_soramux_v1_workspace, 21);
 
 /**
  * @generated from message soramux.v1.BrowseHostDirectoryRequest
@@ -598,7 +758,7 @@ export type BrowseHostDirectoryRequest = Message<"soramux.v1.BrowseHostDirectory
  * Use `create(BrowseHostDirectoryRequestSchema)` to create a new message.
  */
 export const BrowseHostDirectoryRequestSchema: GenMessage<BrowseHostDirectoryRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 19);
+  messageDesc(file_soramux_v1_workspace, 22);
 
 /**
  * @generated from message soramux.v1.HostDirEntry
@@ -643,7 +803,7 @@ export type HostDirEntry = Message<"soramux.v1.HostDirEntry"> & {
  * Use `create(HostDirEntrySchema)` to create a new message.
  */
 export const HostDirEntrySchema: GenMessage<HostDirEntry> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 20);
+  messageDesc(file_soramux_v1_workspace, 23);
 
 /**
  * @generated from message soramux.v1.BrowseHostDirectoryResponse
@@ -690,7 +850,7 @@ export type BrowseHostDirectoryResponse = Message<"soramux.v1.BrowseHostDirector
  * Use `create(BrowseHostDirectoryResponseSchema)` to create a new message.
  */
 export const BrowseHostDirectoryResponseSchema: GenMessage<BrowseHostDirectoryResponse> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_workspace, 21);
+  messageDesc(file_soramux_v1_workspace, 24);
 
 /**
  * @generated from service soramux.v1.WorkspaceService
@@ -773,6 +933,14 @@ export const WorkspaceService: GenService<{
     methodKind: "unary";
     input: typeof GetGitDiffRequestSchema;
     output: typeof GetGitDiffResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.WorkspaceService.GetGitStatus
+   */
+  getGitStatus: {
+    methodKind: "unary";
+    input: typeof GetGitStatusRequestSchema;
+    output: typeof GetGitStatusResponseSchema;
   },
   /**
    * @generated from rpc soramux.v1.WorkspaceService.GetPrStatus

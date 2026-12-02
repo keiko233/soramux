@@ -1,6 +1,7 @@
 //! Read-only workspace helpers backing `WorkspaceService.ListDirectory` / `ReadFile` /
 //! `GetGitDiff` / `GetPrStatus`, confined to the session `working_dir` like ACP `fs/*`.
 
+use std::collections::HashMap;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
@@ -8,8 +9,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use soramux_core::proto::{
-    BrowseHostDirectoryResponse, DirEntry, GetGitDiffResponse, GetPrStatusResponse, HostDirEntry,
-    ReadFileResponse,
+    BrowseHostDirectoryResponse, DirEntry, GetGitDiffResponse, GetGitStatusResponse,
+    GetPrStatusResponse, GitFileChange, HostDirEntry, ReadFileResponse,
 };
 use soramux_core::worktree::is_confined_path;
 use tokio::io::AsyncReadExt as _;
@@ -534,6 +535,486 @@ pub async fn get_git_diff(
         response.deletions = response.deletions.saturating_add(removed);
     }
     Ok(response)
+}
+
+/// Inspects git branch, ahead/behind counts, worktree status, and per-file change statistics for
+/// `working_dir` (backing `WorkspaceService.GetGitStatus`).
+///
+/// Non-git directories (such as scratch sessions) return `is_git_repo = false` instead of failing.
+///
+/// # Errors
+/// [`RuntimeError::NotFound`] / [`RuntimeError::InvalidSpec`] if `working_dir` does not exist or
+/// is not a directory, or [`RuntimeError::Git`] / I/O errors if git inspection fails.
+pub async fn get_git_status(
+    working_dir: &Path,
+    is_worktree_hint: bool,
+) -> Result<GetGitStatusResponse, RuntimeError> {
+    let canonical = match tokio::fs::canonicalize(working_dir).await {
+        Ok(p) => p,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Err(RuntimeError::NotFound(working_dir.to_path_buf()));
+        }
+        Err(e) => {
+            return Err(RuntimeError::io(
+                format!("canonicalize `{}`", working_dir.display()),
+                e,
+            ));
+        }
+    };
+    if !tokio::fs::metadata(&canonical)
+        .await
+        .is_ok_and(|m| m.is_dir())
+    {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "working dir `{}` is not a directory",
+            canonical.display()
+        )));
+    }
+
+    let Some(repo_info) = probe_git_repo(&canonical, is_worktree_hint).await else {
+        return Ok(GetGitStatusResponse {
+            is_git_repo: false,
+            is_worktree: false,
+            worktree_path: canonical.to_string_lossy().into_owned(),
+            ..Default::default()
+        });
+    };
+
+    let status_out = git(
+        &repo_info.toplevel,
+        [
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "-z",
+            "--untracked-files=all",
+        ],
+    )
+    .await?;
+    let mut parsed = parse_porcelain_v2(&status_out.stdout);
+
+    let (base_branch, ahead, behind) =
+        resolve_ahead_behind(&repo_info.toplevel, &parsed, repo_info.is_worktree).await;
+
+    let mut numstat = collect_numstat(&repo_info.toplevel, parsed.unborn_head).await;
+    let untracked_paths: Vec<String> = parsed
+        .files
+        .iter()
+        .filter(|f| f.status == "?")
+        .map(|f| f.path.clone())
+        .collect();
+    if !untracked_paths.is_empty() {
+        let toplevel = repo_info.toplevel.clone();
+        let untracked_counts =
+            spawn_blocking(move || Ok(count_untracked_lines(&toplevel, &untracked_paths))).await?;
+        for (path, lines) in untracked_counts {
+            numstat.insert(path, (lines, 0));
+        }
+    }
+
+    let mut total_insertions: u32 = 0;
+    let mut total_deletions: u32 = 0;
+    for file in &mut parsed.files {
+        if let Some(&(ins, del)) = numstat.get(&file.path) {
+            file.insertions = ins;
+            file.deletions = del;
+            total_insertions = total_insertions.saturating_add(ins);
+            total_deletions = total_deletions.saturating_add(del);
+        }
+    }
+    parsed.files.sort_by(|a, b| a.path.cmp(&b.path));
+
+    Ok(GetGitStatusResponse {
+        is_git_repo: true,
+        branch: parsed.branch,
+        base_branch,
+        ahead,
+        behind,
+        is_worktree: repo_info.is_worktree,
+        worktree_path: repo_info.toplevel.to_string_lossy().into_owned(),
+        total_insertions,
+        total_deletions,
+        files: parsed.files,
+        ..Default::default()
+    })
+}
+
+struct GitRepoProbe {
+    toplevel: PathBuf,
+    is_worktree: bool,
+}
+
+async fn probe_git_repo(dir: &Path, is_worktree_hint: bool) -> Option<GitRepoProbe> {
+    let out = git(
+        dir,
+        [
+            "rev-parse",
+            "--is-inside-work-tree",
+            "--show-toplevel",
+            "--git-dir",
+            "--git-common-dir",
+        ],
+    )
+    .await
+    .ok()?;
+    let mut lines = out.stdout.lines();
+    if lines.next()?.trim() != "true" {
+        return None;
+    }
+    let toplevel_raw = PathBuf::from(lines.next()?.trim());
+    let toplevel = tokio::fs::canonicalize(&toplevel_raw)
+        .await
+        .unwrap_or(toplevel_raw);
+    let git_dir_raw = PathBuf::from(lines.next()?.trim());
+    let common_dir_raw = PathBuf::from(lines.next()?.trim());
+    let resolve = |p: PathBuf| if p.is_absolute() { p } else { dir.join(p) };
+    let git_dir = tokio::fs::canonicalize(resolve(git_dir_raw.clone()))
+        .await
+        .unwrap_or(git_dir_raw);
+    let common_dir = tokio::fs::canonicalize(resolve(common_dir_raw.clone()))
+        .await
+        .unwrap_or(common_dir_raw);
+    let is_worktree = is_worktree_hint || git_dir != common_dir;
+    Some(GitRepoProbe {
+        toplevel,
+        is_worktree,
+    })
+}
+
+struct ParsedGitStatus {
+    branch: String,
+    upstream: String,
+    ahead: u32,
+    behind: u32,
+    unborn_head: bool,
+    files: Vec<GitFileChange>,
+}
+
+fn parse_porcelain_v2(raw: &str) -> ParsedGitStatus {
+    let mut branch = String::new();
+    let mut oid = String::new();
+    let mut upstream = String::new();
+    let mut ahead: u32 = 0;
+    let mut behind: u32 = 0;
+    let mut unborn_head = false;
+    let mut files = Vec::new();
+
+    let mut records = raw.split('\0');
+    while let Some(rec) = records.next() {
+        if rec.is_empty() {
+            continue;
+        }
+        if let Some(rest) = rec.strip_prefix("# branch.oid ") {
+            let trimmed = rest.trim();
+            unborn_head = trimmed == "(initial)";
+            trimmed.clone_into(&mut oid);
+        } else if let Some(rest) = rec.strip_prefix("# branch.head ") {
+            rest.trim().clone_into(&mut branch);
+        } else if let Some(rest) = rec.strip_prefix("# branch.upstream ") {
+            rest.trim().clone_into(&mut upstream);
+        } else if let Some(rest) = rec.strip_prefix("# branch.ab ") {
+            let mut parts = rest.split_whitespace();
+            ahead = parts
+                .next()
+                .and_then(|s| s.strip_prefix('+'))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            behind = parts
+                .next()
+                .and_then(|s| s.strip_prefix('-'))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+        } else if rec.starts_with("1 ") {
+            if let Some((x, y, path)) = parse_xy_record(rec, 8) {
+                files.push(GitFileChange {
+                    path: path.to_owned(),
+                    status: classify_xy(x, y, false),
+                    staged: x != '.',
+                    unstaged: y != '.',
+                    ..Default::default()
+                });
+            }
+        } else if rec.starts_with("2 ") {
+            let old_path = records.next().unwrap_or_default().to_owned();
+            if let Some((x, y, path)) = parse_xy_record(rec, 9) {
+                files.push(GitFileChange {
+                    path: path.to_owned(),
+                    old_path,
+                    status: classify_xy(x, y, true),
+                    staged: x != '.',
+                    unstaged: y != '.',
+                    ..Default::default()
+                });
+            }
+        } else if rec.starts_with("u ") {
+            if let Some(path) = after_nth_space(rec, 10) {
+                files.push(GitFileChange {
+                    path: path.to_owned(),
+                    status: "U".to_owned(),
+                    staged: true,
+                    unstaged: true,
+                    ..Default::default()
+                });
+            }
+        } else if let Some(path) = rec.strip_prefix("? ") {
+            files.push(GitFileChange {
+                path: path.to_owned(),
+                status: "?".to_owned(),
+                staged: false,
+                unstaged: true,
+                ..Default::default()
+            });
+        }
+    }
+
+    if branch == "(detached)"
+        && (oid.len() == 40 || oid.len() == 64)
+        && oid.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        branch = oid[..7].to_ascii_lowercase();
+    }
+
+    ParsedGitStatus {
+        branch,
+        upstream,
+        ahead,
+        behind,
+        unborn_head,
+        files,
+    }
+}
+
+fn parse_xy_record(rec: &str, spaces_before_path: usize) -> Option<(char, char, &str)> {
+    let xy = rec.get(2..4)?;
+    let mut chars = xy.chars();
+    let x = chars.next()?;
+    let y = chars.next()?;
+    let path = after_nth_space(rec, spaces_before_path)?;
+    Some((x, y, path))
+}
+
+fn after_nth_space(s: &str, n: usize) -> Option<&str> {
+    let mut count = 0usize;
+    for (idx, b) in s.bytes().enumerate() {
+        if b == b' ' {
+            count += 1;
+            if count == n {
+                return s.get(idx + 1..);
+            }
+        }
+    }
+    None
+}
+
+fn classify_xy(x: char, y: char, is_rename_copy: bool) -> String {
+    if is_rename_copy {
+        if x == 'R' || y == 'R' {
+            return "R".to_owned();
+        }
+        if x == 'C' || y == 'C' {
+            return "C".to_owned();
+        }
+    }
+    if x == 'A' {
+        return "A".to_owned();
+    }
+    if x == 'D' || y == 'D' {
+        return "D".to_owned();
+    }
+    if matches!(x, 'M' | 'T') || matches!(y, 'M' | 'T') {
+        return "M".to_owned();
+    }
+    if x != '.' {
+        return x.to_string();
+    }
+    if y != '.' {
+        return y.to_string();
+    }
+    "M".to_owned()
+}
+
+async fn resolve_ahead_behind(
+    toplevel: &Path,
+    parsed: &ParsedGitStatus,
+    is_worktree: bool,
+) -> (String, u32, u32) {
+    if !parsed.upstream.is_empty() {
+        return (parsed.upstream.clone(), parsed.ahead, parsed.behind);
+    }
+    if parsed.unborn_head {
+        return (String::new(), 0, 0);
+    }
+    let Some(base) = infer_base_branch(toplevel, &parsed.branch, is_worktree).await else {
+        return (String::new(), 0, 0);
+    };
+    let range = format!("{base}...HEAD");
+    let Ok(out) = git(toplevel, ["rev-list", "--left-right", "--count", &range]).await else {
+        return (base, 0, 0);
+    };
+    let mut cols = out.stdout.split_whitespace();
+    let behind = cols.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let ahead = cols.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    (base, ahead, behind)
+}
+
+async fn infer_base_branch(
+    toplevel: &Path,
+    current_branch: &str,
+    is_worktree: bool,
+) -> Option<String> {
+    // 1. For linked worktrees, prefer the primary worktree's checked-out branch when distinct.
+    if is_worktree
+        && let Ok(out) = git(toplevel, ["worktree", "list", "--porcelain"]).await
+        && let Some(main_branch) = first_worktree_branch(&out.stdout)
+        && main_branch != current_branch
+    {
+        return Some(main_branch);
+    }
+    // 2. Remote default branch (`origin/HEAD`).
+    if let Ok(out) = git(
+        toplevel,
+        [
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ],
+    )
+    .await
+    {
+        let candidate = out.stdout.trim();
+        if !candidate.is_empty() && candidate != current_branch {
+            return Some(candidate.to_owned());
+        }
+    }
+    // 3. Local `main` or `master` fallback when distinct from the current branch.
+    for candidate in ["main", "master"] {
+        if candidate == current_branch {
+            continue;
+        }
+        let full_ref = format!("refs/heads/{candidate}");
+        if git(toplevel, ["rev-parse", "--verify", "--quiet", &full_ref])
+            .await
+            .is_ok()
+        {
+            return Some(candidate.to_owned());
+        }
+    }
+    None
+}
+
+fn first_worktree_branch(porcelain: &str) -> Option<String> {
+    for line in porcelain.lines() {
+        if line.is_empty() {
+            break;
+        }
+        if let Some(branch) = line.strip_prefix("branch refs/heads/") {
+            let trimmed = branch.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_owned());
+            }
+        }
+    }
+    None
+}
+
+async fn collect_numstat(toplevel: &Path, unborn_head: bool) -> HashMap<String, (u32, u32)> {
+    let mut stats = HashMap::new();
+    if unborn_head {
+        if let Ok(cached) = git(
+            toplevel,
+            ["diff", "--cached", "--numstat", "-M", "-z", "--no-ext-diff"],
+        )
+        .await
+        {
+            parse_numstat_z(&cached.stdout, &mut stats);
+        }
+        if let Ok(wt) = git(toplevel, ["diff", "--numstat", "-M", "-z", "--no-ext-diff"]).await {
+            parse_numstat_z(&wt.stdout, &mut stats);
+        }
+    } else if let Ok(diff) = git(
+        toplevel,
+        ["diff", "--numstat", "-M", "-z", "--no-ext-diff", "HEAD"],
+    )
+    .await
+    {
+        parse_numstat_z(&diff.stdout, &mut stats);
+    }
+    stats
+}
+
+fn parse_numstat_z(raw: &str, stats: &mut HashMap<String, (u32, u32)>) {
+    let mut tokens = raw.split('\0');
+    while let Some(tok) = tokens.next() {
+        if tok.is_empty() {
+            continue;
+        }
+        let mut cols = tok.splitn(3, '\t');
+        let Some(added_s) = cols.next() else {
+            continue;
+        };
+        let Some(deleted_s) = cols.next() else {
+            continue;
+        };
+        let Some(path_col) = cols.next() else {
+            continue;
+        };
+        let added: u32 = added_s.parse().unwrap_or(0);
+        let deleted: u32 = deleted_s.parse().unwrap_or(0);
+        let path = if path_col.is_empty() {
+            // Rename/copy under `-z`: empty path column followed by `old_path\0new_path\0`.
+            let _old = tokens.next();
+            let Some(new_path) = tokens.next() else {
+                break;
+            };
+            new_path.to_owned()
+        } else {
+            path_col.to_owned()
+        };
+        let entry = stats.entry(path).or_insert((0, 0));
+        entry.0 = entry.0.saturating_add(added);
+        entry.1 = entry.1.saturating_add(deleted);
+    }
+}
+
+fn count_untracked_lines(toplevel: &Path, paths: &[String]) -> Vec<(String, u32)> {
+    let mut out = Vec::with_capacity(paths.len());
+    for rel in paths {
+        let Ok(resolved) = resolve_confined_path(toplevel, Path::new(rel)) else {
+            continue;
+        };
+        let Ok(meta) = std::fs::symlink_metadata(&resolved) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Ok(file) = std::fs::File::open(&resolved) else {
+            continue;
+        };
+        let mut buf = Vec::new();
+        if file
+            .take(u64::from(MAX_READ_FILE_BYTES))
+            .read_to_end(&mut buf)
+            .is_err()
+        {
+            continue;
+        }
+        let lines = count_text_lines(&buf);
+        out.push((rel.clone(), lines));
+    }
+    out
+}
+
+fn count_text_lines(bytes: &[u8]) -> u32 {
+    if bytes.is_empty() || bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
+        return 0;
+    }
+    let count = bytes
+        .split(|&b| b == b'\n')
+        .count()
+        .saturating_sub(usize::from(bytes.ends_with(b"\n")));
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// Runs `gh pr view --json number,title,url,state,statusCheckRollup` in `working_dir` and
@@ -1247,5 +1728,134 @@ mod tests {
             browse_host_directory(&roots, Some(&home), "~/file.txt", false).await,
             Err(RuntimeError::InvalidSpec(_))
         ));
+    }
+
+    fn run_git_test(dir: &Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "soramux-test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "soramux-test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .status()
+            .expect("git runs");
+        assert!(status.success(), "git {args:?} failed");
+    }
+
+    #[tokio::test]
+    async fn get_git_status_reports_non_git_unborn_and_all_file_change_kinds() {
+        let tmp = tempfile::tempdir().unwrap();
+
+        // 1. Non-git directory returns is_git_repo = false cleanly.
+        let plain = tmp.path().join("scratch");
+        std::fs::create_dir_all(&plain).unwrap();
+        let non_git = get_git_status(&plain, false).await.unwrap();
+        assert!(!non_git.is_git_repo);
+        assert!(!non_git.is_worktree);
+        assert_eq!(non_git.files, Vec::new());
+
+        // 2. Unborn git repository (no commits yet) with a staged file and an untracked file.
+        let unborn = tmp.path().join("unborn");
+        std::fs::create_dir_all(&unborn).unwrap();
+        run_git_test(&unborn, &["init", "-q", "-b", "main"]);
+        std::fs::write(unborn.join("init.txt"), "one\ntwo\n").unwrap();
+        run_git_test(&unborn, &["add", "init.txt"]);
+        std::fs::write(unborn.join("notes.txt"), "hello\nworld").unwrap();
+        let st_unborn = get_git_status(&unborn, false).await.unwrap();
+        assert!(st_unborn.is_git_repo);
+        assert_eq!(st_unborn.branch, "main");
+        assert_eq!(st_unborn.ahead, 0);
+        assert_eq!(st_unborn.behind, 0);
+        assert_eq!(st_unborn.files.len(), 2);
+        assert_eq!(st_unborn.total_insertions, 4);
+        assert_eq!(st_unborn.total_deletions, 0);
+
+        // 3. Full repo + linked worktree ahead of `main` with M, A, D, R, ? (text + binary).
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        run_git_test(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("mod.txt"), "line1\nline2\nline3\n").unwrap();
+        std::fs::write(repo.join("del.txt"), "bye1\nbye2\n").unwrap();
+        std::fs::write(repo.join("old.txt"), "keep1\nkeep2\nkeep3\n").unwrap();
+        run_git_test(&repo, &["add", "."]);
+        run_git_test(&repo, &["commit", "-q", "-m", "initial"]);
+
+        // Create a linked worktree on a new branch `feat/changes`.
+        let wt = repo.join(".worktree/feat-changes");
+        std::fs::create_dir_all(wt.parent().unwrap()).unwrap();
+        run_git_test(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat/changes",
+                &wt.to_string_lossy(),
+            ],
+        );
+        // Make 1 commit ahead on `feat/changes` and 1 commit on `main` (so ahead=1, behind=1).
+        std::fs::write(wt.join("ahead.txt"), "ahead\n").unwrap();
+        run_git_test(&wt, &["add", "ahead.txt"]);
+        run_git_test(&wt, &["commit", "-q", "-m", "worktree commit"]);
+
+        std::fs::write(repo.join("main-only.txt"), "main\n").unwrap();
+        run_git_test(&repo, &["add", "main-only.txt"]);
+        run_git_test(&repo, &["commit", "-q", "-m", "main commit"]);
+
+        // Now create M (unstaged), A (staged), D (unstaged), R (staged rename), ? (text & bin).
+        std::fs::write(wt.join("mod.txt"), "line1\nchanged\nline3\nadded\n").unwrap();
+        std::fs::write(wt.join("added.txt"), "a1\na2\na3\n").unwrap();
+        run_git_test(&wt, &["add", "added.txt"]);
+        std::fs::remove_file(wt.join("del.txt")).unwrap();
+        run_git_test(&wt, &["mv", "old.txt", "renamed.txt"]);
+        std::fs::write(wt.join("untracked.txt"), "u1\nu2\n").unwrap();
+        std::fs::write(wt.join("blob.bin"), [0u8, 1, 2, 3, 4]).unwrap();
+
+        let status = get_git_status(&wt, false).await.unwrap();
+        assert!(status.is_git_repo);
+        assert!(status.is_worktree);
+        assert_eq!(status.branch, "feat/changes");
+        assert_eq!(status.base_branch, "main");
+        assert_eq!(status.ahead, 1);
+        assert_eq!(status.behind, 1);
+        assert_eq!(
+            status.worktree_path,
+            std::fs::canonicalize(&wt).unwrap().to_string_lossy()
+        );
+
+        let by_path = |p: &str| status.files.iter().find(|f| f.path == p).unwrap();
+        let added = by_path("added.txt");
+        assert_eq!(added.status, "A");
+        assert!(added.staged && !added.unstaged);
+        assert_eq!((added.insertions, added.deletions), (3, 0));
+
+        let deleted = by_path("del.txt");
+        assert_eq!(deleted.status, "D");
+        assert!(!deleted.staged && deleted.unstaged);
+        assert_eq!((deleted.insertions, deleted.deletions), (0, 2));
+
+        let modified = by_path("mod.txt");
+        assert_eq!(modified.status, "M");
+        assert!(!modified.staged && modified.unstaged);
+        assert_eq!((modified.insertions, modified.deletions), (2, 1));
+
+        let renamed = by_path("renamed.txt");
+        assert_eq!(renamed.status, "R");
+        assert_eq!(renamed.old_path, "old.txt");
+        assert!(renamed.staged && !renamed.unstaged);
+
+        let untracked = by_path("untracked.txt");
+        assert_eq!(untracked.status, "?");
+        assert!(!untracked.staged && untracked.unstaged);
+        assert_eq!((untracked.insertions, untracked.deletions), (2, 0));
+
+        let bin = by_path("blob.bin");
+        assert_eq!(bin.status, "?");
+        assert_eq!((bin.insertions, bin.deletions), (0, 0));
+
+        assert_eq!(status.total_insertions, 3 + 2 + 2);
+        assert_eq!(status.total_deletions, 2 + 1);
     }
 }

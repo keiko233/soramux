@@ -479,6 +479,12 @@ impl SoramuxClient {
         GetGitDiffResponse
     );
     unary_rpc!(
+        get_git_status,
+        workspace,
+        GetGitStatusRequest,
+        GetGitStatusResponse
+    );
+    unary_rpc!(
         get_pr_status,
         workspace,
         GetPrStatusRequest,

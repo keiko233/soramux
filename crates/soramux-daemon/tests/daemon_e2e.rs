@@ -28,12 +28,13 @@ use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload
 use soramux_proto::v1::{
     AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
     BrowseHostDirectoryRequest, CancelPromptRequest, CreateAccountProfileRequest,
-    CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetPrStatusRequest,
-    GetQuotaSnapshotsRequest, GetSessionRequest, ListAccountsRequest, ListMessagesRequest,
-    ListSessionsRequest, PingRequest, PtyResize, RefreshQuotaRequest, RegisterPeerRequest,
-    RegisterProjectRequest, ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind,
-    SendMessageRequest, SendPromptRequest, Session, SessionStatus, SetSessionModeRequest,
-    SetSessionModelRequest, StopSessionRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
+    CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetGitStatusRequest,
+    GetPrStatusRequest, GetQuotaSnapshotsRequest, GetSessionRequest, ListAccountsRequest,
+    ListMessagesRequest, ListSessionsRequest, PingRequest, PtyResize, RefreshQuotaRequest,
+    RegisterPeerRequest, RegisterProjectRequest, ReportTaskStatusRequest, ResolveAskRequest,
+    RuntimeKind, SendMessageRequest, SendPromptRequest, Session, SessionStatus,
+    SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest, WatchEventsRequest,
+    WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -1361,6 +1362,106 @@ async fn browse_host_directory_is_confined_operator_only_and_feeds_register_proj
         .expect("idempotent RegisterProject")
         .into_owned();
     assert_eq!(again.project_id, project.project_id);
+
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn get_git_status_reports_worktree_changes_and_handles_scratch_sessions() {
+    let daemon = TestDaemon::start().await;
+    let repos = tempfile::tempdir().unwrap();
+    let repo = git_repo(repos.path(), "changes-repo");
+
+    let project = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: repo.to_string_lossy().into_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("RegisterProject")
+        .into_owned();
+
+    // 1. Worktree session with modified + untracked files and a commit ahead of main.
+    let wt_session = pty_session(&daemon, &project.project_id, true).await;
+    let wt_dir = Path::new(&wt_session.working_dir);
+    std::fs::write(wt_dir.join("committed.txt"), "one\n").unwrap();
+    let run_git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .args(args)
+            .current_dir(wt_dir)
+            .env("GIT_AUTHOR_NAME", "soramux-test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "soramux-test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    };
+    run_git(&["add", "committed.txt"]);
+    run_git(&["commit", "-q", "-m", "ahead commit"]);
+    std::fs::write(wt_dir.join("README.md"), "# test repo\nline 2\nline 3\n").unwrap();
+    std::fs::write(wt_dir.join("new-untracked.txt"), "u1\nu2\n").unwrap();
+
+    let status = daemon
+        .workspace(None)
+        .get_git_status(GetGitStatusRequest {
+            session_id: wt_session.session_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetGitStatus on worktree session")
+        .into_owned();
+    assert!(status.is_git_repo);
+    assert!(status.is_worktree);
+    assert_eq!(status.branch, wt_session.git_branch);
+    assert_eq!(status.base_branch, "main");
+    assert_eq!(status.ahead, 1);
+    assert_eq!(status.behind, 0);
+    assert_eq!(status.files.len(), 2);
+    assert_eq!(status.total_insertions, 4);
+    assert_eq!(status.total_deletions, 0);
+
+    // 2. Scratch (non-git) session returns is_git_repo = false instead of erroring.
+    let scratch = pty_session(&daemon, "", false).await;
+    let scratch_status = daemon
+        .workspace(None)
+        .get_git_status(GetGitStatusRequest {
+            session_id: scratch.session_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetGitStatus on scratch session")
+        .into_owned();
+    assert!(!scratch_status.is_git_repo);
+    assert!(!scratch_status.is_worktree);
+    assert!(scratch_status.files.is_empty());
+
+    // 3. Agent tokens can inspect their own session's git status, but not another session's.
+    let wt_token = daemon
+        .handle()
+        .mint_session_token(&wt_session.session_id, Some(&project.project_id));
+    let own = daemon
+        .workspace(Some(&wt_token))
+        .get_git_status(GetGitStatusRequest {
+            session_id: wt_session.session_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("agent own GetGitStatus")
+        .into_owned();
+    assert!(own.is_git_repo);
+    assert_code(
+        daemon
+            .workspace(Some(&wt_token))
+            .get_git_status(GetGitStatusRequest {
+                session_id: scratch.session_id.clone(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
 
     daemon.stop().await;
 }

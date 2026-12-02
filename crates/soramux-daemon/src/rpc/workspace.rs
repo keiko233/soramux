@@ -7,10 +7,11 @@ use std::path::PathBuf;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
     AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, BrowseHostDirectoryRequest,
-    BrowseHostDirectoryResponse, Empty, GetGitDiffRequest, GetGitDiffResponse, GetPrStatusRequest,
-    GetPrStatusResponse, ListDirectoryRequest, ListDirectoryResponse, ListProjectsResponse,
-    LockWorktreeRequest, Project, PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest,
-    ReadFileResponse, RegisterProjectRequest, UnlockWorktreeRequest, WorktreeInfo,
+    BrowseHostDirectoryResponse, Empty, GetGitDiffRequest, GetGitDiffResponse, GetGitStatusRequest,
+    GetGitStatusResponse, GetPrStatusRequest, GetPrStatusResponse, ListDirectoryRequest,
+    ListDirectoryResponse, ListProjectsResponse, LockWorktreeRequest, Project,
+    PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest, ReadFileResponse,
+    RegisterProjectRequest, Session, UnlockWorktreeRequest, WorktreeInfo,
 };
 use soramux_core::storage::{ProjectStore as _, SessionStore as _};
 use soramux_proto::connect::soramux::v1::WorkspaceService;
@@ -32,19 +33,24 @@ impl WorkspaceRpc {
         Self { ctx: ctx.clone() }
     }
 
-    /// The session's working dir after scoping the caller to it.
-    async fn session_dir(&self, caller: &Caller, session_id: &str) -> DaemonResult<PathBuf> {
+    /// Loads the session after scoping the caller to it.
+    async fn scoped_session(&self, caller: &Caller, session_id: &str) -> DaemonResult<Session> {
         let session_id = caller.scope_session(session_id)?;
         if session_id.is_empty() {
             return Err(DaemonError::invalid("session_id is required"));
         }
-        let session = self
-            .ctx
+        self.ctx
             .sqlite
             .get_session(&session_id)
             .await?
-            .ok_or_else(|| DaemonError::not_found(format!("session `{session_id}` not found")))?;
-        Ok(PathBuf::from(session.working_dir))
+            .ok_or_else(|| DaemonError::not_found(format!("session `{session_id}` not found")))
+    }
+
+    /// The session's working dir after scoping the caller to it.
+    async fn session_dir(&self, caller: &Caller, session_id: &str) -> DaemonResult<PathBuf> {
+        Ok(PathBuf::from(
+            self.scoped_session(caller, session_id).await?.working_dir,
+        ))
     }
 
     fn require_project(caller: &Caller, project_id: &str) -> DaemonResult<()> {
@@ -224,6 +230,23 @@ impl WorkspaceService for WorkspaceRpc {
                 .session_dir(&Caller::of(&ctx), &request.session_id)
                 .await?;
             Ok(workspace::get_git_diff(&dir, request.staged).await?)
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn get_git_status(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetGitStatusRequest>,
+    ) -> ServiceResult<GetGitStatusResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            let session = self
+                .scoped_session(&Caller::of(&ctx), &request.session_id)
+                .await?;
+            let dir = PathBuf::from(&session.working_dir);
+            Ok(workspace::get_git_status(&dir, session.is_worktree).await?)
         }
         .await;
         rpc(result)

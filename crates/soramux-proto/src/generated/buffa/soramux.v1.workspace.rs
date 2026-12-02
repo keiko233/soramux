@@ -3112,6 +3112,776 @@ pub const __GET_GIT_DIFF_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct GetGitStatusRequest {
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GetGitStatusRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GetGitStatusRequest")
+            .field("session_id", &self.session_id)
+            .finish()
+    }
+}
+impl GetGitStatusRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetGitStatusRequest";
+}
+::buffa::impl_default_instance!(GetGitStatusRequest);
+impl ::buffa::MessageName for GetGitStatusRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetGitStatusRequest";
+    const FULL_NAME: &'static str = "soramux.v1.GetGitStatusRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetGitStatusRequest";
+}
+impl ::buffa::Message for GetGitStatusRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GetGitStatusRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.GetGitStatusRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GetGitStatusRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GET_GIT_STATUS_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GetGitStatusRequest",
+    to_json: ::buffa::type_registry::any_to_json::<GetGitStatusRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<GetGitStatusRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitFileChange {
+    /// Repository-relative path (destination path for renames/copies)
+    ///
+    /// Field 1: `path`
+    #[serde(
+        rename = "path",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub path: ::buffa::alloc::string::String,
+    /// Previous path when status is "R" or "C"; empty otherwise
+    ///
+    /// Field 2: `old_path`
+    #[serde(
+        rename = "oldPath",
+        alias = "old_path",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub old_path: ::buffa::alloc::string::String,
+    /// Single-letter status: "M", "A", "D", "R", "C", "?", "U"
+    ///
+    /// Field 3: `status`
+    #[serde(
+        rename = "status",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub status: ::buffa::alloc::string::String,
+    /// Added lines (0 for binary or deleted files)
+    ///
+    /// Field 4: `insertions`
+    #[serde(
+        rename = "insertions",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub insertions: u32,
+    /// Removed lines (0 for binary or untracked files)
+    ///
+    /// Field 5: `deletions`
+    #[serde(
+        rename = "deletions",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub deletions: u32,
+    /// Has changes staged in the git index
+    ///
+    /// Field 6: `staged`
+    #[serde(
+        rename = "staged",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub staged: bool,
+    /// Has unstaged changes in the working tree (or untracked)
+    ///
+    /// Field 7: `unstaged`
+    #[serde(
+        rename = "unstaged",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub unstaged: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GitFileChange {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GitFileChange")
+            .field("path", &self.path)
+            .field("old_path", &self.old_path)
+            .field("status", &self.status)
+            .field("insertions", &self.insertions)
+            .field("deletions", &self.deletions)
+            .field("staged", &self.staged)
+            .field("unstaged", &self.unstaged)
+            .finish()
+    }
+}
+impl GitFileChange {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GitFileChange";
+}
+::buffa::impl_default_instance!(GitFileChange);
+impl ::buffa::MessageName for GitFileChange {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GitFileChange";
+    const FULL_NAME: &'static str = "soramux.v1.GitFileChange";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GitFileChange";
+}
+impl ::buffa::Message for GitFileChange {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.path) as u64;
+        }
+        if !self.old_path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.old_path) as u64;
+        }
+        if !self.status.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.status) as u64;
+        }
+        if self.insertions != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.insertions) as u64;
+        }
+        if self.deletions != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.deletions) as u64;
+        }
+        if self.staged {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.unstaged {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.path.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.path, buf);
+        }
+        if !self.old_path.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.old_path, buf);
+        }
+        if !self.status.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.status, buf);
+        }
+        if self.insertions != 0u32 {
+            ::buffa::types::put_uint32_field(4u32, self.insertions, buf);
+        }
+        if self.deletions != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.deletions, buf);
+        }
+        if self.staged {
+            ::buffa::types::put_bool_field(6u32, self.staged, buf);
+        }
+        if self.unstaged {
+            ::buffa::types::put_bool_field(7u32, self.unstaged, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.path, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.old_path, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.status, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.insertions = ::buffa::types::decode_uint32(buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.deletions = ::buffa::types::decode_uint32(buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.staged = ::buffa::types::decode_bool(buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.unstaged = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.path.clear();
+        self.old_path.clear();
+        self.status.clear();
+        self.insertions = 0u32;
+        self.deletions = 0u32;
+        self.staged = false;
+        self.unstaged = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GitFileChange {
+    const PROTO_FQN: &'static str = "soramux.v1.GitFileChange";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GitFileChange {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GIT_FILE_CHANGE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GitFileChange",
+    to_json: ::buffa::type_registry::any_to_json::<GitFileChange>,
+    from_json: ::buffa::type_registry::any_from_json::<GitFileChange>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GetGitStatusResponse {
+    /// False for scratch / non-git session directories
+    ///
+    /// Field 1: `is_git_repo`
+    #[serde(
+        rename = "isGitRepo",
+        alias = "is_git_repo",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub is_git_repo: bool,
+    /// Current branch name, 7-char SHA when detached, or unborn branch name
+    ///
+    /// Field 2: `branch`
+    #[serde(
+        rename = "branch",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub branch: ::buffa::alloc::string::String,
+    /// Upstream tracking branch (e.g. "origin/main") or inferred base branch
+    ///
+    /// Field 3: `base_branch`
+    #[serde(
+        rename = "baseBranch",
+        alias = "base_branch",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub base_branch: ::buffa::alloc::string::String,
+    /// Commits ahead of base_branch (0 when unborn or no base_branch)
+    ///
+    /// Field 4: `ahead`
+    #[serde(
+        rename = "ahead",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub ahead: u32,
+    /// Commits behind base_branch (0 when unborn or no base_branch)
+    ///
+    /// Field 5: `behind`
+    #[serde(
+        rename = "behind",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub behind: u32,
+    /// True when the session working directory is a linked git worktree
+    ///
+    /// Field 6: `is_worktree`
+    #[serde(
+        rename = "isWorktree",
+        alias = "is_worktree",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub is_worktree: bool,
+    /// Canonical working tree root path (or session working_dir if non-git)
+    ///
+    /// Field 7: `worktree_path`
+    #[serde(
+        rename = "worktreePath",
+        alias = "worktree_path",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub worktree_path: ::buffa::alloc::string::String,
+    /// Sum of insertions across files
+    ///
+    /// Field 8: `total_insertions`
+    #[serde(
+        rename = "totalInsertions",
+        alias = "total_insertions",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub total_insertions: u32,
+    /// Sum of deletions across files
+    ///
+    /// Field 9: `total_deletions`
+    #[serde(
+        rename = "totalDeletions",
+        alias = "total_deletions",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub total_deletions: u32,
+    /// Changed and untracked files, sorted by path
+    ///
+    /// Field 10: `files`
+    #[serde(
+        rename = "files",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub files: ::buffa::alloc::vec::Vec<GitFileChange>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GetGitStatusResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GetGitStatusResponse")
+            .field("is_git_repo", &self.is_git_repo)
+            .field("branch", &self.branch)
+            .field("base_branch", &self.base_branch)
+            .field("ahead", &self.ahead)
+            .field("behind", &self.behind)
+            .field("is_worktree", &self.is_worktree)
+            .field("worktree_path", &self.worktree_path)
+            .field("total_insertions", &self.total_insertions)
+            .field("total_deletions", &self.total_deletions)
+            .field("files", &self.files)
+            .finish()
+    }
+}
+impl GetGitStatusResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetGitStatusResponse";
+}
+::buffa::impl_default_instance!(GetGitStatusResponse);
+impl ::buffa::MessageName for GetGitStatusResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetGitStatusResponse";
+    const FULL_NAME: &'static str = "soramux.v1.GetGitStatusResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetGitStatusResponse";
+}
+impl ::buffa::Message for GetGitStatusResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.is_git_repo {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.branch.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.branch) as u64;
+        }
+        if !self.base_branch.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.base_branch) as u64;
+        }
+        if self.ahead != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.ahead) as u64;
+        }
+        if self.behind != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.behind) as u64;
+        }
+        if self.is_worktree {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.worktree_path.is_empty() {
+            size
+                += 1u64 + ::buffa::types::string_encoded_len(&self.worktree_path) as u64;
+        }
+        if self.total_insertions != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.total_insertions) as u64;
+        }
+        if self.total_deletions != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.total_deletions) as u64;
+        }
+        for v in &self.files {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.is_git_repo {
+            ::buffa::types::put_bool_field(1u32, self.is_git_repo, buf);
+        }
+        if !self.branch.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.branch, buf);
+        }
+        if !self.base_branch.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.base_branch, buf);
+        }
+        if self.ahead != 0u32 {
+            ::buffa::types::put_uint32_field(4u32, self.ahead, buf);
+        }
+        if self.behind != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.behind, buf);
+        }
+        if self.is_worktree {
+            ::buffa::types::put_bool_field(6u32, self.is_worktree, buf);
+        }
+        if !self.worktree_path.is_empty() {
+            ::buffa::types::put_string_field(7u32, &self.worktree_path, buf);
+        }
+        if self.total_insertions != 0u32 {
+            ::buffa::types::put_uint32_field(8u32, self.total_insertions, buf);
+        }
+        if self.total_deletions != 0u32 {
+            ::buffa::types::put_uint32_field(9u32, self.total_deletions, buf);
+        }
+        for v in &self.files {
+            ::buffa::types::put_len_delimited_header(
+                10u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.is_git_repo = ::buffa::types::decode_bool(buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.branch, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.base_branch, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.ahead = ::buffa::types::decode_uint32(buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.behind = ::buffa::types::decode_uint32(buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.is_worktree = ::buffa::types::decode_bool(buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.worktree_path, buf)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.total_insertions = ::buffa::types::decode_uint32(buf)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.total_deletions = ::buffa::types::decode_uint32(buf)?;
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.files.push(elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.is_git_repo = false;
+        self.branch.clear();
+        self.base_branch.clear();
+        self.ahead = 0u32;
+        self.behind = 0u32;
+        self.is_worktree = false;
+        self.worktree_path.clear();
+        self.total_insertions = 0u32;
+        self.total_deletions = 0u32;
+        self.files.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GetGitStatusResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.GetGitStatusResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GetGitStatusResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GET_GIT_STATUS_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GetGitStatusResponse",
+    to_json: ::buffa::type_registry::any_to_json::<GetGitStatusResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<GetGitStatusResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct GetPrStatusRequest {
     /// Field 1: `session_id`
     #[serde(
