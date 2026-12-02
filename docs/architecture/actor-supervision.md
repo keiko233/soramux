@@ -20,6 +20,7 @@ flowchart TD
     Root --> Bus["EventBusActor"]
     Root --> Peer["PeerRegistryActor"]
     Root --> Quota["AccountQuotaActor"]
+    Root --> Catalog["AgentCatalogActor (watch publisher)"]
     Root --> Cap["CapabilityRegistryActor"]
     Root --> Usage["UsageScannerActor"]
     Root --> WT["WorktreeManagerActor"]
@@ -45,7 +46,8 @@ Because these are session children, a terminal, ACP, or container failure affect
 | `EventBusActor`           | Assigns global monotonic `seq`, persists `DaemonEvent` bytes to redb, fans out `WatchEvents`; owns `latest_seq`, ring config, subscribers and filters                                | Only event publication and stream subscribe/unsubscribe                                            | redb event table; returns events to subscribers                                                        | `OneForOne`; reload redb and `latest_seq`; dropped streams resume from client cursor           |
 | `PeerRegistryActor`       | Peer identity, Ed25519 keys, health, RTT, HTTP/2 pools; owns `HashMap<ClusterId, PeerRecord>` and probes                                                                             | Pairing, peer administration, endpoint resolution                                                  | SQLite peer store; remote peers and `ClusterRouterLayer`                                               | `OneForOne`; reload peers; in-flight forwards fail unavailable                                 |
 | `AccountQuotaActor`       | Profiles, 5-minute quota cache, 429 backoff; owns profile handles, cache entries, probe schedules                                                                                    | Account/quota RPCs, read-only default profile lookup (`FindDefaultProfile`), internal probe timers | redb quota + capability cache cleanup, SQLite profiles, provider probes, `EventBusActor`               | `OneForOne`; cache survives; probes are rescheduled                                            |
-| `CapabilityRegistryActor` | Profile- and runtime-scoped dynamic agent capabilities, binary/auth fingerprints, single-flight probe set, CAS merge state, bounded warm-up (`max 2` concurrent)                     | Capability list/get/refresh RPCs and live ACP `RecordLiveCapabilities` casts                       | redb `capabilities_cache_v1`, SQLite profiles, `AccountQuotaActor`, `CapabilityProbe`, `EventBusActor` | `OneForOne`; hydrates from redb on restart and warms stale entries in background               |
+| `AgentCatalogActor`       | Sole writer of versioned `AgentCatalog` snapshots (built-ins + read-only `<data_dir>/agents.toml` + SQLite `custom_agents` / `installed_adapters` + in-memory Tier 2 verification); publishes `Arc<AgentCatalog>` via `tokio::sync::watch` | Config reloads (`ReloadAgentConfig` / `SIGHUP`), custom-agent CRUD, `AdapterInstalled`, background `cursor-agent --help` verification results | SQLite `AgentConfigStore`, read-only `agents.toml`, `HostDriver::run_helper_bounded` (Cursor check) | `OneForOne`; `RootSupervisor` retains the `watch::Sender` so restarts reuse the same channel   |
+| `CapabilityRegistryActor` | Profile-, runtime-, and `provider_id`-scoped dynamic agent capabilities, catalog-driven detection/fingerprints, single-flight probe set, CAS merge state, bounded warm-up (`max 2` concurrent) | Capability list/get/refresh RPCs, live ACP `RecordLiveCapabilities`, `CatalogChanged` (from `watch` listener task), `SyncCatalog` | redb `capabilities_cache_v1`, SQLite profiles, `AccountQuotaActor`, `CapabilityProbe`, `EventBusActor`, lock-free `SharedCtx::catalog()` | `OneForOne`; hydrates from redb (normalizing legacy rows) and warms stale entries in background |
 | `UsageScannerActor`       | Incremental JSONL/SQLite log scans into `usage_turns`; owns offsets, cursors, scan cadence                                                                                           | Background timers and admin controls; summary reads do not trigger scans                           | SQLite usage store                                                                                     | `OneForOne`; in-process offsets plus deterministic turn ids make scans idempotent              |
 | `WorktreeManagerActor`    | Serialized worktree create/analyze/lock/unlock/prune; owns per-project queue, locks, cache mode                                                                                      | All project worktree mutations; read-only file access stays outside                                | Git adapter, SQLite `worktrees`, `SessionActor`                                                        | `OneForOne`; interrupted operation fails; next mutation re-analyzes first                      |
 | `SessionSupervisor`       | Creates/stops one `SessionActor` per session; owns `HashMap<SessionId, ActorRef<SessionMsg>>`                                                                                        | Session lifecycle RPCs and supervision events                                                      | `WorktreeManagerActor`, `AccountQuotaActor`, `EventBusActor`                                           | `OneForOne`; child sessions are not killed by supervisor restart                               |
@@ -84,11 +86,21 @@ enum AccountQuotaMsg {
     Snapshots { profile_ids: Vec<String>, reply: RpcReplyPort<Vec<QuotaSnapshot>> },
 }
 
+enum AgentCatalogMsg {
+    Reload { reply: RpcReplyPort<DaemonResult<Arc<AgentCatalog>>> },
+    UpsertCustomAgent { config: CustomAgentConfig, reply: RpcReplyPort<DaemonResult<Arc<AgentCatalog>>> },
+    RemoveCustomAgent { slug: String, reply: RpcReplyPort<DaemonResult<Arc<AgentCatalog>>> },
+    AdapterInstalled { record: InstalledAdapterRecord, reply: Option<RpcReplyPort<DaemonResult<Arc<AgentCatalog>>>> },
+    Tier2VerificationCompleted { provider_id: String, binary_fingerprint: String, supported: bool },
+}
+
 enum CapabilityRegistryMsg {
     List { reply: RpcReplyPort<Vec<AgentCapability>> },
-    Get { provider: Option<AgentProvider>, profile_id: Option<String>, reply: RpcReplyPort<Vec<AgentCapability>> },
-    Refresh { provider: Option<AgentProvider>, profile_id: Option<String>, force: bool, reply: RpcReplyPort<Vec<AgentCapability>> },
-    RecordLiveCapabilities { profile_id: String, provider: AgentProvider, runtime_kind: RuntimeKind, is_scratch: bool, initial_handshake: bool, outcome: CapabilityProbeOutcome },
+    Get { provider: Option<AgentProvider>, provider_id: Option<String>, profile_id: Option<String>, reply: RpcReplyPort<Vec<AgentCapability>> },
+    Refresh { provider: Option<AgentProvider>, provider_id: Option<String>, profile_id: Option<String>, force: bool, reply: RpcReplyPort<Vec<AgentCapability>> },
+    RecordLiveCapabilities { profile_id: String, provider: AgentProvider, provider_id: String, runtime_kind: RuntimeKind, is_scratch: bool, initial_handshake: bool, outcome: CapabilityProbeOutcome },
+    CatalogChanged { generation: u64 },
+    SyncCatalog { reply: RpcReplyPort<()> },
 }
 
 enum UsageScannerMsg {
@@ -190,8 +202,11 @@ ACP `session/request_permission` and `elicitation/create` arrive on the `AcpClie
 | `SessionActor`            | `EventBusActor`           | `call!`           | Session upsert/terminal status                                   |
 | `PtyIoActor`              | `SessionActor`            | `cast!`           | Exit and fatal terminal signal                                   |
 | `AccountQuotaActor`       | `EventBusActor`           | `call!`           | Quota snapshot publication                                       |
+| `AgentCatalogActor`       | `watch::Sender`           | lock-free publish | Publish immutable `Arc<AgentCatalog>` snapshots                  |
 | `CapabilityRegistryActor` | `AccountQuotaActor`       | `call!`           | Read-only profile lookup (`FindDefaultProfile` / `ListProfiles`) |
 | `CapabilityRegistryActor` | `EventBusActor`           | `cast!`           | Change-only `capability_updated` broadcast                       |
+| `AdapterInstaller` task   | `AgentCatalogActor`       | `call!`           | Persist `installed_adapters` via `AdapterInstalled` on completion |
+| `AdapterInstaller` task   | `EventBusActor`           | `cast!`           | Broadcast `DaemonEvent.adapter_install_updated` progress         |
 | `UsageScannerActor`       | SQLite                    | storage trait     | Usage ledger writes                                              |
 | `PeerRegistryActor`       | Remote peer               | HTTP/2            | Health and proxied RPCs                                          |
 
@@ -233,7 +248,7 @@ Shutdown is the reverse of startup, bounded by a grace period:
 2. Reject new session creation; mark stopping sessions `SESSION_STATUS_STOPPED`.
 3. Stop `SessionSupervisor`, then each `SessionActor` with its `AcpClientActor`/`AcpTerminalActor` or `PtyIoActor`.
 4. Let `WorktreeManagerActor` finish or fail in-flight mutations; never prune automatically during shutdown.
-5. Stop `UsageScannerActor` after its current write; stop `CapabilityRegistryActor` (cancelling in-flight background probes); stop `AccountQuotaActor` and persist quota cache.
+5. Stop `UsageScannerActor` after its current write; stop `CapabilityRegistryActor` (cancelling in-flight background probes); stop `AgentCatalogActor` (after `CapabilityRegistryActor`, reversing `ActorKind::CHILDREN` startup order); stop `AccountQuotaActor` and persist quota cache.
 6. Stop `PeerRegistryActor` and close HTTP/2 pools.
 7. Flush `EventBusActor`, persist `latest_seq`, and close event streams.
 8. Stop `RootSupervisor` and close SQLite/redb handles.
@@ -245,6 +260,16 @@ Forced shutdown may terminate containers or child processes, but must not skip S
 - **`CoordinationActor`** is a root child alongside the actors above. It owns the ask inbox
   (including the `oneshot` waiters of blocking `AskHuman` calls), messages, task reports and
   delegation (which calls `SessionSupervisor` from a spawned task, never blocking the inbox).
+- **`AgentCatalogActor` and `AdapterInstaller`** (ADR 0010): `DaemonHandle::spawn` loads
+  `<data_dir>/agents.toml` + SQLite `custom_agents`/`installed_adapters` and builds the initial
+  `AgentCatalog` snapshot *before* constructing `SharedCtx` and starting actors, so
+  `CapabilityRegistryActor::pre_start` fingerprints against the real catalog without invalidating
+  Tier 1/3 cache entries on restart. `CapabilityRegistryActor` subscribes via a lightweight
+  `watch::Receiver::changed()` task that casts `CatalogChanged` to itself (keeping the
+  supervision graph acyclic). Asynchronous `ClusterService.InstallAgentAdapter` jobs are
+  single-flight per `(agent_id, version)` in `AdapterInstaller`, stream
+  `DaemonEvent.adapter_install_updated`, and call `AgentCatalogMsg::AdapterInstalled` before
+  emitting `COMPLETED`.
 - **`AcpClientActor`** is realized as a managed ACP pump task owned by `SessionActor` (the
   handle is `Send + Sync`); its failures surface to the session as `Disconnected` and fail
   the session. ACP terminals are owned by the runtime's terminal manager inside the ACP
