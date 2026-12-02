@@ -11,9 +11,10 @@ use soramux_proto::connect::soramux::v1::{
 use soramux_proto::v1::{
     AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, AskHumanRequest, AskRequest,
     AskResolution, ClusterInfoResponse, DelegateTaskRequest, DelegateTaskResponse, Empty,
-    ListAgentCapabilitiesResponse, ListMessagesRequest, ListMessagesResponse, ListPeersResponse,
-    ListPendingAsksResponse, LockWorktreeRequest, PeerNode, PingRequest, PingResponse,
-    PruneWorktreesRequest, PruneWorktreesResponse, RegisterPeerRequest, RemovePeerRequest,
+    GetProfileCapabilitiesRequest, ListAgentCapabilitiesResponse, ListMessagesRequest,
+    ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse, LockWorktreeRequest,
+    PeerNode, PingRequest, PingResponse, PruneWorktreesRequest, PruneWorktreesResponse,
+    RefreshAgentCapabilitiesRequest, RegisterPeerRequest, RemovePeerRequest,
     ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, TaskReport,
     UnlockWorktreeRequest, WorktreeInfo,
 };
@@ -201,6 +202,43 @@ impl SoramuxClient {
     pub async fn list_agent_capabilities(&self) -> Result<ListAgentCapabilitiesResponse, SdkError> {
         self.cluster()
             .list_agent_capabilities(Empty::default())
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Returns the cached capabilities for one account profile (or every profile for
+    /// `provider` when `profile_id` is empty).
+    ///
+    /// This read never spawns probes; it returns the current cache and `in_flight` flags.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn get_profile_capabilities(
+        &self,
+        request: GetProfileCapabilitiesRequest,
+    ) -> Result<ListAgentCapabilitiesResponse, SdkError> {
+        self.cluster()
+            .get_profile_capabilities(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Enqueues background capability probes and immediately returns the cached entries with
+    /// their `in_flight` flags set.
+    ///
+    /// Completion arrives as `DaemonEvent.capability_updated`; this call never waits for a
+    /// subprocess probe.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn refresh_agent_capabilities(
+        &self,
+        request: RefreshAgentCapabilitiesRequest,
+    ) -> Result<ListAgentCapabilitiesResponse, SdkError> {
+        self.cluster()
+            .refresh_agent_capabilities(request)
             .await
             .map(connectrpc::UnaryResponse::into_owned)
             .map_err(SdkError::from)
