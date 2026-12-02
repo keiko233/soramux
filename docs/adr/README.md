@@ -71,16 +71,17 @@ made by the ADR owner in the merging PR, with the required reviewer approvals.
 
 ## Index
 
-| ADR                                            | Title                           | Status   | Supersedes |
-| :--------------------------------------------- | :------------------------------ | :------- | :--------- |
-| [0000](./0000-template.md)                     | Template                        | —        | —          |
-| [0001](./0001-connectrpc-over-tonic.md)        | ConnectRPC over tonic/gRPC      | Accepted | —          |
-| [0002](./0002-ractor-actor-model.md)           | `ractor` actor model            | Accepted | —          |
-| [0003](./0003-sqlite-redb-hybrid.md)           | SQLite + `redb` hybrid storage  | Accepted | —          |
-| [0004](./0004-worktree-dotdir-standard.md)     | `.worktree/` directory standard | Accepted | —          |
-| [0005](./0005-proto-codegen-pipeline.md)       | Proto codegen pipeline          | Accepted | —          |
-| [0006](./0006-acp-native-agent-integration.md) | ACP-native agent integration    | Accepted | —          |
-| [0007](./0007-multi-window-ui-architecture.md) | Multi-window UI architecture    | Accepted | —          |
+| ADR                                                        | Title                                                           | Status   | Supersedes |
+| :--------------------------------------------------------- | :-------------------------------------------------------------- | :------- | :--------- |
+| [0000](./0000-template.md)                                 | Template                                                        | —        | —          |
+| [0001](./0001-connectrpc-over-tonic.md)                    | ConnectRPC over tonic/gRPC                                      | Accepted | —          |
+| [0002](./0002-ractor-actor-model.md)                       | `ractor` actor model                                            | Accepted | —          |
+| [0003](./0003-sqlite-redb-hybrid.md)                       | SQLite + `redb` hybrid storage                                  | Accepted | —          |
+| [0004](./0004-worktree-dotdir-standard.md)                 | `.worktree/` directory standard                                 | Accepted | —          |
+| [0005](./0005-proto-codegen-pipeline.md)                   | Proto codegen pipeline                                          | Accepted | —          |
+| [0006](./0006-acp-native-agent-integration.md)             | ACP-native agent integration                                    | Accepted | —          |
+| [0007](./0007-multi-window-ui-architecture.md)             | Multi-window UI architecture                                    | Accepted | —          |
+| [0008](./0008-model-effort-selection-and-host-browsing.md) | Model/effort selection, host directory browsing, and git status | Accepted | —          |
 
 ## Open Questions
 

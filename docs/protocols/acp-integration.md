@@ -87,20 +87,21 @@ sequenceDiagram
 
 ### 1.4 Method mapping
 
-| soramux                   | ACP                                                         | Notes                                                                            |
-| :------------------------ | :---------------------------------------------------------- | :------------------------------------------------------------------------------- |
-| `CreateSession`           | `initialize` → `session/new`                                | `cwd` = `Session.working_dir`; `mcpServers` includes `soramux mcp`               |
-| `SendPrompt`              | `session/prompt`                                            | `text` → text block; `resource_paths` → `resource_link`; `content_json` verbatim |
-| `CancelPrompt`            | `session/cancel` (notification)                             | Turn ends with `PROMPT_STOP_REASON_CANCELLED`                                    |
-| `SetSessionMode`          | `session/set_mode`                                          | Valid ids come from the agent's advertised modes                                 |
-| `StopSession`             | `session/close` if supported, then `RuntimeDriver.teardown` |                                                                                  |
-| `GetTranscript`           | —                                                           | Served from storage                                                              |
-| `DaemonEvent.acp_update`  | `session/update`                                            | Verbatim `params.update` JSON                                                    |
-| `DaemonEvent.turn_ended`  | `session/prompt` response                                   | `stopReason` → `PromptStopReason`                                                |
-| `AskRequest{PERMISSION}`  | `session/request_permission` (agent → client)               | `options[]` ↔ `AskOption`                                                        |
-| `AskRequest{ELICITATION}` | `elicitation/create` (agent → client)                       | Schema in `acp_schema_json`; answer JSON in `ResolveAskRequest.answer`           |
-| —                         | `fs/read_text_file`, `fs/write_text_file`                   | Implemented by soramuxd, worktree-confined                                       |
-| —                         | `terminal/*`                                                | `AcpTerminalActor` via `RuntimeDriver::exec_helper`                              |
+| soramux                   | ACP                                                          | Notes                                                                                                                                        |
+| :------------------------ | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreateSession`           | `initialize` → `session/new` (+ `session/set_config_option`) | `cwd` = `Session.working_dir`; `mcpServers` includes `soramux mcp`; applies requested `model_id` then `reasoning_effort` via `configOptions` |
+| `SendPrompt`              | `session/prompt`                                             | `text` → text block; `resource_paths` → `resource_link`; `content_json` verbatim                                                             |
+| `CancelPrompt`            | `session/cancel` (notification)                              | Turn ends with `PROMPT_STOP_REASON_CANCELLED`                                                                                                |
+| `SetSessionMode`          | `session/set_mode`                                           | Valid ids come from the agent's advertised modes                                                                                             |
+| `SetSessionModel`         | `session/set_config_option`                                  | Targets `Model` and `ThoughtLevel` `configOptions` categories (model first, then effort)                                                     |
+| `StopSession`             | `session/close` if supported, then `RuntimeDriver.teardown`  |                                                                                                                                              |
+| `GetTranscript`           | —                                                            | Served from storage                                                                                                                          |
+| `DaemonEvent.acp_update`  | `session/update`                                             | Verbatim `params.update` JSON                                                                                                                |
+| `DaemonEvent.turn_ended`  | `session/prompt` response                                    | `stopReason` → `PromptStopReason`                                                                                                            |
+| `AskRequest{PERMISSION}`  | `session/request_permission` (agent → client)                | `options[]` ↔ `AskOption`                                                                                                                    |
+| `AskRequest{ELICITATION}` | `elicitation/create` (agent → client)                        | Schema in `acp_schema_json`; answer JSON in `ResolveAskRequest.answer`                                                                       |
+| —                         | `fs/read_text_file`, `fs/write_text_file`                    | Implemented by soramuxd, worktree-confined                                                                                                   |
+| —                         | `terminal/*`                                                 | `AcpTerminalActor` via `RuntimeDriver::exec_helper`                                                                                          |
 
 ### 1.5 Session status derivation
 
@@ -135,11 +136,16 @@ sequenceDiagram
   forwards the decision to the session, which answers the pending ACP request. Only offered
   `option_id`s are accepted (`invalid_argument` otherwise). `CancelPrompt` answers pending
   requests `cancelled` and records their asks as resolved/cancelled.
-- `current_mode_update` notifications update `Session.current_mode_id`; `usage_update`
-  notifications feed `UsageScannerActor` (USD cost deltas into `usage_turns`).
+- `current_mode_update` notifications update `Session.current_mode_id`; `config_option_update`
+  notifications refresh `Session.model_id`, `Session.reasoning_effort`, the verbatim
+  `"configOptions"` entry in `Session.acp_init_json`, and the live per-provider capability cache
+  in `SessionSupervisor` (surfaced by `ClusterService.ListAgentCapabilities`, ADR 0008);
+  `usage_update` notifications feed `UsageScannerActor` (USD cost deltas into `usage_turns`).
 - Custom commands (`CreateSessionRequest.custom_command`) are split on whitespace;
   `AGENT_TRANSPORT_UNSPECIFIED` resolves to PTY for them because ACP support cannot be
-  detected.
+  detected. For PTY fallback sessions, `model_id` / `reasoning_effort` are mapped to CLI flags
+  only for built-in providers where soramux constructs argv, and ignored with a logged warning
+  for custom commands.
 
 ### 1.7 Permission policy
 

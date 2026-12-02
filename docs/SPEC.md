@@ -183,7 +183,7 @@ Full mapping: `docs/protocols/acp-integration.md`; decision record: `docs/adr/00
   - `session/request_permission` → an `AskRequest{kind: ASK_KIND_PERMISSION, options}` in the Needs Attention inbox; `ResolveAsk(selected_option_id)` answers the ACP request. A per-project policy may auto-answer (e.g. allow reads; allow everything inside an OCI container).
   - `elicitation/create` → `AskRequest{kind: ASK_KIND_ELICITATION}`.
 - **Transcript**: every `session/update` (message/thought chunks, tool calls, plans, modes, usage, …) is relayed **verbatim** as `AcpUpdate.update_json` — soramux does not re-model the ACP schema; clients render it with the official ACP SDK types (`@agentclientprotocol/sdk` in TS). Chunks are coalesced (≈50 ms window) before persistence; `GetTranscript` pages the stored transcript, `WatchEvents` streams live `acp_update` / `turn_ended` events.
-- **Controls**: `SendPrompt` → `session/prompt` (text + `resource_link` blocks or verbatim `content_json`), `CancelPrompt` → `session/cancel`, `SetSessionMode` → `session/set_mode`. Session status is derived from protocol state (`RUNNING` while a prompt turn is in flight, `IDLE` between turns, `WAITING_ASK` while a permission/elicitation is pending) — never from terminal screen-scraping.
+- **Controls**: `SendPrompt` → `session/prompt` (text + `resource_link` blocks or verbatim `content_json`), `CancelPrompt` → `session/cancel`, `SetSessionMode` → `session/set_mode`, `SetSessionModel` → `session/set_config_option` (`Model` and `ThoughtLevel` categories, ADR 0008). Provider model/effort catalogs are discovered via `ClusterService.ListAgentCapabilities` (static defaults upgraded by live ACP `configOptions`). Session status is derived from protocol state (`RUNNING` while a prompt turn is in flight, `IDLE` between turns, `WAITING_ASK` while a permission/elicitation is pending) — never from terminal screen-scraping.
 - **Usage & quota**: ACP `usage_update` notifications feed `UsageScannerActor` in addition to log scanning.
 
 **Northbound — soramux as an ACP agent (`soramux acp`)**
@@ -253,11 +253,11 @@ All RPCs accept the `x-cluster-id` HTTP header (default `"local"`) for `ClusterR
 | :--- | :--- |
 | `common.proto` | `Empty`, `ClusterRef`, `AgentProvider`, `AgentTransport` (`ACP` / `PTY`), `RuntimeKind`, `SessionStatus` (incl. `IDLE`) |
 | `acp.proto` | `AcpUpdate` (verbatim ACP `session/update` JSON + per-session index), `PromptTurnEnded` / `PromptStopReason` |
-| `cluster.proto` | `ClusterService`: `GetClusterInfo` (incl. `detected_agents`), `ListPeers`, `RegisterPeer`, `RemovePeer`, `Ping` |
+| `cluster.proto` | `ClusterService`: `GetClusterInfo` (incl. `detected_agents`), `ListAgentCapabilities` (models/efforts per provider), `ListPeers`, `RegisterPeer`, `RemovePeer`, `Ping` |
 | `account.proto` | `AccountService`: profiles, `GetQuotaSnapshots`, `RefreshQuota` (≥60 s floor, 300 s TTL), `GetUsageSummary` |
-| `session.proto` | `SessionService`: `CreateSession` (`transport`, `mode_id`), `ListSessions`, `GetSession`, `StopSession`, `SendPrompt`, `SwitchSessionAccount`, `CancelPrompt`, `SetSessionMode`, `GetTranscript`, `WatchEvents` (server stream of `DaemonEvent`, incl. `acp_update` / `turn_ended`) |
+| `session.proto` | `SessionService`: `CreateSession` (`transport`, `mode_id`, `model_id`, `reasoning_effort`; empty `project_id` uses `<data_dir>/scratch/<session_id>`), `ListSessions`, `GetSession`, `StopSession`, `SendPrompt`, `SwitchSessionAccount`, `CancelPrompt`, `SetSessionMode`, `SetSessionModel`, `GetTranscript`, `WatchEvents` (server stream of `DaemonEvent`, incl. `acp_update` / `turn_ended`) |
 | `coordination.proto` | `CoordinationService`: `AskHuman` / `ResolveAsk` / `ListPendingAsks` (`AskKind` = question / ACP permission / ACP elicitation, `AskOption`), `SendMessage`, `ListMessages`, `DelegateTask`, `ReportTaskStatus` |
-| `workspace.proto` | `WorkspaceService`: projects, `AnalyzeWorktrees`, `PruneWorktrees`, `LockWorktree` / `UnlockWorktree`, read-only `ListDirectory` / `ReadFile`, `GetGitDiff`, `GetPrStatus` |
+| `workspace.proto` | `WorkspaceService`: idempotent `RegisterProject`, `ListProjects` (`last_used_unix_ms`, `cluster_display_name`), `AnalyzeWorktrees`, `PruneWorktrees`, `LockWorktree` / `UnlockWorktree`, read-only `ListDirectory` / `ReadFile`, `GetGitDiff`, `GetGitStatus`, `GetPrStatus`, operator-only root-confined `BrowseHostDirectory` |
 | `pty.proto` | Binary WebSocket frames on `GET /ws/pty?session_id=<id>&cluster_id=<id>` (`WsClientFrame` / `WsServerFrame`) — PTY-transport sessions only |
 
 Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/connectrpc-and-pty.md`; the ACP mapping lives in `docs/protocols/acp-integration.md`.
@@ -283,6 +283,8 @@ Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/conn
    - `fs/*` paths are canonicalized and MUST resolve inside `Session.working_dir` (symlink escapes rejected); writes outside → JSON-RPC error, never silently redirected.
    - `terminal/*` commands run only through the session's `RuntimeDriver` (same container / sanitized host env), never in the daemon's own environment.
    - `session/request_permission` is never auto-approved unless an explicit project policy says so; the default is to surface an Ask.
+6. **Host Directory Browsing Confinement (`WorkspaceService.BrowseHostDirectory`, ADR 0008)**:
+   - Operator-only (denied to scoped agent tokens), read-only, directories-only (never returns files or file contents), confined to configurable `--browse-root` / `SORAMUXD_BROWSE_ROOTS` (default: user home directory), rejecting `..` traversals, escaping symlinks, and outside paths with `permission_denied`.
 
 ---
 

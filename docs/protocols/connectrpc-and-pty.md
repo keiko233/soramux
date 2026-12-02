@@ -131,13 +131,14 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 
 ### ClusterService (admin)
 
-| RPC              | Purpose                                                                                                                                                       |
-| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GetClusterInfo` | Daemon version, self `ClusterRef`, `latest_event_seq`, active sessions, detected providers, available runtimes, Ed25519 public key, advertised peer endpoint. |
-| `ListPeers`      | Known peers with online state, RTT, last-seen.                                                                                                                |
-| `RegisterPeer`   | Operator: pair with a peer (alias, endpoint, optional pinned Ed25519 key, the peer's pairing token). Peer: self-registration over mTLS.                       |
-| `RemovePeer`     | Forget a peer by `cluster_id` or alias (operator only; re-pair to rotate keys).                                                                               |
-| `Ping`           | Clock/RTT probe; echoes client and server `*_unix_ms`.                                                                                                        |
+| RPC                     | Purpose                                                                                                                                                                                  |
+| :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GetClusterInfo`        | Daemon version, self `ClusterRef`, `latest_event_seq`, active sessions, detected providers, available runtimes, Ed25519 public key, advertised peer endpoint.                            |
+| `ListAgentCapabilities` | Per-provider selectable models, reasoning-effort levels, defaults, and capability source (`acp_cached` when observed live from an ACP session, `static` fallback, or `none` for custom). |
+| `ListPeers`             | Known peers with online state, RTT, last-seen.                                                                                                                                           |
+| `RegisterPeer`          | Operator: pair with a peer (alias, endpoint, optional pinned Ed25519 key, the peer's pairing token). Peer: self-registration over mTLS.                                                  |
+| `RemovePeer`            | Forget a peer by `cluster_id` or alias (operator only; re-pair to rotate keys).                                                                                                          |
+| `Ping`                  | Clock/RTT probe; echoes client and server `*_unix_ms`.                                                                                                                                   |
 
 ### AccountService
 
@@ -152,18 +153,19 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 
 ### SessionService
 
-| RPC                    | Purpose                                                                                             |
-| :--------------------- | :-------------------------------------------------------------------------------------------------- |
-| `CreateSession`        | Start an agent session (provider, profile, runtime, optional worktree/branch, initial prompt).      |
-| `ListSessions`         | List sessions, optionally including stopped ones.                                                   |
-| `GetSession`           | Read one session by `session_id`.                                                                   |
-| `StopSession`          | Stop a session; optional `force_kill` and `cleanup_worktree`.                                       |
-| `SendPrompt`           | Send text to a running session's agent.                                                             |
-| `SwitchSessionAccount` | Rebind a session to a different profile, optionally auto-resume.                                    |
-| `CancelPrompt`         | ACP sessions: cancel the in-flight turn (`session/cancel`); `failed_precondition` for PTY sessions. |
-| `SetSessionMode`       | ACP sessions: switch agent mode (`session/set_mode`).                                               |
-| `GetTranscript`        | Page the stored ACP transcript (`AcpUpdate`, verbatim ACP JSON) by `after_index`.                   |
-| `WatchEvents`          | Server-streaming, cursor-resumable `DaemonEvent` feed (see below).                                  |
+| RPC                    | Purpose                                                                                                                                                                                                                                   |
+| :--------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreateSession`        | Start an agent session (provider, profile, runtime, optional project/worktree/branch, `model_id`, `reasoning_effort`, initial prompt). Empty `project_id` runs in `<data_dir>/scratch/<session_id>` (requires `create_worktree = false`). |
+| `ListSessions`         | List sessions, optionally including stopped ones.                                                                                                                                                                                         |
+| `GetSession`           | Read one session by `session_id`.                                                                                                                                                                                                         |
+| `StopSession`          | Stop a session; optional `force_kill` and `cleanup_worktree`.                                                                                                                                                                             |
+| `SendPrompt`           | Send text to a running session's agent.                                                                                                                                                                                                   |
+| `SwitchSessionAccount` | Rebind a session to a different profile, optionally auto-resume.                                                                                                                                                                          |
+| `CancelPrompt`         | ACP sessions: cancel the in-flight turn (`session/cancel`); `failed_precondition` for PTY sessions.                                                                                                                                       |
+| `SetSessionMode`       | ACP sessions: switch agent mode (`session/set_mode`).                                                                                                                                                                                     |
+| `SetSessionModel`      | ACP sessions: change `model_id` and/or `reasoning_effort` live (`session/set_config_option`); `failed_precondition` for PTY sessions.                                                                                                     |
+| `GetTranscript`        | Page the stored ACP transcript (`AcpUpdate`, verbatim ACP JSON) by `after_index`.                                                                                                                                                         |
+| `WatchEvents`          | Server-streaming, cursor-resumable `DaemonEvent` feed (see below).                                                                                                                                                                        |
 
 ### CoordinationService (agent + human surface)
 
@@ -179,18 +181,31 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 
 ### WorkspaceService
 
-| RPC                | Purpose                                                                                                         |
-| :----------------- | :-------------------------------------------------------------------------------------------------------------- |
-| `RegisterProject`  | Register `<repo_root>`, default runtime, shared-build-cache flag (admin).                                       |
-| `ListProjects`     | List registered projects.                                                                                       |
-| `AnalyzeWorktrees` | Per-worktree disk usage, dirty state, unmerged commits, orphans (agent-scoped).                                 |
-| `PruneWorktrees`   | Remove orphaned/clean worktrees; `dry_run` by default unless explicitly applied (agent-scoped for own project). |
-| `LockWorktree`     | Lock a worktree (`git worktree lock --reason`) so cleanup/prune never removes it.                               |
-| `UnlockWorktree`   | Remove the lock.                                                                                                |
-| `ListDirectory`    | Read-only directory listing relative to a session's working dir.                                                |
-| `ReadFile`         | Read-only file read with `max_bytes`, `truncated`, `is_binary`.                                                 |
-| `GetGitDiff`       | Unified diff for a session (staged or unstaged).                                                                |
-| `GetPrStatus`      | `gh pr view` PR number/title/url/state and summarized CI status for a session (Phase 3).                        |
+| RPC                   | Purpose                                                                                                                                                                                                         |
+| :-------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RegisterProject`     | Register `<repo_root>`, default runtime, shared-build-cache flag (admin). Idempotent on `(cluster_id, repo_root)`: re-opening an existing repo returns the existing `Project` and updates `last_used_unix_ms`.  |
+| `ListProjects`        | List registered projects ordered by `last_used_unix_ms DESC, name ASC`, including `cluster_display_name`.                                                                                                       |
+| `AnalyzeWorktrees`    | Per-worktree disk usage, dirty state, unmerged commits, orphans (agent-scoped).                                                                                                                                 |
+| `PruneWorktrees`      | Remove orphaned/clean worktrees; `dry_run` by default unless explicitly applied (agent-scoped for own project).                                                                                                 |
+| `LockWorktree`        | Lock a worktree (`git worktree lock --reason`) so cleanup/prune never removes it.                                                                                                                               |
+| `UnlockWorktree`      | Remove the lock.                                                                                                                                                                                                |
+| `ListDirectory`       | Read-only directory listing relative to a session's working dir.                                                                                                                                                |
+| `ReadFile`            | Read-only file read with `max_bytes`, `truncated`, `is_binary`.                                                                                                                                                 |
+| `GetGitDiff`          | Unified diff for a session (staged or unstaged).                                                                                                                                                                |
+| `GetGitStatus`        | Branch, base/upstream branch, ahead/behind counts, worktree flag/path, and per-file `M`/`A`/`D`/`R`/`C`/`?`/`U` line stats (agent-scoped to own session).                                                       |
+| `GetPrStatus`         | `gh pr view` PR number/title/url/state and summarized CI status for a session (Phase 3).                                                                                                                        |
+| `BrowseHostDirectory` | Operator-only, read-only, directories-only host browser confined to configured `--browse-root` directories (default: user home) with git repo/branch badges; routes via `x-cluster-id` to browse peers (admin). |
+
+`GetGitStatus` runs `git status --porcelain=v2 --branch -z --untracked-files=all` and
+`git diff --numstat -M -z` (with bounded worktree-confined line counting for untracked text
+files). Non-git session directories (such as empty-`project_id` scratch sessions under
+`<data_dir>/scratch/<session_id>`) return `is_git_repo = false` instead of failing.
+
+`BrowseHostDirectory` is operator-only (scoped agent tokens receive `permission_denied`),
+never returns regular files or file contents, and rejects `..` traversals, relative paths
+other than `~` / `~/…`, symlinks escaping configured browse roots, and non-existent paths
+outside configured roots with `permission_denied`. Configuring zero valid roots disables host
+browsing (`failed_precondition`).
 
 `GetPrStatus` runs `gh pr view --json number,title,url,state,statusCheckRollup` in the
 session's working directory with a 15 s deadline, no prompts, and bounded output. A missing

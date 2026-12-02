@@ -45,17 +45,18 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 
 ### `projects`
 
-| Column                   | Type                         | Notes                       |
-| ------------------------ | ---------------------------- | --------------------------- |
-| `project_id`             | `TEXT PRIMARY KEY`           | UUIDv7                      |
-| `cluster_id`             | `TEXT NOT NULL`              | FK to `clusters.cluster_id` |
-| `name`                   | `TEXT NOT NULL`              | Display name                |
-| `repo_root`              | `TEXT NOT NULL`              | Canonical repository path   |
-| `default_runtime`        | `TEXT NOT NULL`              | `RuntimeKind` name          |
-| `share_rust_build_cache` | `INTEGER NOT NULL DEFAULT 0` | Enables cache modes         |
-| `build_cache_mode`       | `TEXT`                       | `"a"`, `"b"`, or `NULL`     |
-| `created_unix_ms`        | `INTEGER NOT NULL`           | Creation time               |
-| `updated_unix_ms`        | `INTEGER NOT NULL`           | Last update                 |
+| Column                   | Type                         | Notes                                                                                                             |
+| ------------------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `project_id`             | `TEXT PRIMARY KEY`           | UUIDv7                                                                                                            |
+| `cluster_id`             | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                                                                       |
+| `name`                   | `TEXT NOT NULL`              | Display name                                                                                                      |
+| `repo_root`              | `TEXT NOT NULL`              | Canonical repository path                                                                                         |
+| `default_runtime`        | `TEXT NOT NULL`              | `RuntimeKind` name                                                                                                |
+| `share_rust_build_cache` | `INTEGER NOT NULL DEFAULT 0` | Enables cache modes                                                                                               |
+| `build_cache_mode`       | `TEXT`                       | `"a"`, `"b"`, or `NULL`                                                                                           |
+| `created_unix_ms`        | `INTEGER NOT NULL`           | Creation time                                                                                                     |
+| `updated_unix_ms`        | `INTEGER NOT NULL`           | Last update                                                                                                       |
+| `last_used_unix_ms`      | `INTEGER NOT NULL DEFAULT 0` | Last registration or session creation time (migration `0002`); index `(cluster_id, last_used_unix_ms DESC, name)` |
 
 `repo_root` should be unique per cluster.
 
@@ -96,29 +97,31 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 
 ### `sessions`
 
-| Column              | Type                         | Notes                                                                   |
-| ------------------- | ---------------------------- | ----------------------------------------------------------------------- |
-| `session_id`        | `TEXT PRIMARY KEY`           | UUIDv7                                                                  |
-| `cluster_id`        | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                             |
-| `title`             | `TEXT NOT NULL`              | Display title                                                           |
-| `provider`          | `TEXT NOT NULL`              | `AgentProvider` name                                                    |
-| `profile_id`        | `TEXT NOT NULL`              | FK to `account_profiles.profile_id`                                     |
-| `runtime_kind`      | `TEXT NOT NULL`              | `RuntimeKind` name                                                      |
-| `container_id`      | `TEXT`                       | Empty if host runtime                                                   |
-| `project_id`        | `TEXT`                       | FK to `projects.project_id`                                             |
-| `working_dir`       | `TEXT NOT NULL`              | Worktree or repo root                                                   |
-| `git_branch`        | `TEXT`                       | Current branch                                                          |
-| `is_worktree`       | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                                 |
-| `status`            | `TEXT NOT NULL`              | `SessionStatus` name                                                    |
-| `parent_session_id` | `TEXT`                       | Self FK for delegated sessions                                          |
-| `failure_reason`    | `TEXT`                       | Diagnostic on failed sessions                                           |
-| `transport`         | `TEXT NOT NULL`              | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created |
-| `acp_session_id`    | `TEXT`                       | ACP `sessionId` assigned by the agent; `NULL` for PTY                   |
-| `current_mode_id`   | `TEXT`                       | ACP current mode id (e.g. `default`, `plan`)                            |
-| `acp_init_json`     | `TEXT`                       | Verbatim ACP `InitializeResponse` (agentInfo, agentCapabilities, modes) |
-| `created_unix_ms`   | `INTEGER NOT NULL`           | Creation time                                                           |
-| `updated_unix_ms`   | `INTEGER NOT NULL`           | Last transition                                                         |
-| `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                           |
+| Column              | Type                         | Notes                                                                                  |
+| ------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
+| `session_id`        | `TEXT PRIMARY KEY`           | UUIDv7                                                                                 |
+| `cluster_id`        | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                                            |
+| `title`             | `TEXT NOT NULL`              | Display title                                                                          |
+| `provider`          | `TEXT NOT NULL`              | `AgentProvider` name                                                                   |
+| `profile_id`        | `TEXT NOT NULL`              | FK to `account_profiles.profile_id`                                                    |
+| `runtime_kind`      | `TEXT NOT NULL`              | `RuntimeKind` name                                                                     |
+| `container_id`      | `TEXT`                       | Empty if host runtime                                                                  |
+| `project_id`        | `TEXT`                       | FK to `projects.project_id`                                                            |
+| `working_dir`       | `TEXT NOT NULL`              | Worktree or repo root                                                                  |
+| `git_branch`        | `TEXT`                       | Current branch                                                                         |
+| `is_worktree`       | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                                                |
+| `status`            | `TEXT NOT NULL`              | `SessionStatus` name                                                                   |
+| `parent_session_id` | `TEXT`                       | Self FK for delegated sessions                                                         |
+| `failure_reason`    | `TEXT`                       | Diagnostic on failed sessions                                                          |
+| `transport`         | `TEXT NOT NULL`              | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created                |
+| `acp_session_id`    | `TEXT`                       | ACP `sessionId` assigned by the agent; `NULL` for PTY                                  |
+| `current_mode_id`   | `TEXT`                       | ACP current mode id (e.g. `default`, `plan`)                                           |
+| `acp_init_json`     | `TEXT`                       | Verbatim ACP init payload (`agentInfo`, `agentCapabilities`, `modes`, `configOptions`) |
+| `model_id`          | `TEXT`                       | Active/requested model identifier (migration `0003`)                                   |
+| `reasoning_effort`  | `TEXT`                       | Active/requested reasoning-effort level (migration `0003`)                             |
+| `created_unix_ms`   | `INTEGER NOT NULL`           | Creation time                                                                          |
+| `updated_unix_ms`   | `INTEGER NOT NULL`           | Last transition                                                                        |
+| `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                                          |
 
 Indexes: `(cluster_id, status, updated_unix_ms)` and `(project_id, status)`.
 
