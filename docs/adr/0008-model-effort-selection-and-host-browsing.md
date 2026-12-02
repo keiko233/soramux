@@ -1,5 +1,12 @@
 # ADR 0008: Model/effort selection, host directory browsing, and git status
 
+> **Superseded in part by [ADR 0009](./0009-dynamic-agent-capability-discovery.md).** The
+> static-default capability model and the `ClusterService.ListAgentCapabilities`-only
+> discovery path described below are replaced by profile-scoped asynchronous discovery
+> (`GetProfileCapabilities` / `RefreshAgentCapabilities`), per-model `supported_efforts`, and
+> `DaemonEvent.capability_updated`. `CreateSession`/`SetSessionModel`/`configOptions` control
+> and host directory browsing remain as decided here.
+
 ## Context
 
 The chat-first Web UI (Phase 2 v2) needs four backend capabilities that were not covered by the initial Phase 1 contract in `proto/soramux/v1/`:

@@ -50,6 +50,16 @@ probes each registry entry on `PATH` (inside the target runtime for containers).
 is missing but the TUI exists, `AGENT_TRANSPORT_UNSPECIFIED` resolves to PTY and clients show an install
 hint; an explicit `AGENT_TRANSPORT_ACP` request fails with `failed_precondition`.
 
+Detection stays **spawn-free**: it only locates executables and never runs them, so
+`GetClusterInfo` / `ListAgentCapabilities` remain fast and side-effect free. Discovering the
+models and reasoning efforts an installed agent actually offers is a separate, profile-scoped
+concern (ADR 0009): `ClusterService.GetProfileCapabilities` serves cached
+`AgentCapability` records, and `ClusterService.RefreshAgentCapabilities` enqueues bounded
+background probes (`cli_probe`, `acp_probe`) that run under the profile's sanitized environment
+and report completion through `DaemonEvent.capability_updated`. A live ACP session additionally
+contributes `acp_live` observations from its own `configOptions`. See
+`docs/architecture/agent-capability-discovery.md` for merge/precedence rules.
+
 ### 1.3 Lifecycle
 
 ```mermaid
@@ -138,9 +148,15 @@ sequenceDiagram
   requests `cancelled` and records their asks as resolved/cancelled.
 - `current_mode_update` notifications update `Session.current_mode_id`; `config_option_update`
   notifications refresh `Session.model_id`, `Session.reasoning_effort`, the verbatim
-  `"configOptions"` entry in `Session.acp_init_json`, and the live per-provider capability cache
-  in `SessionSupervisor` (surfaced by `ClusterService.ListAgentCapabilities`, ADR 0008);
-  `usage_update` notifications feed `UsageScannerActor` (USD cost deltas into `usage_turns`).
+  `"configOptions"` entry in `Session.acp_init_json`, and the profile-scoped capability cache
+  owned by `CapabilityRegistryActor` (reported as `CAPABILITY_SOURCE_ACP_LIVE` through
+  `GetProfileCapabilities`, persisted to `redb`, and announced via
+  `DaemonEvent.capability_updated`, ADR 0009); `usage_update` notifications feed
+  `UsageScannerActor` (USD cost deltas into `usage_turns`).
+- The live in-session model/effort picker reads **only** the running session's own
+  `session.acp_init_json.configOptions` (`model` and `thought_level` categories) rather than
+  the provider-wide cache, so it reflects exactly the options that session negotiated; it
+  offers no refresh button and no custom model input.
 - Custom commands (`CreateSessionRequest.custom_command`) are split on whitespace;
   `AGENT_TRANSPORT_UNSPECIFIED` resolves to PTY for them because ACP support cannot be
   detected. For PTY fallback sessions, `model_id` / `reasoning_effort` are mapped to CLI flags

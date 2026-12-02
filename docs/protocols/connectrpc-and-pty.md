@@ -131,14 +131,24 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 
 ### ClusterService (admin)
 
-| RPC                     | Purpose                                                                                                                                                                                  |
-| :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GetClusterInfo`        | Daemon version, self `ClusterRef`, `latest_event_seq`, active sessions, detected providers, available runtimes, Ed25519 public key, advertised peer endpoint.                            |
-| `ListAgentCapabilities` | Per-provider selectable models, reasoning-effort levels, defaults, and capability source (`acp_cached` when observed live from an ACP session, `static` fallback, or `none` for custom). |
-| `ListPeers`             | Known peers with online state, RTT, last-seen.                                                                                                                                           |
-| `RegisterPeer`          | Operator: pair with a peer (alias, endpoint, optional pinned Ed25519 key, the peer's pairing token). Peer: self-registration over mTLS.                                                  |
-| `RemovePeer`            | Forget a peer by `cluster_id` or alias (operator only; re-pair to rotate keys).                                                                                                          |
-| `Ping`                  | Clock/RTT probe; echoes client and server `*_unix_ms`.                                                                                                                                   |
+| RPC                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| :------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GetClusterInfo`           | Daemon version, self `ClusterRef`, `latest_event_seq`, active sessions, detected providers, available runtimes, Ed25519 public key, advertised peer endpoint.                                                                                                                                                                                                                                                                                                                  |
+| `ListAgentCapabilities`    | Legacy provider-wide surface: one `AgentCapability` per provider with detection flags plus the currently resolved models/efforts. Unaffected by profile selection; no subprocess probes.                                                                                                                                                                                                                                                                                       |
+| `GetProfileCapabilities`   | Operator: profile-scoped cached capabilities. `GetProfileCapabilitiesRequest{provider = UNSPECIFIED → all providers, profile_id = "" → the existing default profile (never auto-created)}` returns `ListAgentCapabilitiesResponse` from the `CapabilityRegistryActor` cache without spawning anything. Each entry reports `profile_id`, `fetched_unix_ms`, `auth_required`, `error_message`, `source_kind`, `in_flight`, and per-model `supported_efforts` / `default_effort`. |
+| `RefreshAgentCapabilities` | Operator: `RefreshAgentCapabilitiesRequest{provider, profile_id, force}` validates arguments, enqueues bounded background probes, and returns **immediately** with the current `ListAgentCapabilitiesResponse` and `in_flight = true` on queued entries. It never blocks on a probe (so it cannot hit `CALL_TIMEOUT`); `force` bypasses the soft TTL subject to the per-key 15 s floor. Completion arrives as `DaemonEvent.capability_updated`.                                |
+| `ListPeers`                | Known peers with online state, RTT, last-seen.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `RegisterPeer`             | Operator: pair with a peer (alias, endpoint, optional pinned Ed25519 key, the peer's pairing token). Peer: self-registration over mTLS.                                                                                                                                                                                                                                                                                                                                        |
+| `RemovePeer`               | Forget a peer by `cluster_id` or alias (operator only; re-pair to rotate keys).                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Ping`                     | Clock/RTT probe; echoes client and server `*_unix_ms`.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+`RefreshAgentCapabilities` and `GetProfileCapabilities` are excluded from
+`AGENT_ALLOWED_PROCEDURES`: scoped agent tokens receive `permission_denied`. Both route
+through `ClusterRouterLayer` via `x-cluster-id`, so a client can inspect a peer's profiles.
+
+`CapabilitySource` (field 17, `source_kind`) is ordered by precedence:
+`CAPABILITY_SOURCE_NONE` < `LOCAL_CACHE` < `CLI_PROBE` < `ACP_PROBE` < `ACP_LIVE`. The legacy
+string field 12 (`source`) is still echoed for older clients.
 
 ### AccountService
 
@@ -165,7 +175,15 @@ One line per RPC. "Admin" marks RPCs the scoped agent token may not call
 | `SetSessionMode`       | ACP sessions: switch agent mode (`session/set_mode`).                                                                                                                                                                                     |
 | `SetSessionModel`      | ACP sessions: change `model_id` and/or `reasoning_effort` live (`session/set_config_option`); `failed_precondition` for PTY sessions.                                                                                                     |
 | `GetTranscript`        | Page the stored ACP transcript (`AcpUpdate`, verbatim ACP JSON) by `after_index`.                                                                                                                                                         |
-| `WatchEvents`          | Server-streaming, cursor-resumable `DaemonEvent` feed (see below).                                                                                                                                                                        |
+| `WatchEvents`          | Server-streaming, cursor-resumable `DaemonEvent` feed (see below), including `capability_updated`.                                                                                                                                        |
+
+`DaemonEvent.capability_updated` carries an `AgentCapability` (payload field 19) whenever a
+profile's cached capabilities change. It is **broadcast**: `EventBusActor::concerned_sessions`
+returns `None` for it, so unfiltered and session-filtered streams both receive it, and the
+event has no `session_id` filter semantics. Clients upsert it into caches scoped by
+`(cluster_id, provider, profile_id)`; UI code uses the cluster-provider-profile query key and
+must not apply an event for one profile to a query whose `profile_id` resolved to a
+different profile.
 
 ### CoordinationService (agent + human surface)
 
