@@ -67,7 +67,7 @@ We will resolve ACP entrypoints through a configurable four-tier chain shared by
 
 ## Status
 
-`Proposed` — amends [ADR 0006](./0006-acp-native-agent-integration.md) (silent PTY fallback; one agent channel plus an optional operator shell per session) and extends [ADR 0009](./0009-dynamic-agent-capability-discovery.md) (resolved-entrypoint probes, fingerprint composition, `provider_id`-qualified cache keys for non-built-in agents).
+`Accepted` (carbon architecture review rounds 1–3, passed 2026-12-03) — amends [ADR 0006](./0006-acp-native-agent-integration.md) (silent PTY fallback; one agent channel plus an optional operator shell per session) and extends [ADR 0009](./0009-dynamic-agent-capability-discovery.md) (resolved-entrypoint probes, fingerprint composition, `provider_id`-qualified cache keys for non-built-in agents).
 
 ## Date
 

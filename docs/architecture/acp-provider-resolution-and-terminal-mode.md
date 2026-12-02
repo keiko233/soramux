@@ -1,6 +1,6 @@
 # Dynamic ACP Provider Resolution & Terminal Mode Architecture
 
-> Status: Proposed · Canonical source: docs/SPEC.md §2.1, §2.5, §5, §6 · Related: [ADR 0006](../adr/0006-acp-native-agent-integration.md), [ADR 0009](../adr/0009-dynamic-agent-capability-discovery.md), [ADR 0010](../adr/0010-acp-provider-resolution-and-terminal-mode.md), [ACP Integration](../protocols/acp-integration.md), [ConnectRPC & PTY Protocols](../protocols/connectrpc-and-pty.md), [Agent Capability Discovery](./agent-capability-discovery.md)
+> Status: Accepted (ADR 0010) · Canonical source: docs/SPEC.md §2.1, §2.5, §5, §6 · Related: [ADR 0006](../adr/0006-acp-native-agent-integration.md), [ADR 0009](../adr/0009-dynamic-agent-capability-discovery.md), [ADR 0010](../adr/0010-acp-provider-resolution-and-terminal-mode.md), [ACP Integration](../protocols/acp-integration.md), [ConnectRPC & PTY Protocols](../protocols/connectrpc-and-pty.md), [Agent Capability Discovery](./agent-capability-discovery.md)
 
 soramux is ACP-native ([ADR 0006](../adr/0006-acp-native-agent-integration.md)), yet today its agent launcher is hardcoded, fails to drive `claude` / `codex` over ACP without manual global adapter installation, and silently falls back to a degraded Agent-PTY transport that conflates **agent orchestration** with **interactive terminal access**.
 

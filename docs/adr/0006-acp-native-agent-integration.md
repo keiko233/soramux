@@ -1,6 +1,6 @@
 # ADR 0006: ACP-Native Agent Integration
 
-> Status: Accepted · Date: 2026-12-01 · Supersedes: the "optional `AcpBridgeActor`" design in SPEC rev. 2026-11-30
+> Status: Accepted · Date: 2026-12-01 · Supersedes: the "optional `AcpBridgeActor`" design in SPEC rev. 2026-11-30 · Amended by: [0010](./0010-acp-provider-resolution-and-terminal-mode.md)
 
 ## Context
 
