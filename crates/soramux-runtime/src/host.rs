@@ -13,12 +13,18 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 
-use soramux_core::agent::DEFAULT_AGENTS;
-use soramux_core::proto::{AgentTransport, DetectedAgent};
+use soramux_core::agent::{AcpResolution, AgentCatalog, AgentCatalogEntry};
+use soramux_core::proto::{
+    AgentProvider, AgentTransport, DetectedAgent, ResolutionSource, RuntimeKind,
+};
 use soramux_core::runtime::{HelperOutput, RuntimeDriver, SpawnSpec};
 
 use crate::RuntimeError;
 use crate::pty::PtyHandle;
+use crate::resolver::{
+    ResolverEnv, is_container_runtime, is_runner_available, resolve_acp_entrypoint,
+    resolve_cli_binary,
+};
 
 /// How long [`HostDriver::teardown`] waits for a killed process to be reaped.
 const TEARDOWN_REAP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -260,39 +266,170 @@ impl RuntimeDriver for HostDriver {
     }
 }
 
-/// Probes every built-in agent ([`DEFAULT_AGENTS`]) on the daemon's `PATH`. Nothing is
-/// executed, downloaded or installed (docs/protocols/acp-integration.md §1.2).
+/// Probes every built-in agent in [`AgentCatalog::builtin_default`] against the daemon's `PATH`.
+/// Nothing is executed, downloaded, or installed (docs/protocols/acp-integration.md §1.2, ADR 0010).
 #[must_use]
 pub fn detect_agents() -> Vec<DetectedAgent> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let pathext = std::env::var_os("PATHEXT");
-    detect_agents_in(&path, pathext.as_deref())
+    let env = ResolverEnv::from_system(PathBuf::new());
+    detect_agents_with_catalog(
+        &AgentCatalog::builtin_default(),
+        RuntimeKind::RUNTIME_KIND_HOST,
+        &env,
+    )
 }
 
-/// [`detect_agents`] against an explicit `PATH` (and Windows `PATHEXT`) value.
+/// [`detect_agents`] against an explicit `PATH` (and Windows `PATHEXT`) value using
+/// [`AgentCatalog::builtin_default`].
 #[must_use]
 pub fn detect_agents_in(path: &OsStr, pathext: Option<&OsStr>) -> Vec<DetectedAgent> {
-    DEFAULT_AGENTS
-        .iter()
-        .map(|spec| {
-            let found = |cmd: Option<&'static [&'static str]>| {
-                cmd.and_then(|argv| argv.first())
-                    .is_some_and(|program| find_on_path(program, path, pathext).is_some())
-            };
-            let acp_available = found(spec.acp_command);
-            DetectedAgent {
-                provider: spec.provider.into(),
-                acp_available,
-                pty_available: found(spec.tui_command),
-                acp_command: if acp_available {
-                    spec.acp_command.map_or_default(|c| c.join(" "))
+    let env = ResolverEnv::with_path(path, pathext.map(OsStr::to_os_string), PathBuf::new());
+    detect_agents_with_catalog(
+        &AgentCatalog::builtin_default(),
+        RuntimeKind::RUNTIME_KIND_HOST,
+        &env,
+    )
+}
+
+/// Catalog-driven, stat-only agent detection returning one [`DetectedAgent`] per catalog entry
+/// with ADR 0010 fields `6..=13` populated (zero subprocesses, zero network I/O).
+#[must_use]
+pub fn detect_agents_with_catalog(
+    catalog: &AgentCatalog,
+    runtime_kind: RuntimeKind,
+    env: &ResolverEnv,
+) -> Vec<DetectedAgent> {
+    detect_agents_and_resolutions(catalog, runtime_kind, env)
+        .into_iter()
+        .map(|(detected, _)| detected)
+        .collect()
+}
+
+/// Catalog-driven, stat-only agent detection returning each entry's [`DetectedAgent`] together
+/// with its [`AcpResolution`] so callers (e.g. `CapabilityRegistryActor`) can compute host
+/// fingerprints and probe plans in one pass without redundant `stat` calls.
+#[must_use]
+pub fn detect_agents_and_resolutions(
+    catalog: &AgentCatalog,
+    runtime_kind: RuntimeKind,
+    env: &ResolverEnv,
+) -> Vec<(DetectedAgent, AcpResolution)> {
+    let effective_env = if catalog.verified_tier2_binaries.is_empty() {
+        env.clone()
+    } else {
+        let mut merged = catalog.verified_tier2_binaries.clone();
+        for (k, v) in &env.verified_tier2_binaries {
+            merged.insert(k.clone(), v.clone());
+        }
+        env.clone().with_verified_tier2(merged)
+    };
+
+    catalog
+        .entries
+        .values()
+        .map(|entry| detect_single_entry(entry, catalog, runtime_kind, &effective_env))
+        .collect()
+}
+
+fn detect_single_entry(
+    entry: &AgentCatalogEntry,
+    catalog: &AgentCatalog,
+    runtime_kind: RuntimeKind,
+    env: &ResolverEnv,
+) -> (DetectedAgent, AcpResolution) {
+    let resolution = resolve_acp_entrypoint(entry, &catalog.acp, runtime_kind, env);
+    let container = is_container_runtime(runtime_kind);
+    let cli_installed = !container && resolve_cli_binary(entry, &catalog.acp, env).is_some();
+    let is_terminal_entry = entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL;
+    let pty_available = !is_terminal_entry && cli_installed;
+
+    let (acp_available, acp_command, resolution_source, runner_available, install_hint) =
+        match &resolution {
+            AcpResolution::Resolved(ep) => {
+                let display_cmd = if ep.source == ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH {
+                    if let Some(native) = &entry.native_acp_command {
+                        native.join(" ")
+                    } else if entry.provider == AgentProvider::AGENT_PROVIDER_CURSOR
+                        || entry.provider_id == "cursor"
+                    {
+                        "cursor-agent acp".to_owned()
+                    } else {
+                        ep.argv.join(" ")
+                    }
+                } else {
+                    ep.argv.join(" ")
+                };
+                let runner_avail = !container
+                    && (ep.source == ResolutionSource::RESOLUTION_SOURCE_RUNNER
+                        || is_runner_available(entry, &catalog.acp, env));
+                let hint = if ep.source == ResolutionSource::RESOLUTION_SOURCE_RUNNER {
+                    format!(
+                        "Install {} via InstallAgentAdapter for offline startup and capability probing",
+                        ep.adapter_identity
+                    )
                 } else {
                     String::new()
-                },
-                ..Default::default()
+                };
+                (true, display_cmd, ep.source, runner_avail, hint)
             }
-        })
-        .collect()
+            AcpResolution::Unavailable {
+                install_hint,
+                runner_available,
+            } => (
+                false,
+                String::new(),
+                ResolutionSource::RESOLUTION_SOURCE_UNAVAILABLE,
+                *runner_available,
+                install_hint.clone(),
+            ),
+        };
+
+    let registry_version = match &resolution {
+        AcpResolution::Resolved(ep)
+            if ep.source == ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE =>
+        {
+            entry
+                .installed_adapter
+                .as_ref()
+                .map_or_else(String::new, |r| r.version.clone())
+        }
+        _ => entry
+            .adapter_version_pin
+            .clone()
+            .or_else(|| entry.installed_adapter.as_ref().map(|r| r.version.clone()))
+            .unwrap_or_default(),
+    };
+
+    // Milestone 1 default_transport semantics (ADR 0010 §5.1, §8.2):
+    // - Terminal-transport custom entries -> UNSPECIFIED in M1 (Terminal mode ships in M2).
+    // - Agent entries -> ACP when resolvable; PTY when `allow_pty_fallback` and a TUI exists;
+    //   otherwise UNSPECIFIED.
+    let default_transport = if is_terminal_entry {
+        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED
+    } else if acp_available {
+        AgentTransport::AGENT_TRANSPORT_ACP
+    } else if catalog.acp.allow_pty_fallback && pty_available {
+        AgentTransport::AGENT_TRANSPORT_PTY
+    } else {
+        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED
+    };
+
+    let detected = DetectedAgent {
+        provider: entry.provider.into(),
+        acp_available,
+        pty_available,
+        acp_command,
+        version: String::new(),
+        provider_id: entry.provider_id.clone(),
+        resolution_source: resolution_source.into(),
+        cli_installed,
+        runner_available,
+        install_hint,
+        registry_version,
+        display_name: entry.display_name.clone(),
+        default_transport: default_transport.into(),
+        ..Default::default()
+    };
+    (detected, resolution)
 }
 
 /// Resolves `program` against a `PATH`-style list (honouring `PATHEXT` on Windows).
@@ -448,7 +585,7 @@ mod tests {
         std::fs::write(tmp.path().join("codex"), "").unwrap();
 
         let detected = detect_agents_in(tmp.path().as_os_str(), None);
-        let by = |p: soramux_core::proto::AgentProvider| {
+        let by = |p: AgentProvider| {
             detected
                 .iter()
                 .find(|d| d.provider.as_known() == Some(p))
@@ -458,11 +595,200 @@ mod tests {
         let agy = by(P::AGENT_PROVIDER_ANTIGRAVITY);
         assert!(agy.acp_available && agy.pty_available);
         assert_eq!(agy.acp_command, "agy acp");
+        assert_eq!(agy.provider_id, "antigravity");
+        assert_eq!(
+            agy.resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH)
+        );
+        assert!(agy.cli_installed);
+        assert!(!agy.runner_available);
+        assert_eq!(agy.display_name, "Antigravity");
+        assert_eq!(
+            agy.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_ACP)
+        );
+
         let claude = by(P::AGENT_PROVIDER_CLAUDE_CODE);
         assert!(!claude.acp_available && claude.pty_available);
         assert_eq!(claude.acp_command, "");
+        assert_eq!(claude.provider_id, "claude_code");
+        assert_eq!(
+            claude.resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_UNAVAILABLE)
+        );
+        assert!(claude.cli_installed);
+        assert!(!claude.runner_available);
+        assert_ne!(claude.install_hint, "");
+        assert_eq!(
+            claude.registry_version,
+            soramux_core::agent::PINNED_CLAUDE_ADAPTER_VERSION
+        );
+        assert_eq!(claude.display_name, "Claude Code");
+        assert_eq!(
+            claude.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_PTY)
+        );
+
         let codex = by(P::AGENT_PROVIDER_CODEX);
         assert!(!codex.acp_available && !codex.pty_available);
-        assert!(by(P::AGENT_PROVIDER_CURSOR).pty_available);
+        assert_eq!(codex.provider_id, "codex");
+        assert!(!codex.cli_installed);
+        assert_eq!(
+            codex.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
+        );
+
+        let cursor = by(P::AGENT_PROVIDER_CURSOR);
+        assert!(cursor.pty_available);
+        assert!(!cursor.acp_available);
+        assert_eq!(cursor.provider_id, "cursor");
+        assert_eq!(
+            cursor.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_PTY)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn catalog_detection_fills_fields_6_to_13_and_milestone1_default_transport() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let marker = tmp.path().join("must-not-spawn");
+
+        for name in ["opencode", "node", "npx", "cursor-agent"] {
+            let p = bin_dir.join(name);
+            // Script would create `marker` if executed; stat-only detection must never run it.
+            std::fs::write(&p, format!("#!/bin/sh\ntouch \"{}\"\n", marker.display())).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let catalog = catalog_with_custom_entries();
+        let env = ResolverEnv::with_path(bin_dir.as_os_str(), None, data_dir);
+        let detected = detect_agents_with_catalog(&catalog, RuntimeKind::RUNTIME_KIND_HOST, &env);
+        assert!(!marker.exists(), "detect_agents must never spawn binaries");
+
+        let by_id = |id: &str| {
+            detected
+                .iter()
+                .find(|d| d.provider_id == id)
+                .unwrap_or_else(|| panic!("missing `{id}`"))
+                .clone()
+        };
+
+        let opencode = by_id("opencode");
+        assert!(opencode.acp_available);
+        assert_eq!(opencode.acp_command, "opencode acp");
+        assert_eq!(
+            opencode.resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH)
+        );
+        assert_eq!(
+            opencode.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_ACP)
+        );
+
+        let claude = by_id("claude_code");
+        assert!(claude.acp_available && !claude.cli_installed && claude.runner_available);
+        assert_eq!(
+            claude.resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_RUNNER)
+        );
+        assert_ne!(claude.install_hint, "");
+        assert_eq!(
+            claude.registry_version,
+            soramux_core::agent::PINNED_CLAUDE_ADAPTER_VERSION
+        );
+        assert_eq!(
+            claude.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_ACP)
+        );
+
+        let custom_acp = by_id("custom:my-acp");
+        assert!(custom_acp.acp_available);
+        assert_eq!(custom_acp.display_name, "My Custom ACP");
+        assert_eq!(
+            custom_acp.resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE)
+        );
+        assert_eq!(
+            custom_acp.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_ACP)
+        );
+
+        let custom_shell = by_id("custom:my-shell");
+        assert!(!custom_shell.acp_available && !custom_shell.pty_available);
+        assert_eq!(custom_shell.display_name, "My Custom Shell");
+        assert_eq!(
+            custom_shell.resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_UNAVAILABLE)
+        );
+        assert_eq!(
+            custom_shell.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
+        );
+
+        let mut no_pty_catalog = catalog;
+        no_pty_catalog.acp.allow_pty_fallback = false;
+        let detected_no_pty =
+            detect_agents_with_catalog(&no_pty_catalog, RuntimeKind::RUNTIME_KIND_HOST, &env);
+        let cursor = detected_no_pty
+            .iter()
+            .find(|d| d.provider_id == "cursor")
+            .unwrap();
+        assert!(!cursor.acp_available && cursor.cli_installed);
+        assert_eq!(
+            cursor.default_transport.as_known(),
+            Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
+        );
+    }
+
+    #[cfg(unix)]
+    fn catalog_with_custom_entries() -> AgentCatalog {
+        let mut catalog = AgentCatalog::builtin_default();
+        catalog.entries.insert(
+            "custom:my-acp".to_owned(),
+            AgentCatalogEntry {
+                provider_id: "custom:my-acp".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                display_name: "My Custom ACP".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP,
+                native_acp_command: None,
+                tui_command: None,
+                override_command: Some(vec!["/opt/my-acp".to_owned(), "--acp".to_owned()]),
+                container_acp_command: None,
+                override_env: BTreeMap::new(),
+                config_dir_env: Some("MY_ACP_HOME".to_owned()),
+                adapter_package: None,
+                adapter_version_pin: None,
+                use_host_codex_binary: false,
+                installed_adapter: None,
+                from_config_file: true,
+            },
+        );
+        catalog.entries.insert(
+            "custom:my-shell".to_owned(),
+            AgentCatalogEntry {
+                provider_id: "custom:my-shell".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                display_name: "My Custom Shell".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_TERMINAL,
+                native_acp_command: None,
+                tui_command: Some(vec!["/bin/sh".to_owned()]),
+                override_command: Some(vec!["/bin/sh".to_owned()]),
+                container_acp_command: None,
+                override_env: BTreeMap::new(),
+                config_dir_env: None,
+                adapter_package: None,
+                adapter_version_pin: None,
+                use_host_codex_binary: false,
+                installed_adapter: None,
+                from_config_file: false,
+            },
+        );
+        catalog
     }
 }
