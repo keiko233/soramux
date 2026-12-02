@@ -23,7 +23,9 @@ use soramux_core::storage::{
 };
 use sqlx::ConnectOptions as _;
 use sqlx::Connection as _;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
+};
 use sqlx::{Row as _, SqlitePool};
 
 use crate::StorageError;
@@ -106,7 +108,7 @@ impl SqliteStore {
 
     /// Applies pending migrations on `conn` and verifies foreign-key integrity before the
     /// connection is allowed to be replaced by the pool (ADR 0010 §4.3).
-    async fn migrate_and_verify(conn: &mut sqlx::SqliteConnection) -> Result<(), StorageError> {
+    async fn migrate_and_verify(conn: &mut SqliteConnection) -> Result<(), StorageError> {
         MIGRATOR.run(&mut *conn).await?;
 
         let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
@@ -1557,6 +1559,7 @@ fn validate_relative_install_path(field: &'static str, value: &str) -> Result<()
 )]
 mod tests {
     use super::*;
+    use soramux_core::agent::MAX_IDENTIFIER_SEGMENT_LEN;
     use soramux_core::proto::{AskOption, PermissionOptionKind};
     use tempfile::TempDir;
 
@@ -1661,6 +1664,178 @@ mod tests {
         let session = sample_session();
         store.upsert_session(&session, None, None).await.unwrap();
         session
+    }
+
+    /// Creates a database at schema version 0003 (the last release before ADR 0010) using the
+    /// migration files exactly as they shipped.
+    async fn seed_v3_database(dir: &TempDir, foreign_keys: bool) -> std::path::PathBuf {
+        let path = db_path(dir);
+        tokio::fs::create_dir_all(path.parent().unwrap())
+            .await
+            .unwrap();
+        let migrations_dir = dir.path().join("v3_migrations");
+        tokio::fs::create_dir_all(&migrations_dir).await.unwrap();
+        for (name, sql) in [
+            (
+                "0001_initial.sql",
+                include_str!("../migrations/0001_initial.sql"),
+            ),
+            (
+                "0002_project_last_used.sql",
+                include_str!("../migrations/0002_project_last_used.sql"),
+            ),
+            (
+                "0003_session_model_effort.sql",
+                include_str!("../migrations/0003_session_model_effort.sql"),
+            ),
+        ] {
+            tokio::fs::write(migrations_dir.join(name), sql)
+                .await
+                .unwrap();
+        }
+        let migrator = sqlx::migrate::Migrator::new(migrations_dir).await.unwrap();
+        let options = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(foreign_keys);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        migrator.run(&pool).await.unwrap();
+        path
+    }
+
+    async fn raw_connect(path: &Path) -> SqliteConnection {
+        SqliteConnectOptions::new()
+            .filename(path)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true)
+            .connect()
+            .await
+            .unwrap()
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one fixture inserting a row into every FK-referencing v3 table"
+    )]
+    async fn seed_v3_rows(pool: &SqlitePool, include_orphan: bool) {
+        sqlx::query(
+            "INSERT INTO clusters (cluster_id, display_name, os, arch, created_unix_ms, updated_unix_ms)
+             VALUES ('local', 'Local box', 'linux', 'x86_64', 100, 100)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO projects (
+                project_id, cluster_id, name, repo_root, default_runtime,
+                share_rust_build_cache, created_unix_ms, updated_unix_ms, last_used_unix_ms
+             ) VALUES ('p1', 'local', 'soramux', '/tmp/soramux', 'RUNTIME_KIND_HOST', 0, 500, 600, 600)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO account_profiles (
+                profile_id, cluster_id, name, provider, isolated_config_dir,
+                extra_env_json, auth_ready, created_unix_ms, updated_unix_ms
+             ) VALUES ('prof1', 'local', 'default', 'AGENT_PROVIDER_CLAUDE_CODE', '/tmp/prof1', '{}', 1, 500, 500)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (
+                session_id, cluster_id, title, provider, profile_id, runtime_kind,
+                container_id, project_id, working_dir, git_branch, is_worktree, status,
+                parent_session_id, created_unix_ms, updated_unix_ms, transport,
+                acp_session_id, current_mode_id, acp_init_json, model_id, reasoning_effort
+             ) VALUES (
+                'parent', 'local', 'parent', 'AGENT_PROVIDER_CLAUDE_CODE', 'prof1',
+                'RUNTIME_KIND_HOST', NULL, 'p1', '/tmp/soramux', 'main', 0,
+                'SESSION_STATUS_IDLE', NULL, 1000, 1000, 'AGENT_TRANSPORT_ACP',
+                'acp-parent', 'default', '{}', 'opus', 'high'
+             )",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (
+                session_id, cluster_id, title, provider, profile_id, runtime_kind,
+                container_id, project_id, working_dir, git_branch, is_worktree, status,
+                parent_session_id, created_unix_ms, updated_unix_ms, transport,
+                acp_session_id, current_mode_id, acp_init_json
+             ) VALUES (
+                'child', 'local', 'child', 'AGENT_PROVIDER_CODEX', 'prof1',
+                'RUNTIME_KIND_HOST', NULL, 'p1', '/tmp/soramux', 'main', 0,
+                'SESSION_STATUS_RUNNING', 'parent', 2000, 2000, 'AGENT_TRANSPORT_ACP',
+                'acp-child', 'default', '{}'
+             )",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (
+                session_id, cluster_id, title, provider, profile_id, runtime_kind,
+                container_id, project_id, working_dir, git_branch, is_worktree, status,
+                parent_session_id, created_unix_ms, updated_unix_ms, transport,
+                acp_session_id, current_mode_id, acp_init_json
+             ) VALUES (
+                'legacy-custom', 'local', 'legacy custom', 'AGENT_PROVIDER_CUSTOM', 'prof1',
+                'RUNTIME_KIND_HOST', NULL, 'p1', '/tmp/soramux', 'main', 0,
+                'SESSION_STATUS_IDLE', NULL, 3000, 3000, 'AGENT_TRANSPORT_PTY',
+                NULL, 'default', '{}'
+             )",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let bound_session_id = if include_orphan {
+            "missing-session"
+        } else {
+            "child"
+        };
+        sqlx::query(
+            "INSERT INTO worktrees (
+                worktree_id, project_id, path, branch, bound_session_id, created_unix_ms
+             ) VALUES ('w1', 'p1', '/tmp/soramux/.worktree/child', 'feat/child', ?, 2000)",
+        )
+        .bind(bound_session_id)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO transcript_items (
+                session_id, idx, kind, update_json, acp_protocol_version, unix_ms
+             ) VALUES ('parent', 1, 'agent_message_chunk', '{\"text\":\"hi\"}', 1, 1000)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO asks (
+                ask_id, cluster_id, session_id, question, created_unix_ms
+             ) VALUES ('ask1', 'local', 'child', 'proceed?', 2000)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO task_reports (
+                report_id, cluster_id, session_id, state, summary, created_unix_ms
+             ) VALUES ('report1', 'local', 'child', 'done', 'ok', 2000)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -2457,6 +2632,500 @@ mod tests {
         let session = store.get_session("s1").await.unwrap().unwrap();
         assert!(session.model_id.is_empty());
         assert!(session.reasoning_effort.is_empty());
+        assert_eq!(session.provider_id, "claude_code");
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn migrates_v3_database_with_all_session_foreign_keys_intact() {
+        let dir = TempDir::new().unwrap();
+        let path = seed_v3_database(&dir, true).await;
+        {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(
+                    SqliteConnectOptions::new()
+                        .filename(&path)
+                        .foreign_keys(true),
+                )
+                .await
+                .unwrap();
+            seed_v3_rows(&pool, false).await;
+            pool.close().await;
+        }
+
+        let store = SqliteStore::open(&path).await.unwrap();
+
+        // Every row in all five FK-referencing tables survived the rebuild.
+        let sessions = store.list_sessions(true).await.unwrap();
+        assert_eq!(
+            sessions
+                .iter()
+                .map(|session| session.session_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["legacy-custom", "child", "parent"]
+        );
+        let parent = store.get_session("parent").await.unwrap().unwrap();
+        let child = store.get_session("child").await.unwrap().unwrap();
+        let legacy_custom = store.get_session("legacy-custom").await.unwrap().unwrap();
+        assert_eq!(parent.provider_id, "claude_code");
+        assert_eq!(child.provider_id, "codex");
+        assert_eq!(legacy_custom.provider_id, "");
+        assert_eq!(parent.profile_id, "prof1");
+        assert_eq!(child.parent_session_id, "parent");
+        assert_eq!(parent.model_id, "opus");
+        assert_eq!(parent.reasoning_effort, "high");
+
+        let worktree = store
+            .get_worktree_by_path("/tmp/soramux/.worktree/child")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(worktree.bound_session_id.as_deref(), Some("child"));
+        assert_eq!(
+            store
+                .list_transcript_after("parent", 0, 10)
+                .await
+                .unwrap()
+                .updates
+                .len(),
+            1
+        );
+        assert!(
+            store
+                .get_ask("ask1")
+                .await
+                .unwrap()
+                .is_some_and(|ask| ask.session_id == "child")
+        );
+        assert!(
+            store
+                .list_task_reports("child")
+                .await
+                .unwrap()
+                .iter()
+                .any(|report| report.report_id == "report1")
+        );
+
+        // Foreign keys are enforced on the pool and integrity holds for the rebuilt schema.
+        let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&store.pool)
+            .await
+            .unwrap();
+        assert_eq!(foreign_keys, 1);
+        let violations = sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&store.pool)
+            .await
+            .unwrap();
+        assert!(violations.is_empty());
+        assert!(
+            store
+                .get_ask("ask1")
+                .await
+                .unwrap()
+                .is_some_and(|ask| ask.session_id == "child"),
+            "rebuild must not rewrite child references"
+        );
+        // Deleting a referenced session still fails on the pool.
+        assert!(
+            sqlx::query("DELETE FROM sessions WHERE session_id = 'child'")
+                .execute(&store.pool)
+                .await
+                .is_err(),
+            "foreign keys must remain enforced after the rebuild"
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn migration_0004_aborts_on_foreign_key_violation_and_records_no_version() {
+        let dir = TempDir::new().unwrap();
+        let path = seed_v3_database(&dir, false).await;
+        {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(
+                    SqliteConnectOptions::new()
+                        .filename(&path)
+                        .foreign_keys(false),
+                )
+                .await
+                .unwrap();
+            seed_v3_rows(&pool, true).await;
+            pool.close().await;
+        }
+
+        let error = SqliteStore::open(&path).await.expect_err(
+            "an orphaned foreign key seeded with enforcement off must abort migration 0004",
+        );
+        assert!(
+            matches!(error, StorageError::Migrate(_)),
+            "expected a migration error, got {error:?}"
+        );
+
+        let mut conn = raw_connect(&path).await;
+        let version_four: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE version = 4")
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
+        assert_eq!(version_four, 0);
+        let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(applied, 3);
+        let rollback_journal: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = '_fk_guard_0004'")
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
+        assert_eq!(
+            rollback_journal, 0,
+            "the failed rebuild must be rolled back"
+        );
+        let sessions_sql: String =
+            sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE name = 'sessions'")
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
+        assert!(
+            !sessions_sql.contains("provider_id"),
+            "a failed migration must leave the v3 sessions table untouched"
+        );
+        let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(foreign_keys, 1);
+        conn.close().await.unwrap();
+
+        // A store can never be opened on top of a database with migration 0004 failed, so no
+        // pooled connection with `foreign_keys = 0` can ever be handed out.
+        assert!(
+            SqliteStore::open(&path).await.is_err(),
+            "reopening must fail while the FK violation persists"
+        );
+    }
+
+    #[tokio::test]
+    async fn session_round_trips_provider_id_and_null_profile_id() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        seed_project_and_profile(&store).await;
+
+        let mut session = sample_session();
+        session.provider_id = "claude_code".to_owned();
+        store.upsert_session(&session, None, None).await.unwrap();
+        let stored = store.get_session("session-1").await.unwrap().unwrap();
+        assert_eq!(stored.provider_id, "claude_code");
+        assert_eq!(stored.profile_id, "profile-1");
+        let raw_profile_id: Option<String> =
+            sqlx::query_scalar("SELECT profile_id FROM sessions WHERE session_id = 'session-1'")
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(raw_profile_id.as_deref(), Some("profile-1"));
+
+        // A standalone Terminal session has no profile and no provider row.
+        let terminal = Session {
+            session_id: "terminal-1".to_owned(),
+            provider_id: "terminal".to_owned(),
+            profile_id: String::new(),
+            transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+            ..sample_session()
+        };
+        store.upsert_session(&terminal, None, None).await.unwrap();
+        let stored = store.get_session("terminal-1").await.unwrap().unwrap();
+        assert_eq!(stored.profile_id, "");
+        assert_eq!(stored.provider_id, "terminal");
+        assert_eq!(stored.transport, AgentTransport::AGENT_TRANSPORT_TERMINAL);
+        let raw_profile_id: Option<String> =
+            sqlx::query_scalar("SELECT profile_id FROM sessions WHERE session_id = 'terminal-1'")
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            raw_profile_id, None,
+            "empty profile_id must persist as NULL"
+        );
+
+        // Switching a session between profiles and NULL round-trips both ways.
+        let mut reopened = terminal.clone();
+        reopened.profile_id = "profile-1".to_owned();
+        store.upsert_session(&reopened, None, None).await.unwrap();
+        assert_eq!(
+            store
+                .get_session("terminal-1")
+                .await
+                .unwrap()
+                .unwrap()
+                .profile_id,
+            "profile-1"
+        );
+        store.upsert_session(&terminal, None, None).await.unwrap();
+        assert_eq!(
+            store
+                .get_session("terminal-1")
+                .await
+                .unwrap()
+                .unwrap()
+                .profile_id,
+            ""
+        );
+
+        store.close().await.unwrap();
+    }
+
+    fn sample_custom_agent(slug: &str) -> CustomAgentConfig {
+        let mut env = std::collections::BTreeMap::new();
+        env.insert("AGENT_MODE".to_owned(), "acp".to_owned());
+        CustomAgentConfig {
+            slug: slug.to_owned(),
+            display_name: "Internal ACP Agent".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_ACP,
+            command: vec!["/usr/local/bin/my-agent".to_owned(), "--acp".to_owned()],
+            env,
+            config_dir_env: Some("MY_AGENT_HOME".to_owned()),
+            from_config_file: false,
+        }
+    }
+
+    fn sample_installed_adapter() -> InstalledAdapterRecord {
+        InstalledAdapterRecord {
+            agent_id: "claude_code".to_owned(),
+            provider_id: "claude_code".to_owned(),
+            display_name: "Claude Code".to_owned(),
+            version: "0.114.0".to_owned(),
+            distribution_kind: AdapterDistributionKind::Npx,
+            target: "npm".to_owned(),
+            entry_rel_path: "claude_code/0.114.0/npm/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js".to_owned(),
+            args: vec!["--experimental-v2".to_owned()],
+            env: std::collections::BTreeMap::from([(
+                "NO_BROWSER".to_owned(),
+                "1".to_owned(),
+            )]),
+            sha256: Some("0".repeat(64)),
+            installed_unix_ms: 1_700_000_000_000,
+        }
+    }
+
+    #[tokio::test]
+    async fn custom_agent_store_crud_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        assert!(store.list_custom_agents().await.unwrap().is_empty());
+
+        let agent = sample_custom_agent("internal");
+        store.upsert_custom_agent(&agent, 1_000).await.unwrap();
+        assert_eq!(
+            store.list_custom_agents().await.unwrap(),
+            vec![agent.clone()]
+        );
+        let created_unix_ms: i64 =
+            sqlx::query_scalar("SELECT created_unix_ms FROM custom_agents WHERE slug = 'internal'")
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(created_unix_ms, 1_000);
+
+        // Upsert updates mutable fields but preserves `created_unix_ms`.
+        let mut updated = agent.clone();
+        updated.display_name = "Renamed agent".to_owned();
+        updated.transport = AgentTransport::AGENT_TRANSPORT_TERMINAL;
+        updated.command = vec!["/bin/bash".to_owned()];
+        updated.config_dir_env = None;
+        updated.env.clear();
+        store.upsert_custom_agent(&updated, 2_000).await.unwrap();
+        assert_eq!(
+            store.list_custom_agents().await.unwrap(),
+            vec![updated.clone()]
+        );
+        let (created_unix_ms, updated_unix_ms): (i64, i64) = sqlx::query_as(
+            "SELECT created_unix_ms, updated_unix_ms FROM custom_agents WHERE slug = 'internal'",
+        )
+        .fetch_one(&store.pool)
+        .await
+        .unwrap();
+        assert_eq!(created_unix_ms, 1_000);
+        assert_eq!(updated_unix_ms, 2_000);
+        let config_dir_env: Option<String> =
+            sqlx::query_scalar("SELECT config_dir_env FROM custom_agents WHERE slug = 'internal'")
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(config_dir_env, None);
+
+        let second = sample_custom_agent("another");
+        store.upsert_custom_agent(&second, 3_000).await.unwrap();
+        assert_eq!(
+            store
+                .list_custom_agents()
+                .await
+                .unwrap()
+                .iter()
+                .map(|agent| agent.slug.as_str())
+                .collect::<Vec<_>>(),
+            vec!["another", "internal"]
+        );
+
+        assert!(store.remove_custom_agent("internal").await.unwrap());
+        assert!(!store.remove_custom_agent("internal").await.unwrap());
+        assert_eq!(store.list_custom_agents().await.unwrap(), vec![second]);
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn installed_adapter_store_crud_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        assert!(store.list_installed_adapters().await.unwrap().is_empty());
+
+        let adapter = sample_installed_adapter();
+        store.upsert_installed_adapter(&adapter).await.unwrap();
+        assert_eq!(
+            store.list_installed_adapters().await.unwrap(),
+            vec![adapter.clone()]
+        );
+
+        let mut upgraded = adapter.clone();
+        upgraded.version = "0.115.0".to_owned();
+        upgraded.entry_rel_path =
+            "claude_code/0.115.0/npm/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"
+                .to_owned();
+        upgraded.installed_unix_ms = 1_700_000_100_000;
+        store.upsert_installed_adapter(&upgraded).await.unwrap();
+        let stored = store.list_installed_adapters().await.unwrap();
+        assert_eq!(stored.len(), 2);
+        assert_eq!(
+            stored
+                .iter()
+                .map(|a| a.version.as_str())
+                .collect::<Vec<_>>(),
+            vec!["0.114.0", "0.115.0"]
+        );
+
+        // Same `(agent_id, version, target)` key replaces instead of duplicating.
+        let mut replaced = adapter.clone();
+        replaced.sha256 = None;
+        replaced.installed_unix_ms = 1_700_000_200_000;
+        store.upsert_installed_adapter(&replaced).await.unwrap();
+        let stored = store.list_installed_adapters().await.unwrap();
+        assert_eq!(stored.len(), 2);
+        assert_eq!(stored[0].sha256, None);
+        assert_eq!(stored[0].installed_unix_ms, 1_700_000_200_000);
+
+        assert!(
+            store
+                .remove_installed_adapter("claude_code", "0.114.0", "npm")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .remove_installed_adapter("claude_code", "0.114.0", "npm")
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            store.list_installed_adapters().await.unwrap(),
+            vec![upgraded]
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn agent_config_store_rejects_invalid_identifiers_and_paths() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        for bad_slug in [
+            "",
+            ".",
+            "..",
+            "Upper",
+            "has space",
+            "has/slash",
+            "has:colon",
+            &"a".repeat(MAX_IDENTIFIER_SEGMENT_LEN + 1),
+        ] {
+            let mut agent = sample_custom_agent(bad_slug);
+            agent.slug = bad_slug.to_owned();
+            assert!(
+                matches!(
+                    store.upsert_custom_agent(&agent, 1).await,
+                    Err(StorageError::Core(
+                        soramux_core::CoreError::InvalidId { .. }
+                    ))
+                ),
+                "slug `{bad_slug}` must be rejected"
+            );
+            assert!(matches!(
+                store.remove_custom_agent(bad_slug).await,
+                Err(StorageError::Core(
+                    soramux_core::CoreError::InvalidId { .. }
+                ))
+            ));
+        }
+        assert!(store.list_custom_agents().await.unwrap().is_empty());
+
+        // Empty display names, commands, and UNSPECIFIED transports are rejected too.
+        let mut agent = sample_custom_agent("valid");
+        agent.display_name = "  ".to_owned();
+        assert!(store.upsert_custom_agent(&agent, 1).await.is_err());
+        let mut agent = sample_custom_agent("valid");
+        agent.command.clear();
+        assert!(store.upsert_custom_agent(&agent, 1).await.is_err());
+        let mut agent = sample_custom_agent("valid");
+        agent.transport = AgentTransport::AGENT_TRANSPORT_UNSPECIFIED;
+        assert!(store.upsert_custom_agent(&agent, 1).await.is_err());
+        assert!(store.list_custom_agents().await.unwrap().is_empty());
+
+        for (agent_id, version, target) in [
+            ("../escape", "1.0.0", "npm"),
+            ("claude_code", "../1.0.0", "npm"),
+            ("claude_code", "1.0.0", "x86_64/../.."),
+            ("CLAUDE", "1.0.0", "npm"),
+        ] {
+            let mut adapter = sample_installed_adapter();
+            adapter.agent_id = agent_id.to_owned();
+            adapter.version = version.to_owned();
+            adapter.target = target.to_owned();
+            assert!(
+                store.upsert_installed_adapter(&adapter).await.is_err(),
+                "adapter key ({agent_id}, {version}, {target}) must be rejected"
+            );
+        }
+        let mut adapter = sample_installed_adapter();
+        adapter.entry_rel_path = "/etc/passwd".to_owned();
+        assert!(store.upsert_installed_adapter(&adapter).await.is_err());
+        let mut adapter = sample_installed_adapter();
+        adapter.entry_rel_path = "claude_code/../../escape".to_owned();
+        assert!(store.upsert_installed_adapter(&adapter).await.is_err());
+        let mut adapter = sample_installed_adapter();
+        adapter.provider_id = "custom:internal".to_owned();
+        assert!(store.upsert_installed_adapter(&adapter).await.is_err());
+        let mut adapter = sample_installed_adapter();
+        adapter.provider_id = "not-a-provider".to_owned();
+        assert!(store.upsert_installed_adapter(&adapter).await.is_err());
+        assert!(store.list_installed_adapters().await.unwrap().is_empty());
+
+        // A registry adapter with an empty target (uv/npx installs) is accepted.
+        let mut adapter = sample_installed_adapter();
+        adapter.agent_id = "goose".to_owned();
+        adapter.provider_id = "registry:goose".to_owned();
+        adapter.target = String::new();
+        store.upsert_installed_adapter(&adapter).await.unwrap();
+        assert_eq!(
+            store.list_installed_adapters().await.unwrap(),
+            vec![adapter]
+        );
 
         store.close().await.unwrap();
     }
