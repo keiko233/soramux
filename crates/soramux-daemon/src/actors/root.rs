@@ -8,8 +8,10 @@
 use std::sync::Arc;
 
 use ractor::{Actor, ActorCell, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
+use soramux_runtime::capability::CapabilityProbe;
 
 use crate::actors::account::AccountQuotaActor;
+use crate::actors::capability::{CapabilityRegistryActor, CapabilityRegistryArgs};
 use crate::actors::coordination::CoordinationActor;
 use crate::actors::event_bus::EventBusActor;
 use crate::actors::peer::PeerRegistryActor;
@@ -19,10 +21,11 @@ use crate::actors::worktree::WorktreeManagerActor;
 use crate::context::{ActorKind, SharedCtx, reply};
 
 /// Order in which root children are stopped (sessions are stopped first, separately).
-const STOP_ORDER: [ActorKind; 7] = [
+const STOP_ORDER: [ActorKind; 8] = [
     ActorKind::SessionSupervisor,
     ActorKind::Worktree,
     ActorKind::UsageScanner,
+    ActorKind::CapabilityRegistry,
     ActorKind::AccountQuota,
     ActorKind::Coordination,
     ActorKind::PeerRegistry,
@@ -41,17 +44,29 @@ pub enum RootMsg {
 
 /// The root supervisor.
 #[derive(Debug)]
-pub struct RootSupervisor;
+pub struct RootSupervisor {
+    capability_probe: Arc<dyn CapabilityProbe>,
+}
+
+impl RootSupervisor {
+    /// Constructs the root supervisor with the injected [`CapabilityProbe`].
+    #[must_use]
+    pub fn new(capability_probe: Arc<dyn CapabilityProbe>) -> Self {
+        Self { capability_probe }
+    }
+}
 
 /// Actor state.
 #[derive(Debug)]
 pub struct RootState {
     ctx: SharedCtx,
+    capability_probe: Arc<dyn CapabilityProbe>,
     shutting_down: bool,
 }
 
 async fn spawn_child(
     ctx: &SharedCtx,
+    capability_probe: &Arc<dyn CapabilityProbe>,
     kind: ActorKind,
     supervisor: ActorCell,
 ) -> Result<(), ActorProcessingErr> {
@@ -66,6 +81,10 @@ async fn spawn_child(
         }
         ActorKind::AccountQuota => {
             Actor::spawn_linked(name, AccountQuotaActor::default(), ctx, supervisor).await?;
+        }
+        ActorKind::CapabilityRegistry => {
+            let args = CapabilityRegistryArgs::production(ctx, Arc::clone(capability_probe));
+            Actor::spawn_linked(name, CapabilityRegistryActor, args, supervisor).await?;
         }
         ActorKind::UsageScanner => {
             Actor::spawn_linked(name, UsageScannerActor, ctx, supervisor).await?;
@@ -100,7 +119,9 @@ impl RootState {
             return;
         };
         tracing::error!(actor = kind.as_str(), %why, "root child terminated; restarting (OneForOne)");
-        if let Err(error) = spawn_child(&self.ctx, kind, myself.get_cell()).await {
+        if let Err(error) =
+            spawn_child(&self.ctx, &self.capability_probe, kind, myself.get_cell()).await
+        {
             tracing::error!(actor = kind.as_str(), %error, "failed to restart root child");
         }
     }
@@ -117,10 +138,11 @@ impl Actor for RootSupervisor {
         ctx: SharedCtx,
     ) -> Result<Self::State, ActorProcessingErr> {
         for kind in ActorKind::CHILDREN {
-            spawn_child(&ctx, kind, myself.get_cell()).await?;
+            spawn_child(&ctx, &self.capability_probe, kind, myself.get_cell()).await?;
         }
         Ok(RootState {
             ctx,
+            capability_probe: Arc::clone(&self.capability_probe),
             shutting_down: false,
         })
     }

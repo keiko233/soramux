@@ -117,7 +117,6 @@ pub enum AccountQuotaMsg {
         reply: RpcReplyPort<DaemonResult<AccountProfile>>,
     },
     /// Return the existing profile named `default` for `provider` without creating rows or dirs.
-    #[allow(dead_code, reason = "constructed by CapabilityRegistryActor")]
     FindDefaultProfile {
         /// Provider.
         provider: AgentProvider,
@@ -823,7 +822,7 @@ mod tests {
     use super::*;
 
     struct Harness {
-        _dir: TempDir,
+        dir: TempDir,
         sqlite: SqliteStore,
         hot: HotStore,
         profile: AccountProfile,
@@ -863,7 +862,7 @@ mod tests {
         };
         sqlite.upsert_profile(&profile, 0).await.unwrap();
         Harness {
-            _dir: dir,
+            dir,
             sqlite,
             hot,
             profile,
@@ -1325,7 +1324,7 @@ mod tests {
             name: "default".to_owned(),
             provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
             isolated_config_dir: harness
-                ._dir
+                .dir
                 .path()
                 .join(PROFILES_DIR)
                 .join("profile-default")
@@ -1360,7 +1359,7 @@ mod tests {
             name: "sibling".to_owned(),
             provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
             isolated_config_dir: harness
-                ._dir
+                .dir
                 .path()
                 .join(PROFILES_DIR)
                 .join("profile-2")

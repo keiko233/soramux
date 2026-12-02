@@ -25,6 +25,7 @@ use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority, WebT
 use tokio_util::sync::CancellationToken;
 
 use crate::actors::account::AccountQuotaMsg;
+use crate::actors::capability::CapabilityRegistryMsg;
 use crate::actors::coordination::CoordinationMsg;
 use crate::actors::event_bus::EventBusMsg;
 use crate::actors::peer::PeerRegistryMsg;
@@ -172,6 +173,8 @@ pub enum ActorKind {
     PeerRegistry,
     /// `AccountQuotaActor`.
     AccountQuota,
+    /// `CapabilityRegistryActor`.
+    CapabilityRegistry,
     /// `UsageScannerActor`.
     UsageScanner,
     /// `WorktreeManagerActor`.
@@ -184,10 +187,11 @@ pub enum ActorKind {
 
 impl ActorKind {
     /// Every root child, in start-up order.
-    pub const CHILDREN: [Self; 7] = [
+    pub const CHILDREN: [Self; 8] = [
         Self::EventBus,
         Self::PeerRegistry,
         Self::AccountQuota,
+        Self::CapabilityRegistry,
         Self::UsageScanner,
         Self::Worktree,
         Self::Coordination,
@@ -202,6 +206,7 @@ impl ActorKind {
             Self::EventBus => "event-bus",
             Self::PeerRegistry => "peer-registry",
             Self::AccountQuota => "account-quota",
+            Self::CapabilityRegistry => "capability-registry",
             Self::UsageScanner => "usage-scanner",
             Self::Worktree => "worktree-manager",
             Self::Coordination => "coordination",
@@ -236,6 +241,12 @@ impl Ctx {
     /// `AccountQuotaActor`.
     pub fn accounts(&self) -> DaemonResult<ActorRef<AccountQuotaMsg>> {
         self.lookup(ActorKind::AccountQuota)
+    }
+
+    /// `CapabilityRegistryActor`.
+    #[allow(dead_code, reason = "called by ClusterRpc and SessionActor")]
+    pub fn capabilities(&self) -> DaemonResult<ActorRef<CapabilityRegistryMsg>> {
+        self.lookup(ActorKind::CapabilityRegistry)
     }
 
     /// `UsageScannerActor`.

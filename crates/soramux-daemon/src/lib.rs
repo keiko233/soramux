@@ -35,6 +35,7 @@ use ractor::{Actor, ActorRef};
 use soramux_core::ids::ClusterId;
 use soramux_core::proto::ClusterRef;
 use soramux_core::storage::{ClusterRecord, ClusterStore as _};
+use soramux_runtime::capability::CapabilityProbe;
 use soramux_runtime::host::HostDriver;
 use soramux_storage::{EVENT_RING_CAPACITY, HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
 use soramux_transport::{
@@ -46,6 +47,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use soramux_transport::LocalEndpoint;
 
+use crate::actors::capability::UnsupportedCapabilityProbe;
 use crate::actors::root::{RootMsg, RootSupervisor};
 use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
 use crate::actors::usage::UsageScannerMsg;
@@ -433,6 +435,21 @@ impl DaemonHandle {
     /// If the endpoint is in use, storage cannot be opened, the web bridge cannot be bound,
     /// or an actor fails to start.
     pub async fn spawn(config: DaemonConfig) -> anyhow::Result<Self> {
+        // replaced by HostCapabilityProbe at integration
+        let capability_probe: Arc<dyn CapabilityProbe> = Arc::new(UnsupportedCapabilityProbe);
+        Self::spawn_with_capability_probe(config, capability_probe).await
+    }
+
+    /// Like [`Self::spawn`], injecting an explicit [`CapabilityProbe`] implementation
+    /// (used by tests and when wiring a concrete probe driver).
+    ///
+    /// # Errors
+    /// If the endpoint is in use, storage cannot be opened, the web bridge cannot be bound,
+    /// or an actor fails to start.
+    pub async fn spawn_with_capability_probe(
+        config: DaemonConfig,
+        capability_probe: Arc<dyn CapabilityProbe>,
+    ) -> anyhow::Result<Self> {
         // Bind first: a second daemon must fail before touching shared state.
         let listener = LocalListener::bind(config.endpoint.clone())
             .await
@@ -493,7 +510,7 @@ impl DaemonHandle {
 
         let (root, root_task) = Actor::spawn(
             Some(ctx.actor_name(ActorKind::Root)),
-            RootSupervisor,
+            RootSupervisor::new(capability_probe),
             Arc::clone(&ctx),
         )
         .await
