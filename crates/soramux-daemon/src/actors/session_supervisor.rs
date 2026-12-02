@@ -4,33 +4,37 @@
 //!
 //! Agents are never restarted automatically.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::join_all;
 use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
 use soramux_core::agent::{
-    builtin_provider_id, default_spec, is_valid_option_value, pty_model_effort_args,
+    AcpResolution, AgentCatalog, AgentCatalogEntry, ProviderId, builtin_provider_id,
+    is_valid_option_value, pty_model_effort_args,
 };
 use soramux_core::ids::SessionId;
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, RuntimeKind,
-    Session, SessionStatus,
+    AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project,
+    ResolutionSource, RuntimeKind, Session, SessionStatus,
 };
 use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
 use soramux_runtime::apple_container::AppleContainerDriver;
+use soramux_runtime::host::find_on_path;
+use soramux_runtime::resolver::{ResolverEnv, is_container_runtime, resolve_acp_entrypoint};
 use soramux_runtime::wsl::WslDriver;
 
 use crate::actors::account::AccountQuotaMsg;
 use crate::actors::session::{
-    AppleContainerLaunch, ContainerLaunch, PlatformLaunch, SessionActor, SessionArgs, SessionMsg,
-    WslLaunch,
+    AppleContainerLaunch, ContainerLaunch, LaunchEnv, PlatformLaunch, SessionActor, SessionArgs,
+    SessionMsg, WslLaunch,
 };
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal, status_of};
+use crate::agent_config::ensure_isolated_npm_cache;
 use crate::context::{CALL_TIMEOUT, SharedCtx, call, now_ms, reply};
 use crate::error::{DaemonError, DaemonResult};
 
@@ -90,25 +94,137 @@ pub struct SupervisorState {
     accepting: bool,
 }
 
-/// Resolves `(transport, argv)` for a new session (docs/protocols/acp-integration.md §1.2).
-///
-/// Container sessions (`in_container`) run the image's binaries, so host `PATH` detection is
-/// skipped: the provider's ACP entrypoint is used when it has one, its TUI otherwise.
-fn resolve_launch(
+/// Resolved provider target derived from `CreateSessionRequest.provider_id` / `provider` /
+/// `custom_command` (ADR 0010 §3.1, §5.2).
+#[derive(Debug, Clone)]
+struct ProviderTarget {
     provider: AgentProvider,
+    provider_id: String,
+    provider_slug: Option<String>,
+    entry: Option<AgentCatalogEntry>,
+}
+
+/// Output of [`resolve_launch`] carrying transport, argv, and 6-layer environment inputs.
+#[derive(Debug, Clone)]
+struct ResolvedLaunch {
+    transport: AgentTransport,
+    argv: Vec<String>,
+    launch_env: LaunchEnv,
+    resolution_source: Option<ResolutionSource>,
+}
+
+/// Resolves the canonical provider target, giving `CreateSessionRequest.provider_id` strict
+/// precedence over `provider` (ADR 0010 §3.1).
+fn resolve_provider_target(
+    catalog: &AgentCatalog,
+    request: &CreateSessionRequest,
+    custom_command: &str,
+) -> DaemonResult<ProviderTarget> {
+    let raw_pid = request.provider_id.trim();
+    if !raw_pid.is_empty() {
+        let parsed = ProviderId::parse(raw_pid)?;
+        if parsed.is_terminal() {
+            return Err(DaemonError::unimplemented(
+                "Terminal mode ships in Milestone 2",
+            ));
+        }
+        let canonical = parsed.as_canonical();
+        let entry = catalog.get(&canonical).cloned().ok_or_else(|| {
+            DaemonError::not_found(format!(
+                "agent `{canonical}` is not registered in the agent catalog"
+            ))
+        })?;
+        if entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+            return Err(DaemonError::unimplemented(
+                "Terminal mode ships in Milestone 2",
+            ));
+        }
+        let provider_slug = (!parsed.is_builtin()).then(|| parsed.provider_slug());
+        return Ok(ProviderTarget {
+            provider: parsed.agent_provider(),
+            provider_id: canonical,
+            provider_slug,
+            entry: Some(entry),
+        });
+    }
+
+    let provider = match request.provider.as_known() {
+        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) if !custom_command.is_empty() => {
+            AgentProvider::AGENT_PROVIDER_CUSTOM
+        }
+        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) => {
+            return Err(DaemonError::invalid(
+                "provider (or provider_id / custom_command) is required",
+            ));
+        }
+        Some(AgentProvider::AGENT_PROVIDER_CUSTOM) if custom_command.is_empty() => {
+            return Err(DaemonError::invalid(
+                "custom provider requires provider_id or custom_command",
+            ));
+        }
+        Some(p) => p,
+    };
+    let canonical = builtin_provider_id(provider).unwrap_or_default().to_owned();
+    let entry = (!canonical.is_empty())
+        .then(|| catalog.get(&canonical).cloned())
+        .flatten();
+    Ok(ProviderTarget {
+        provider,
+        provider_id: canonical,
+        provider_slug: None,
+        entry,
+    })
+}
+
+fn find_tui_binary(
+    entry: &AgentCatalogEntry,
+    node_bin_dir: Option<&Path>,
+    resolver_env: &ResolverEnv,
+) -> bool {
+    let Some(program) = entry
+        .tui_command
+        .as_deref()
+        .and_then(|cmd| cmd.first())
+        .filter(|p| !p.is_empty())
+    else {
+        return false;
+    };
+    let search_path = match node_bin_dir.filter(|d| !d.as_os_str().is_empty()) {
+        Some(dir) => {
+            let mut dirs = vec![dir.to_path_buf()];
+            dirs.extend(std::env::split_paths(&resolver_env.path));
+            std::env::join_paths(dirs).unwrap_or_else(|_| resolver_env.path.clone())
+        }
+        None => resolver_env.path.clone(),
+    };
+    find_on_path(program, &search_path, resolver_env.pathext.as_deref()).is_some()
+}
+
+/// Resolves `(transport, argv, launch_env)` for a new session using the four-tier runtime resolver
+/// on `catalog` and Milestone 1 transport semantics (ADR 0010 §3.2, §3.3.5, §5.2).
+fn resolve_launch(
+    catalog: &AgentCatalog,
+    target: &ProviderTarget,
     requested: AgentTransport,
     custom_command: &str,
     profile_dir: &str,
-    in_container: bool,
-) -> DaemonResult<(AgentTransport, Vec<String>)> {
+    runtime: RuntimeKind,
+    resolver_env: &ResolverEnv,
+) -> DaemonResult<ResolvedLaunch> {
     if requested == AgentTransport::AGENT_TRANSPORT_TERMINAL {
         return Err(DaemonError::unimplemented(
             "Terminal mode ships in Milestone 2",
         ));
     }
-    if !custom_command.trim().is_empty() {
-        // Custom commands are split on whitespace; quote-free paths/args only. Whether a custom
-        // command speaks ACP cannot be detected, so UNSPECIFIED means the PTY fallback.
+
+    let in_container = is_container_runtime(runtime);
+    let host_node_bin_dir = (!in_container)
+        .then(|| catalog.acp.node_bin_dir.clone())
+        .flatten();
+
+    // Legacy ad-hoc `custom_command` (when `provider_id` did not select a catalog entry or the
+    // caller explicitly passed a raw command override without `provider_id`).
+    if !custom_command.trim().is_empty() && target.provider_slug.is_none() {
         let argv = custom_command
             .split_whitespace()
             .map(str::to_owned)
@@ -117,74 +233,119 @@ fn resolve_launch(
             AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => AgentTransport::AGENT_TRANSPORT_PTY,
             other => other,
         };
-        return Ok((transport, argv));
+        return Ok(ResolvedLaunch {
+            transport,
+            argv,
+            launch_env: LaunchEnv {
+                node_bin_dir: host_node_bin_dir,
+                ..LaunchEnv::default()
+            },
+            resolution_source: None,
+        });
     }
-    let spec = default_spec(provider).ok_or_else(|| {
-        DaemonError::invalid("provider has no built-in launch spec; set custom_command")
+
+    let entry = target.entry.as_ref().ok_or_else(|| {
+        DaemonError::invalid("provider has no catalog launch spec; set provider_id or custom_command")
     })?;
-    let detected = if in_container {
-        None
-    } else {
-        soramux_runtime::host::detect_agents()
-            .into_iter()
-            .find(|d| d.provider == provider)
+    if entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+        return Err(DaemonError::unimplemented(
+            "Terminal mode ships in Milestone 2",
+        ));
+    }
+
+    let resolution = resolve_acp_entrypoint(entry, &catalog.acp, runtime, resolver_env);
+    let pty_ok = entry.tui_command.as_ref().is_some_and(|c| !c.is_empty())
+        && (in_container || find_tui_binary(entry, catalog.acp.node_bin_dir.as_deref(), resolver_env));
+
+    let pty_launch = |argv: Vec<String>| ResolvedLaunch {
+        transport: AgentTransport::AGENT_TRANSPORT_PTY,
+        argv,
+        launch_env: LaunchEnv {
+            runner_env: BTreeMap::new(),
+            override_env: entry.override_env.clone(),
+            node_bin_dir: host_node_bin_dir.clone(),
+            provider_slug: target.provider_slug.clone(),
+            config_dir_env: entry.config_dir_env.clone(),
+        },
+        resolution_source: None,
     };
-    let acp_ok = spec.acp_command.is_some()
-        && (in_container || detected.as_ref().is_some_and(|d| d.acp_available));
-    let pty_ok = spec.tui_command.is_some()
-        && (in_container || detected.as_ref().is_some_and(|d| d.pty_available));
-    let transport = match requested {
-        AgentTransport::AGENT_TRANSPORT_ACP | AgentTransport::AGENT_TRANSPORT_UNSPECIFIED
-            if acp_ok =>
-        {
-            AgentTransport::AGENT_TRANSPORT_ACP
+
+    let mut resolved = match (requested, resolution) {
+        (
+            AgentTransport::AGENT_TRANSPORT_ACP | AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            AcpResolution::Resolved(ep),
+        ) => {
+            let source = ep.source;
+            let launch_env = LaunchEnv {
+                runner_env: ep.env,
+                override_env: ep.override_env,
+                node_bin_dir: if in_container { None } else { ep.node_bin_dir },
+                provider_slug: target.provider_slug.clone(),
+                config_dir_env: ep.config_dir_env,
+            };
+            ResolvedLaunch {
+                transport: AgentTransport::AGENT_TRANSPORT_ACP,
+                argv: ep.argv,
+                launch_env,
+                resolution_source: Some(source),
+            }
         }
-        AgentTransport::AGENT_TRANSPORT_ACP => {
+        (
+            AgentTransport::AGENT_TRANSPORT_ACP,
+            AcpResolution::Unavailable {
+                install_hint,
+                runner_available,
+            },
+        ) => {
             return Err(DaemonError::precondition(format!(
-                "{}: ACP entrypoint `{}` is not installed",
-                spec.display_name,
-                spec.acp_command.map_or_default(|c| c.join(" "))
+                "{}: ACP entrypoint unavailable (runner_available={runner_available}); {install_hint}",
+                entry.display_name
             )));
         }
-        AgentTransport::AGENT_TRANSPORT_PTY if pty_ok => AgentTransport::AGENT_TRANSPORT_PTY,
-        AgentTransport::AGENT_TRANSPORT_PTY => {
+        (AgentTransport::AGENT_TRANSPORT_PTY, _) if pty_ok => {
+            let argv = entry.tui_command.clone().unwrap_or_default();
+            pty_launch(argv)
+        }
+        (AgentTransport::AGENT_TRANSPORT_PTY, _) => {
             return Err(DaemonError::precondition(format!(
                 "{}: TUI `{}` is not installed",
-                spec.display_name,
-                spec.tui_command.map_or_default(|c| c.join(" "))
+                entry.display_name,
+                entry
+                    .tui_command
+                    .as_deref()
+                    .map_or_else(String::new, |c| c.join(" "))
             )));
         }
-        AgentTransport::AGENT_TRANSPORT_TERMINAL => {
+        (
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            AcpResolution::Unavailable {
+                install_hint,
+                runner_available,
+            },
+        ) => {
+            if catalog.acp.allow_pty_fallback && pty_ok {
+                let argv = entry.tui_command.clone().unwrap_or_default();
+                pty_launch(argv)
+            } else {
+                return Err(DaemonError::precondition(format!(
+                    "{}: ACP entrypoint unavailable (runner_available={runner_available}); {install_hint}",
+                    entry.display_name
+                )));
+            }
+        }
+        (AgentTransport::AGENT_TRANSPORT_TERMINAL, _) => {
             return Err(DaemonError::unimplemented(
                 "Terminal mode ships in Milestone 2",
             ));
         }
-        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED if pty_ok => {
-            AgentTransport::AGENT_TRANSPORT_PTY
-        }
-        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED => {
-            return Err(DaemonError::precondition(format!(
-                "{} is not installed (neither its ACP entrypoint nor its TUI is on PATH)",
-                spec.display_name
-            )));
-        }
     };
-    let command = if transport == AgentTransport::AGENT_TRANSPORT_ACP {
-        spec.acp_command
-    } else {
-        spec.tui_command
-    };
-    let mut argv: Vec<String> = command
-        .unwrap_or_default()
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
-    if provider == AgentProvider::AGENT_PROVIDER_ANTIGRAVITY {
-        argv.extend(antigravity_isolation_args(std::path::Path::new(
-            profile_dir,
-        )));
+
+    if target.provider == AgentProvider::AGENT_PROVIDER_ANTIGRAVITY {
+        resolved
+            .argv
+            .extend(antigravity_isolation_args(Path::new(profile_dir)));
     }
-    Ok((transport, argv))
+    Ok(resolved)
 }
 
 async fn resolve_profile(
@@ -222,22 +383,6 @@ async fn resolve_profile(
 )]
 async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult<SessionArgs> {
     let custom = request.custom_command.trim().to_owned();
-    let provider = match request.provider.as_known() {
-        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) if !custom.is_empty() => {
-            AgentProvider::AGENT_PROVIDER_CUSTOM
-        }
-        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) => {
-            return Err(DaemonError::invalid(
-                "provider (or custom_command) is required",
-            ));
-        }
-        Some(AgentProvider::AGENT_PROVIDER_CUSTOM) if custom.is_empty() => {
-            return Err(DaemonError::invalid(
-                "custom provider requires custom_command",
-            ));
-        }
-        Some(p) => p,
-    };
     let requested_transport = request
         .transport
         .as_known()
@@ -247,6 +392,10 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
             "Terminal mode ships in Milestone 2",
         ));
     }
+
+    let catalog = ctx.catalog();
+    let target = resolve_provider_target(&catalog, &request, &custom)?;
+    let provider = target.provider;
 
     let project: Option<Project> = if request.project_id.is_empty() {
         None
@@ -322,13 +471,35 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
     } else {
         profile.isolated_config_dir.clone()
     };
-    let (transport, mut argv) = resolve_launch(
-        provider,
+    let resolver_env = ResolverEnv::from_system(ctx.data_dir.clone())
+        .with_verified_tier2(catalog.verified_tier2_binaries.clone());
+    let resolved = resolve_launch(
+        &catalog,
+        &target,
         requested_transport,
         &custom,
         &launch_profile_dir,
-        launch.is_some(),
+        runtime,
+        &resolver_env,
     )?;
+    if resolved.resolution_source == Some(ResolutionSource::RESOLUTION_SOURCE_RUNNER)
+        && resolved
+            .launch_env
+            .runner_env
+            .contains_key("npm_config_userconfig")
+    {
+        let data_dir = ctx.data_dir.clone();
+        let npm_registry = catalog.acp.npm_registry.clone();
+        tokio::task::spawn_blocking(move || {
+            ensure_isolated_npm_cache(&data_dir, npm_registry.as_deref())
+        })
+        .await
+        .map_err(|e| DaemonError::Internal(format!("prepare npm cache dir: {e}")))?
+        .map_err(|e| DaemonError::Internal(format!("prepare npm cache dir: {e}")))?;
+    }
+    let transport = resolved.transport;
+    let mut argv = resolved.argv;
+    let launch_env = resolved.launch_env;
 
     // For PTY sessions on built-in providers where soramux builds argv, map model/effort to
     // provider CLI flags. Custom commands and unsupported options are ignored with a warning.
@@ -380,9 +551,13 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
 
     let session_id = SessionId::new().to_string();
     let title = if request.title.trim().is_empty() {
-        format!("{provider:?} session")
-            .trim_start_matches("AGENT_PROVIDER_")
-            .to_lowercase()
+        if provider == AgentProvider::AGENT_PROVIDER_CUSTOM && !target.provider_id.is_empty() {
+            format!("{} session", target.provider_id)
+        } else {
+            format!("{provider:?} session")
+                .trim_start_matches("AGENT_PROVIDER_")
+                .to_lowercase()
+        }
     } else {
         request.title.trim().to_owned()
     };
@@ -424,19 +599,12 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
     };
 
     let now = now_ms();
-    // Canonical identity: an explicit `provider_id` wins; built-in providers fall back to their
-    // canonical id, while legacy `custom_command` sessions stay empty (ADR 0010 §3.1).
-    let provider_id = if request.provider_id.trim().is_empty() {
-        builtin_provider_id(provider).unwrap_or_default().to_owned()
-    } else {
-        request.provider_id.clone()
-    };
     let session = Session {
         session_id: session_id.clone(),
         cluster_id: ctx.cluster.cluster_id.clone(),
         title,
         provider: provider.into(),
-        provider_id,
+        provider_id: target.provider_id,
         profile_id: profile.profile_id.clone(),
         runtime_kind: runtime.into(),
         project_id: request.project_id.clone(),
@@ -477,6 +645,7 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         ctx: Arc::clone(ctx),
         session,
         argv,
+        launch_env,
         profile,
         project,
         initial_prompt: request.initial_prompt,
@@ -886,4 +1055,339 @@ pub async fn recover_stale_sessions(ctx: &SharedCtx) -> DaemonResult<usize> {
             .await?;
     }
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_config::{AgentsTomlConfig, build_agent_catalog_for_target, parse_agents_toml};
+    use soramux_core::agent::{
+        AdapterDistributionKind, InstalledAdapterRecord, PINNED_CLAUDE_ADAPTER_VERSION,
+        PINNED_CODEX_ADAPTER_VERSION,
+    };
+
+    #[cfg(unix)]
+    fn make_fake_bin(dir: &Path, name: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let p = dir.join(name);
+        std::fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn milestone1_matrix_provider_id_precedence_and_runner_resolution() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        // Install fake node, npx, and cursor-agent (TUI only, unverified ACP).
+        make_fake_bin(&bin_dir, "node");
+        make_fake_bin(&bin_dir, "npx");
+        make_fake_bin(&bin_dir, "cursor-agent");
+
+        let toml_cfg = parse_agents_toml(
+            r#"
+[acp]
+allow_pty_fallback = true
+auto_runner_fallback = true
+node_bin_dir = "/custom/node/bin"
+
+[providers.claude_code]
+env = { CUSTOM_CLAUDE_VAR = "yes" }
+
+[custom_agents.my-acp]
+display_name = "My Custom ACP"
+transport = "acp"
+command = ["/opt/my-acp", "--acp"]
+env = { MY_VAR = "val" }
+config_dir_env = "MY_ACP_HOME"
+
+[custom_agents.my-term]
+display_name = "My Shell"
+transport = "terminal"
+command = ["/bin/sh"]
+"#,
+        )
+        .unwrap();
+
+        // Also include an installed registry agent.
+        let tools_dir = data_dir.join("tools/goose/1.0.0/linux-x86_64");
+        std::fs::create_dir_all(&tools_dir).unwrap();
+        make_fake_bin(&tools_dir, "goose");
+        let installed = vec![InstalledAdapterRecord {
+            agent_id: "goose".to_owned(),
+            provider_id: "registry:goose".to_owned(),
+            display_name: "Goose".to_owned(),
+            version: "1.0.0".to_owned(),
+            distribution_kind: AdapterDistributionKind::Binary,
+            target: "linux-x86_64".to_owned(),
+            entry_rel_path: "goose/1.0.0/linux-x86_64/goose".to_owned(),
+            args: vec!["acp".to_owned()],
+            env: BTreeMap::new(),
+            sha256: Some("deadbeef".to_owned()),
+            installed_unix_ms: 100,
+        }];
+        let catalog = build_agent_catalog_for_target(
+            1,
+            &toml_cfg,
+            &[],
+            &installed,
+            &BTreeMap::new(),
+            "linux-x86_64",
+        );
+        let env = ResolverEnv::with_path(bin_dir.as_os_str(), None, data_dir.clone());
+
+        // 1. provider_id takes precedence over provider enum.
+        let req = CreateSessionRequest {
+            provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+            provider_id: "claude_code".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
+            ..Default::default()
+        };
+        let target = resolve_provider_target(&catalog, &req, "").unwrap();
+        assert_eq!(target.provider, AgentProvider::AGENT_PROVIDER_CLAUDE_CODE);
+        assert_eq!(target.provider_id, "claude_code");
+        let launch = resolve_launch(
+            &catalog,
+            &target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            "/profiles/p1",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap();
+        assert_eq!(launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
+        assert_eq!(
+            launch.resolution_source,
+            Some(ResolutionSource::RESOLUTION_SOURCE_RUNNER)
+        );
+        assert!(
+            launch
+                .argv
+                .iter()
+                .any(|a| a.contains(PINNED_CLAUDE_ADAPTER_VERSION))
+        );
+        assert_eq!(
+            launch
+                .launch_env
+                .override_env
+                .get("CUSTOM_CLAUDE_VAR")
+                .map(String::as_str),
+            Some("yes")
+        );
+        assert_eq!(
+            launch.launch_env.node_bin_dir,
+            Some(PathBuf::from("/custom/node/bin"))
+        );
+
+        // 2. Codex Tier 4 runner injects NO_BROWSER=1 and pinned version.
+        let codex_req = CreateSessionRequest {
+            provider_id: "codex".to_owned(),
+            ..Default::default()
+        };
+        let codex_target = resolve_provider_target(&catalog, &codex_req, "").unwrap();
+        let codex_launch = resolve_launch(
+            &catalog,
+            &codex_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            "/profiles/p2",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap();
+        assert_eq!(codex_launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
+        assert!(
+            codex_launch
+                .argv
+                .iter()
+                .any(|a| a.contains(PINNED_CODEX_ADAPTER_VERSION))
+        );
+        assert_eq!(
+            codex_launch
+                .launch_env
+                .runner_env
+                .get("NO_BROWSER")
+                .map(String::as_str),
+            Some("1")
+        );
+
+        // 3. custom:* resolves to AGENT_PROVIDER_CUSTOM with provider_slug + config_dir_env.
+        let custom_req = CreateSessionRequest {
+            provider_id: "custom:my-acp".to_owned(),
+            ..Default::default()
+        };
+        let custom_target = resolve_provider_target(&catalog, &custom_req, "").unwrap();
+        assert_eq!(custom_target.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+        assert_eq!(
+            custom_target.provider_slug.as_deref(),
+            Some("custom-my-acp")
+        );
+        let custom_launch = resolve_launch(
+            &catalog,
+            &custom_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            "/profiles/custom",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap();
+        assert_eq!(custom_launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
+        assert_eq!(custom_launch.argv, vec!["/opt/my-acp", "--acp"]);
+        assert_eq!(
+            custom_launch.launch_env.config_dir_env.as_deref(),
+            Some("MY_ACP_HOME")
+        );
+        assert_eq!(
+            custom_launch.launch_env.provider_slug.as_deref(),
+            Some("custom-my-acp")
+        );
+
+        // 4. registry:* resolves from Tier 3 tool cache.
+        let reg_req = CreateSessionRequest {
+            provider_id: "registry:goose".to_owned(),
+            ..Default::default()
+        };
+        let reg_target = resolve_provider_target(&catalog, &reg_req, "").unwrap();
+        assert_eq!(reg_target.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+        assert_eq!(reg_target.provider_slug.as_deref(), Some("registry-goose"));
+        let reg_launch = resolve_launch(
+            &catalog,
+            &reg_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            "/profiles/custom",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap();
+        assert_eq!(reg_launch.transport, AgentTransport::AGENT_TRANSPORT_ACP);
+        assert_eq!(
+            reg_launch.resolution_source,
+            Some(ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE)
+        );
+
+        // 5. Cursor with unverified ACP falls back to PTY in M1 (allow_pty_fallback = true).
+        let cursor_req = CreateSessionRequest {
+            provider: AgentProvider::AGENT_PROVIDER_CURSOR.into(),
+            ..Default::default()
+        };
+        let cursor_target = resolve_provider_target(&catalog, &cursor_req, "").unwrap();
+        let cursor_launch = resolve_launch(
+            &catalog,
+            &cursor_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            "/profiles/cursor",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap();
+        assert_eq!(cursor_launch.transport, AgentTransport::AGENT_TRANSPORT_PTY);
+
+        // 6. Explicit ACP on unavailable agent returns FAILED_PRECONDITION with remediation hints.
+        let err = resolve_launch(
+            &catalog,
+            &cursor_target,
+            AgentTransport::AGENT_TRANSPORT_ACP,
+            "",
+            "/profiles/cursor",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap_err();
+        assert!(matches!(err, DaemonError::FailedPrecondition(_)), "{err}");
+        assert!(err.to_string().contains("runner_available="), "{err}");
+
+        // 7. Terminal transport, "terminal" provider_id, and terminal-transport custom:<slug>
+        // are rejected in Milestone 1 with UNIMPLEMENTED.
+        assert!(matches!(
+            resolve_launch(
+                &catalog,
+                &cursor_target,
+                AgentTransport::AGENT_TRANSPORT_TERMINAL,
+                "",
+                "/profiles/cursor",
+                RuntimeKind::RUNTIME_KIND_HOST,
+                &env,
+            ),
+            Err(DaemonError::Unimplemented(_))
+        ));
+        assert!(matches!(
+            resolve_provider_target(
+                &catalog,
+                &CreateSessionRequest {
+                    provider_id: "terminal".to_owned(),
+                    ..Default::default()
+                },
+                "",
+            ),
+            Err(DaemonError::Unimplemented(_))
+        ));
+        assert!(matches!(
+            resolve_provider_target(
+                &catalog,
+                &CreateSessionRequest {
+                    provider_id: "custom:my-term".to_owned(),
+                    ..Default::default()
+                },
+                "",
+            ),
+            Err(DaemonError::Unimplemented(_))
+        ));
+
+        // 8. Legacy custom_command without provider_id defaults to PTY.
+        let legacy_req = CreateSessionRequest {
+            custom_command: "/bin/sh -i".to_owned(),
+            ..Default::default()
+        };
+        let legacy_target = resolve_provider_target(&catalog, &legacy_req, "/bin/sh -i").unwrap();
+        assert_eq!(legacy_target.provider_id, "");
+        let legacy_launch = resolve_launch(
+            &catalog,
+            &legacy_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "/bin/sh -i",
+            "/profiles/c",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap();
+        assert_eq!(legacy_launch.transport, AgentTransport::AGENT_TRANSPORT_PTY);
+        assert_eq!(legacy_launch.argv, vec!["/bin/sh", "-i"]);
+
+        // 9. When allow_pty_fallback = false, Cursor UNSPECIFIED fails with remediation hint.
+        let mut no_pty = AgentsTomlConfig::default();
+        no_pty.acp.allow_pty_fallback = false;
+        let strict_catalog = build_agent_catalog_for_target(
+            2,
+            &no_pty,
+            &[],
+            &[],
+            &BTreeMap::new(),
+            "linux-x86_64",
+        );
+        let strict_target = resolve_provider_target(&strict_catalog, &cursor_req, "").unwrap();
+        let strict_err = resolve_launch(
+            &strict_catalog,
+            &strict_target,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+            "",
+            "/profiles/cursor",
+            RuntimeKind::RUNTIME_KIND_HOST,
+            &env,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(strict_err, DaemonError::FailedPrecondition(_)),
+            "{strict_err}"
+        );
+        assert!(strict_err.to_string().contains("runner_available="));
+    }
 }

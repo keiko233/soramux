@@ -32,8 +32,7 @@ use soramux_core::proto::{
     RuntimeKind, SendPromptRequest, Session, SessionStatus,
 };
 use soramux_core::runtime::{
-    AccountEnvSpec, EMPTY_ENV, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec,
-    build_sanitized_env,
+    AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
 };
 use soramux_core::storage::{SessionStore as _, TranscriptStore as _};
 use soramux_runtime::RuntimeError;
@@ -265,6 +264,22 @@ pub enum SessionMsg {
     },
 }
 
+/// Resolved environment layers carried from `SessionSupervisor` into [`SessionActor`] so child
+/// processes receive the authoritative 6-layer environment (ADR 0010 §3.3.5, §3.4.2).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LaunchEnv {
+    /// Resolver-owned runner vars (`NO_BROWSER`, `npm_config_*`, `UV_*`): layer 2.
+    pub runner_env: BTreeMap<String, String>,
+    /// Tier 1 override env (`agents.toml` / `custom_agents.env`): layer 4.
+    pub override_env: BTreeMap<String, String>,
+    /// Optional `[acp].node_bin_dir` prepended to child `PATH` on host launches: layer 1.
+    pub node_bin_dir: Option<PathBuf>,
+    /// Validated `provider_slug` for non-built-in agents (`registry-*` / `custom-*`): layer 3.
+    pub provider_slug: Option<String>,
+    /// Optional custom config-dir env var name for non-built-in agents: layer 3.
+    pub config_dir_env: Option<String>,
+}
+
 /// Start-up arguments (prepared and validated by `SessionSupervisor`).
 #[derive(Debug)]
 pub struct SessionArgs {
@@ -274,6 +289,8 @@ pub struct SessionArgs {
     pub session: Session,
     /// Resolved agent argv.
     pub argv: Vec<String>,
+    /// Resolved environment layers (ADR 0010 §3.3.5).
+    pub launch_env: LaunchEnv,
     /// Account profile.
     pub profile: AccountProfile,
     /// Project, if any.
@@ -318,6 +335,7 @@ pub struct SessionState {
     ctx: SharedCtx,
     session: Session,
     argv: Vec<String>,
+    launch_env: LaunchEnv,
     profile: AccountProfile,
     project: Option<Project>,
     initial_prompt: String,
@@ -569,13 +587,13 @@ impl SessionState {
             &AccountEnvSpec {
                 provider: self.provider(),
                 isolated_config_dir: Some(Path::new(&self.profile.isolated_config_dir)),
-                runner_env: &EMPTY_ENV,
-                override_env: &EMPTY_ENV,
+                runner_env: &self.launch_env.runner_env,
+                override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
                 soramux_env: Some(&injected),
-                node_bin_dir: None,
-                provider_slug: None,
-                config_dir_env: None,
+                node_bin_dir: self.launch_env.node_bin_dir.as_deref(),
+                provider_slug: self.launch_env.provider_slug.as_deref(),
+                config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos: cfg!(target_os = "macos"),
             },
             |key| std::env::var(key).ok(),
@@ -593,13 +611,13 @@ impl SessionState {
             &AccountEnvSpec {
                 provider,
                 isolated_config_dir: Some(Path::new(container_config_dir(provider))),
-                runner_env: &EMPTY_ENV,
-                override_env: &EMPTY_ENV,
+                runner_env: &self.launch_env.runner_env,
+                override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
                 soramux_env: Some(&injected),
                 node_bin_dir: None,
-                provider_slug: None,
-                config_dir_env: None,
+                provider_slug: self.launch_env.provider_slug.as_deref(),
+                config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos: false,
             },
             |key| {
@@ -628,13 +646,13 @@ impl SessionState {
             &AccountEnvSpec {
                 provider,
                 isolated_config_dir: Some(Path::new(&profile_dir)),
-                runner_env: &EMPTY_ENV,
-                override_env: &EMPTY_ENV,
+                runner_env: &self.launch_env.runner_env,
+                override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
                 soramux_env: None,
                 node_bin_dir: None,
-                provider_slug: None,
-                config_dir_env: None,
+                provider_slug: self.launch_env.provider_slug.as_deref(),
+                config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos: false,
             },
             |key| {
@@ -661,13 +679,13 @@ impl SessionState {
             &AccountEnvSpec {
                 provider,
                 isolated_config_dir: Some(Path::new(container_config_dir(provider))),
-                runner_env: &EMPTY_ENV,
-                override_env: &EMPTY_ENV,
+                runner_env: &self.launch_env.runner_env,
+                override_env: &self.launch_env.override_env,
                 extra_env: &extra_env,
                 soramux_env: Some(&injected),
                 node_bin_dir: None,
-                provider_slug: None,
-                config_dir_env: None,
+                provider_slug: self.launch_env.provider_slug.as_deref(),
+                config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos,
             },
             |key| {
@@ -1627,6 +1645,7 @@ impl Actor for SessionActor {
             ctx: args.ctx,
             session: args.session,
             argv: args.argv,
+            launch_env: args.launch_env,
             profile: args.profile,
             project: args.project,
             initial_prompt: args.initial_prompt,

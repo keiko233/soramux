@@ -21,6 +21,27 @@ use soramux_runtime::resolver::is_valid_exact_pin_version;
 /// File name under `<data_dir>` for user-managed agent configuration (read-only to the daemon).
 pub const AGENTS_CONFIG_FILE: &str = "agents.toml";
 
+/// Ensures `<data_dir>/cache/npm` and `<data_dir>/cache/npmrc` exist for isolated npm/npx runs
+/// (ADR 0010 §3.3.2). Writes `registry=<url>\n` into `npmrc` when `[acp].npm_registry` is set,
+/// otherwise writes an empty `npmrc` so host `~/.npmrc` credentials never leak.
+///
+/// # Errors
+/// Returns an I/O error if the cache directory or `npmrc` file cannot be written.
+pub fn ensure_isolated_npm_cache(
+    data_dir: &Path,
+    npm_registry: Option<&str>,
+) -> std::io::Result<()> {
+    let cache_root = data_dir.join("cache");
+    std::fs::create_dir_all(cache_root.join("npm"))?;
+    let npmrc_path = cache_root.join("npmrc");
+    let contents = match npm_registry.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(url) => format!("registry={url}\n"),
+        None => String::new(),
+    };
+    std::fs::write(npmrc_path, contents)?;
+    Ok(())
+}
+
 /// Validation or I/O error while reading or parsing `<data_dir>/agents.toml`.
 #[derive(Debug, thiserror::Error)]
 pub enum AgentConfigError {
