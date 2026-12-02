@@ -14,16 +14,30 @@ That single-window SPA structure creates two problems as the UI grows:
 We will structure the UI as **independent window route groups** using `@tanstack/react-router` and isolate all browser-specific window hosting behind `packages/web-ui/src/platform/`:
 
 1. **TanStack Router route groups per window**:
-   - `src/routes/(main)/_main.tsx` + `src/routes/(main)/_main/index.tsx` own the primary workspace window (`/`).
-   - `src/routes/(settings)/settings.tsx` + child routes (`/settings/`, `/settings/peers`, `/settings/agents`, `/settings/accounts`, `/settings/accounts/new`, `/settings/worktrees`) own the dedicated Settings window.
-   - Each window layout mounts `useWindowLifecycle()`, giving every window its own `EventStreamManager` and `WindowBus` subscription lifecycle rather than a global process-wide side effect in `src/main.tsx`.
-   - Settings sub-routes use TanStack Router `loader`s backed by `@connectrpc/connect-query` `createQueryOptions()` and `validateSearch` rather than hand-rolled drawer state or stacked nested dialogs.
-2. **Web presentation via Dialog + same-origin `iframe`**:
-   - Opening Settings from Main renders a Radix `Dialog` containing a same-origin `<iframe>` routed to `/settings` (or a deep-linked sub-route such as `/settings/accounts/new`), instead of spawning a new browser tab or mixing Settings state into Main's React tree.
-   - `soramuxd --web` (`crates/soramux-daemon/src/rpc/web_static.rs`) serves WebUI assets with `X-Frame-Options: SAMEORIGIN` so same-origin sub-window frames load while third-party framing remains blocked.
-   - The `--web` fragment bearer token (`#token=…`) and active cluster selection are persisted in tab-scoped `sessionStorage` and propagated across same-origin windows via `WindowBus` (`BroadcastChannel` on Web), keeping window synchronization explicit and portable.
+   - `src/routes/(main)/_main.tsx` + child routes (`/`, `/session/$sessionId`) own the primary workspace window (`main`, standalone presentation).
+   - `src/routes/(settings)/settings.tsx` + child routes (`/settings/`, `/settings/peers`, `/settings/agents`, `/settings/accounts`, `/settings/accounts/new`, `/settings/worktrees`) own the dedicated Settings window (`settings`, dialog presentation).
+   - `src/routes/(inspector)/inspector.tsx` + child routes own the session Inspector window (`inspector`, embedded-pane presentation):
+
+     | Route                            | Purpose                                                                                                                     |
+     | :------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
+     | `/inspector/$sessionId/`         | Redirects to `/inspector/$sessionId/changes`.                                                                               |
+     | `/inspector/$sessionId/changes`  | Structured `GetGitStatus`, inline per-file `GetGitDiff` / untracked preview, `GetPrStatus`, and Commit / Create PR actions. |
+     | `/inspector/$sessionId/context`  | Context usage summary (ACP `usage_update` token count when reported) and future context breakdown.                          |
+     | `/inspector/$sessionId/terminal` | Embedded `PtyTerminalPanel` attached to the session PTY.                                                                    |
+     | `/inspector/$sessionId/files`    | Lazy-loaded worktree file tree (`ListDirectory`) annotated with changed files from `GetGitStatus`.                          |
+
+     Inspector tabs are driven by an extensible registry (`src/features/inspector/tabs.ts`); adding a tab requires one child route file under `routes/(inspector)/inspector/$sessionId/` plus one registry entry.
+
+   - Each window layout mounts `useWindowLifecycle()`, giving every window its own `EventStreamManager` (with `useWindowEvents()` for window-local stream listeners) and `WindowBus` subscription lifecycle rather than a global process-wide side effect in `src/main.tsx`.
+   - Secondary window sub-routes (`(settings)` and `(inspector)`) use TanStack Router `loader`s backed by `@connectrpc/connect-query` `createQueryOptions()` and `<Link>` navigation rather than hand-rolled drawer state or stacked nested dialogs.
+2. **Dual Web presentations via same-origin `iframe`**:
+   - **Dialog presentation (`WindowDialog`, `presentation: "dialog"`)**: Opening Settings from Main renders a Radix `Dialog` containing a same-origin `<iframe>` routed to `/settings` (or a deep-linked sub-route such as `/settings/accounts/new`), instead of spawning a new browser tab or mixing Settings state into Main's React tree. Pressing `Escape` inside an embedded dialog window closes it unless a nested dialog is open.
+   - **Embedded-pane presentation (`WindowPane`, `presentation: "pane"`)**: Mounting the Session Inspector inside the session view renders a container-filling same-origin `<iframe>` routed to `/inspector/$sessionId/$tab` (wrapped by `SessionInspectorPane` in `src/features/inspector/`). `WindowPane` keeps the `<iframe>` mounted across tab switches inside the inspector and updates its `src` only when `sessionId` changes. Pressing `Escape` inside an embedded pane does **not** close the pane (preserving terminal/input ergonomics).
+   - `soramuxd --web` (`crates/soramux-daemon/src/rpc/web_static.rs`) serves WebUI assets with `X-Frame-Options: SAMEORIGIN` and SPA fallback to `index.html` (covering `/settings/...` and `/inspector/...` deep links) so same-origin sub-window frames load while third-party framing remains blocked.
+   - The `--web` fragment bearer token (`#token=…`) and active cluster selection are persisted in tab-scoped `sessionStorage` and propagated across same-origin windows via `WindowBus` (`BroadcastChannel` on Web, with a same-origin `postMessage` envelope fallback in `WindowPane` when `BroadcastChannel` is unavailable).
+   - Cross-window actions use typed `WindowBusMessage` variants: `cluster:changed`, `queries:invalidate`, `window:close`, and `inspector:send-prompt` (posted by Inspector Commit / Create PR actions and dispatched as `SessionService.SendPrompt` by the hosting `SessionInspectorPane`).
 3. **Native-first portability boundary**:
-   - Domain slices (`src/features/`) and routes interact only with `useWindowHost()`, `window-spec.ts` (`WindowKind`, `OpenWindowRequest`, `WINDOW_DESCRIPTORS`), and `use-window-lifecycle.ts` helpers (`switchClusterAcrossWindows`, `invalidateAcrossWindows`).
+   - Domain slices (`src/features/`) and routes interact only with `useWindowHost()`, `WindowPane`, `window-spec.ts` (`WindowKind`, `OpenWindowRequest`, `WINDOW_DESCRIPTORS`, `buildInspectorPath`, `resolveInspectorTarget`), and `use-window-lifecycle.ts` helpers (`useWindowEvents`, `switchClusterAcrossWindows`, `invalidateAcrossWindows`, `postInspectorPrompt`).
    - Browser-only APIs (`iframe`, `BroadcastChannel`, `sessionStorage`, `window.parent.postMessage`, `location.hash`) remain confined to `src/platform/` and `src/api/transport.ts` / `src/api/cluster-selection.ts`.
 
 ## Alternatives considered
@@ -40,7 +54,7 @@ We will structure the UI as **independent window route groups** using `@tanstack
 - **Positive**:
   - Every window owns its own router, query lifecycle, and `EventStreamManager` start/stop boundary, mapping 1:1 to native desktop multi-window lifecycles.
   - Complex secondary surfaces (Settings, Accounts, Worktrees) use TanStack Router `loader`s, `<Link>` navigation, and `validateSearch` instead of custom modal state machines.
-  - Vite code-splitting (`autoCodeSplitting: true`) cleanly separates `(main)` and `(settings)` route bundles.
+  - Vite code-splitting (`autoCodeSplitting: true`) cleanly separates `(main)`, `(settings)`, and `(inspector)` route bundles.
 - **Negative / Obligations**:
   - Cross-window state (active cluster selection, query invalidation after mutations, close requests) must go through `WindowBus` / `WindowHostProvider` instead of assuming a single React tree.
   - `--web` static serving uses `X-Frame-Options: SAMEORIGIN` instead of `DENY` (documented in `docs/protocols/connectrpc-and-pty.md` and verified in `web_security_e2e.rs`).

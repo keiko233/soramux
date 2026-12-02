@@ -36,19 +36,19 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Layering (`packages/web-ui/src`)
 
-| Folder              | Allowed contents                                                                                                                                                                                        |
-| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `api/`              | Connect transport, connect-query options/hooks, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere.                            |
-| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                                                       |
-| `platform/`         | Portable multi-window host abstractions (`window-spec`, `window-bus`, `window-host-provider`). Encapsulates Web-only `iframe`/`BroadcastChannel` hosting behind native-portable interfaces.             |
-| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`, `settings/`. May use `api/`, `components/ui/`, and `platform/`, not other slices' internals.                |
-| `routes/`           | TanStack Router route groups (`(main)/`, `(settings)/`): window lifecycles, route `loader`s, search validation, and composition only. Route-local private code lives in nested `_modules/` directories. |
+| Folder              | Allowed contents                                                                                                                                                                                                            |
+| :------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`              | Connect transport, connect-query options/hooks, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere.                                                |
+| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                                                                           |
+| `platform/`         | Portable multi-window host abstractions (`window-spec`, `window-bus`, `window-host-provider`, `window-dialog`, `window-pane`). Encapsulates Web-only `iframe`/`BroadcastChannel` hosting behind native-portable interfaces. |
+| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`, `settings/`, `inspector/`. May use `api/`, `components/ui/`, and `platform/`, not other slices' internals.                      |
+| `routes/`           | TanStack Router route groups (`(main)/`, `(settings)/`, `(inspector)/`): window lifecycles, route `loader`s, search validation, and composition only. Route-local private code lives in nested `_modules/` directories.     |
 
 ## Multi-Window & Native-First Rules
 
-- **Window route groups**: Top-level windows live in TanStack Router route groups (`(main)/_main` for `/`, `(settings)/settings` for `/settings/*`). Each window layout owns its `useWindowLifecycle()` (`EventStreamManager` + `WindowBus`) rather than starting global background streams in `main.tsx`.
-- **Web hosting**: Opening a secondary window from Main renders a `Dialog` hosting a same-origin `iframe` routed to that window's route group (never a new browser tab), preserving independent lifecycle and full TanStack Router `loader`/sub-route behavior without stacked nested modals.
-- **Native portability**: Feature slices must never touch `window`, `document`, `iframe`, `BroadcastChannel`, or `location.hash` directly; always use `useWindowHost()` and `platform/` helpers so native clients can map `OpenWindowRequest` directly to OS windows.
+- **Window route groups**: Top-level windows live in TanStack Router route groups (`(main)/_main` for `/` and `/session/$sessionId`, `(settings)/settings` for `/settings/*`, and `(inspector)/inspector` for `/inspector/$sessionId/*`). Each window layout owns its `useWindowLifecycle()` (`EventStreamManager` + `WindowBus`) rather than starting global background streams in `main.tsx`.
+- **Web hosting**: Secondary windows use two same-origin `iframe` presentations (ADR 0007): **dialog** (`WindowDialog` for Settings) and **embedded pane** (`WindowPane` / `SessionInspectorPane` for the session Inspector, kept mounted across internal tab `<Link>` transitions and reloaded only when `sessionId` changes). Never spawn new browser tabs or mix secondary route trees into Main's router.
+- **Native portability**: Feature slices must never touch `window`, `document`, `iframe`, `BroadcastChannel`, or `location.hash` directly; always use `useWindowHost()`, `WindowPane`, and `platform/` helpers so native clients can map `OpenWindowRequest` / embedded panes directly to OS windows or split panes.
 
 ## Data flow
 
