@@ -20,6 +20,7 @@ flowchart TD
     Root --> Bus["EventBusActor"]
     Root --> Peer["PeerRegistryActor"]
     Root --> Quota["AccountQuotaActor"]
+    Root --> Cap["CapabilityRegistryActor"]
     Root --> Usage["UsageScannerActor"]
     Root --> WT["WorktreeManagerActor"]
     Root --> SessionSup["SessionSupervisor (OneForOne)"]
@@ -43,8 +44,9 @@ Because these are session children, a terminal, ACP, or container failure affect
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `EventBusActor`        | Assigns global monotonic `seq`, persists `DaemonEvent` bytes to redb, fans out `WatchEvents`; owns `latest_seq`, ring config, subscribers and filters                                | Only event publication and stream subscribe/unsubscribe                                           | redb event table; returns events to subscribers                                                     | `OneForOne`; reload redb and `latest_seq`; dropped streams resume from client cursor           |
 | `PeerRegistryActor`    | Peer identity, Ed25519 keys, health, RTT, HTTP/2 pools; owns `HashMap<ClusterId, PeerRecord>` and probes                                                                             | Pairing, peer administration, endpoint resolution                                                 | SQLite peer store; remote peers and `ClusterRouterLayer`                                            | `OneForOne`; reload peers; in-flight forwards fail unavailable                                 |
-| `AccountQuotaActor`    | Profiles, 5-minute quota cache, 429 backoff; owns profile handles, cache entries, probe schedules                                                                                    | Account/quota RPCs and internal probe timers                                                      | redb quota cache, SQLite profiles, provider probes, `EventBusActor`                                 | `OneForOne`; cache survives; probes are rescheduled                                            |
-| `UsageScannerActor`    | Incremental JSONL/SQLite log scans into `usage_turns`; owns offsets, cursors, scan cadence                                                                                           | Background timers and admin controls; summary reads do not trigger scans                          | SQLite usage store                                                                                  | `OneForOne`; in-process offsets plus deterministic turn ids make scans idempotent              |
+| `AccountQuotaActor`       | Profiles, 5-minute quota cache, 429 backoff; owns profile handles, cache entries, probe schedules                                                                                    | Account/quota RPCs, read-only default profile lookup (`FindDefaultProfile`), internal probe timers | redb quota + capability cache cleanup, SQLite profiles, provider probes, `EventBusActor`                      | `OneForOne`; cache survives; probes are rescheduled                                            |
+| `CapabilityRegistryActor` | Profile- and runtime-scoped dynamic agent capabilities, binary/auth fingerprints, single-flight probe set, CAS merge state, bounded warm-up (`max 2` concurrent)                     | Capability list/get/refresh RPCs and live ACP `RecordLiveCapabilities` casts                       | redb `capabilities_cache_v1`, SQLite profiles, `AccountQuotaActor`, `CapabilityProbe`, `EventBusActor`        | `OneForOne`; hydrates from redb on restart and warms stale entries in background               |
+| `UsageScannerActor`       | Incremental JSONL/SQLite log scans into `usage_turns`; owns offsets, cursors, scan cadence                                                                                           | Background timers and admin controls; summary reads do not trigger scans                           | SQLite usage store                                                                                            | `OneForOne`; in-process offsets plus deterministic turn ids make scans idempotent              |
 | `WorktreeManagerActor` | Serialized worktree create/analyze/lock/unlock/prune; owns per-project queue, locks, cache mode                                                                                      | All project worktree mutations; read-only file access stays outside                               | Git adapter, SQLite `worktrees`, `SessionActor`                                                     | `OneForOne`; interrupted operation fails; next mutation re-analyzes first                      |
 | `SessionSupervisor`    | Creates/stops one `SessionActor` per session; owns `HashMap<SessionId, ActorRef<SessionMsg>>`                                                                                        | Session lifecycle RPCs and supervision events                                                     | `WorktreeManagerActor`, `AccountQuotaActor`, `EventBusActor`                                        | `OneForOne`; child sessions are not killed by supervisor restart                               |
 | `SessionActor`         | One session state machine and runtime lifecycle; owns `Session`, status, driver handle, child refs, generations                                                                      | Session commands and child notifications only                                                     | Driver, `AcpClientActor` **or** `PtyIoActor` (exactly one), `WorktreeManagerActor`, `EventBusActor` | `OneForOne`; fatal runtime/channel becomes `SESSION_STATUS_FAILED`; no automatic agent restart |
@@ -74,10 +76,19 @@ enum PeerRegistryMsg {
 
 enum AccountQuotaMsg {
     CreateProfile { request: CreateAccountProfileRequest, reply: RpcReplyPort<AccountProfile> },
+    DefaultProfile { provider: AgentProvider, reply: RpcReplyPort<AccountProfile> },
+    FindDefaultProfile { provider: AgentProvider, reply: RpcReplyPort<Option<AccountProfile>> },
     DeleteProfile { request: DeleteAccountProfileRequest, reply: RpcReplyPort<()> },
     ListProfiles { provider_filter: Option<AgentProvider>, reply: RpcReplyPort<Vec<AccountProfile>> },
     Refresh { profile_id: String, force: bool, reply: RpcReplyPort<QuotaSnapshot> },
     Snapshots { profile_ids: Vec<String>, reply: RpcReplyPort<Vec<QuotaSnapshot>> },
+}
+
+enum CapabilityRegistryMsg {
+    List { reply: RpcReplyPort<Vec<AgentCapability>> },
+    Get { provider: Option<AgentProvider>, profile_id: Option<String>, reply: RpcReplyPort<Vec<AgentCapability>> },
+    Refresh { provider: Option<AgentProvider>, profile_id: Option<String>, force: bool, reply: RpcReplyPort<Vec<AgentCapability>> },
+    RecordLiveCapabilities { profile_id: String, provider: AgentProvider, runtime_kind: RuntimeKind, is_scratch: bool, initial_handshake: bool, outcome: CapabilityProbeOutcome },
 }
 
 enum UsageScannerMsg {
@@ -175,9 +186,12 @@ ACP `session/request_permission` and `elicitation/create` arrive on the `AcpClie
 | `AcpClientActor`    | `SessionActor`         | `cast!`           | Updates, turn ended, status transition            |
 | `SessionActor`      | `PtyIoActor`           | `call!` / `cast!` | Attach, input, resize                             |
 | `SessionActor`      | `WorktreeManagerActor` | `call!`           | Create/cleanup worktree                           |
-| `SessionActor`      | `EventBusActor`        | `call!`           | Session upsert/terminal status                    |
-| `PtyIoActor`        | `SessionActor`         | `cast!`           | Exit and fatal terminal signal                    |
-| `AccountQuotaActor` | `EventBusActor`        | `call!`           | Quota snapshot publication                        |
+| `SessionActor`            | `CapabilityRegistryActor` | `cast!`           | Record live ACP `configOptions` observations      |
+| `SessionActor`            | `EventBusActor`           | `call!`           | Session upsert/terminal status                    |
+| `PtyIoActor`              | `SessionActor`            | `cast!`           | Exit and fatal terminal signal                    |
+| `AccountQuotaActor`       | `EventBusActor`           | `call!`           | Quota snapshot publication                        |
+| `CapabilityRegistryActor` | `AccountQuotaActor`       | `call!`           | Read-only profile lookup (`FindDefaultProfile` / `ListProfiles`) |
+| `CapabilityRegistryActor` | `EventBusActor`           | `cast!`           | Change-only `capability_updated` broadcast        |
 | `UsageScannerActor` | SQLite                 | storage trait     | Usage ledger writes                               |
 | `PeerRegistryActor` | Remote peer            | HTTP/2            | Health and proxied RPCs                           |
 
@@ -208,7 +222,7 @@ async fn send_prompt(State(ctx): State<AppContext>, req: SendPromptRequest) -> R
 
 - `SessionService` handlers resolve a handle through `SessionSupervisor`, then call `SessionMsg`; `CancelPrompt`/`SetSessionMode` reach the session's `AcpClientActor` (`FAILED_PRECONDITION` for PTY sessions), and `GetTranscript` reads storage.
 - `CoordinationService` handlers call the owning session or event/ask coordinator, then await the reply.
-- `AccountService` handlers call `AccountQuotaMsg`; `WorkspaceService` mutations call `WorktreeMsg`; `ClusterService` calls `PeerRegistryMsg`.
+- `AccountService` handlers call `AccountQuotaMsg`; `WorkspaceService` mutations call `WorktreeMsg`; `ClusterService` calls `PeerRegistryMsg` and `CapabilityRegistryMsg` (`ListAgentCapabilities`, `GetProfileCapabilities`, `RefreshAgentCapabilities`).
 - `/ws/pty` upgrades the socket and translates frames into `PtyIoMsg`; it does not read PTY bytes itself.
 
 ## Shutdown Ordering
@@ -219,7 +233,7 @@ Shutdown is the reverse of startup, bounded by a grace period:
 2. Reject new session creation; mark stopping sessions `SESSION_STATUS_STOPPED`.
 3. Stop `SessionSupervisor`, then each `SessionActor` with its `AcpClientActor`/`AcpTerminalActor` or `PtyIoActor`.
 4. Let `WorktreeManagerActor` finish or fail in-flight mutations; never prune automatically during shutdown.
-5. Stop `UsageScannerActor` after its current write; stop `AccountQuotaActor` and persist quota cache.
+5. Stop `UsageScannerActor` after its current write; stop `CapabilityRegistryActor` (cancelling in-flight background probes); stop `AccountQuotaActor` and persist quota cache.
 6. Stop `PeerRegistryActor` and close HTTP/2 pools.
 7. Flush `EventBusActor`, persist `latest_seq`, and close event streams.
 8. Stop `RootSupervisor` and close SQLite/redb handles.
