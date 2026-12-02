@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/common.proto.
  */
 export const file_soramux_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("Chdzb3JhbXV4L3YxL2NvbW1vbi5wcm90bxIKc29yYW11eC52MSIHCgVFbXB0eSJQCgpDbHVzdGVyUmVmEhIKCmNsdXN0ZXJfaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEgoKAm9zGAMgASgJEgwKBGFyY2gYBCABKAkq3AEKDUFnZW50UHJvdmlkZXISHgoaQUdFTlRfUFJPVklERVJfVU5TUEVDSUZJRUQQABIeChpBR0VOVF9QUk9WSURFUl9DTEFVREVfQ09ERRABEhgKFEFHRU5UX1BST1ZJREVSX0NPREVYEAISHgoaQUdFTlRfUFJPVklERVJfQU5USUdSQVZJVFkQAxIbChdBR0VOVF9QUk9WSURFUl9PUEVOQ09ERRAEEhkKFUFHRU5UX1BST1ZJREVSX0NVUlNPUhAFEhkKFUFHRU5UX1BST1ZJREVSX0NVU1RPTRBjKmMKDkFnZW50VHJhbnNwb3J0Eh8KG0FHRU5UX1RSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhcKE0FHRU5UX1RSQU5TUE9SVF9BQ1AQARIXChNBR0VOVF9UUkFOU1BPUlRfUFRZEAIq5wEKC1J1bnRpbWVLaW5kEhwKGFJVTlRJTUVfS0lORF9VTlNQRUNJRklFRBAAEhUKEVJVTlRJTUVfS0lORF9IT1NUEAESFwoTUlVOVElNRV9LSU5EX1BPRE1BThACEhcKE1JVTlRJTUVfS0lORF9ET0NLRVIQAxIgChxSVU5USU1FX0tJTkRfQVBQTEVfQ09OVEFJTkVSEAQSFAoQUlVOVElNRV9LSU5EX1dTTBAFEhwKGFJVTlRJTUVfS0lORF9XSU5fU0FOREJPWBAGEhsKF1JVTlRJTUVfS0lORF9LVUJFUk5FVEVTEAcqsgIKDVNlc3Npb25TdGF0dXMSHgoaU0VTU0lPTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIbChdTRVNTSU9OX1NUQVRVU19TVEFSVElORxABEhoKFlNFU1NJT05fU1RBVFVTX1JVTk5JTkcQAhIeChpTRVNTSU9OX1NUQVRVU19XQUlUSU5HX0FTSxADEh8KG1NFU1NJT05fU1RBVFVTX1JBVEVfTElNSVRFRBAEEhkKFVNFU1NJT05fU1RBVFVTX1BBVVNFRBAFEhwKGFNFU1NJT05fU1RBVFVTX0NPTVBMRVRFRBAGEhkKFVNFU1NJT05fU1RBVFVTX0ZBSUxFRBAHEhoKFlNFU1NJT05fU1RBVFVTX1NUT1BQRUQQCBIXChNTRVNTSU9OX1NUQVRVU19JRExFEAliBnByb3RvMw");
+  fileDesc("Chdzb3JhbXV4L3YxL2NvbW1vbi5wcm90bxIKc29yYW11eC52MSIHCgVFbXB0eSJQCgpDbHVzdGVyUmVmEhIKCmNsdXN0ZXJfaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEgoKAm9zGAMgASgJEgwKBGFyY2gYBCABKAkq3AEKDUFnZW50UHJvdmlkZXISHgoaQUdFTlRfUFJPVklERVJfVU5TUEVDSUZJRUQQABIeChpBR0VOVF9QUk9WSURFUl9DTEFVREVfQ09ERRABEhgKFEFHRU5UX1BST1ZJREVSX0NPREVYEAISHgoaQUdFTlRfUFJPVklERVJfQU5USUdSQVZJVFkQAxIbChdBR0VOVF9QUk9WSURFUl9PUEVOQ09ERRAEEhkKFUFHRU5UX1BST1ZJREVSX0NVUlNPUhAFEhkKFUFHRU5UX1BST1ZJREVSX0NVU1RPTRBjKoEBCg5BZ2VudFRyYW5zcG9ydBIfChtBR0VOVF9UUkFOU1BPUlRfVU5TUEVDSUZJRUQQABIXChNBR0VOVF9UUkFOU1BPUlRfQUNQEAESFwoTQUdFTlRfVFJBTlNQT1JUX1BUWRACEhwKGEFHRU5UX1RSQU5TUE9SVF9URVJNSU5BTBADKuQBChBSZXNvbHV0aW9uU291cmNlEiEKHVJFU09MVVRJT05fU09VUkNFX1VOU1BFQ0lGSUVEEAASIwofUkVTT0xVVElPTl9TT1VSQ0VfVVNFUl9PVkVSUklERRABEiEKHVJFU09MVVRJT05fU09VUkNFX05BVElWRV9QQVRIEAISJAogUkVTT0xVVElPTl9TT1VSQ0VfUkVHSVNUUllfQ0FDSEUQAxIcChhSRVNPTFVUSU9OX1NPVVJDRV9SVU5ORVIQBBIhCh1SRVNPTFVUSU9OX1NPVVJDRV9VTkFWQUlMQUJMRRAFKucBCgtSdW50aW1lS2luZBIcChhSVU5USU1FX0tJTkRfVU5TUEVDSUZJRUQQABIVChFSVU5USU1FX0tJTkRfSE9TVBABEhcKE1JVTlRJTUVfS0lORF9QT0RNQU4QAhIXChNSVU5USU1FX0tJTkRfRE9DS0VSEAMSIAocUlVOVElNRV9LSU5EX0FQUExFX0NPTlRBSU5FUhAEEhQKEFJVTlRJTUVfS0lORF9XU0wQBRIcChhSVU5USU1FX0tJTkRfV0lOX1NBTkRCT1gQBhIbChdSVU5USU1FX0tJTkRfS1VCRVJORVRFUxAHKrICCg1TZXNzaW9uU3RhdHVzEh4KGlNFU1NJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASGwoXU0VTU0lPTl9TVEFUVVNfU1RBUlRJTkcQARIaChZTRVNTSU9OX1NUQVRVU19SVU5OSU5HEAISHgoaU0VTU0lPTl9TVEFUVVNfV0FJVElOR19BU0sQAxIfChtTRVNTSU9OX1NUQVRVU19SQVRFX0xJTUlURUQQBBIZChVTRVNTSU9OX1NUQVRVU19QQVVTRUQQBRIcChhTRVNTSU9OX1NUQVRVU19DT01QTEVURUQQBhIZChVTRVNTSU9OX1NUQVRVU19GQUlMRUQQBxIaChZTRVNTSU9OX1NUQVRVU19TVE9QUEVEEAgSFwoTU0VTU0lPTl9TVEFUVVNfSURMRRAJYgZwcm90bzM");
 
 /**
  * @generated from message soramux.v1.Empty
@@ -121,13 +121,13 @@ export const AgentProviderSchema: GenEnum<AgentProvider> = /*@__PURE__*/
 
 /**
  * How soramuxd drives an agent process. ACP is the default whenever the provider
- * has an ACP entrypoint. See docs/protocols/acp-integration.md and ADR 0006.
+ * has an ACP entrypoint. See docs/protocols/acp-integration.md, ADR 0006, and ADR 0010.
  *
  * @generated from enum soramux.v1.AgentTransport
  */
 export enum AgentTransport {
   /**
-   * Resolve from the provider registry: ACP if available, else PTY
+   * Milestone 1: ACP if resolvable, else PTY while allow_pty_fallback = true
    *
    * @generated from enum value: AGENT_TRANSPORT_UNSPECIFIED = 0;
    */
@@ -141,11 +141,18 @@ export enum AgentTransport {
   ACP = 1,
 
   /**
-   * Raw interactive TUI inside a PTY (fallback for non-ACP agents)
+   * Deprecated raw interactive TUI inside a PTY (explicit opt-in / Milestone 1 fallback)
    *
    * @generated from enum value: AGENT_TRANSPORT_PTY = 2;
    */
   PTY = 2,
+
+  /**
+   * Standalone operator interactive shell PTY (rejected until Milestone 2)
+   *
+   * @generated from enum value: AGENT_TRANSPORT_TERMINAL = 3;
+   */
+  TERMINAL = 3,
 }
 
 /**
@@ -153,6 +160,59 @@ export enum AgentTransport {
  */
 export const AgentTransportSchema: GenEnum<AgentTransport> = /*@__PURE__*/
   enumDesc(file_soramux_v1_common, 1);
+
+/**
+ * Which tier resolved an agent's ACP entrypoint (ADR 0010).
+ *
+ * @generated from enum soramux.v1.ResolutionSource
+ */
+export enum ResolutionSource {
+  /**
+   * @generated from enum value: RESOLUTION_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * agents.toml / SQLite custom_agents
+   *
+   * @generated from enum value: RESOLUTION_SOURCE_USER_OVERRIDE = 1;
+   */
+  USER_OVERRIDE = 1,
+
+  /**
+   * e.g. agy acp, opencode acp, global adapter
+   *
+   * @generated from enum value: RESOLUTION_SOURCE_NATIVE_PATH = 2;
+   */
+  NATIVE_PATH = 2,
+
+  /**
+   * <data_dir>/tools/ verified install
+   *
+   * @generated from enum value: RESOLUTION_SOURCE_REGISTRY_CACHE = 3;
+   */
+  REGISTRY_CACHE = 3,
+
+  /**
+   * pinned npx / uvx fallback
+   *
+   * @generated from enum value: RESOLUTION_SOURCE_RUNNER = 4;
+   */
+  RUNNER = 4,
+
+  /**
+   * no ACP entrypoint resolved
+   *
+   * @generated from enum value: RESOLUTION_SOURCE_UNAVAILABLE = 5;
+   */
+  UNAVAILABLE = 5,
+}
+
+/**
+ * Describes the enum soramux.v1.ResolutionSource.
+ */
+export const ResolutionSourceSchema: GenEnum<ResolutionSource> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_common, 2);
 
 /**
  * @generated from enum soramux.v1.RuntimeKind
@@ -217,7 +277,7 @@ export enum RuntimeKind {
  * Describes the enum soramux.v1.RuntimeKind.
  */
 export const RuntimeKindSchema: GenEnum<RuntimeKind> = /*@__PURE__*/
-  enumDesc(file_soramux_v1_common, 2);
+  enumDesc(file_soramux_v1_common, 3);
 
 /**
  * @generated from enum soramux.v1.SessionStatus
@@ -280,5 +340,5 @@ export enum SessionStatus {
  * Describes the enum soramux.v1.SessionStatus.
  */
 export const SessionStatusSchema: GenEnum<SessionStatus> = /*@__PURE__*/
-  enumDesc(file_soramux_v1_common, 3);
+  enumDesc(file_soramux_v1_common, 4);
 

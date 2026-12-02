@@ -3623,6 +3623,10 @@ pub struct DelegateTaskRequestView<'a> {
     pub prompt: &'a str,
     /// Field 8: `create_worktree`
     pub create_worktree: bool,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 9: `provider_id`
+    pub provider_id: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for DelegateTaskRequestView<'a> {
@@ -3715,6 +3719,13 @@ impl<'a> ::buffa::MessageView<'a> for DelegateTaskRequestView<'a> {
                 )?;
                 view.create_worktree = ::buffa::types::decode_bool(&mut cur)?;
             }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.provider_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -3751,6 +3762,7 @@ impl<'a> ::buffa::MessageView<'a> for DelegateTaskRequestView<'a> {
             project_id: self.project_id.to_string(),
             prompt: self.prompt.to_string(),
             create_worktree: self.create_worktree,
+            provider_id: self.provider_id.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -3796,6 +3808,9 @@ impl<'a> ::buffa::ViewEncode<'a> for DelegateTaskRequestView<'a> {
         if self.create_worktree {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -3836,6 +3851,9 @@ impl<'a> ::buffa::ViewEncode<'a> for DelegateTaskRequestView<'a> {
         }
         if self.create_worktree {
             ::buffa::types::put_bool_field(8u32, self.create_worktree, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(9u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -3881,6 +3899,9 @@ impl<'__a> ::serde::Serialize for DelegateTaskRequestView<'__a> {
         }
         if self.create_worktree {
             __map.serialize_entry("createWorktree", &self.create_worktree)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.provider_id) {
+            __map.serialize_entry("providerId", self.provider_id)?;
         }
         __map.end()
     }
@@ -4016,6 +4037,13 @@ impl DelegateTaskRequestOwnedView {
     #[must_use]
     pub fn create_worktree(&self) -> bool {
         self.0.reborrow().create_worktree
+    }
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 9: `provider_id`
+    #[must_use]
+    pub fn provider_id(&self) -> &'_ str {
+        self.0.reborrow().provider_id
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<DelegateTaskRequestView<'static>>>

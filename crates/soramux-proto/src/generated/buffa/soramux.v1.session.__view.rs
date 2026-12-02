@@ -61,6 +61,10 @@ pub struct SessionView<'a> {
     ///
     /// Field 21: `reasoning_effort`
     pub reasoning_effort: &'a str,
+    /// Canonical provider id ("claude_code", "registry:\<id\>", "custom:\<slug\>", "terminal")
+    ///
+    /// Field 22: `provider_id`
+    pub provider_id: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
@@ -248,6 +252,13 @@ impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
                 )?;
                 view.reasoning_effort = ::buffa::types::borrow_str(&mut cur)?;
             }
+            22u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.provider_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -291,6 +302,7 @@ impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
             acp_init_json: self.acp_init_json.to_string(),
             model_id: self.model_id.to_string(),
             reasoning_effort: self.reasoning_effort.to_string(),
+            provider_id: self.provider_id.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -388,6 +400,9 @@ impl<'a> ::buffa::ViewEncode<'a> for SessionView<'a> {
                 += 2u64
                     + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -473,6 +488,9 @@ impl<'a> ::buffa::ViewEncode<'a> for SessionView<'a> {
         }
         if !self.reasoning_effort.is_empty() {
             ::buffa::types::put_string_field(21u32, &self.reasoning_effort, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(22u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -565,6 +583,9 @@ impl<'__a> ::serde::Serialize for SessionView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.reasoning_effort) {
             __map.serialize_entry("reasoningEffort", self.reasoning_effort)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.provider_id) {
+            __map.serialize_entry("providerId", self.provider_id)?;
         }
         __map.end()
     }
@@ -776,6 +797,13 @@ impl SessionOwnedView {
     pub fn reasoning_effort(&self) -> &'_ str {
         self.0.reborrow().reasoning_effort
     }
+    /// Canonical provider id ("claude_code", "registry:\<id\>", "custom:\<slug\>", "terminal")
+    ///
+    /// Field 22: `provider_id`
+    #[must_use]
+    pub fn provider_id(&self) -> &'_ str {
+        self.0.reborrow().provider_id
+    }
 }
 impl ::core::convert::From<::buffa::OwnedView<SessionView<'static>>>
 for SessionOwnedView {
@@ -839,7 +867,7 @@ pub struct CreateSessionRequestView<'a> {
     pub parent_session_id: &'a str,
     /// Field 12: `inject_orchestrator_prompt`
     pub inject_orchestrator_prompt: bool,
-    /// UNSPECIFIED = ACP when available, else PTY
+    /// Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
     ///
     /// Field 13: `transport`
     pub transport: ::buffa::EnumValue<super::super::AgentTransport>,
@@ -855,6 +883,10 @@ pub struct CreateSessionRequestView<'a> {
     ///
     /// Field 16: `reasoning_effort`
     pub reasoning_effort: &'a str,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 17: `provider_id`
+    pub provider_id: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
@@ -1005,6 +1037,13 @@ impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
                 )?;
                 view.reasoning_effort = ::buffa::types::borrow_str(&mut cur)?;
             }
+            17u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.provider_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -1049,6 +1088,7 @@ impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
             mode_id: self.mode_id.to_string(),
             model_id: self.model_id.to_string(),
             reasoning_effort: self.reasoning_effort.to_string(),
+            provider_id: self.provider_id.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1127,6 +1167,9 @@ impl<'a> ::buffa::ViewEncode<'a> for CreateSessionRequestView<'a> {
                 += 2u64
                     + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1194,6 +1237,9 @@ impl<'a> ::buffa::ViewEncode<'a> for CreateSessionRequestView<'a> {
         }
         if !self.reasoning_effort.is_empty() {
             ::buffa::types::put_string_field(16u32, &self.reasoning_effort, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(17u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1267,6 +1313,9 @@ impl<'__a> ::serde::Serialize for CreateSessionRequestView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.reasoning_effort) {
             __map.serialize_entry("reasoningEffort", self.reasoning_effort)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.provider_id) {
+            __map.serialize_entry("providerId", self.provider_id)?;
         }
         __map.end()
     }
@@ -1429,7 +1478,7 @@ impl CreateSessionRequestOwnedView {
     pub fn inject_orchestrator_prompt(&self) -> bool {
         self.0.reborrow().inject_orchestrator_prompt
     }
-    /// UNSPECIFIED = ACP when available, else PTY
+    /// Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
     ///
     /// Field 13: `transport`
     #[must_use]
@@ -1456,6 +1505,13 @@ impl CreateSessionRequestOwnedView {
     #[must_use]
     pub fn reasoning_effort(&self) -> &'_ str {
         self.0.reborrow().reasoning_effort
+    }
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 17: `provider_id`
+    #[must_use]
+    pub fn provider_id(&self) -> &'_ str {
+        self.0.reborrow().provider_id
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<CreateSessionRequestView<'static>>>
@@ -5360,6 +5416,37 @@ impl<'a> ::buffa::MessageView<'a> for DaemonEventView<'a> {
                     );
                 }
             }
+            20u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                if let Some(
+                    super::super::__buffa::view::oneof::daemon_event::Payload::AdapterInstallUpdated(
+                        ref mut existing,
+                    ),
+                ) = view.payload
+                {
+                    ::buffa::MessageView::merge_into_view(
+                        &mut **existing,
+                        sub,
+                        __sub_ctx,
+                    )?;
+                } else {
+                    view.payload = Some(
+                        super::super::__buffa::view::oneof::daemon_event::Payload::AdapterInstallUpdated(
+                            ::buffa::alloc::boxed::Box::new(
+                                <super::super::__buffa::view::AdapterInstallEventView as ::buffa::MessageView>::decode_view_ctx(
+                                    sub,
+                                    __sub_ctx,
+                                )?,
+                            ),
+                        ),
+                    );
+                }
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -5472,6 +5559,15 @@ impl<'a> ::buffa::MessageView<'a> for DaemonEventView<'a> {
                                 v,
                             ) => {
                                 super::super::__buffa::oneof::daemon_event::Payload::CapabilityUpdated(
+                                    ::buffa::alloc::boxed::Box::new(
+                                        v.to_owned_from_source(__buffa_src)?,
+                                    ),
+                                )
+                            }
+                            super::super::__buffa::view::oneof::daemon_event::Payload::AdapterInstallUpdated(
+                                v,
+                            ) => {
+                                super::super::__buffa::oneof::daemon_event::Payload::AdapterInstallUpdated(
                                     ::buffa::alloc::boxed::Box::new(
                                         v.to_owned_from_source(__buffa_src)?,
                                     ),
@@ -5590,6 +5686,16 @@ impl<'a> ::buffa::ViewEncode<'a> for DaemonEventView<'a> {
                             + inner as u64;
                 }
                 super::super::__buffa::view::oneof::daemon_event::Payload::CapabilityUpdated(
+                    x,
+                ) => {
+                    let __slot = __cache.reserve();
+                    let inner = x.compute_size(__cache);
+                    __cache.set(__slot, inner);
+                    size
+                        += 2u64 + ::buffa::encoding::varint_len(inner as u64) as u64
+                            + inner as u64;
+                }
+                super::super::__buffa::view::oneof::daemon_event::Payload::AdapterInstallUpdated(
                     x,
                 ) => {
                     let __slot = __cache.reserve();
@@ -5718,6 +5824,16 @@ impl<'a> ::buffa::ViewEncode<'a> for DaemonEventView<'a> {
                     );
                     x.write_to(__cache, buf);
                 }
+                super::super::__buffa::view::oneof::daemon_event::Payload::AdapterInstallUpdated(
+                    x,
+                ) => {
+                    ::buffa::types::put_len_delimited_header(
+                        20u32,
+                        u64::from(__cache.consume_next()),
+                        buf,
+                    );
+                    x.write_to(__cache, buf);
+                }
             }
         }
         self.__buffa_unknown_fields.write_to(buf);
@@ -5805,6 +5921,11 @@ impl<'__a> ::serde::Serialize for DaemonEventView<'__a> {
                     v,
                 ) => {
                     __map.serialize_entry("capabilityUpdated", v)?;
+                }
+                super::super::__buffa::view::oneof::daemon_event::Payload::AdapterInstallUpdated(
+                    v,
+                ) => {
+                    __map.serialize_entry("adapterInstallUpdated", v)?;
                 }
             }
         }

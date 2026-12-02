@@ -73,6 +73,14 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_PROFILE_CAPABILITIES_REQUEST_JSON_ANY);
         reg.register_json_any(super::__REFRESH_AGENT_CAPABILITIES_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_AGENT_CAPABILITIES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__ACP_REGISTRY_ENTRY_JSON_ANY);
+        reg.register_json_any(super::__LIST_ACP_REGISTRY_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_ACP_REGISTRY_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__INSTALL_AGENT_ADAPTER_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ADAPTER_INSTALL_EVENT_JSON_ANY);
+        reg.register_json_any(super::__INSTALL_AGENT_ADAPTER_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__UPSERT_CUSTOM_AGENT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__REMOVE_CUSTOM_AGENT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__PEER_NODE_JSON_ANY);
         reg.register_json_any(super::__LIST_PEERS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__REGISTER_PEER_REQUEST_JSON_ANY);
@@ -241,6 +249,38 @@ pub use self::__buffa::view::RefreshAgentCapabilitiesRequestOwnedView;
 pub use self::__buffa::view::ListAgentCapabilitiesResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::ListAgentCapabilitiesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AcpRegistryEntryView;
+#[doc(inline)]
+pub use self::__buffa::view::AcpRegistryEntryOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAcpRegistryRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAcpRegistryRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAcpRegistryResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAcpRegistryResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallAgentAdapterRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallAgentAdapterRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AdapterInstallEventView;
+#[doc(inline)]
+pub use self::__buffa::view::AdapterInstallEventOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallAgentAdapterResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallAgentAdapterResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UpsertCustomAgentRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UpsertCustomAgentRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveCustomAgentRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveCustomAgentRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::PeerNodeView;
 #[doc(inline)]

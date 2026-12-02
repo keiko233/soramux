@@ -185,6 +185,219 @@ impl ::buffa::Enumeration for CapabilitySource {
         ]
     }
 }
+/// Progress state of an asynchronous InstallAgentAdapter job (ADR 0010).
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum AdapterInstallState {
+    ADAPTER_INSTALL_STATE_UNSPECIFIED = 0i32,
+    ADAPTER_INSTALL_STATE_QUEUED = 1i32,
+    ADAPTER_INSTALL_STATE_DOWNLOADING = 2i32,
+    ADAPTER_INSTALL_STATE_VERIFYING = 3i32,
+    ADAPTER_INSTALL_STATE_EXTRACTING = 4i32,
+    ADAPTER_INSTALL_STATE_INSTALLING_DEPS = 5i32,
+    ADAPTER_INSTALL_STATE_COMPLETED = 6i32,
+    ADAPTER_INSTALL_STATE_FAILED = 7i32,
+}
+impl AdapterInstallState {
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::ADAPTER_INSTALL_STATE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_QUEUED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Queued: Self = Self::ADAPTER_INSTALL_STATE_QUEUED;
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_DOWNLOADING`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Downloading: Self = Self::ADAPTER_INSTALL_STATE_DOWNLOADING;
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_VERIFYING`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Verifying: Self = Self::ADAPTER_INSTALL_STATE_VERIFYING;
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_EXTRACTING`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Extracting: Self = Self::ADAPTER_INSTALL_STATE_EXTRACTING;
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_INSTALLING_DEPS`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const InstallingDeps: Self = Self::ADAPTER_INSTALL_STATE_INSTALLING_DEPS;
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_COMPLETED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Completed: Self = Self::ADAPTER_INSTALL_STATE_COMPLETED;
+    ///Idiomatic alias for [`Self::ADAPTER_INSTALL_STATE_FAILED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Failed: Self = Self::ADAPTER_INSTALL_STATE_FAILED;
+}
+impl ::core::default::Default for AdapterInstallState {
+    fn default() -> Self {
+        Self::ADAPTER_INSTALL_STATE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for AdapterInstallState {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AdapterInstallState {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = AdapterInstallState;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ",
+                        stringify!(AdapterInstallState)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<AdapterInstallState, E> {
+                <AdapterInstallState as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<AdapterInstallState, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <AdapterInstallState as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<AdapterInstallState, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <AdapterInstallState as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<AdapterInstallState, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AdapterInstallState {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for AdapterInstallState {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_QUEUED),
+            2i32 => ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_DOWNLOADING),
+            3i32 => ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_VERIFYING),
+            4i32 => ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_EXTRACTING),
+            5i32 => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_INSTALLING_DEPS)
+            }
+            6i32 => ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_COMPLETED),
+            7i32 => ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_FAILED),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::ADAPTER_INSTALL_STATE_UNSPECIFIED => {
+                "ADAPTER_INSTALL_STATE_UNSPECIFIED"
+            }
+            Self::ADAPTER_INSTALL_STATE_QUEUED => "ADAPTER_INSTALL_STATE_QUEUED",
+            Self::ADAPTER_INSTALL_STATE_DOWNLOADING => {
+                "ADAPTER_INSTALL_STATE_DOWNLOADING"
+            }
+            Self::ADAPTER_INSTALL_STATE_VERIFYING => "ADAPTER_INSTALL_STATE_VERIFYING",
+            Self::ADAPTER_INSTALL_STATE_EXTRACTING => "ADAPTER_INSTALL_STATE_EXTRACTING",
+            Self::ADAPTER_INSTALL_STATE_INSTALLING_DEPS => {
+                "ADAPTER_INSTALL_STATE_INSTALLING_DEPS"
+            }
+            Self::ADAPTER_INSTALL_STATE_COMPLETED => "ADAPTER_INSTALL_STATE_COMPLETED",
+            Self::ADAPTER_INSTALL_STATE_FAILED => "ADAPTER_INSTALL_STATE_FAILED",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "ADAPTER_INSTALL_STATE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_UNSPECIFIED)
+            }
+            "ADAPTER_INSTALL_STATE_QUEUED" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_QUEUED)
+            }
+            "ADAPTER_INSTALL_STATE_DOWNLOADING" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_DOWNLOADING)
+            }
+            "ADAPTER_INSTALL_STATE_VERIFYING" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_VERIFYING)
+            }
+            "ADAPTER_INSTALL_STATE_EXTRACTING" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_EXTRACTING)
+            }
+            "ADAPTER_INSTALL_STATE_INSTALLING_DEPS" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_INSTALLING_DEPS)
+            }
+            "ADAPTER_INSTALL_STATE_COMPLETED" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_COMPLETED)
+            }
+            "ADAPTER_INSTALL_STATE_FAILED" => {
+                ::core::option::Option::Some(Self::ADAPTER_INSTALL_STATE_FAILED)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::ADAPTER_INSTALL_STATE_UNSPECIFIED,
+            Self::ADAPTER_INSTALL_STATE_QUEUED,
+            Self::ADAPTER_INSTALL_STATE_DOWNLOADING,
+            Self::ADAPTER_INSTALL_STATE_VERIFYING,
+            Self::ADAPTER_INSTALL_STATE_EXTRACTING,
+            Self::ADAPTER_INSTALL_STATE_INSTALLING_DEPS,
+            Self::ADAPTER_INSTALL_STATE_COMPLETED,
+            Self::ADAPTER_INSTALL_STATE_FAILED,
+        ]
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -674,6 +887,76 @@ pub struct DetectedAgent {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub version: ::buffa::alloc::string::String,
+    /// Canonical provider id ("claude_code", "registry:\<id\>", "custom:\<slug\>")
+    ///
+    /// Field 6: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 7: `resolution_source`
+    #[serde(
+        rename = "resolutionSource",
+        alias = "resolution_source",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub resolution_source: ::buffa::EnumValue<ResolutionSource>,
+    /// Field 8: `cli_installed`
+    #[serde(
+        rename = "cliInstalled",
+        alias = "cli_installed",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub cli_installed: bool,
+    /// Field 9: `runner_available`
+    #[serde(
+        rename = "runnerAvailable",
+        alias = "runner_available",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub runner_available: bool,
+    /// Field 10: `install_hint`
+    #[serde(
+        rename = "installHint",
+        alias = "install_hint",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub install_hint: ::buffa::alloc::string::String,
+    /// Field 11: `registry_version`
+    #[serde(
+        rename = "registryVersion",
+        alias = "registry_version",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub registry_version: ::buffa::alloc::string::String,
+    /// Needed for registry:*/custom:* rows
+    ///
+    /// Field 12: `display_name`
+    #[serde(
+        rename = "displayName",
+        alias = "display_name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub display_name: ::buffa::alloc::string::String,
+    /// Transport that UNSPECIFIED resolves to
+    ///
+    /// Field 13: `default_transport`
+    #[serde(
+        rename = "defaultTransport",
+        alias = "default_transport",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub default_transport: ::buffa::EnumValue<AgentTransport>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -686,6 +969,14 @@ impl ::core::fmt::Debug for DetectedAgent {
             .field("pty_available", &self.pty_available)
             .field("acp_command", &self.acp_command)
             .field("version", &self.version)
+            .field("provider_id", &self.provider_id)
+            .field("resolution_source", &self.resolution_source)
+            .field("cli_installed", &self.cli_installed)
+            .field("runner_available", &self.runner_available)
+            .field("install_hint", &self.install_hint)
+            .field("registry_version", &self.registry_version)
+            .field("display_name", &self.display_name)
+            .field("default_transport", &self.default_transport)
             .finish()
     }
 }
@@ -734,6 +1025,38 @@ impl ::buffa::Message for DetectedAgent {
         if !self.version.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if self.cli_installed {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.runner_available {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.install_hint.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.install_hint) as u64;
+        }
+        if !self.registry_version.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.registry_version) as u64;
+        }
+        if !self.display_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.display_name) as u64;
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -761,6 +1084,36 @@ impl ::buffa::Message for DetectedAgent {
         }
         if !self.version.is_empty() {
             ::buffa::types::put_string_field(5u32, &self.version, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.provider_id, buf);
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(7u32, val, buf);
+            }
+        }
+        if self.cli_installed {
+            ::buffa::types::put_bool_field(8u32, self.cli_installed, buf);
+        }
+        if self.runner_available {
+            ::buffa::types::put_bool_field(9u32, self.runner_available, buf);
+        }
+        if !self.install_hint.is_empty() {
+            ::buffa::types::put_string_field(10u32, &self.install_hint, buf);
+        }
+        if !self.registry_version.is_empty() {
+            ::buffa::types::put_string_field(11u32, &self.registry_version, buf);
+        }
+        if !self.display_name.is_empty() {
+            ::buffa::types::put_string_field(12u32, &self.display_name, buf);
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(13u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -812,6 +1165,66 @@ impl ::buffa::Message for DetectedAgent {
                 )?;
                 ::buffa::types::merge_string(&mut self.version, buf)?;
             }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.resolution_source = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.cli_installed = ::buffa::types::decode_bool(buf)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.runner_available = ::buffa::types::decode_bool(buf)?;
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.install_hint, buf)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.registry_version, buf)?;
+            }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.display_name, buf)?;
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.default_transport = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -825,6 +1238,14 @@ impl ::buffa::Message for DetectedAgent {
         self.pty_available = false;
         self.acp_command.clear();
         self.version.clear();
+        self.provider_id.clear();
+        self.resolution_source = ::buffa::EnumValue::from(0);
+        self.cli_installed = false;
+        self.runner_available = false;
+        self.install_hint.clear();
+        self.registry_version.clear();
+        self.display_name.clear();
+        self.default_transport = ::buffa::EnumValue::from(0);
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1438,6 +1859,76 @@ pub struct AgentCapability {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub in_flight: bool,
+    /// Canonical provider id (mirrors DetectedAgent.provider_id)
+    ///
+    /// Field 19: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Mirrors DetectedAgent.resolution_source
+    ///
+    /// Field 20: `resolution_source`
+    #[serde(
+        rename = "resolutionSource",
+        alias = "resolution_source",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub resolution_source: ::buffa::EnumValue<ResolutionSource>,
+    /// Mirrors DetectedAgent.cli_installed
+    ///
+    /// Field 21: `cli_installed`
+    #[serde(
+        rename = "cliInstalled",
+        alias = "cli_installed",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub cli_installed: bool,
+    /// Mirrors DetectedAgent.runner_available
+    ///
+    /// Field 22: `runner_available`
+    #[serde(
+        rename = "runnerAvailable",
+        alias = "runner_available",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub runner_available: bool,
+    /// Mirrors DetectedAgent.install_hint
+    ///
+    /// Field 23: `install_hint`
+    #[serde(
+        rename = "installHint",
+        alias = "install_hint",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub install_hint: ::buffa::alloc::string::String,
+    /// Mirrors DetectedAgent.registry_version
+    ///
+    /// Field 24: `registry_version`
+    #[serde(
+        rename = "registryVersion",
+        alias = "registry_version",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub registry_version: ::buffa::alloc::string::String,
+    /// Transport that UNSPECIFIED resolves to
+    ///
+    /// Field 25: `default_transport`
+    #[serde(
+        rename = "defaultTransport",
+        alias = "default_transport",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub default_transport: ::buffa::EnumValue<AgentTransport>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1463,6 +1954,13 @@ impl ::core::fmt::Debug for AgentCapability {
             .field("error_message", &self.error_message)
             .field("source_kind", &self.source_kind)
             .field("in_flight", &self.in_flight)
+            .field("provider_id", &self.provider_id)
+            .field("resolution_source", &self.resolution_source)
+            .field("cli_installed", &self.cli_installed)
+            .field("runner_available", &self.runner_available)
+            .field("install_hint", &self.install_hint)
+            .field("registry_version", &self.registry_version)
+            .field("default_transport", &self.default_transport)
             .finish()
     }
 }
@@ -1570,6 +2068,35 @@ impl ::buffa::Message for AgentCapability {
         if self.in_flight {
             size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if self.cli_installed {
+            size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.runner_available {
+            size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.install_hint.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.install_hint) as u64;
+        }
+        if !self.registry_version.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.registry_version) as u64;
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1649,6 +2176,33 @@ impl ::buffa::Message for AgentCapability {
         }
         if self.in_flight {
             ::buffa::types::put_bool_field(18u32, self.in_flight, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(19u32, &self.provider_id, buf);
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(20u32, val, buf);
+            }
+        }
+        if self.cli_installed {
+            ::buffa::types::put_bool_field(21u32, self.cli_installed, buf);
+        }
+        if self.runner_available {
+            ::buffa::types::put_bool_field(22u32, self.runner_available, buf);
+        }
+        if !self.install_hint.is_empty() {
+            ::buffa::types::put_string_field(23u32, &self.install_hint, buf);
+        }
+        if !self.registry_version.is_empty() {
+            ::buffa::types::put_string_field(24u32, &self.registry_version, buf);
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(25u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1803,6 +2357,59 @@ impl ::buffa::Message for AgentCapability {
                 )?;
                 self.in_flight = ::buffa::types::decode_bool(buf)?;
             }
+            19u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            20u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.resolution_source = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            21u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.cli_installed = ::buffa::types::decode_bool(buf)?;
+            }
+            22u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.runner_available = ::buffa::types::decode_bool(buf)?;
+            }
+            23u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.install_hint, buf)?;
+            }
+            24u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.registry_version, buf)?;
+            }
+            25u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.default_transport = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1829,6 +2436,13 @@ impl ::buffa::Message for AgentCapability {
         self.error_message.clear();
         self.source_kind = ::buffa::EnumValue::from(0);
         self.in_flight = false;
+        self.provider_id.clear();
+        self.resolution_source = ::buffa::EnumValue::from(0);
+        self.cli_installed = false;
+        self.runner_available = false;
+        self.install_hint.clear();
+        self.registry_version.clear();
+        self.default_transport = ::buffa::EnumValue::from(0);
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1884,6 +2498,16 @@ pub struct GetProfileCapabilitiesRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub profile_id: ::buffa::alloc::string::String,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 3: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1893,6 +2517,7 @@ impl ::core::fmt::Debug for GetProfileCapabilitiesRequest {
         f.debug_struct("GetProfileCapabilitiesRequest")
             .field("provider", &self.provider)
             .field("profile_id", &self.profile_id)
+            .field("provider_id", &self.provider_id)
             .finish()
     }
 }
@@ -1932,6 +2557,9 @@ impl ::buffa::Message for GetProfileCapabilitiesRequest {
         if !self.profile_id.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1950,6 +2578,9 @@ impl ::buffa::Message for GetProfileCapabilitiesRequest {
         }
         if !self.profile_id.is_empty() {
             ::buffa::types::put_string_field(2u32, &self.profile_id, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1980,6 +2611,13 @@ impl ::buffa::Message for GetProfileCapabilitiesRequest {
                 )?;
                 ::buffa::types::merge_string(&mut self.profile_id, buf)?;
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1990,6 +2628,7 @@ impl ::buffa::Message for GetProfileCapabilitiesRequest {
     fn clear(&mut self) {
         self.provider = ::buffa::EnumValue::from(0);
         self.profile_id.clear();
+        self.provider_id.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -2054,6 +2693,16 @@ pub struct RefreshAgentCapabilitiesRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub force: bool,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 4: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -2064,6 +2713,7 @@ impl ::core::fmt::Debug for RefreshAgentCapabilitiesRequest {
             .field("provider", &self.provider)
             .field("profile_id", &self.profile_id)
             .field("force", &self.force)
+            .field("provider_id", &self.provider_id)
             .finish()
     }
 }
@@ -2106,6 +2756,9 @@ impl ::buffa::Message for RefreshAgentCapabilitiesRequest {
         if self.force {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2127,6 +2780,9 @@ impl ::buffa::Message for RefreshAgentCapabilitiesRequest {
         }
         if self.force {
             ::buffa::types::put_bool_field(3u32, self.force, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -2164,6 +2820,13 @@ impl ::buffa::Message for RefreshAgentCapabilitiesRequest {
                 )?;
                 self.force = ::buffa::types::decode_bool(buf)?;
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -2175,6 +2838,7 @@ impl ::buffa::Message for RefreshAgentCapabilitiesRequest {
         self.provider = ::buffa::EnumValue::from(0);
         self.profile_id.clear();
         self.force = false;
+        self.provider_id.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -2346,6 +3010,1525 @@ pub const __LIST_AGENT_CAPABILITIES_RESPONSE_JSON_ANY: ::buffa::type_registry::J
     type_url: "type.googleapis.com/soramux.v1.ListAgentCapabilitiesResponse",
     to_json: ::buffa::type_registry::any_to_json::<ListAgentCapabilitiesResponse>,
     from_json: ::buffa::type_registry::any_from_json::<ListAgentCapabilitiesResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AcpRegistryEntry {
+    /// Registry id (maps to provider_id "registry:\<id\>")
+    ///
+    /// Field 1: `id`
+    #[serde(
+        rename = "id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub id: ::buffa::alloc::string::String,
+    /// Field 2: `name`
+    #[serde(
+        rename = "name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub name: ::buffa::alloc::string::String,
+    /// Field 3: `version`
+    #[serde(
+        rename = "version",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub version: ::buffa::alloc::string::String,
+    /// Field 4: `description`
+    #[serde(
+        rename = "description",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub description: ::buffa::alloc::string::String,
+    /// "binary" | "npx" | "uvx"
+    ///
+    /// Field 5: `distribution_kind`
+    #[serde(
+        rename = "distributionKind",
+        alias = "distribution_kind",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub distribution_kind: ::buffa::alloc::string::String,
+    /// Field 6: `sha256_present`
+    #[serde(
+        rename = "sha256Present",
+        alias = "sha256_present",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub sha256_present: bool,
+    /// Field 7: `installed`
+    #[serde(
+        rename = "installed",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub installed: bool,
+    /// Field 8: `installed_version`
+    #[serde(
+        rename = "installedVersion",
+        alias = "installed_version",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub installed_version: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for AcpRegistryEntry {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("AcpRegistryEntry")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("version", &self.version)
+            .field("description", &self.description)
+            .field("distribution_kind", &self.distribution_kind)
+            .field("sha256_present", &self.sha256_present)
+            .field("installed", &self.installed)
+            .field("installed_version", &self.installed_version)
+            .finish()
+    }
+}
+impl AcpRegistryEntry {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AcpRegistryEntry";
+}
+::buffa::impl_default_instance!(AcpRegistryEntry);
+impl ::buffa::MessageName for AcpRegistryEntry {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "AcpRegistryEntry";
+    const FULL_NAME: &'static str = "soramux.v1.AcpRegistryEntry";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AcpRegistryEntry";
+}
+impl ::buffa::Message for AcpRegistryEntry {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.id) as u64;
+        }
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.version.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
+        }
+        if !self.description.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.description) as u64;
+        }
+        if !self.distribution_kind.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.distribution_kind) as u64;
+        }
+        if self.sha256_present {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.installed {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.installed_version.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.installed_version) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.id, buf);
+        }
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.name, buf);
+        }
+        if !self.version.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.version, buf);
+        }
+        if !self.description.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.description, buf);
+        }
+        if !self.distribution_kind.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.distribution_kind, buf);
+        }
+        if self.sha256_present {
+            ::buffa::types::put_bool_field(6u32, self.sha256_present, buf);
+        }
+        if self.installed {
+            ::buffa::types::put_bool_field(7u32, self.installed, buf);
+        }
+        if !self.installed_version.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.installed_version, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.name, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.version, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.description, buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.distribution_kind, buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.sha256_present = ::buffa::types::decode_bool(buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.installed = ::buffa::types::decode_bool(buf)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.installed_version, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.id.clear();
+        self.name.clear();
+        self.version.clear();
+        self.description.clear();
+        self.distribution_kind.clear();
+        self.sha256_present = false;
+        self.installed = false;
+        self.installed_version.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for AcpRegistryEntry {
+    const PROTO_FQN: &'static str = "soramux.v1.AcpRegistryEntry";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AcpRegistryEntry {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ACP_REGISTRY_ENTRY_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.AcpRegistryEntry",
+    to_json: ::buffa::type_registry::any_to_json::<AcpRegistryEntry>,
+    from_json: ::buffa::type_registry::any_from_json::<AcpRegistryEntry>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ListAcpRegistryRequest {
+    /// Optional substring filter
+    ///
+    /// Field 1: `query`
+    #[serde(
+        rename = "query",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub query: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ListAcpRegistryRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ListAcpRegistryRequest").field("query", &self.query).finish()
+    }
+}
+impl ListAcpRegistryRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListAcpRegistryRequest";
+}
+::buffa::impl_default_instance!(ListAcpRegistryRequest);
+impl ::buffa::MessageName for ListAcpRegistryRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListAcpRegistryRequest";
+    const FULL_NAME: &'static str = "soramux.v1.ListAcpRegistryRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListAcpRegistryRequest";
+}
+impl ::buffa::Message for ListAcpRegistryRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.query.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.query) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.query.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.query, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.query, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.query.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ListAcpRegistryRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.ListAcpRegistryRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ListAcpRegistryRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LIST_ACP_REGISTRY_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ListAcpRegistryRequest",
+    to_json: ::buffa::type_registry::any_to_json::<ListAcpRegistryRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<ListAcpRegistryRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ListAcpRegistryResponse {
+    /// Field 1: `entries`
+    #[serde(
+        rename = "entries",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub entries: ::buffa::alloc::vec::Vec<AcpRegistryEntry>,
+    /// Field 2: `synced_unix_ms`
+    #[serde(
+        rename = "syncedUnixMs",
+        alias = "synced_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub synced_unix_ms: i64,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ListAcpRegistryResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ListAcpRegistryResponse")
+            .field("entries", &self.entries)
+            .field("synced_unix_ms", &self.synced_unix_ms)
+            .finish()
+    }
+}
+impl ListAcpRegistryResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListAcpRegistryResponse";
+}
+::buffa::impl_default_instance!(ListAcpRegistryResponse);
+impl ::buffa::MessageName for ListAcpRegistryResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListAcpRegistryResponse";
+    const FULL_NAME: &'static str = "soramux.v1.ListAcpRegistryResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListAcpRegistryResponse";
+}
+impl ::buffa::Message for ListAcpRegistryResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.entries {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if self.synced_unix_ms != 0i64 {
+            size += 1u64 + ::buffa::types::int64_encoded_len(self.synced_unix_ms) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.entries {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        if self.synced_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(2u32, self.synced_unix_ms, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.entries.push(elem);
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.synced_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.synced_unix_ms = 0i64;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ListAcpRegistryResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.ListAcpRegistryResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ListAcpRegistryResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LIST_ACP_REGISTRY_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ListAcpRegistryResponse",
+    to_json: ::buffa::type_registry::any_to_json::<ListAcpRegistryResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<ListAcpRegistryResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct InstallAgentAdapterRequest {
+    /// Built-in id ("claude_code", "codex") or registry id
+    ///
+    /// Field 1: `agent_id`
+    #[serde(
+        rename = "agentId",
+        alias = "agent_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub agent_id: ::buffa::alloc::string::String,
+    /// Optional exact version; empty = pinned/registry latest
+    ///
+    /// Field 2: `version`
+    #[serde(
+        rename = "version",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub version: ::buffa::alloc::string::String,
+    /// Required when upstream binary omits sha256
+    ///
+    /// Field 3: `allow_unverified`
+    #[serde(
+        rename = "allowUnverified",
+        alias = "allow_unverified",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub allow_unverified: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for InstallAgentAdapterRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("InstallAgentAdapterRequest")
+            .field("agent_id", &self.agent_id)
+            .field("version", &self.version)
+            .field("allow_unverified", &self.allow_unverified)
+            .finish()
+    }
+}
+impl InstallAgentAdapterRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.InstallAgentAdapterRequest";
+}
+::buffa::impl_default_instance!(InstallAgentAdapterRequest);
+impl ::buffa::MessageName for InstallAgentAdapterRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "InstallAgentAdapterRequest";
+    const FULL_NAME: &'static str = "soramux.v1.InstallAgentAdapterRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.InstallAgentAdapterRequest";
+}
+impl ::buffa::Message for InstallAgentAdapterRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.agent_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.agent_id) as u64;
+        }
+        if !self.version.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
+        }
+        if self.allow_unverified {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.agent_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.agent_id, buf);
+        }
+        if !self.version.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.version, buf);
+        }
+        if self.allow_unverified {
+            ::buffa::types::put_bool_field(3u32, self.allow_unverified, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.agent_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.version, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.allow_unverified = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.agent_id.clear();
+        self.version.clear();
+        self.allow_unverified = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for InstallAgentAdapterRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.InstallAgentAdapterRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for InstallAgentAdapterRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __INSTALL_AGENT_ADAPTER_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.InstallAgentAdapterRequest",
+    to_json: ::buffa::type_registry::any_to_json::<InstallAgentAdapterRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<InstallAgentAdapterRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdapterInstallEvent {
+    /// Field 1: `job_id`
+    #[serde(
+        rename = "jobId",
+        alias = "job_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub job_id: ::buffa::alloc::string::String,
+    /// Field 2: `agent_id`
+    #[serde(
+        rename = "agentId",
+        alias = "agent_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub agent_id: ::buffa::alloc::string::String,
+    /// Field 3: `version`
+    #[serde(
+        rename = "version",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub version: ::buffa::alloc::string::String,
+    /// Field 4: `state`
+    #[serde(
+        rename = "state",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub state: ::buffa::EnumValue<AdapterInstallState>,
+    /// Status or sanitized error
+    ///
+    /// Field 5: `message`
+    #[serde(
+        rename = "message",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub message: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for AdapterInstallEvent {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("AdapterInstallEvent")
+            .field("job_id", &self.job_id)
+            .field("agent_id", &self.agent_id)
+            .field("version", &self.version)
+            .field("state", &self.state)
+            .field("message", &self.message)
+            .finish()
+    }
+}
+impl AdapterInstallEvent {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AdapterInstallEvent";
+}
+::buffa::impl_default_instance!(AdapterInstallEvent);
+impl ::buffa::MessageName for AdapterInstallEvent {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "AdapterInstallEvent";
+    const FULL_NAME: &'static str = "soramux.v1.AdapterInstallEvent";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AdapterInstallEvent";
+}
+impl ::buffa::Message for AdapterInstallEvent {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.job_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.job_id) as u64;
+        }
+        if !self.agent_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.agent_id) as u64;
+        }
+        if !self.version.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
+        }
+        {
+            let val = self.state.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.message.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.message) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.job_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.job_id, buf);
+        }
+        if !self.agent_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.agent_id, buf);
+        }
+        if !self.version.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.version, buf);
+        }
+        {
+            let val = self.state.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        if !self.message.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.message, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.job_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.agent_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.version, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.state = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.message, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.job_id.clear();
+        self.agent_id.clear();
+        self.version.clear();
+        self.state = ::buffa::EnumValue::from(0);
+        self.message.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for AdapterInstallEvent {
+    const PROTO_FQN: &'static str = "soramux.v1.AdapterInstallEvent";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AdapterInstallEvent {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ADAPTER_INSTALL_EVENT_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.AdapterInstallEvent",
+    to_json: ::buffa::type_registry::any_to_json::<AdapterInstallEvent>,
+    from_json: ::buffa::type_registry::any_from_json::<AdapterInstallEvent>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct InstallAgentAdapterResponse {
+    /// Field 1: `job`
+    #[serde(
+        rename = "job",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
+    )]
+    pub job: ::buffa::MessageField<
+        AdapterInstallEvent,
+        ::buffa::Inline<AdapterInstallEvent>,
+    >,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for InstallAgentAdapterResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("InstallAgentAdapterResponse").field("job", &self.job).finish()
+    }
+}
+impl InstallAgentAdapterResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.InstallAgentAdapterResponse";
+}
+::buffa::impl_default_instance!(InstallAgentAdapterResponse);
+impl ::buffa::MessageName for InstallAgentAdapterResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "InstallAgentAdapterResponse";
+    const FULL_NAME: &'static str = "soramux.v1.InstallAgentAdapterResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.InstallAgentAdapterResponse";
+}
+impl ::buffa::Message for InstallAgentAdapterResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.job.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.job.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.job.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.job.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::Message::merge_length_delimited(
+                    self.job.get_or_insert_default(),
+                    buf,
+                    ctx,
+                )?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.job = ::buffa::MessageField::none();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for InstallAgentAdapterResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.InstallAgentAdapterResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for InstallAgentAdapterResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __INSTALL_AGENT_ADAPTER_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.InstallAgentAdapterResponse",
+    to_json: ::buffa::type_registry::any_to_json::<InstallAgentAdapterResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<InstallAgentAdapterResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UpsertCustomAgentRequest {
+    /// Produces provider_id "custom:\<slug\>"
+    ///
+    /// Field 1: `slug`
+    #[serde(
+        rename = "slug",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub slug: ::buffa::alloc::string::String,
+    /// Field 2: `display_name`
+    #[serde(
+        rename = "displayName",
+        alias = "display_name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub display_name: ::buffa::alloc::string::String,
+    /// AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL
+    ///
+    /// Field 3: `transport`
+    #[serde(
+        rename = "transport",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub transport: ::buffa::EnumValue<AgentTransport>,
+    /// Field 4: `command`
+    #[serde(
+        rename = "command",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub command: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Field 5: `env`
+    #[serde(
+        rename = "env",
+        skip_serializing_if = "::buffa::__private::HashMap::is_empty",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub env: ::buffa::__private::HashMap<
+        ::buffa::alloc::string::String,
+        ::buffa::alloc::string::String,
+    >,
+    /// Defaults to "XDG_CONFIG_HOME"
+    ///
+    /// Field 6: `config_dir_env`
+    #[serde(
+        rename = "configDirEnv",
+        alias = "config_dir_env",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub config_dir_env: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for UpsertCustomAgentRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("UpsertCustomAgentRequest")
+            .field("slug", &self.slug)
+            .field("display_name", &self.display_name)
+            .field("transport", &self.transport)
+            .field("command", &self.command)
+            .field("env", &self.env)
+            .field("config_dir_env", &self.config_dir_env)
+            .finish()
+    }
+}
+impl UpsertCustomAgentRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.UpsertCustomAgentRequest";
+}
+::buffa::impl_default_instance!(UpsertCustomAgentRequest);
+impl ::buffa::MessageName for UpsertCustomAgentRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "UpsertCustomAgentRequest";
+    const FULL_NAME: &'static str = "soramux.v1.UpsertCustomAgentRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.UpsertCustomAgentRequest";
+}
+impl ::buffa::Message for UpsertCustomAgentRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.slug.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.slug) as u64;
+        }
+        if !self.display_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.display_name) as u64;
+        }
+        {
+            let val = self.transport.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        for v in &self.command {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        size
+            += ::buffa::map_codec::field_len::<
+                ::buffa::map_codec::Str,
+                ::buffa::map_codec::Str,
+                _,
+            >(&self.env, 1u64);
+        if !self.config_dir_env.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.config_dir_env) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.slug.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.slug, buf);
+        }
+        if !self.display_name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.display_name, buf);
+        }
+        {
+            let val = self.transport.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(3u32, val, buf);
+            }
+        }
+        for v in &self.command {
+            ::buffa::types::put_string_field(4u32, v, buf);
+        }
+        ::buffa::map_codec::write_field::<
+            ::buffa::map_codec::Str,
+            ::buffa::map_codec::Str,
+            _,
+        >(&self.env, 5u32, buf);
+        if !self.config_dir_env.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.config_dir_env, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.slug, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.display_name, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.transport = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.command.push(__elem);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::map_codec::merge_entry::<
+                    ::buffa::map_codec::Str,
+                    ::buffa::map_codec::Str,
+                    _,
+                >(&mut self.env, buf, ctx)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.config_dir_env, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.slug.clear();
+        self.display_name.clear();
+        self.transport = ::buffa::EnumValue::from(0);
+        self.command.clear();
+        self.env.clear();
+        self.config_dir_env.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for UpsertCustomAgentRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.UpsertCustomAgentRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for UpsertCustomAgentRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __UPSERT_CUSTOM_AGENT_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.UpsertCustomAgentRequest",
+    to_json: ::buffa::type_registry::any_to_json::<UpsertCustomAgentRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<UpsertCustomAgentRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemoveCustomAgentRequest {
+    /// Field 1: `slug`
+    #[serde(
+        rename = "slug",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub slug: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for RemoveCustomAgentRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("RemoveCustomAgentRequest").field("slug", &self.slug).finish()
+    }
+}
+impl RemoveCustomAgentRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.RemoveCustomAgentRequest";
+}
+::buffa::impl_default_instance!(RemoveCustomAgentRequest);
+impl ::buffa::MessageName for RemoveCustomAgentRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "RemoveCustomAgentRequest";
+    const FULL_NAME: &'static str = "soramux.v1.RemoveCustomAgentRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.RemoveCustomAgentRequest";
+}
+impl ::buffa::Message for RemoveCustomAgentRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.slug.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.slug) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.slug.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.slug, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.slug, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.slug.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for RemoveCustomAgentRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.RemoveCustomAgentRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for RemoveCustomAgentRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __REMOVE_CUSTOM_AGENT_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.RemoveCustomAgentRequest",
+    to_json: ::buffa::type_registry::any_to_json::<RemoveCustomAgentRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<RemoveCustomAgentRequest>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]

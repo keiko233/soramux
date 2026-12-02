@@ -18,6 +18,14 @@ service ClusterService {
   rpc RegisterPeer(RegisterPeerRequest) returns (PeerNode);
   rpc RemovePeer(RemovePeerRequest) returns (Empty);
   rpc Ping(PingRequest) returns (PingResponse);
+
+  // Operator-only ACP registry, adapter, and custom-agent management (ADR 0010).
+  rpc SyncAcpRegistry(Empty) returns (ListAcpRegistryResponse);
+  rpc ListAcpRegistry(ListAcpRegistryRequest) returns (ListAcpRegistryResponse);
+  rpc InstallAgentAdapter(InstallAgentAdapterRequest) returns (InstallAgentAdapterResponse);
+  rpc UpsertCustomAgent(UpsertCustomAgentRequest) returns (AgentCapability);
+  rpc RemoveCustomAgent(RemoveCustomAgentRequest) returns (Empty);
+  rpc ReloadAgentConfig(Empty) returns (ListAgentCapabilitiesResponse);
 }
 
 message ClusterInfoResponse {
@@ -39,6 +47,14 @@ message DetectedAgent {
   bool pty_available = 3; // The interactive TUI binary was found
   string acp_command = 4; // e.g. "agy acp", "opencode acp", "claude-agent-acp"
   string version = 5;
+  string provider_id = 6; // Canonical provider id ("claude_code", "registry:<id>", "custom:<slug>")
+  ResolutionSource resolution_source = 7;
+  bool cli_installed = 8;
+  bool runner_available = 9;
+  string install_hint = 10;
+  string registry_version = 11;
+  string display_name = 12; // Needed for registry:*/custom:* rows
+  AgentTransport default_transport = 13; // Transport that UNSPECIFIED resolves to
 }
 
 // Provenance of discovered model/effort capabilities, ordered by precedence rank.
@@ -87,21 +103,93 @@ message AgentCapability {
   string error_message = 16; // Sanitized last probe error (truncated to <= 512 bytes)
   CapabilitySource source_kind = 17; // Typed provenance replacing field 12
   bool in_flight = 18; // True when a background probe is currently running for this profile
+  string provider_id = 19; // Canonical provider id (mirrors DetectedAgent.provider_id)
+  ResolutionSource resolution_source = 20; // Mirrors DetectedAgent.resolution_source
+  bool cli_installed = 21; // Mirrors DetectedAgent.cli_installed
+  bool runner_available = 22; // Mirrors DetectedAgent.runner_available
+  string install_hint = 23; // Mirrors DetectedAgent.install_hint
+  string registry_version = 24; // Mirrors DetectedAgent.registry_version
+  AgentTransport default_transport = 25; // Transport that UNSPECIFIED resolves to
 }
 
 message GetProfileCapabilitiesRequest {
   AgentProvider provider = 1; // Optional; UNSPECIFIED = all providers
   string profile_id = 2; // Optional; empty = existing default profile (no auto-create)
+  string provider_id = 3; // Optional canonical provider id; takes precedence over provider when set
 }
 
 message RefreshAgentCapabilitiesRequest {
   AgentProvider provider = 1; // Optional; UNSPECIFIED = all installed providers
   string profile_id = 2; // Optional; empty = existing default profile (no auto-create)
   bool force = 3; // Bypass soft TTL (subject to 15 s per-key floor)
+  string provider_id = 4; // Optional canonical provider id; takes precedence over provider when set
 }
 
 message ListAgentCapabilitiesResponse {
   repeated AgentCapability agents = 1;
+}
+
+// Progress state of an asynchronous InstallAgentAdapter job (ADR 0010).
+enum AdapterInstallState {
+  ADAPTER_INSTALL_STATE_UNSPECIFIED = 0;
+  ADAPTER_INSTALL_STATE_QUEUED = 1;
+  ADAPTER_INSTALL_STATE_DOWNLOADING = 2;
+  ADAPTER_INSTALL_STATE_VERIFYING = 3;
+  ADAPTER_INSTALL_STATE_EXTRACTING = 4;
+  ADAPTER_INSTALL_STATE_INSTALLING_DEPS = 5;
+  ADAPTER_INSTALL_STATE_COMPLETED = 6;
+  ADAPTER_INSTALL_STATE_FAILED = 7;
+}
+
+message AcpRegistryEntry {
+  string id = 1; // Registry id (maps to provider_id "registry:<id>")
+  string name = 2;
+  string version = 3;
+  string description = 4;
+  string distribution_kind = 5; // "binary" | "npx" | "uvx"
+  bool sha256_present = 6;
+  bool installed = 7;
+  string installed_version = 8;
+}
+
+message ListAcpRegistryRequest {
+  string query = 1; // Optional substring filter
+}
+
+message ListAcpRegistryResponse {
+  repeated AcpRegistryEntry entries = 1;
+  int64 synced_unix_ms = 2;
+}
+
+message InstallAgentAdapterRequest {
+  string agent_id = 1; // Built-in id ("claude_code", "codex") or registry id
+  string version = 2; // Optional exact version; empty = pinned/registry latest
+  bool allow_unverified = 3; // Required when upstream binary omits sha256
+}
+
+message AdapterInstallEvent {
+  string job_id = 1;
+  string agent_id = 2;
+  string version = 3;
+  AdapterInstallState state = 4;
+  string message = 5; // Status or sanitized error
+}
+
+message InstallAgentAdapterResponse {
+  AdapterInstallEvent job = 1;
+}
+
+message UpsertCustomAgentRequest {
+  string slug = 1; // Produces provider_id "custom:<slug>"
+  string display_name = 2;
+  AgentTransport transport = 3; // AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL
+  repeated string command = 4;
+  map<string, string> env = 5;
+  string config_dir_env = 6; // Defaults to "XDG_CONFIG_HOME"
+}
+
+message RemoveCustomAgentRequest {
+  string slug = 1;
 }
 
 message PeerNode {

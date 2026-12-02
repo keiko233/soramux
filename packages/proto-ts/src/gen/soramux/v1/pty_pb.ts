@@ -9,15 +9,15 @@
 // @generated from file soramux/v1/pty.proto (package soramux.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file soramux/v1/pty.proto.
  */
 export const file_soramux_v1_pty: GenFile = /*@__PURE__*/
-  fileDesc("ChRzb3JhbXV4L3YxL3B0eS5wcm90bxIKc29yYW11eC52MSKaAQoNV3NDbGllbnRGcmFtZRIpCgRhdXRoGAEgASgLMhkuc29yYW11eC52MS5BdXRoSGFuZHNoYWtlSAASFAoKc3RkaW5fZGF0YRgCIAEoDEgAEicKBnJlc2l6ZRgDIAEoCzIVLnNvcmFtdXgudjEuUHR5UmVzaXplSAASFAoKcGluZ19ub25jZRgEIAEoBEgAQgkKB3BheWxvYWQiqAEKDVdzU2VydmVyRnJhbWUSJwoIYXV0aF9hY2sYASABKAsyEy5zb3JhbXV4LnYxLkF1dGhBY2tIABIVCgtzdGRvdXRfZGF0YRgCIAEoDEgAEiUKBmV4aXRlZBgDIAEoCzITLnNvcmFtdXgudjEuUHR5RXhpdEgAEhQKCnBvbmdfbm9uY2UYBCABKARIABIPCgVlcnJvchgFIAEoCUgAQgkKB3BheWxvYWQiQAoNQXV0aEhhbmRzaGFrZRIUCgxiZWFyZXJfdG9rZW4YASABKAkSGQoRcmVwbGF5X3Njcm9sbGJhY2sYAiABKAgiJgoHQXV0aEFjaxIKCgJvaxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJIicKCVB0eVJlc2l6ZRIMCgRjb2xzGAEgASgNEgwKBHJvd3MYAiABKA0iHAoHUHR5RXhpdBIRCglleGl0X2NvZGUYASABKAViBnByb3RvMw");
+  fileDesc("ChRzb3JhbXV4L3YxL3B0eS5wcm90bxIKc29yYW11eC52MSKaAQoNV3NDbGllbnRGcmFtZRIpCgRhdXRoGAEgASgLMhkuc29yYW11eC52MS5BdXRoSGFuZHNoYWtlSAASFAoKc3RkaW5fZGF0YRgCIAEoDEgAEicKBnJlc2l6ZRgDIAEoCzIVLnNvcmFtdXgudjEuUHR5UmVzaXplSAASFAoKcGluZ19ub25jZRgEIAEoBEgAQgkKB3BheWxvYWQiqAEKDVdzU2VydmVyRnJhbWUSJwoIYXV0aF9hY2sYASABKAsyEy5zb3JhbXV4LnYxLkF1dGhBY2tIABIVCgtzdGRvdXRfZGF0YRgCIAEoDEgAEiUKBmV4aXRlZBgDIAEoCzITLnNvcmFtdXgudjEuUHR5RXhpdEgAEhQKCnBvbmdfbm9uY2UYBCABKARIABIPCgVlcnJvchgFIAEoCUgAQgkKB3BheWxvYWQiYwoNQXV0aEhhbmRzaGFrZRIUCgxiZWFyZXJfdG9rZW4YASABKAkSGQoRcmVwbGF5X3Njcm9sbGJhY2sYAiABKAgSIQoEa2luZBgDIAEoDjITLnNvcmFtdXgudjEuUHR5S2luZCImCgdBdXRoQWNrEgoKAm9rGAEgASgIEg8KB21lc3NhZ2UYAiABKAkiJwoJUHR5UmVzaXplEgwKBGNvbHMYASABKA0SDAoEcm93cxgCIAEoDSIcCgdQdHlFeGl0EhEKCWV4aXRfY29kZRgBIAEoBSpOCgdQdHlLaW5kEhgKFFBUWV9LSU5EX1VOU1BFQ0lGSUVEEAASEgoOUFRZX0tJTkRfQUdFTlQQARIVChFQVFlfS0lORF9URVJNSU5BTBACYgZwcm90bzM");
 
 /**
  * @generated from message soramux.v1.WsClientFrame
@@ -120,6 +120,11 @@ export type AuthHandshake = Message<"soramux.v1.AuthHandshake"> & {
    * @generated from field: bool replay_scrollback = 2;
    */
   replayScrollback: boolean;
+
+  /**
+   * @generated from field: soramux.v1.PtyKind kind = 3;
+   */
+  kind: PtyKind;
 };
 
 /**
@@ -189,4 +194,36 @@ export type PtyExit = Message<"soramux.v1.PtyExit"> & {
  */
 export const PtyExitSchema: GenMessage<PtyExit> = /*@__PURE__*/
   messageDesc(file_soramux_v1_pty, 5);
+
+/**
+ * Distinguishes the legacy agent-TUI PTY from the operator-only interactive shell PTY (ADR 0010).
+ *
+ * @generated from enum soramux.v1.PtyKind
+ */
+export enum PtyKind {
+  /**
+   * Resolved from session transport (AGENT for PTY, TERMINAL for TERMINAL; rejected on ACP)
+   *
+   * @generated from enum value: PTY_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PTY_KIND_AGENT = 1;
+   */
+  AGENT = 1,
+
+  /**
+   * Operator-only interactive shell PTY (scoped agent tokens rejected)
+   *
+   * @generated from enum value: PTY_KIND_TERMINAL = 2;
+   */
+  TERMINAL = 2,
+}
+
+/**
+ * Describes the enum soramux.v1.PtyKind.
+ */
+export const PtyKindSchema: GenEnum<PtyKind> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_pty, 0);
 

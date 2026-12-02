@@ -53,6 +53,7 @@ message Session {
   string acp_init_json = 19; // Verbatim ACP handshake payload (agentInfo, agentCapabilities, modes, configOptions)
   string model_id = 20; // Effective model id (ACP `model` config option or PTY CLI flag); empty = agent default
   string reasoning_effort = 21; // Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
+  string provider_id = 22; // Canonical provider id ("claude_code", "registry:<id>", "custom:<slug>", "terminal")
 }
 
 message CreateSessionRequest {
@@ -68,10 +69,11 @@ message CreateSessionRequest {
   string custom_command = 10;
   string parent_session_id = 11;
   bool inject_orchestrator_prompt = 12;
-  AgentTransport transport = 13; // UNSPECIFIED = ACP when available, else PTY
+  AgentTransport transport = 13; // Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
   string mode_id = 14; // Optional initial ACP mode
   string model_id = 15; // Optional initial model id; empty = agent default
   string reasoning_effort = 16; // Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
+  string provider_id = 17; // Optional canonical provider id; takes precedence over provider when set
 }
 
 message ListSessionsRequest {
@@ -152,5 +154,6 @@ message DaemonEvent {
     AcpUpdate acp_update = 17;
     PromptTurnEnded turn_ended = 18;
     AgentCapability capability_updated = 19;
+    AdapterInstallEvent adapter_install_updated = 20;
   }
 }

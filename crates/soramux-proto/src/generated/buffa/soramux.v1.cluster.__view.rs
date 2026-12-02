@@ -653,6 +653,28 @@ pub struct DetectedAgentView<'a> {
     pub acp_command: &'a str,
     /// Field 5: `version`
     pub version: &'a str,
+    /// Canonical provider id ("claude_code", "registry:\<id\>", "custom:\<slug\>")
+    ///
+    /// Field 6: `provider_id`
+    pub provider_id: &'a str,
+    /// Field 7: `resolution_source`
+    pub resolution_source: ::buffa::EnumValue<super::super::ResolutionSource>,
+    /// Field 8: `cli_installed`
+    pub cli_installed: bool,
+    /// Field 9: `runner_available`
+    pub runner_available: bool,
+    /// Field 10: `install_hint`
+    pub install_hint: &'a str,
+    /// Field 11: `registry_version`
+    pub registry_version: &'a str,
+    /// Needed for registry:*/custom:* rows
+    ///
+    /// Field 12: `display_name`
+    pub display_name: &'a str,
+    /// Transport that UNSPECIFIED resolves to
+    ///
+    /// Field 13: `default_transport`
+    pub default_transport: ::buffa::EnumValue<super::super::AgentTransport>,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for DetectedAgentView<'a> {
@@ -722,6 +744,66 @@ impl<'a> ::buffa::MessageView<'a> for DetectedAgentView<'a> {
                 )?;
                 view.version = ::buffa::types::borrow_str(&mut cur)?;
             }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.provider_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.resolution_source = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.cli_installed = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.runner_available = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.install_hint = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.registry_version = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.display_name = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.default_transport = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -749,6 +831,14 @@ impl<'a> ::buffa::MessageView<'a> for DetectedAgentView<'a> {
             pty_available: self.pty_available,
             acp_command: self.acp_command.to_string(),
             version: self.version.to_string(),
+            provider_id: self.provider_id.to_string(),
+            resolution_source: self.resolution_source,
+            cli_installed: self.cli_installed,
+            runner_available: self.runner_available,
+            install_hint: self.install_hint.to_string(),
+            registry_version: self.registry_version.to_string(),
+            display_name: self.display_name.to_string(),
+            default_transport: self.default_transport,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -778,6 +868,38 @@ impl<'a> ::buffa::ViewEncode<'a> for DetectedAgentView<'a> {
         if !self.version.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if self.cli_installed {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.runner_available {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.install_hint.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.install_hint) as u64;
+        }
+        if !self.registry_version.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.registry_version) as u64;
+        }
+        if !self.display_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.display_name) as u64;
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -806,6 +928,36 @@ impl<'a> ::buffa::ViewEncode<'a> for DetectedAgentView<'a> {
         }
         if !self.version.is_empty() {
             ::buffa::types::put_string_field(5u32, &self.version, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.provider_id, buf);
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(7u32, val, buf);
+            }
+        }
+        if self.cli_installed {
+            ::buffa::types::put_bool_field(8u32, self.cli_installed, buf);
+        }
+        if self.runner_available {
+            ::buffa::types::put_bool_field(9u32, self.runner_available, buf);
+        }
+        if !self.install_hint.is_empty() {
+            ::buffa::types::put_string_field(10u32, &self.install_hint, buf);
+        }
+        if !self.registry_version.is_empty() {
+            ::buffa::types::put_string_field(11u32, &self.registry_version, buf);
+        }
+        if !self.display_name.is_empty() {
+            ::buffa::types::put_string_field(12u32, &self.display_name, buf);
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(13u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -842,6 +994,34 @@ impl<'__a> ::serde::Serialize for DetectedAgentView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.version) {
             __map.serialize_entry("version", self.version)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.provider_id) {
+            __map.serialize_entry("providerId", self.provider_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(
+            &self.resolution_source,
+        ) {
+            __map.serialize_entry("resolutionSource", &self.resolution_source)?;
+        }
+        if self.cli_installed {
+            __map.serialize_entry("cliInstalled", &self.cli_installed)?;
+        }
+        if self.runner_available {
+            __map.serialize_entry("runnerAvailable", &self.runner_available)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.install_hint) {
+            __map.serialize_entry("installHint", self.install_hint)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.registry_version) {
+            __map.serialize_entry("registryVersion", self.registry_version)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.display_name) {
+            __map.serialize_entry("displayName", self.display_name)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(
+            &self.default_transport,
+        ) {
+            __map.serialize_entry("defaultTransport", &self.default_transport)?;
         }
         __map.end()
     }
@@ -964,6 +1144,54 @@ impl DetectedAgentOwnedView {
     #[must_use]
     pub fn version(&self) -> &'_ str {
         self.0.reborrow().version
+    }
+    /// Canonical provider id ("claude_code", "registry:\<id\>", "custom:\<slug\>")
+    ///
+    /// Field 6: `provider_id`
+    #[must_use]
+    pub fn provider_id(&self) -> &'_ str {
+        self.0.reborrow().provider_id
+    }
+    /// Field 7: `resolution_source`
+    #[must_use]
+    pub fn resolution_source(
+        &self,
+    ) -> ::buffa::EnumValue<super::super::ResolutionSource> {
+        self.0.reborrow().resolution_source
+    }
+    /// Field 8: `cli_installed`
+    #[must_use]
+    pub fn cli_installed(&self) -> bool {
+        self.0.reborrow().cli_installed
+    }
+    /// Field 9: `runner_available`
+    #[must_use]
+    pub fn runner_available(&self) -> bool {
+        self.0.reborrow().runner_available
+    }
+    /// Field 10: `install_hint`
+    #[must_use]
+    pub fn install_hint(&self) -> &'_ str {
+        self.0.reborrow().install_hint
+    }
+    /// Field 11: `registry_version`
+    #[must_use]
+    pub fn registry_version(&self) -> &'_ str {
+        self.0.reborrow().registry_version
+    }
+    /// Needed for registry:*/custom:* rows
+    ///
+    /// Field 12: `display_name`
+    #[must_use]
+    pub fn display_name(&self) -> &'_ str {
+        self.0.reborrow().display_name
+    }
+    /// Transport that UNSPECIFIED resolves to
+    ///
+    /// Field 13: `default_transport`
+    #[must_use]
+    pub fn default_transport(&self) -> ::buffa::EnumValue<super::super::AgentTransport> {
+        self.0.reborrow().default_transport
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<DetectedAgentView<'static>>>
@@ -1759,6 +1987,34 @@ pub struct AgentCapabilityView<'a> {
     ///
     /// Field 18: `in_flight`
     pub in_flight: bool,
+    /// Canonical provider id (mirrors DetectedAgent.provider_id)
+    ///
+    /// Field 19: `provider_id`
+    pub provider_id: &'a str,
+    /// Mirrors DetectedAgent.resolution_source
+    ///
+    /// Field 20: `resolution_source`
+    pub resolution_source: ::buffa::EnumValue<super::super::ResolutionSource>,
+    /// Mirrors DetectedAgent.cli_installed
+    ///
+    /// Field 21: `cli_installed`
+    pub cli_installed: bool,
+    /// Mirrors DetectedAgent.runner_available
+    ///
+    /// Field 22: `runner_available`
+    pub runner_available: bool,
+    /// Mirrors DetectedAgent.install_hint
+    ///
+    /// Field 23: `install_hint`
+    pub install_hint: &'a str,
+    /// Mirrors DetectedAgent.registry_version
+    ///
+    /// Field 24: `registry_version`
+    pub registry_version: &'a str,
+    /// Transport that UNSPECIFIED resolves to
+    ///
+    /// Field 25: `default_transport`
+    pub default_transport: ::buffa::EnumValue<super::super::AgentTransport>,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for AgentCapabilityView<'a> {
@@ -1907,6 +2163,59 @@ impl<'a> ::buffa::MessageView<'a> for AgentCapabilityView<'a> {
                 )?;
                 view.in_flight = ::buffa::types::decode_bool(&mut cur)?;
             }
+            19u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.provider_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            20u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.resolution_source = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            21u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.cli_installed = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            22u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.runner_available = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            23u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.install_hint = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            24u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.registry_version = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            25u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.default_transport = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
             7u32 => {
                 ::buffa::encoding::check_wire_type(
                     tag,
@@ -1995,6 +2304,13 @@ impl<'a> ::buffa::MessageView<'a> for AgentCapabilityView<'a> {
             error_message: self.error_message.to_string(),
             source_kind: self.source_kind,
             in_flight: self.in_flight,
+            provider_id: self.provider_id.to_string(),
+            resolution_source: self.resolution_source,
+            cli_installed: self.cli_installed,
+            runner_available: self.runner_available,
+            install_hint: self.install_hint.to_string(),
+            registry_version: self.registry_version.to_string(),
+            default_transport: self.default_transport,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -2083,6 +2399,35 @@ impl<'a> ::buffa::ViewEncode<'a> for AgentCapabilityView<'a> {
         if self.in_flight {
             size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if self.cli_installed {
+            size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.runner_available {
+            size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.install_hint.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.install_hint) as u64;
+        }
+        if !self.registry_version.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.registry_version) as u64;
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2163,6 +2508,33 @@ impl<'a> ::buffa::ViewEncode<'a> for AgentCapabilityView<'a> {
         }
         if self.in_flight {
             ::buffa::types::put_bool_field(18u32, self.in_flight, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(19u32, &self.provider_id, buf);
+        }
+        {
+            let val = self.resolution_source.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(20u32, val, buf);
+            }
+        }
+        if self.cli_installed {
+            ::buffa::types::put_bool_field(21u32, self.cli_installed, buf);
+        }
+        if self.runner_available {
+            ::buffa::types::put_bool_field(22u32, self.runner_available, buf);
+        }
+        if !self.install_hint.is_empty() {
+            ::buffa::types::put_string_field(23u32, &self.install_hint, buf);
+        }
+        if !self.registry_version.is_empty() {
+            ::buffa::types::put_string_field(24u32, &self.registry_version, buf);
+        }
+        {
+            let val = self.default_transport.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(25u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -2250,6 +2622,31 @@ impl<'__a> ::serde::Serialize for AgentCapabilityView<'__a> {
         }
         if self.in_flight {
             __map.serialize_entry("inFlight", &self.in_flight)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.provider_id) {
+            __map.serialize_entry("providerId", self.provider_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(
+            &self.resolution_source,
+        ) {
+            __map.serialize_entry("resolutionSource", &self.resolution_source)?;
+        }
+        if self.cli_installed {
+            __map.serialize_entry("cliInstalled", &self.cli_installed)?;
+        }
+        if self.runner_available {
+            __map.serialize_entry("runnerAvailable", &self.runner_available)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.install_hint) {
+            __map.serialize_entry("installHint", self.install_hint)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.registry_version) {
+            __map.serialize_entry("registryVersion", self.registry_version)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(
+            &self.default_transport,
+        ) {
+            __map.serialize_entry("defaultTransport", &self.default_transport)?;
         }
         __map.end()
     }
@@ -2454,6 +2851,57 @@ impl AgentCapabilityOwnedView {
     pub fn in_flight(&self) -> bool {
         self.0.reborrow().in_flight
     }
+    /// Canonical provider id (mirrors DetectedAgent.provider_id)
+    ///
+    /// Field 19: `provider_id`
+    #[must_use]
+    pub fn provider_id(&self) -> &'_ str {
+        self.0.reborrow().provider_id
+    }
+    /// Mirrors DetectedAgent.resolution_source
+    ///
+    /// Field 20: `resolution_source`
+    #[must_use]
+    pub fn resolution_source(
+        &self,
+    ) -> ::buffa::EnumValue<super::super::ResolutionSource> {
+        self.0.reborrow().resolution_source
+    }
+    /// Mirrors DetectedAgent.cli_installed
+    ///
+    /// Field 21: `cli_installed`
+    #[must_use]
+    pub fn cli_installed(&self) -> bool {
+        self.0.reborrow().cli_installed
+    }
+    /// Mirrors DetectedAgent.runner_available
+    ///
+    /// Field 22: `runner_available`
+    #[must_use]
+    pub fn runner_available(&self) -> bool {
+        self.0.reborrow().runner_available
+    }
+    /// Mirrors DetectedAgent.install_hint
+    ///
+    /// Field 23: `install_hint`
+    #[must_use]
+    pub fn install_hint(&self) -> &'_ str {
+        self.0.reborrow().install_hint
+    }
+    /// Mirrors DetectedAgent.registry_version
+    ///
+    /// Field 24: `registry_version`
+    #[must_use]
+    pub fn registry_version(&self) -> &'_ str {
+        self.0.reborrow().registry_version
+    }
+    /// Transport that UNSPECIFIED resolves to
+    ///
+    /// Field 25: `default_transport`
+    #[must_use]
+    pub fn default_transport(&self) -> ::buffa::EnumValue<super::super::AgentTransport> {
+        self.0.reborrow().default_transport
+    }
 }
 impl ::core::convert::From<::buffa::OwnedView<AgentCapabilityView<'static>>>
 for AgentCapabilityOwnedView {
@@ -2495,6 +2943,10 @@ pub struct GetProfileCapabilitiesRequestView<'a> {
     ///
     /// Field 2: `profile_id`
     pub profile_id: &'a str,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 3: `provider_id`
+    pub provider_id: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for GetProfileCapabilitiesRequestView<'a> {
@@ -2543,6 +2995,13 @@ impl<'a> ::buffa::MessageView<'a> for GetProfileCapabilitiesRequestView<'a> {
                 )?;
                 view.profile_id = ::buffa::types::borrow_str(&mut cur)?;
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.provider_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -2573,6 +3032,7 @@ impl<'a> ::buffa::MessageView<'a> for GetProfileCapabilitiesRequestView<'a> {
         ::core::result::Result::Ok(super::super::GetProfileCapabilitiesRequest {
             provider: self.provider,
             profile_id: self.profile_id.to_string(),
+            provider_id: self.provider_id.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -2593,6 +3053,9 @@ impl<'a> ::buffa::ViewEncode<'a> for GetProfileCapabilitiesRequestView<'a> {
         if !self.profile_id.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2612,6 +3075,9 @@ impl<'a> ::buffa::ViewEncode<'a> for GetProfileCapabilitiesRequestView<'a> {
         }
         if !self.profile_id.is_empty() {
             ::buffa::types::put_string_field(2u32, &self.profile_id, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -2639,6 +3105,9 @@ impl<'__a> ::serde::Serialize for GetProfileCapabilitiesRequestView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.profile_id) {
             __map.serialize_entry("profileId", self.profile_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.provider_id) {
+            __map.serialize_entry("providerId", self.provider_id)?;
         }
         __map.end()
     }
@@ -2749,6 +3218,13 @@ impl GetProfileCapabilitiesRequestOwnedView {
     pub fn profile_id(&self) -> &'_ str {
         self.0.reborrow().profile_id
     }
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 3: `provider_id`
+    #[must_use]
+    pub fn provider_id(&self) -> &'_ str {
+        self.0.reborrow().provider_id
+    }
 }
 impl ::core::convert::From<
     ::buffa::OwnedView<GetProfileCapabilitiesRequestView<'static>>,
@@ -2798,6 +3274,10 @@ pub struct RefreshAgentCapabilitiesRequestView<'a> {
     ///
     /// Field 3: `force`
     pub force: bool,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 4: `provider_id`
+    pub provider_id: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for RefreshAgentCapabilitiesRequestView<'a> {
@@ -2853,6 +3333,13 @@ impl<'a> ::buffa::MessageView<'a> for RefreshAgentCapabilitiesRequestView<'a> {
                 )?;
                 view.force = ::buffa::types::decode_bool(&mut cur)?;
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.provider_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -2884,6 +3371,7 @@ impl<'a> ::buffa::MessageView<'a> for RefreshAgentCapabilitiesRequestView<'a> {
             provider: self.provider,
             profile_id: self.profile_id.to_string(),
             force: self.force,
+            provider_id: self.provider_id.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -2907,6 +3395,9 @@ impl<'a> ::buffa::ViewEncode<'a> for RefreshAgentCapabilitiesRequestView<'a> {
         if self.force {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2929,6 +3420,9 @@ impl<'a> ::buffa::ViewEncode<'a> for RefreshAgentCapabilitiesRequestView<'a> {
         }
         if self.force {
             ::buffa::types::put_bool_field(3u32, self.force, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -2959,6 +3453,9 @@ impl<'__a> ::serde::Serialize for RefreshAgentCapabilitiesRequestView<'__a> {
         }
         if self.force {
             __map.serialize_entry("force", &self.force)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.provider_id) {
+            __map.serialize_entry("providerId", self.provider_id)?;
         }
         __map.end()
     }
@@ -3077,6 +3574,13 @@ impl RefreshAgentCapabilitiesRequestOwnedView {
     #[must_use]
     pub fn force(&self) -> bool {
         self.0.reborrow().force
+    }
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 4: `provider_id`
+    #[must_use]
+    pub fn provider_id(&self) -> &'_ str {
+        self.0.reborrow().provider_id
     }
 }
 impl ::core::convert::From<
@@ -3402,6 +3906,2712 @@ impl ::buffa::HasMessageView for super::super::ListAgentCapabilitiesResponse {
     type ViewHandle = ListAgentCapabilitiesResponseOwnedView;
 }
 impl ::serde::Serialize for ListAgentCapabilitiesResponseOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct AcpRegistryEntryView<'a> {
+    /// Registry id (maps to provider_id "registry:\<id\>")
+    ///
+    /// Field 1: `id`
+    pub id: &'a str,
+    /// Field 2: `name`
+    pub name: &'a str,
+    /// Field 3: `version`
+    pub version: &'a str,
+    /// Field 4: `description`
+    pub description: &'a str,
+    /// "binary" | "npx" | "uvx"
+    ///
+    /// Field 5: `distribution_kind`
+    pub distribution_kind: &'a str,
+    /// Field 6: `sha256_present`
+    pub sha256_present: bool,
+    /// Field 7: `installed`
+    pub installed: bool,
+    /// Field 8: `installed_version`
+    pub installed_version: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for AcpRegistryEntryView<'a> {
+    type Owned = super::super::AcpRegistryEntry;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.name = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.version = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.description = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.distribution_kind = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.sha256_present = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.installed = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.installed_version = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<super::super::AcpRegistryEntry, ::buffa::DecodeError> {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<super::super::AcpRegistryEntry, ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::AcpRegistryEntry {
+            id: self.id.to_string(),
+            name: self.name.to_string(),
+            version: self.version.to_string(),
+            description: self.description.to_string(),
+            distribution_kind: self.distribution_kind.to_string(),
+            sha256_present: self.sha256_present,
+            installed: self.installed,
+            installed_version: self.installed_version.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for AcpRegistryEntryView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.id) as u64;
+        }
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.version.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
+        }
+        if !self.description.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.description) as u64;
+        }
+        if !self.distribution_kind.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.distribution_kind) as u64;
+        }
+        if self.sha256_present {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.installed {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if !self.installed_version.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.installed_version) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.id, buf);
+        }
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.name, buf);
+        }
+        if !self.version.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.version, buf);
+        }
+        if !self.description.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.description, buf);
+        }
+        if !self.distribution_kind.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.distribution_kind, buf);
+        }
+        if self.sha256_present {
+            ::buffa::types::put_bool_field(6u32, self.sha256_present, buf);
+        }
+        if self.installed {
+            ::buffa::types::put_bool_field(7u32, self.installed, buf);
+        }
+        if !self.installed_version.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.installed_version, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for AcpRegistryEntryView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.id) {
+            __map.serialize_entry("id", self.id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.name) {
+            __map.serialize_entry("name", self.name)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.version) {
+            __map.serialize_entry("version", self.version)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.description) {
+            __map.serialize_entry("description", self.description)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.distribution_kind) {
+            __map.serialize_entry("distributionKind", self.distribution_kind)?;
+        }
+        if self.sha256_present {
+            __map.serialize_entry("sha256Present", &self.sha256_present)?;
+        }
+        if self.installed {
+            __map.serialize_entry("installed", &self.installed)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.installed_version) {
+            __map.serialize_entry("installedVersion", self.installed_version)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for AcpRegistryEntryView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "AcpRegistryEntry";
+    const FULL_NAME: &'static str = "soramux.v1.AcpRegistryEntry";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AcpRegistryEntry";
+}
+::buffa::impl_default_view_instance!(AcpRegistryEntryView);
+::buffa::impl_view_reborrow!(AcpRegistryEntryView);
+/** Self-contained, `'static` owned view of a `AcpRegistryEntry` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`AcpRegistryEntryView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`AcpRegistryEntryView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct AcpRegistryEntryOwnedView(::buffa::OwnedView<AcpRegistryEntryView<'static>>);
+impl AcpRegistryEntryOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            AcpRegistryEntryOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            AcpRegistryEntryOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::AcpRegistryEntry,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            AcpRegistryEntryOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`AcpRegistryEntryView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &AcpRegistryEntryView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::AcpRegistryEntry {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Registry id (maps to provider_id "registry:\<id\>")
+    ///
+    /// Field 1: `id`
+    #[must_use]
+    pub fn id(&self) -> &'_ str {
+        self.0.reborrow().id
+    }
+    /// Field 2: `name`
+    #[must_use]
+    pub fn name(&self) -> &'_ str {
+        self.0.reborrow().name
+    }
+    /// Field 3: `version`
+    #[must_use]
+    pub fn version(&self) -> &'_ str {
+        self.0.reborrow().version
+    }
+    /// Field 4: `description`
+    #[must_use]
+    pub fn description(&self) -> &'_ str {
+        self.0.reborrow().description
+    }
+    /// "binary" | "npx" | "uvx"
+    ///
+    /// Field 5: `distribution_kind`
+    #[must_use]
+    pub fn distribution_kind(&self) -> &'_ str {
+        self.0.reborrow().distribution_kind
+    }
+    /// Field 6: `sha256_present`
+    #[must_use]
+    pub fn sha256_present(&self) -> bool {
+        self.0.reborrow().sha256_present
+    }
+    /// Field 7: `installed`
+    #[must_use]
+    pub fn installed(&self) -> bool {
+        self.0.reborrow().installed
+    }
+    /// Field 8: `installed_version`
+    #[must_use]
+    pub fn installed_version(&self) -> &'_ str {
+        self.0.reborrow().installed_version
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<AcpRegistryEntryView<'static>>>
+for AcpRegistryEntryOwnedView {
+    fn from(inner: ::buffa::OwnedView<AcpRegistryEntryView<'static>>) -> Self {
+        AcpRegistryEntryOwnedView(inner)
+    }
+}
+impl ::core::convert::From<AcpRegistryEntryOwnedView>
+for ::buffa::OwnedView<AcpRegistryEntryView<'static>> {
+    fn from(wrapper: AcpRegistryEntryOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<AcpRegistryEntryView<'static>>>
+for AcpRegistryEntryOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<AcpRegistryEntryView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::AcpRegistryEntry {
+    type View<'a> = AcpRegistryEntryView<'a>;
+    type ViewHandle = AcpRegistryEntryOwnedView;
+}
+impl ::serde::Serialize for AcpRegistryEntryOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct ListAcpRegistryRequestView<'a> {
+    /// Optional substring filter
+    ///
+    /// Field 1: `query`
+    pub query: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for ListAcpRegistryRequestView<'a> {
+    type Owned = super::super::ListAcpRegistryRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.query = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::ListAcpRegistryRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::ListAcpRegistryRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::ListAcpRegistryRequest {
+            query: self.query.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for ListAcpRegistryRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.query.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.query) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.query.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.query, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for ListAcpRegistryRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.query) {
+            __map.serialize_entry("query", self.query)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for ListAcpRegistryRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListAcpRegistryRequest";
+    const FULL_NAME: &'static str = "soramux.v1.ListAcpRegistryRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListAcpRegistryRequest";
+}
+::buffa::impl_default_view_instance!(ListAcpRegistryRequestView);
+::buffa::impl_view_reborrow!(ListAcpRegistryRequestView);
+/** Self-contained, `'static` owned view of a `ListAcpRegistryRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`ListAcpRegistryRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`ListAcpRegistryRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct ListAcpRegistryRequestOwnedView(
+    ::buffa::OwnedView<ListAcpRegistryRequestView<'static>>,
+);
+impl ListAcpRegistryRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListAcpRegistryRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListAcpRegistryRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::ListAcpRegistryRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListAcpRegistryRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`ListAcpRegistryRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &ListAcpRegistryRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::ListAcpRegistryRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Optional substring filter
+    ///
+    /// Field 1: `query`
+    #[must_use]
+    pub fn query(&self) -> &'_ str {
+        self.0.reborrow().query
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<ListAcpRegistryRequestView<'static>>>
+for ListAcpRegistryRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<ListAcpRegistryRequestView<'static>>) -> Self {
+        ListAcpRegistryRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<ListAcpRegistryRequestOwnedView>
+for ::buffa::OwnedView<ListAcpRegistryRequestView<'static>> {
+    fn from(wrapper: ListAcpRegistryRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<ListAcpRegistryRequestView<'static>>>
+for ListAcpRegistryRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<ListAcpRegistryRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::ListAcpRegistryRequest {
+    type View<'a> = ListAcpRegistryRequestView<'a>;
+    type ViewHandle = ListAcpRegistryRequestOwnedView;
+}
+impl ::serde::Serialize for ListAcpRegistryRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct ListAcpRegistryResponseView<'a> {
+    /// Field 1: `entries`
+    pub entries: ::buffa::RepeatedView<
+        'a,
+        super::super::__buffa::view::AcpRegistryEntryView<'a>,
+    >,
+    /// Field 2: `synced_unix_ms`
+    pub synced_unix_ms: i64,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for ListAcpRegistryResponseView<'a> {
+    type Owned = super::super::ListAcpRegistryResponse;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.synced_unix_ms = ::buffa::types::decode_int64(&mut cur)?;
+            }
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                ctx.register_element_memory(
+                    ::core::mem::size_of::<
+                        super::super::__buffa::view::AcpRegistryEntryView,
+                    >(),
+                )?;
+                view.entries
+                    .push(
+                        <super::super::__buffa::view::AcpRegistryEntryView as ::buffa::MessageView>::decode_view_ctx(
+                            sub,
+                            __sub_ctx,
+                        )?,
+                    );
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::ListAcpRegistryResponse,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::ListAcpRegistryResponse,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::ListAcpRegistryResponse {
+            entries: self
+                .entries
+                .iter()
+                .map(|v| v.to_owned_from_source(__buffa_src))
+                .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
+            synced_unix_ms: self.synced_unix_ms,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for ListAcpRegistryResponseView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.entries {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if self.synced_unix_ms != 0i64 {
+            size += 1u64 + ::buffa::types::int64_encoded_len(self.synced_unix_ms) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.entries {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        if self.synced_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(2u32, self.synced_unix_ms, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for ListAcpRegistryResponseView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !self.entries.is_empty() {
+            __map.serialize_entry("entries", &*self.entries)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_i64(&self.synced_unix_ms) {
+            __map
+                .serialize_entry(
+                    "syncedUnixMs",
+                    &::buffa::json_helpers::ProtoJson(&self.synced_unix_ms),
+                )?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for ListAcpRegistryResponseView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListAcpRegistryResponse";
+    const FULL_NAME: &'static str = "soramux.v1.ListAcpRegistryResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListAcpRegistryResponse";
+}
+::buffa::impl_default_view_instance!(ListAcpRegistryResponseView);
+::buffa::impl_view_reborrow!(ListAcpRegistryResponseView);
+/** Self-contained, `'static` owned view of a `ListAcpRegistryResponse` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`ListAcpRegistryResponseView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`ListAcpRegistryResponseView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct ListAcpRegistryResponseOwnedView(
+    ::buffa::OwnedView<ListAcpRegistryResponseView<'static>>,
+);
+impl ListAcpRegistryResponseOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListAcpRegistryResponseOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListAcpRegistryResponseOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::ListAcpRegistryResponse,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListAcpRegistryResponseOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`ListAcpRegistryResponseView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &ListAcpRegistryResponseView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::ListAcpRegistryResponse {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `entries`
+    #[must_use]
+    pub fn entries(
+        &self,
+    ) -> &::buffa::RepeatedView<
+        '_,
+        super::super::__buffa::view::AcpRegistryEntryView<'_>,
+    > {
+        &self.0.reborrow().entries
+    }
+    /// Field 2: `synced_unix_ms`
+    #[must_use]
+    pub fn synced_unix_ms(&self) -> i64 {
+        self.0.reborrow().synced_unix_ms
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<ListAcpRegistryResponseView<'static>>>
+for ListAcpRegistryResponseOwnedView {
+    fn from(inner: ::buffa::OwnedView<ListAcpRegistryResponseView<'static>>) -> Self {
+        ListAcpRegistryResponseOwnedView(inner)
+    }
+}
+impl ::core::convert::From<ListAcpRegistryResponseOwnedView>
+for ::buffa::OwnedView<ListAcpRegistryResponseView<'static>> {
+    fn from(wrapper: ListAcpRegistryResponseOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<ListAcpRegistryResponseView<'static>>>
+for ListAcpRegistryResponseOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<ListAcpRegistryResponseView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::ListAcpRegistryResponse {
+    type View<'a> = ListAcpRegistryResponseView<'a>;
+    type ViewHandle = ListAcpRegistryResponseOwnedView;
+}
+impl ::serde::Serialize for ListAcpRegistryResponseOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct InstallAgentAdapterRequestView<'a> {
+    /// Built-in id ("claude_code", "codex") or registry id
+    ///
+    /// Field 1: `agent_id`
+    pub agent_id: &'a str,
+    /// Optional exact version; empty = pinned/registry latest
+    ///
+    /// Field 2: `version`
+    pub version: &'a str,
+    /// Required when upstream binary omits sha256
+    ///
+    /// Field 3: `allow_unverified`
+    pub allow_unverified: bool,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for InstallAgentAdapterRequestView<'a> {
+    type Owned = super::super::InstallAgentAdapterRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.agent_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.version = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.allow_unverified = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::InstallAgentAdapterRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::InstallAgentAdapterRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::InstallAgentAdapterRequest {
+            agent_id: self.agent_id.to_string(),
+            version: self.version.to_string(),
+            allow_unverified: self.allow_unverified,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for InstallAgentAdapterRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.agent_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.agent_id) as u64;
+        }
+        if !self.version.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
+        }
+        if self.allow_unverified {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.agent_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.agent_id, buf);
+        }
+        if !self.version.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.version, buf);
+        }
+        if self.allow_unverified {
+            ::buffa::types::put_bool_field(3u32, self.allow_unverified, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for InstallAgentAdapterRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.agent_id) {
+            __map.serialize_entry("agentId", self.agent_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.version) {
+            __map.serialize_entry("version", self.version)?;
+        }
+        if self.allow_unverified {
+            __map.serialize_entry("allowUnverified", &self.allow_unverified)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for InstallAgentAdapterRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "InstallAgentAdapterRequest";
+    const FULL_NAME: &'static str = "soramux.v1.InstallAgentAdapterRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.InstallAgentAdapterRequest";
+}
+::buffa::impl_default_view_instance!(InstallAgentAdapterRequestView);
+::buffa::impl_view_reborrow!(InstallAgentAdapterRequestView);
+/** Self-contained, `'static` owned view of a `InstallAgentAdapterRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`InstallAgentAdapterRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`InstallAgentAdapterRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct InstallAgentAdapterRequestOwnedView(
+    ::buffa::OwnedView<InstallAgentAdapterRequestView<'static>>,
+);
+impl InstallAgentAdapterRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            InstallAgentAdapterRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            InstallAgentAdapterRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::InstallAgentAdapterRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            InstallAgentAdapterRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`InstallAgentAdapterRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &InstallAgentAdapterRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::InstallAgentAdapterRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Built-in id ("claude_code", "codex") or registry id
+    ///
+    /// Field 1: `agent_id`
+    #[must_use]
+    pub fn agent_id(&self) -> &'_ str {
+        self.0.reborrow().agent_id
+    }
+    /// Optional exact version; empty = pinned/registry latest
+    ///
+    /// Field 2: `version`
+    #[must_use]
+    pub fn version(&self) -> &'_ str {
+        self.0.reborrow().version
+    }
+    /// Required when upstream binary omits sha256
+    ///
+    /// Field 3: `allow_unverified`
+    #[must_use]
+    pub fn allow_unverified(&self) -> bool {
+        self.0.reborrow().allow_unverified
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<InstallAgentAdapterRequestView<'static>>>
+for InstallAgentAdapterRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<InstallAgentAdapterRequestView<'static>>) -> Self {
+        InstallAgentAdapterRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<InstallAgentAdapterRequestOwnedView>
+for ::buffa::OwnedView<InstallAgentAdapterRequestView<'static>> {
+    fn from(wrapper: InstallAgentAdapterRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<InstallAgentAdapterRequestView<'static>>>
+for InstallAgentAdapterRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<InstallAgentAdapterRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::InstallAgentAdapterRequest {
+    type View<'a> = InstallAgentAdapterRequestView<'a>;
+    type ViewHandle = InstallAgentAdapterRequestOwnedView;
+}
+impl ::serde::Serialize for InstallAgentAdapterRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct AdapterInstallEventView<'a> {
+    /// Field 1: `job_id`
+    pub job_id: &'a str,
+    /// Field 2: `agent_id`
+    pub agent_id: &'a str,
+    /// Field 3: `version`
+    pub version: &'a str,
+    /// Field 4: `state`
+    pub state: ::buffa::EnumValue<super::super::AdapterInstallState>,
+    /// Status or sanitized error
+    ///
+    /// Field 5: `message`
+    pub message: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for AdapterInstallEventView<'a> {
+    type Owned = super::super::AdapterInstallEvent;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.job_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.agent_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.version = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.state = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.message = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::AdapterInstallEvent,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::AdapterInstallEvent,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::AdapterInstallEvent {
+            job_id: self.job_id.to_string(),
+            agent_id: self.agent_id.to_string(),
+            version: self.version.to_string(),
+            state: self.state,
+            message: self.message.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for AdapterInstallEventView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.job_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.job_id) as u64;
+        }
+        if !self.agent_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.agent_id) as u64;
+        }
+        if !self.version.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
+        }
+        {
+            let val = self.state.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.message.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.message) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.job_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.job_id, buf);
+        }
+        if !self.agent_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.agent_id, buf);
+        }
+        if !self.version.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.version, buf);
+        }
+        {
+            let val = self.state.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        if !self.message.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.message, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for AdapterInstallEventView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.job_id) {
+            __map.serialize_entry("jobId", self.job_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.agent_id) {
+            __map.serialize_entry("agentId", self.agent_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.version) {
+            __map.serialize_entry("version", self.version)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.state) {
+            __map.serialize_entry("state", &self.state)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.message) {
+            __map.serialize_entry("message", self.message)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for AdapterInstallEventView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "AdapterInstallEvent";
+    const FULL_NAME: &'static str = "soramux.v1.AdapterInstallEvent";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AdapterInstallEvent";
+}
+::buffa::impl_default_view_instance!(AdapterInstallEventView);
+::buffa::impl_view_reborrow!(AdapterInstallEventView);
+/** Self-contained, `'static` owned view of a `AdapterInstallEvent` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`AdapterInstallEventView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`AdapterInstallEventView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct AdapterInstallEventOwnedView(
+    ::buffa::OwnedView<AdapterInstallEventView<'static>>,
+);
+impl AdapterInstallEventOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            AdapterInstallEventOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            AdapterInstallEventOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::AdapterInstallEvent,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            AdapterInstallEventOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`AdapterInstallEventView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &AdapterInstallEventView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::AdapterInstallEvent {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `job_id`
+    #[must_use]
+    pub fn job_id(&self) -> &'_ str {
+        self.0.reborrow().job_id
+    }
+    /// Field 2: `agent_id`
+    #[must_use]
+    pub fn agent_id(&self) -> &'_ str {
+        self.0.reborrow().agent_id
+    }
+    /// Field 3: `version`
+    #[must_use]
+    pub fn version(&self) -> &'_ str {
+        self.0.reborrow().version
+    }
+    /// Field 4: `state`
+    #[must_use]
+    pub fn state(&self) -> ::buffa::EnumValue<super::super::AdapterInstallState> {
+        self.0.reborrow().state
+    }
+    /// Status or sanitized error
+    ///
+    /// Field 5: `message`
+    #[must_use]
+    pub fn message(&self) -> &'_ str {
+        self.0.reborrow().message
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<AdapterInstallEventView<'static>>>
+for AdapterInstallEventOwnedView {
+    fn from(inner: ::buffa::OwnedView<AdapterInstallEventView<'static>>) -> Self {
+        AdapterInstallEventOwnedView(inner)
+    }
+}
+impl ::core::convert::From<AdapterInstallEventOwnedView>
+for ::buffa::OwnedView<AdapterInstallEventView<'static>> {
+    fn from(wrapper: AdapterInstallEventOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<AdapterInstallEventView<'static>>>
+for AdapterInstallEventOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<AdapterInstallEventView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::AdapterInstallEvent {
+    type View<'a> = AdapterInstallEventView<'a>;
+    type ViewHandle = AdapterInstallEventOwnedView;
+}
+impl ::serde::Serialize for AdapterInstallEventOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct InstallAgentAdapterResponseView<'a> {
+    /// Field 1: `job`
+    pub job: ::buffa::MessageFieldView<
+        super::super::__buffa::view::AdapterInstallEventView<'a>,
+    >,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for InstallAgentAdapterResponseView<'a> {
+    type Owned = super::super::InstallAgentAdapterResponse;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                match view.job.as_mut() {
+                    Some(existing) => {
+                        ::buffa::MessageView::merge_into_view(existing, sub, __sub_ctx)?
+                    }
+                    None => {
+                        view.job = ::buffa::MessageFieldView::set(
+                            <super::super::__buffa::view::AdapterInstallEventView as ::buffa::MessageView>::decode_view_ctx(
+                                sub,
+                                __sub_ctx,
+                            )?,
+                        );
+                    }
+                }
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::InstallAgentAdapterResponse,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::InstallAgentAdapterResponse,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::InstallAgentAdapterResponse {
+            job: match self.job.as_option() {
+                Some(v) => {
+                    ::buffa::MessageField::<
+                        super::super::AdapterInstallEvent,
+                        ::buffa::Inline<super::super::AdapterInstallEvent>,
+                    >::some(v.to_owned_from_source(__buffa_src)?)
+                }
+                None => ::buffa::MessageField::none(),
+            },
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for InstallAgentAdapterResponseView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.job.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.job.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.job.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.job.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for InstallAgentAdapterResponseView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        {
+            if let ::core::option::Option::Some(__v) = self.job.as_option() {
+                __map.serialize_entry("job", __v)?;
+            }
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for InstallAgentAdapterResponseView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "InstallAgentAdapterResponse";
+    const FULL_NAME: &'static str = "soramux.v1.InstallAgentAdapterResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.InstallAgentAdapterResponse";
+}
+::buffa::impl_default_view_instance!(InstallAgentAdapterResponseView);
+::buffa::impl_view_reborrow!(InstallAgentAdapterResponseView);
+/** Self-contained, `'static` owned view of a `InstallAgentAdapterResponse` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`InstallAgentAdapterResponseView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`InstallAgentAdapterResponseView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct InstallAgentAdapterResponseOwnedView(
+    ::buffa::OwnedView<InstallAgentAdapterResponseView<'static>>,
+);
+impl InstallAgentAdapterResponseOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            InstallAgentAdapterResponseOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            InstallAgentAdapterResponseOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::InstallAgentAdapterResponse,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            InstallAgentAdapterResponseOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`InstallAgentAdapterResponseView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &InstallAgentAdapterResponseView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::InstallAgentAdapterResponse {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `job`
+    #[must_use]
+    pub fn job(
+        &self,
+    ) -> &::buffa::MessageFieldView<
+        super::super::__buffa::view::AdapterInstallEventView<'_>,
+    > {
+        &self.0.reborrow().job
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<InstallAgentAdapterResponseView<'static>>>
+for InstallAgentAdapterResponseOwnedView {
+    fn from(
+        inner: ::buffa::OwnedView<InstallAgentAdapterResponseView<'static>>,
+    ) -> Self {
+        InstallAgentAdapterResponseOwnedView(inner)
+    }
+}
+impl ::core::convert::From<InstallAgentAdapterResponseOwnedView>
+for ::buffa::OwnedView<InstallAgentAdapterResponseView<'static>> {
+    fn from(wrapper: InstallAgentAdapterResponseOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<InstallAgentAdapterResponseView<'static>>>
+for InstallAgentAdapterResponseOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<InstallAgentAdapterResponseView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::InstallAgentAdapterResponse {
+    type View<'a> = InstallAgentAdapterResponseView<'a>;
+    type ViewHandle = InstallAgentAdapterResponseOwnedView;
+}
+impl ::serde::Serialize for InstallAgentAdapterResponseOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct UpsertCustomAgentRequestView<'a> {
+    /// Produces provider_id "custom:\<slug\>"
+    ///
+    /// Field 1: `slug`
+    pub slug: &'a str,
+    /// Field 2: `display_name`
+    pub display_name: &'a str,
+    /// AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL
+    ///
+    /// Field 3: `transport`
+    pub transport: ::buffa::EnumValue<super::super::AgentTransport>,
+    /// Field 4: `command`
+    pub command: ::buffa::RepeatedView<'a, &'a str>,
+    /// Field 5: `env` (map)
+    pub env: ::buffa::MapView<'a, &'a str, &'a str>,
+    /// Defaults to "XDG_CONFIG_HOME"
+    ///
+    /// Field 6: `config_dir_env`
+    pub config_dir_env: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for UpsertCustomAgentRequestView<'a> {
+    type Owned = super::super::UpsertCustomAgentRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.slug = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.display_name = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.transport = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.config_dir_env = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::borrow_str(&mut cur)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                view.command.push(__elem);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let entry_bytes = ::buffa::types::borrow_bytes(&mut cur)?;
+                let mut entry_cur: &'a [u8] = entry_bytes;
+                let mut key = "";
+                let mut val = "";
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&key)
+                        + ::buffa::__private::element_footprint(&val),
+                )?;
+                while !entry_cur.is_empty() {
+                    let entry_tag = ::buffa::encoding::Tag::decode(&mut entry_cur)?;
+                    match entry_tag.field_number() {
+                        1 => {
+                            ::buffa::encoding::check_wire_type(
+                                entry_tag,
+                                ::buffa::encoding::WireType::LengthDelimited,
+                            )?;
+                            key = ::buffa::types::borrow_str(&mut entry_cur)?;
+                        }
+                        2 => {
+                            ::buffa::encoding::check_wire_type(
+                                entry_tag,
+                                ::buffa::encoding::WireType::LengthDelimited,
+                            )?;
+                            val = ::buffa::types::borrow_str(&mut entry_cur)?;
+                        }
+                        _ => {
+                            ::buffa::encoding::skip_field_depth(
+                                entry_tag,
+                                &mut entry_cur,
+                                ctx.depth(),
+                            )?;
+                        }
+                    }
+                }
+                view.env.push(key, val);
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::UpsertCustomAgentRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::UpsertCustomAgentRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::UpsertCustomAgentRequest {
+            slug: self.slug.to_string(),
+            display_name: self.display_name.to_string(),
+            transport: self.transport,
+            command: self.command.iter().map(|s| s.to_string()).collect(),
+            env: self.env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            config_dir_env: self.config_dir_env.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for UpsertCustomAgentRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.slug.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.slug) as u64;
+        }
+        if !self.display_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.display_name) as u64;
+        }
+        {
+            let val = self.transport.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        for v in &self.command {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        #[allow(clippy::for_kv_map)]
+        for (k, v) in &self.env {
+            let entry_size: u64 = 1u64 + ::buffa::types::string_encoded_len(k) as u64
+                + 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+            size += 1u64 + ::buffa::encoding::varint_len(entry_size) as u64 + entry_size;
+        }
+        if !self.config_dir_env.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.config_dir_env) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.slug.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.slug, buf);
+        }
+        if !self.display_name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.display_name, buf);
+        }
+        {
+            let val = self.transport.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(3u32, val, buf);
+            }
+        }
+        for v in &self.command {
+            ::buffa::types::put_string_field(4u32, v, buf);
+        }
+        for (k, v) in &self.env {
+            let entry_size: u64 = 1u64 + ::buffa::types::string_encoded_len(k) as u64
+                + 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+            ::buffa::encoding::Tag::new(
+                    5u32,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )
+                .encode(buf);
+            ::buffa::encoding::encode_varint(entry_size, buf);
+            ::buffa::encoding::Tag::new(
+                    1u32,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )
+                .encode(buf);
+            ::buffa::types::encode_string(k, buf);
+            ::buffa::encoding::Tag::new(
+                    2u32,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )
+                .encode(buf);
+            ::buffa::types::encode_string(v, buf);
+        }
+        if !self.config_dir_env.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.config_dir_env, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for UpsertCustomAgentRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.slug) {
+            __map.serialize_entry("slug", self.slug)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.display_name) {
+            __map.serialize_entry("displayName", self.display_name)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.transport) {
+            __map.serialize_entry("transport", &self.transport)?;
+        }
+        if !self.command.is_empty() {
+            __map.serialize_entry("command", &*self.command)?;
+        }
+        if !self.env.is_empty() {
+            struct _WM<'__a, '__x>(&'__x ::buffa::MapView<'__x, &'__a str, &'__a str>);
+            impl<'__a> ::serde::Serialize for _WM<'__a, '_> {
+                fn serialize<__S: ::serde::Serializer>(
+                    &self,
+                    __s: __S,
+                ) -> ::core::result::Result<__S::Ok, __S::Error> {
+                    use ::serde::ser::SerializeMap as _;
+                    let mut __m = __s
+                        .serialize_map(::core::option::Option::Some(self.0.len()))?;
+                    for (k, v) in self.0.iter_unique() {
+                        __m.serialize_entry(k, v)?;
+                    }
+                    __m.end()
+                }
+            }
+            __map.serialize_entry("env", &_WM(&self.env))?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.config_dir_env) {
+            __map.serialize_entry("configDirEnv", self.config_dir_env)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for UpsertCustomAgentRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "UpsertCustomAgentRequest";
+    const FULL_NAME: &'static str = "soramux.v1.UpsertCustomAgentRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.UpsertCustomAgentRequest";
+}
+::buffa::impl_default_view_instance!(UpsertCustomAgentRequestView);
+::buffa::impl_view_reborrow!(UpsertCustomAgentRequestView);
+/** Self-contained, `'static` owned view of a `UpsertCustomAgentRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`UpsertCustomAgentRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`UpsertCustomAgentRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct UpsertCustomAgentRequestOwnedView(
+    ::buffa::OwnedView<UpsertCustomAgentRequestView<'static>>,
+);
+impl UpsertCustomAgentRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            UpsertCustomAgentRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            UpsertCustomAgentRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::UpsertCustomAgentRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            UpsertCustomAgentRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`UpsertCustomAgentRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &UpsertCustomAgentRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::UpsertCustomAgentRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Produces provider_id "custom:\<slug\>"
+    ///
+    /// Field 1: `slug`
+    #[must_use]
+    pub fn slug(&self) -> &'_ str {
+        self.0.reborrow().slug
+    }
+    /// Field 2: `display_name`
+    #[must_use]
+    pub fn display_name(&self) -> &'_ str {
+        self.0.reborrow().display_name
+    }
+    /// AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL
+    ///
+    /// Field 3: `transport`
+    #[must_use]
+    pub fn transport(&self) -> ::buffa::EnumValue<super::super::AgentTransport> {
+        self.0.reborrow().transport
+    }
+    /// Field 4: `command`
+    #[must_use]
+    pub fn command(&self) -> &::buffa::RepeatedView<'_, &'_ str> {
+        &self.0.reborrow().command
+    }
+    /// Field 5: `env` (map)
+    #[must_use]
+    pub fn env(&self) -> &::buffa::MapView<'_, &'_ str, &'_ str> {
+        &self.0.reborrow().env
+    }
+    /// Defaults to "XDG_CONFIG_HOME"
+    ///
+    /// Field 6: `config_dir_env`
+    #[must_use]
+    pub fn config_dir_env(&self) -> &'_ str {
+        self.0.reborrow().config_dir_env
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<UpsertCustomAgentRequestView<'static>>>
+for UpsertCustomAgentRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<UpsertCustomAgentRequestView<'static>>) -> Self {
+        UpsertCustomAgentRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<UpsertCustomAgentRequestOwnedView>
+for ::buffa::OwnedView<UpsertCustomAgentRequestView<'static>> {
+    fn from(wrapper: UpsertCustomAgentRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<UpsertCustomAgentRequestView<'static>>>
+for UpsertCustomAgentRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<UpsertCustomAgentRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::UpsertCustomAgentRequest {
+    type View<'a> = UpsertCustomAgentRequestView<'a>;
+    type ViewHandle = UpsertCustomAgentRequestOwnedView;
+}
+impl ::serde::Serialize for UpsertCustomAgentRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct RemoveCustomAgentRequestView<'a> {
+    /// Field 1: `slug`
+    pub slug: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for RemoveCustomAgentRequestView<'a> {
+    type Owned = super::super::RemoveCustomAgentRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.slug = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::RemoveCustomAgentRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::RemoveCustomAgentRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::RemoveCustomAgentRequest {
+            slug: self.slug.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for RemoveCustomAgentRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.slug.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.slug) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.slug.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.slug, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for RemoveCustomAgentRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.slug) {
+            __map.serialize_entry("slug", self.slug)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for RemoveCustomAgentRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "RemoveCustomAgentRequest";
+    const FULL_NAME: &'static str = "soramux.v1.RemoveCustomAgentRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.RemoveCustomAgentRequest";
+}
+::buffa::impl_default_view_instance!(RemoveCustomAgentRequestView);
+::buffa::impl_view_reborrow!(RemoveCustomAgentRequestView);
+/** Self-contained, `'static` owned view of a `RemoveCustomAgentRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`RemoveCustomAgentRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`RemoveCustomAgentRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct RemoveCustomAgentRequestOwnedView(
+    ::buffa::OwnedView<RemoveCustomAgentRequestView<'static>>,
+);
+impl RemoveCustomAgentRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            RemoveCustomAgentRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            RemoveCustomAgentRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::RemoveCustomAgentRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            RemoveCustomAgentRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`RemoveCustomAgentRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &RemoveCustomAgentRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::RemoveCustomAgentRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `slug`
+    #[must_use]
+    pub fn slug(&self) -> &'_ str {
+        self.0.reborrow().slug
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<RemoveCustomAgentRequestView<'static>>>
+for RemoveCustomAgentRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<RemoveCustomAgentRequestView<'static>>) -> Self {
+        RemoveCustomAgentRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<RemoveCustomAgentRequestOwnedView>
+for ::buffa::OwnedView<RemoveCustomAgentRequestView<'static>> {
+    fn from(wrapper: RemoveCustomAgentRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<RemoveCustomAgentRequestView<'static>>>
+for RemoveCustomAgentRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<RemoveCustomAgentRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::RemoveCustomAgentRequest {
+    type View<'a> = RemoveCustomAgentRequestView<'a>;
+    type ViewHandle = RemoveCustomAgentRequestOwnedView;
+}
+impl ::serde::Serialize for RemoveCustomAgentRequestOwnedView {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __s: __S,

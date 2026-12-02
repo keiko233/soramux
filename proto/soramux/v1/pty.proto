@@ -27,9 +27,17 @@ message WsServerFrame {
   }
 }
 
+// Distinguishes the legacy agent-TUI PTY from the operator-only interactive shell PTY (ADR 0010).
+enum PtyKind {
+  PTY_KIND_UNSPECIFIED = 0; // Resolved from session transport (AGENT for PTY, TERMINAL for TERMINAL; rejected on ACP)
+  PTY_KIND_AGENT = 1;
+  PTY_KIND_TERMINAL = 2; // Operator-only interactive shell PTY (scoped agent tokens rejected)
+}
+
 message AuthHandshake {
   string bearer_token = 1;
   bool replay_scrollback = 2;
+  PtyKind kind = 3;
 }
 
 message AuthAck {

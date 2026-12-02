@@ -52,5 +52,10 @@ pub mod daemon_event {
                 super::super::super::super::__buffa::view::AgentCapabilityView<'a>,
             >,
         ),
+        AdapterInstallUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::AdapterInstallEventView<'a>,
+            >,
+        ),
     }
 }

@@ -2634,6 +2634,16 @@ pub struct DelegateTaskRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub create_worktree: bool,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 9: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -2649,6 +2659,7 @@ impl ::core::fmt::Debug for DelegateTaskRequest {
             .field("project_id", &self.project_id)
             .field("prompt", &self.prompt)
             .field("create_worktree", &self.create_worktree)
+            .field("provider_id", &self.provider_id)
             .finish()
     }
 }
@@ -2713,6 +2724,9 @@ impl ::buffa::Message for DelegateTaskRequest {
         if self.create_worktree {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2752,6 +2766,9 @@ impl ::buffa::Message for DelegateTaskRequest {
         }
         if self.create_worktree {
             ::buffa::types::put_bool_field(8u32, self.create_worktree, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(9u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -2826,6 +2843,13 @@ impl ::buffa::Message for DelegateTaskRequest {
                 )?;
                 self.create_worktree = ::buffa::types::decode_bool(buf)?;
             }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -2842,6 +2866,7 @@ impl ::buffa::Message for DelegateTaskRequest {
         self.project_id.clear();
         self.prompt.clear();
         self.create_worktree = false;
+        self.provider_id.clear();
         self.__buffa_unknown_fields.clear();
     }
 }

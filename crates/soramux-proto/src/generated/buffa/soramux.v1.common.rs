@@ -195,17 +195,19 @@ impl ::buffa::Enumeration for AgentProvider {
     }
 }
 /// How soramuxd drives an agent process. ACP is the default whenever the provider
-/// has an ACP entrypoint. See docs/protocols/acp-integration.md and ADR 0006.
+/// has an ACP entrypoint. See docs/protocols/acp-integration.md, ADR 0006, and ADR 0010.
 #[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(i32)]
 pub enum AgentTransport {
-    /// Resolve from the provider registry: ACP if available, else PTY
+    /// Milestone 1: ACP if resolvable, else PTY while allow_pty_fallback = true
     AGENT_TRANSPORT_UNSPECIFIED = 0i32,
     /// Agent Client Protocol (JSON-RPC 2.0 over stdio); soramuxd is the ACP client
     AGENT_TRANSPORT_ACP = 1i32,
-    /// Raw interactive TUI inside a PTY (fallback for non-ACP agents)
+    /// Deprecated raw interactive TUI inside a PTY (explicit opt-in / Milestone 1 fallback)
     AGENT_TRANSPORT_PTY = 2i32,
+    /// Standalone operator interactive shell PTY (rejected until Milestone 2)
+    AGENT_TRANSPORT_TERMINAL = 3i32,
 }
 impl AgentTransport {
     ///Idiomatic alias for [`Self::AGENT_TRANSPORT_UNSPECIFIED`]; `Debug` prints the variant name.
@@ -217,6 +219,9 @@ impl AgentTransport {
     ///Idiomatic alias for [`Self::AGENT_TRANSPORT_PTY`]; `Debug` prints the variant name.
     #[allow(non_upper_case_globals)]
     pub const Pty: Self = Self::AGENT_TRANSPORT_PTY;
+    ///Idiomatic alias for [`Self::AGENT_TRANSPORT_TERMINAL`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Terminal: Self = Self::AGENT_TRANSPORT_TERMINAL;
 }
 impl ::core::default::Default for AgentTransport {
     fn default() -> Self {
@@ -317,6 +322,7 @@ impl ::buffa::Enumeration for AgentTransport {
             0i32 => ::core::option::Option::Some(Self::AGENT_TRANSPORT_UNSPECIFIED),
             1i32 => ::core::option::Option::Some(Self::AGENT_TRANSPORT_ACP),
             2i32 => ::core::option::Option::Some(Self::AGENT_TRANSPORT_PTY),
+            3i32 => ::core::option::Option::Some(Self::AGENT_TRANSPORT_TERMINAL),
             _ => ::core::option::Option::None,
         }
     }
@@ -328,6 +334,7 @@ impl ::buffa::Enumeration for AgentTransport {
             Self::AGENT_TRANSPORT_UNSPECIFIED => "AGENT_TRANSPORT_UNSPECIFIED",
             Self::AGENT_TRANSPORT_ACP => "AGENT_TRANSPORT_ACP",
             Self::AGENT_TRANSPORT_PTY => "AGENT_TRANSPORT_PTY",
+            Self::AGENT_TRANSPORT_TERMINAL => "AGENT_TRANSPORT_TERMINAL",
         }
     }
     fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
@@ -341,6 +348,9 @@ impl ::buffa::Enumeration for AgentTransport {
             "AGENT_TRANSPORT_PTY" => {
                 ::core::option::Option::Some(Self::AGENT_TRANSPORT_PTY)
             }
+            "AGENT_TRANSPORT_TERMINAL" => {
+                ::core::option::Option::Some(Self::AGENT_TRANSPORT_TERMINAL)
+            }
             _ => ::core::option::Option::None,
         }
     }
@@ -349,6 +359,196 @@ impl ::buffa::Enumeration for AgentTransport {
             Self::AGENT_TRANSPORT_UNSPECIFIED,
             Self::AGENT_TRANSPORT_ACP,
             Self::AGENT_TRANSPORT_PTY,
+            Self::AGENT_TRANSPORT_TERMINAL,
+        ]
+    }
+}
+/// Which tier resolved an agent's ACP entrypoint (ADR 0010).
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum ResolutionSource {
+    RESOLUTION_SOURCE_UNSPECIFIED = 0i32,
+    /// agents.toml / SQLite custom_agents
+    RESOLUTION_SOURCE_USER_OVERRIDE = 1i32,
+    /// e.g. agy acp, opencode acp, global adapter
+    RESOLUTION_SOURCE_NATIVE_PATH = 2i32,
+    /// \<data_dir\>/tools/ verified install
+    RESOLUTION_SOURCE_REGISTRY_CACHE = 3i32,
+    /// pinned npx / uvx fallback
+    RESOLUTION_SOURCE_RUNNER = 4i32,
+    /// no ACP entrypoint resolved
+    RESOLUTION_SOURCE_UNAVAILABLE = 5i32,
+}
+impl ResolutionSource {
+    ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::RESOLUTION_SOURCE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_USER_OVERRIDE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const UserOverride: Self = Self::RESOLUTION_SOURCE_USER_OVERRIDE;
+    ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_NATIVE_PATH`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const NativePath: Self = Self::RESOLUTION_SOURCE_NATIVE_PATH;
+    ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_REGISTRY_CACHE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const RegistryCache: Self = Self::RESOLUTION_SOURCE_REGISTRY_CACHE;
+    ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_RUNNER`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Runner: Self = Self::RESOLUTION_SOURCE_RUNNER;
+    ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_UNAVAILABLE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unavailable: Self = Self::RESOLUTION_SOURCE_UNAVAILABLE;
+}
+impl ::core::default::Default for ResolutionSource {
+    fn default() -> Self {
+        Self::RESOLUTION_SOURCE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for ResolutionSource {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ResolutionSource {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = ResolutionSource;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ", stringify!(ResolutionSource)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<ResolutionSource, E> {
+                <ResolutionSource as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<ResolutionSource, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ResolutionSource as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<ResolutionSource, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ResolutionSource as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<ResolutionSource, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ResolutionSource {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for ResolutionSource {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_USER_OVERRIDE),
+            2i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_NATIVE_PATH),
+            3i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_REGISTRY_CACHE),
+            4i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_RUNNER),
+            5i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_UNAVAILABLE),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::RESOLUTION_SOURCE_UNSPECIFIED => "RESOLUTION_SOURCE_UNSPECIFIED",
+            Self::RESOLUTION_SOURCE_USER_OVERRIDE => "RESOLUTION_SOURCE_USER_OVERRIDE",
+            Self::RESOLUTION_SOURCE_NATIVE_PATH => "RESOLUTION_SOURCE_NATIVE_PATH",
+            Self::RESOLUTION_SOURCE_REGISTRY_CACHE => "RESOLUTION_SOURCE_REGISTRY_CACHE",
+            Self::RESOLUTION_SOURCE_RUNNER => "RESOLUTION_SOURCE_RUNNER",
+            Self::RESOLUTION_SOURCE_UNAVAILABLE => "RESOLUTION_SOURCE_UNAVAILABLE",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "RESOLUTION_SOURCE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::RESOLUTION_SOURCE_UNSPECIFIED)
+            }
+            "RESOLUTION_SOURCE_USER_OVERRIDE" => {
+                ::core::option::Option::Some(Self::RESOLUTION_SOURCE_USER_OVERRIDE)
+            }
+            "RESOLUTION_SOURCE_NATIVE_PATH" => {
+                ::core::option::Option::Some(Self::RESOLUTION_SOURCE_NATIVE_PATH)
+            }
+            "RESOLUTION_SOURCE_REGISTRY_CACHE" => {
+                ::core::option::Option::Some(Self::RESOLUTION_SOURCE_REGISTRY_CACHE)
+            }
+            "RESOLUTION_SOURCE_RUNNER" => {
+                ::core::option::Option::Some(Self::RESOLUTION_SOURCE_RUNNER)
+            }
+            "RESOLUTION_SOURCE_UNAVAILABLE" => {
+                ::core::option::Option::Some(Self::RESOLUTION_SOURCE_UNAVAILABLE)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::RESOLUTION_SOURCE_UNSPECIFIED,
+            Self::RESOLUTION_SOURCE_USER_OVERRIDE,
+            Self::RESOLUTION_SOURCE_NATIVE_PATH,
+            Self::RESOLUTION_SOURCE_REGISTRY_CACHE,
+            Self::RESOLUTION_SOURCE_RUNNER,
+            Self::RESOLUTION_SOURCE_UNAVAILABLE,
         ]
     }
 }

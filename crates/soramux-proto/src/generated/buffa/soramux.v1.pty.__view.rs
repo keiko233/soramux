@@ -956,6 +956,8 @@ pub struct AuthHandshakeView<'a> {
     pub bearer_token: &'a str,
     /// Field 2: `replay_scrollback`
     pub replay_scrollback: bool,
+    /// Field 3: `kind`
+    pub kind: ::buffa::EnumValue<super::super::PtyKind>,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for AuthHandshakeView<'a> {
@@ -1002,6 +1004,15 @@ impl<'a> ::buffa::MessageView<'a> for AuthHandshakeView<'a> {
                 )?;
                 view.replay_scrollback = ::buffa::types::decode_bool(&mut cur)?;
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.kind = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -1026,6 +1037,7 @@ impl<'a> ::buffa::MessageView<'a> for AuthHandshakeView<'a> {
         ::core::result::Result::Ok(super::super::AuthHandshake {
             bearer_token: self.bearer_token.to_string(),
             replay_scrollback: self.replay_scrollback,
+            kind: self.kind,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1043,6 +1055,12 @@ impl<'a> ::buffa::ViewEncode<'a> for AuthHandshakeView<'a> {
         if self.replay_scrollback {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        {
+            let val = self.kind.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1059,6 +1077,12 @@ impl<'a> ::buffa::ViewEncode<'a> for AuthHandshakeView<'a> {
         }
         if self.replay_scrollback {
             ::buffa::types::put_bool_field(2u32, self.replay_scrollback, buf);
+        }
+        {
+            let val = self.kind.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(3u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1086,6 +1110,9 @@ impl<'__a> ::serde::Serialize for AuthHandshakeView<'__a> {
         }
         if self.replay_scrollback {
             __map.serialize_entry("replayScrollback", &self.replay_scrollback)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.kind) {
+            __map.serialize_entry("kind", &self.kind)?;
         }
         __map.end()
     }
@@ -1187,6 +1214,11 @@ impl AuthHandshakeOwnedView {
     #[must_use]
     pub fn replay_scrollback(&self) -> bool {
         self.0.reborrow().replay_scrollback
+    }
+    /// Field 3: `kind`
+    #[must_use]
+    pub fn kind(&self) -> ::buffa::EnumValue<super::super::PtyKind> {
+        self.0.reborrow().kind
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<AuthHandshakeView<'static>>>

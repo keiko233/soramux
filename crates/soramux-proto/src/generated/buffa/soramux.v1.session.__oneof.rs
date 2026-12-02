@@ -18,6 +18,9 @@ pub mod daemon_event {
         CapabilityUpdated(
             ::buffa::alloc::boxed::Box<super::super::super::AgentCapability>,
         ),
+        AdapterInstallUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::AdapterInstallEvent>,
+        ),
     }
     impl ::buffa::Oneof for Payload {}
     impl From<super::super::super::Session> for Payload {
@@ -110,6 +113,17 @@ pub mod daemon_event {
             Self::Some(Payload::from(v))
         }
     }
+    impl From<super::super::super::AdapterInstallEvent> for Payload {
+        fn from(v: super::super::super::AdapterInstallEvent) -> Self {
+            Self::AdapterInstallUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::AdapterInstallEvent>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::AdapterInstallEvent) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
     impl ::serde::Serialize for Payload {
         fn serialize<S: ::serde::Serializer>(
             &self,
@@ -147,6 +161,9 @@ pub mod daemon_event {
                 }
                 Self::CapabilityUpdated(v) => {
                     map.serialize_entry("capabilityUpdated", &**v)?;
+                }
+                Self::AdapterInstallUpdated(v) => {
+                    map.serialize_entry("adapterInstallUpdated", &**v)?;
                 }
             }
             map.end()

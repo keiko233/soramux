@@ -27,11 +27,22 @@ enum AgentProvider {
 }
 
 // How soramuxd drives an agent process. ACP is the default whenever the provider
-// has an ACP entrypoint. See docs/protocols/acp-integration.md and ADR 0006.
+// has an ACP entrypoint. See docs/protocols/acp-integration.md, ADR 0006, and ADR 0010.
 enum AgentTransport {
-  AGENT_TRANSPORT_UNSPECIFIED = 0; // Resolve from the provider registry: ACP if available, else PTY
+  AGENT_TRANSPORT_UNSPECIFIED = 0; // Milestone 1: ACP if resolvable, else PTY while allow_pty_fallback = true
   AGENT_TRANSPORT_ACP = 1; // Agent Client Protocol (JSON-RPC 2.0 over stdio); soramuxd is the ACP client
-  AGENT_TRANSPORT_PTY = 2; // Raw interactive TUI inside a PTY (fallback for non-ACP agents)
+  AGENT_TRANSPORT_PTY = 2; // Deprecated raw interactive TUI inside a PTY (explicit opt-in / Milestone 1 fallback)
+  AGENT_TRANSPORT_TERMINAL = 3; // Standalone operator interactive shell PTY (rejected until Milestone 2)
+}
+
+// Which tier resolved an agent's ACP entrypoint (ADR 0010).
+enum ResolutionSource {
+  RESOLUTION_SOURCE_UNSPECIFIED = 0;
+  RESOLUTION_SOURCE_USER_OVERRIDE = 1; // agents.toml / SQLite custom_agents
+  RESOLUTION_SOURCE_NATIVE_PATH = 2; // e.g. agy acp, opencode acp, global adapter
+  RESOLUTION_SOURCE_REGISTRY_CACHE = 3; // <data_dir>/tools/ verified install
+  RESOLUTION_SOURCE_RUNNER = 4; // pinned npx / uvx fallback
+  RESOLUTION_SOURCE_UNAVAILABLE = 5; // no ACP entrypoint resolved
 }
 
 enum RuntimeKind {

@@ -40,6 +40,34 @@ pub type OwnedPingRequestView = ::buffa::view::OwnedView<
 pub type OwnedPingResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::PingResponseView<'static>,
 >;
+///Shorthand for `OwnedView<ListAcpRegistryResponseView<'static>>`.
+pub type OwnedListAcpRegistryResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListAcpRegistryResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ListAcpRegistryRequestView<'static>>`.
+pub type OwnedListAcpRegistryRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListAcpRegistryRequestView<'static>,
+>;
+///Shorthand for `OwnedView<InstallAgentAdapterRequestView<'static>>`.
+pub type OwnedInstallAgentAdapterRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterRequestView<'static>,
+>;
+///Shorthand for `OwnedView<InstallAgentAdapterResponseView<'static>>`.
+pub type OwnedInstallAgentAdapterResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterResponseView<'static>,
+>;
+///Shorthand for `OwnedView<UpsertCustomAgentRequestView<'static>>`.
+pub type OwnedUpsertCustomAgentRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::UpsertCustomAgentRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AgentCapabilityView<'static>>`.
+pub type OwnedAgentCapabilityView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::AgentCapabilityView<'static>,
+>;
+///Shorthand for `OwnedView<RemoveCustomAgentRequestView<'static>>`.
+pub type OwnedRemoveCustomAgentRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RemoveCustomAgentRequestView<'static>,
+>;
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::ClusterInfoResponse>
 for crate::proto::soramux::v1::__buffa::view::ClusterInfoResponseView<'_> {
     fn encode(
@@ -210,6 +238,108 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListAcpRegistryResponse>
+for crate::proto::soramux::v1::__buffa::view::ListAcpRegistryResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListAcpRegistryResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListAcpRegistryResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::InstallAgentAdapterResponse>
+for crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::InstallAgentAdapterResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::AgentCapability>
+for crate::proto::soramux::v1::__buffa::view::AgentCapabilityView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::AgentCapability>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::AgentCapabilityView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const CLUSTER_SERVICE_SERVICE_NAME: &str = "soramux.v1.ClusterService";
 /// Static [`Spec`](::connectrpc::Spec) for the `GetClusterInfo` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
@@ -257,6 +387,42 @@ pub const CLUSTER_SERVICE_REMOVE_PEER_SPEC: ::connectrpc::Spec = ::connectrpc::S
 /// Static [`Spec`](::connectrpc::Spec) for the `Ping` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const CLUSTER_SERVICE_PING_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.ClusterService/Ping",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SyncAcpRegistry` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_SYNC_ACP_REGISTRY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/SyncAcpRegistry",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListAcpRegistry` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_LIST_ACP_REGISTRY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/ListAcpRegistry",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `InstallAgentAdapter` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_INSTALL_AGENT_ADAPTER_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/InstallAgentAdapter",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UpsertCustomAgent` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_UPSERT_CUSTOM_AGENT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/UpsertCustomAgent",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RemoveCustomAgent` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_REMOVE_CUSTOM_AGENT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/RemoveCustomAgent",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ReloadAgentConfig` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/ReloadAgentConfig",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -480,6 +646,138 @@ pub trait ClusterService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::PingResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Operator-only ACP registry, adapter, and custom-agent management (ADR 0010).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn sync_acp_registry<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, crate::proto::soramux::v1::Empty>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListAcpRegistryResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ListAcpRegistry RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_acp_registry<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ListAcpRegistryRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListAcpRegistryResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the InstallAgentAdapter RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn install_agent_adapter<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::InstallAgentAdapterRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::InstallAgentAdapterResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the UpsertCustomAgent RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn upsert_custom_agent<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::UpsertCustomAgentRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::AgentCapability,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the RemoveCustomAgent RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn remove_custom_agent<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::RemoveCustomAgentRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Empty,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ReloadAgentConfig RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn reload_agent_config<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, crate::proto::soramux::v1::Empty>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -735,6 +1033,174 @@ impl<S: ClusterService> ClusterServiceExt for S {
                 },
             )
             .with_spec(CLUSTER_SERVICE_PING_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "SyncAcpRegistry",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::Empty,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.sync_acp_registry(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListAcpRegistryResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_SYNC_ACP_REGISTRY_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "ListAcpRegistry",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ListAcpRegistryRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ListAcpRegistryRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_acp_registry(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListAcpRegistryResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_LIST_ACP_REGISTRY_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "InstallAgentAdapter",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::InstallAgentAdapterRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.install_agent_adapter(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::InstallAgentAdapterResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_INSTALL_AGENT_ADAPTER_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "UpsertCustomAgent",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::UpsertCustomAgentRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::UpsertCustomAgentRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.upsert_custom_agent(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::AgentCapability,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_UPSERT_CUSTOM_AGENT_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "RemoveCustomAgent",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::RemoveCustomAgentRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::RemoveCustomAgentRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.remove_custom_agent(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Empty>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_REMOVE_CUSTOM_AGENT_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "ReloadAgentConfig",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::Empty,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.reload_agent_config(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -835,6 +1301,42 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(CLUSTER_SERVICE_PING_SPEC),
+                )
+            }
+            "SyncAcpRegistry" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_SYNC_ACP_REGISTRY_SPEC),
+                )
+            }
+            "ListAcpRegistry" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_LIST_ACP_REGISTRY_SPEC),
+                )
+            }
+            "InstallAgentAdapter" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_INSTALL_AGENT_ADAPTER_SPEC),
+                )
+            }
+            "UpsertCustomAgent" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_UPSERT_CUSTOM_AGENT_SPEC),
+                )
+            }
+            "RemoveCustomAgent" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_REMOVE_CUSTOM_AGENT_SPEC),
+                )
+            }
+            "ReloadAgentConfig" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC),
                 )
             }
             _ => None,
@@ -1010,6 +1512,130 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                     svc.ping(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::PingResponse>(format)
+                })
+            }
+            "SyncAcpRegistry" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::Empty,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::EmptyView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::Empty,
+                    >::from_parts(&req, &body);
+                    svc.sync_acp_registry(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListAcpRegistryResponse,
+                        >(format)
+                })
+            }
+            "ListAcpRegistry" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ListAcpRegistryRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ListAcpRegistryRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ListAcpRegistryRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_acp_registry(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListAcpRegistryResponse,
+                        >(format)
+                })
+            }
+            "InstallAgentAdapter" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::InstallAgentAdapterRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::InstallAgentAdapterRequest,
+                    >::from_parts(&req, &body);
+                    svc.install_agent_adapter(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::InstallAgentAdapterResponse,
+                        >(format)
+                })
+            }
+            "UpsertCustomAgent" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::UpsertCustomAgentRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::UpsertCustomAgentRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::UpsertCustomAgentRequest,
+                    >::from_parts(&req, &body);
+                    svc.upsert_custom_agent(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::AgentCapability>(format)
+                })
+            }
+            "RemoveCustomAgent" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::RemoveCustomAgentRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::RemoveCustomAgentRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::RemoveCustomAgentRequest,
+                    >::from_parts(&req, &body);
+                    svc.remove_custom_agent(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Empty>(format)
+                })
+            }
+            "ReloadAgentConfig" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::Empty,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::EmptyView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::Empty,
+                    >::from_parts(&req, &body);
+                    svc.reload_agent_config(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+                        >(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -1475,6 +2101,268 @@ where
                 &self.transport,
                 &self.config,
                 CLUSTER_SERVICE_PING_SPEC.with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SyncAcpRegistry RPC. Sends a request to /soramux.v1.ClusterService/SyncAcpRegistry.
+    pub async fn sync_acp_registry(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAcpRegistryResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.sync_acp_registry_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SyncAcpRegistry RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn sync_acp_registry_with_options(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAcpRegistryResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_SYNC_ACP_REGISTRY_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListAcpRegistry RPC. Sends a request to /soramux.v1.ClusterService/ListAcpRegistry.
+    pub async fn list_acp_registry(
+        &self,
+        request: crate::proto::soramux::v1::ListAcpRegistryRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAcpRegistryResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_acp_registry_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListAcpRegistry RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_acp_registry_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ListAcpRegistryRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAcpRegistryResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_LIST_ACP_REGISTRY_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the InstallAgentAdapter RPC. Sends a request to /soramux.v1.ClusterService/InstallAgentAdapter.
+    pub async fn install_agent_adapter(
+        &self,
+        request: crate::proto::soramux::v1::InstallAgentAdapterRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.install_agent_adapter_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the InstallAgentAdapter RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn install_agent_adapter_with_options(
+        &self,
+        request: crate::proto::soramux::v1::InstallAgentAdapterRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::InstallAgentAdapterResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_INSTALL_AGENT_ADAPTER_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the UpsertCustomAgent RPC. Sends a request to /soramux.v1.ClusterService/UpsertCustomAgent.
+    pub async fn upsert_custom_agent(
+        &self,
+        request: crate::proto::soramux::v1::UpsertCustomAgentRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AgentCapabilityView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.upsert_custom_agent_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UpsertCustomAgent RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn upsert_custom_agent_with_options(
+        &self,
+        request: crate::proto::soramux::v1::UpsertCustomAgentRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AgentCapabilityView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_UPSERT_CUSTOM_AGENT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RemoveCustomAgent RPC. Sends a request to /soramux.v1.ClusterService/RemoveCustomAgent.
+    pub async fn remove_custom_agent(
+        &self,
+        request: crate::proto::soramux::v1::RemoveCustomAgentRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.remove_custom_agent_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RemoveCustomAgent RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn remove_custom_agent_with_options(
+        &self,
+        request: crate::proto::soramux::v1::RemoveCustomAgentRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_REMOVE_CUSTOM_AGENT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ReloadAgentConfig RPC. Sends a request to /soramux.v1.ClusterService/ReloadAgentConfig.
+    pub async fn reload_agent_config(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.reload_agent_config_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ReloadAgentConfig RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn reload_agent_config_with_options(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListAgentCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,
             )

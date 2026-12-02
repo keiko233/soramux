@@ -124,6 +124,7 @@ message DelegateTaskRequest {
   string project_id = 6;
   string prompt = 7;
   bool create_worktree = 8;
+  string provider_id = 9; // Optional canonical provider id; takes precedence over provider when set
 }
 
 message DelegateTaskResponse {

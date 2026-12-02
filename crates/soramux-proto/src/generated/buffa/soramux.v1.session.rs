@@ -185,6 +185,16 @@ pub struct Session {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub reasoning_effort: ::buffa::alloc::string::String,
+    /// Canonical provider id ("claude_code", "registry:\<id\>", "custom:\<slug\>", "terminal")
+    ///
+    /// Field 22: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -213,6 +223,7 @@ impl ::core::fmt::Debug for Session {
             .field("acp_init_json", &self.acp_init_json)
             .field("model_id", &self.model_id)
             .field("reasoning_effort", &self.reasoning_effort)
+            .field("provider_id", &self.provider_id)
             .finish()
     }
 }
@@ -329,6 +340,9 @@ impl ::buffa::Message for Session {
                 += 2u64
                     + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -413,6 +427,9 @@ impl ::buffa::Message for Session {
         }
         if !self.reasoning_effort.is_empty() {
             ::buffa::types::put_string_field(21u32, &self.reasoning_effort, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(22u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -582,6 +599,13 @@ impl ::buffa::Message for Session {
                 )?;
                 ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
             }
+            22u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -611,6 +635,7 @@ impl ::buffa::Message for Session {
         self.acp_init_json.clear();
         self.model_id.clear();
         self.reasoning_effort.clear();
+        self.provider_id.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -747,7 +772,7 @@ pub struct CreateSessionRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub inject_orchestrator_prompt: bool,
-    /// UNSPECIFIED = ACP when available, else PTY
+    /// Milestone 1: UNSPECIFIED = ACP when resolvable, else PTY
     ///
     /// Field 13: `transport`
     #[serde(
@@ -786,6 +811,16 @@ pub struct CreateSessionRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub reasoning_effort: ::buffa::alloc::string::String,
+    /// Optional canonical provider id; takes precedence over provider when set
+    ///
+    /// Field 17: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -809,6 +844,7 @@ impl ::core::fmt::Debug for CreateSessionRequest {
             .field("mode_id", &self.mode_id)
             .field("model_id", &self.model_id)
             .field("reasoning_effort", &self.reasoning_effort)
+            .field("provider_id", &self.provider_id)
             .finish()
     }
 }
@@ -906,6 +942,9 @@ impl ::buffa::Message for CreateSessionRequest {
                 += 2u64
                     + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
         }
+        if !self.provider_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -972,6 +1011,9 @@ impl ::buffa::Message for CreateSessionRequest {
         }
         if !self.reasoning_effort.is_empty() {
             ::buffa::types::put_string_field(16u32, &self.reasoning_effort, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(17u32, &self.provider_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1104,6 +1146,13 @@ impl ::buffa::Message for CreateSessionRequest {
                 )?;
                 ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
             }
+            17u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1128,6 +1177,7 @@ impl ::buffa::Message for CreateSessionRequest {
         self.mode_id.clear();
         self.model_id.clear();
         self.reasoning_effort.clear();
+        self.provider_id.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -3237,6 +3287,14 @@ impl ::buffa::Message for DaemonEvent {
                         += 2u64 + ::buffa::encoding::varint_len(inner as u64) as u64
                             + inner as u64;
                 }
+                __buffa::oneof::daemon_event::Payload::AdapterInstallUpdated(x) => {
+                    let __slot = __cache.reserve();
+                    let inner = x.compute_size(__cache);
+                    __cache.set(__slot, inner);
+                    size
+                        += 2u64 + ::buffa::encoding::varint_len(inner as u64) as u64
+                            + inner as u64;
+                }
             }
         }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
@@ -3330,6 +3388,14 @@ impl ::buffa::Message for DaemonEvent {
                 __buffa::oneof::daemon_event::Payload::CapabilityUpdated(x) => {
                     ::buffa::types::put_len_delimited_header(
                         19u32,
+                        u64::from(__cache.consume_next()),
+                        buf,
+                    );
+                    x.write_to(__cache, buf);
+                }
+                __buffa::oneof::daemon_event::Payload::AdapterInstallUpdated(x) => {
+                    ::buffa::types::put_len_delimited_header(
+                        20u32,
                         u64::from(__cache.consume_next()),
                         buf,
                     );
@@ -3563,6 +3629,28 @@ impl ::buffa::Message for DaemonEvent {
                     ::buffa::Message::merge_length_delimited(&mut val, buf, ctx)?;
                     self.payload = ::core::option::Option::Some(
                         __buffa::oneof::daemon_event::Payload::CapabilityUpdated(
+                            ::buffa::alloc::boxed::Box::new(val),
+                        ),
+                    );
+                }
+            }
+            20u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                if let ::core::option::Option::Some(
+                    __buffa::oneof::daemon_event::Payload::AdapterInstallUpdated(
+                        ref mut existing,
+                    ),
+                ) = self.payload
+                {
+                    ::buffa::Message::merge_length_delimited(&mut **existing, buf, ctx)?;
+                } else {
+                    let mut val = ::core::default::Default::default();
+                    ::buffa::Message::merge_length_delimited(&mut val, buf, ctx)?;
+                    self.payload = ::core::option::Option::Some(
+                        __buffa::oneof::daemon_event::Payload::AdapterInstallUpdated(
                             ::buffa::alloc::boxed::Box::new(val),
                         ),
                     );
@@ -3903,6 +3991,30 @@ impl<'de> ::serde::Deserialize<'de> for DaemonEvent {
                                 }
                                 __oneof_payload = Some(
                                     __buffa::oneof::daemon_event::Payload::CapabilityUpdated(
+                                        ::buffa::alloc::boxed::Box::new(v),
+                                    ),
+                                );
+                            }
+                        }
+                        "adapterInstallUpdated" | "adapter_install_updated" => {
+                            let v: ::core::option::Option<AdapterInstallEvent> = map
+                                .next_value_seed(
+                                    ::buffa::json_helpers::NullableDeserializeSeed(
+                                        ::buffa::json_helpers::DefaultDeserializeSeed::<
+                                            AdapterInstallEvent,
+                                        >::new(),
+                                    ),
+                                )?;
+                            if let Some(v) = v {
+                                if __oneof_payload.is_some() {
+                                    return Err(
+                                        ::serde::de::Error::custom(
+                                            "multiple oneof fields set for 'payload'",
+                                        ),
+                                    );
+                                }
+                                __oneof_payload = Some(
+                                    __buffa::oneof::daemon_event::Payload::AdapterInstallUpdated(
                                         ::buffa::alloc::boxed::Box::new(v),
                                     ),
                                 );
