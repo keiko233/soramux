@@ -28,8 +28,8 @@ use soramux_core::ids::AskId;
 use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
-    CapabilitySource, EffortOption, ModelOption, PermissionOptionKind, Project, PromptStopReason,
-    PromptTurnEnded, RuntimeKind, SendPromptRequest, Session, SessionStatus,
+    CapabilitySource, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded,
+    RuntimeKind, SendPromptRequest, Session, SessionStatus,
 };
 use soramux_core::runtime::{
     AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
@@ -38,7 +38,7 @@ use soramux_core::storage::{SessionStore as _, TranscriptStore as _};
 use soramux_runtime::RuntimeError;
 use soramux_runtime::acp::{
     AcpClientEvent, AcpInitInfo, AcpPermissionDecision, AcpPermissionPrompt, AcpSessionConfig,
-    AcpSessionHandle, HelperExecTarget, extract_model_and_effort, extract_select_choices,
+    AcpSessionHandle, HelperExecTarget, config_options_to_probe_outcome, extract_model_and_effort,
     find_effort_config_option, find_model_config_option, forward_stderr,
 };
 use soramux_runtime::apple_container::{
@@ -481,60 +481,12 @@ fn capabilities_from_config_options(
     options: &[SessionConfigOption],
     active_model_fallback: &str,
 ) -> Option<CapabilityProbeOutcome> {
-    let model_opt = find_model_config_option(options);
-    let effort_opt = find_effort_config_option(options);
-    if model_opt.is_none() && effort_opt.is_none() {
-        return None;
+    let mut outcome =
+        config_options_to_probe_outcome(options, CapabilitySource::CAPABILITY_SOURCE_ACP_LIVE)?;
+    if outcome.active_model_id.is_none() && !active_model_fallback.is_empty() {
+        outcome.active_model_id = Some(active_model_fallback.to_owned());
     }
-    let (default_model_id, models) = model_opt.and_then(extract_select_choices).map_or_else(
-        || (String::new(), Vec::new()),
-        |(current, choices)| {
-            let models = choices
-                .into_iter()
-                .map(|c| ModelOption {
-                    id: c.id,
-                    name: c.name,
-                    description: c.description,
-                    ..Default::default()
-                })
-                .collect();
-            (current, models)
-        },
-    );
-    let (default_reasoning_effort, efforts) =
-        effort_opt.and_then(extract_select_choices).map_or_else(
-            || (String::new(), Vec::new()),
-            |(current, choices)| {
-                let efforts = choices
-                    .into_iter()
-                    .map(|c| EffortOption {
-                        id: c.id,
-                        name: c.name,
-                        description: c.description,
-                        ..Default::default()
-                    })
-                    .collect();
-                (current, efforts)
-            },
-        );
-    let active_model_id = if !default_model_id.is_empty() {
-        Some(default_model_id.clone())
-    } else if !active_model_fallback.is_empty() {
-        Some(active_model_fallback.to_owned())
-    } else {
-        None
-    };
-    Some(CapabilityProbeOutcome {
-        models,
-        default_model_id,
-        efforts,
-        default_reasoning_effort,
-        active_model_id,
-        supports_live_model_switch: model_opt.is_some() || effort_opt.is_some(),
-        source: CapabilitySource::CAPABILITY_SOURCE_ACP_LIVE,
-        auth_required: false,
-        error_message: String::new(),
-    })
+    Some(outcome)
 }
 
 impl SessionState {
@@ -2073,6 +2025,9 @@ mod tests {
         assert_eq!(outcome.efforts.len(), 2);
         assert_eq!(outcome.default_reasoning_effort, "high");
         assert!(outcome.supports_live_model_switch);
+        assert_eq!(outcome.models[0].supported_efforts, Vec::new());
+        assert_eq!(outcome.models[1].default_effort, "high");
+        assert_eq!(outcome.models[1].supported_efforts.len(), 2);
 
         // Effort-only config_option_update falls back to the session's active model id.
         let effort_only = vec![
