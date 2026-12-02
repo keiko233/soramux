@@ -59,9 +59,19 @@ impl ClusterRpc {
             None,
         )
         .await?;
-        let detected_agents = tokio::task::spawn_blocking(soramux_runtime::host::detect_agents)
-            .await
-            .map_err(|e| DaemonError::Internal(format!("agent detection task: {e}")))?;
+        let catalog = self.ctx.catalog();
+        let data_dir = self.ctx.data_dir.clone();
+        let detected_agents = tokio::task::spawn_blocking(move || {
+            let env = soramux_runtime::resolver::ResolverEnv::from_system(data_dir)
+                .with_verified_tier2(catalog.verified_tier2_binaries.clone());
+            soramux_runtime::host::detect_agents_with_catalog(
+                &catalog,
+                RuntimeKind::RUNTIME_KIND_HOST,
+                &env,
+            )
+        })
+        .await
+        .map_err(|e| DaemonError::Internal(format!("agent detection task: {e}")))?;
         let detected_providers = detected_agents
             .iter()
             .filter(|a| a.acp_available || a.pty_available)
@@ -114,12 +124,15 @@ impl ClusterRpc {
         request: GetProfileCapabilitiesRequest,
     ) -> DaemonResult<ListAgentCapabilitiesResponse> {
         let provider = parse_optional_provider(request.provider)?;
+        let provider_id =
+            (!request.provider_id.trim().is_empty()).then_some(request.provider_id);
         let profile_id = (!request.profile_id.trim().is_empty()).then_some(request.profile_id);
         let registry = self.ctx.capabilities()?;
         let agents = call(
             &registry,
             |r| CapabilityRegistryMsg::Get {
                 provider,
+                provider_id,
                 profile_id,
                 reply: r,
             },
@@ -137,6 +150,8 @@ impl ClusterRpc {
         request: RefreshAgentCapabilitiesRequest,
     ) -> DaemonResult<ListAgentCapabilitiesResponse> {
         let provider = parse_optional_provider(request.provider)?;
+        let provider_id =
+            (!request.provider_id.trim().is_empty()).then_some(request.provider_id);
         let profile_id = (!request.profile_id.trim().is_empty()).then_some(request.profile_id);
         let force = request.force;
         let registry = self.ctx.capabilities()?;
@@ -144,6 +159,7 @@ impl ClusterRpc {
             &registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider,
+                provider_id,
                 profile_id,
                 force,
                 reply: r,

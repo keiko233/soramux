@@ -1,22 +1,26 @@
-//! `CapabilityRegistryActor`: profile- and runtime-scoped dynamic agent capability cache,
-//! background probing, single-flight coalescing, CAS merging, and change-only event publishing
-//! (docs/architecture/agent-capability-discovery.md §4–§5, ADR 0009).
+//! `CapabilityRegistryActor`: profile-, runtime-, and `provider_id`-scoped dynamic agent
+//! capability cache, background probing, single-flight coalescing, CAS merging, and change-only
+//! event publishing (docs/architecture/agent-capability-discovery.md §4–§5, ADR 0009, ADR 0010
+//! §3.6).
 //!
 //! Read operations (`List`, `Get`) never spawn subprocesses; `Refresh` enqueues background probes
 //! and returns immediately with `in_flight = true` for queued entries. Completion updates `redb`
 //! (`capabilities_cache_v1`) and broadcasts `DaemonEvent.capability_updated` via `EventBusActor`.
+//!
+//! Detection, host `binary_fingerprint`, and probe `acp_entrypoint` all flow from the shared
+//! `AgentCatalog` snapshot and `soramux_runtime::resolver` so sessions and probes never disagree.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::agent::{
-    AcpCatalogSettings, AgentCatalog, DEFAULT_AGENTS, ResolvedAcpEntrypoint, builtin_provider_id,
-    default_spec,
+    AcpResolution, AgentCatalog, AgentCatalogEntry, DEFAULT_AGENTS, ProviderId,
+    builtin_provider_id, default_spec,
 };
 use soramux_core::capability::{
     CachedCapabilityEnvelopeV1, CapabilityCacheStore, CapabilityMergeContext,
@@ -24,10 +28,16 @@ use soramux_core::capability::{
     merge_capability_outcome, merge_capability_outcome_cas, source_legacy_str,
 };
 use soramux_core::proto::{
-    AccountProfile, AgentCapability, AgentProvider, CapabilitySource, DetectedAgent, RuntimeKind,
+    AccountProfile, AgentCapability, AgentProvider, AgentTransport, CapabilitySource,
+    DetectedAgent, ResolutionSource, RuntimeKind,
 };
 use soramux_core::storage::AccountStore as _;
 use soramux_runtime::capability::{CapabilityProbe, CapabilityProbeError, CapabilityProbeRequest};
+use soramux_runtime::host::detect_agents_and_resolutions;
+use soramux_runtime::resolver::{
+    ResolverEnv, compute_entry_binary_fingerprint, probe_entrypoint_for_resolution,
+    resolve_acp_entrypoint,
+};
 use soramux_storage::StorageError;
 use tokio::sync::Semaphore;
 
@@ -37,6 +47,24 @@ use crate::error::{DaemonError, DaemonResult};
 
 /// Maximum number of concurrent background capability probes (spec §4.2).
 pub const MAX_CONCURRENT_CAPABILITY_PROBES: usize = 2;
+
+/// Maximum depth when walking `<isolated_config_dir>/agents/<provider_slug>/` for custom/registry
+/// auth artifacts (ADR 0010 §3.6.7a).
+const MAX_CUSTOM_AUTH_WALK_DEPTH: usize = 3;
+/// Maximum file count inspected when walking a custom/registry agent's config root.
+const MAX_CUSTOM_AUTH_FILES: usize = 256;
+
+/// Composite in-memory key for capability envelopes, single-flight probes, and unsupported keys
+/// (ADR 0010 §3.6.5): `(profile_id, runtime_kind, provider_id)`.
+type CacheKey = (String, RuntimeKind, String);
+
+/// Return bundle of [`CapabilityHostEnv::detect_agents_and_fingerprints`]:
+/// `(detected_agents, resolutions_by_provider_id, binary_fingerprints_by_provider_id)`.
+pub type DetectionBundle = (
+    Vec<DetectedAgent>,
+    HashMap<String, AcpResolution>,
+    HashMap<String, String>,
+);
 
 /// Object-safe adapter over [`CapabilityCacheStore`] (which uses RPITIT) so
 /// [`CapabilityRegistryActor`] stays non-generic while remaining testable with any store.
@@ -75,37 +103,43 @@ where
     }
 }
 
-/// Injectable host environment for wall-clock time, binary detection, and fingerprinting.
+/// Injectable host environment for wall-clock time, catalog-driven detection, and fingerprinting
+/// (ADR 0010 §3.6.4, §3.6.7a).
 ///
-/// Production uses [`SystemCapabilityHostEnv`]; unit tests inject a deterministic fake clock
-/// and fingerprints without sleeping or mutating `PATH`.
+/// Production uses [`SystemCapabilityHostEnv`]; unit tests inject a deterministic fake clock,
+/// resolutions, and fingerprints without sleeping or mutating `PATH`.
 pub trait CapabilityHostEnv: Send + Sync + fmt::Debug {
     /// Current Unix timestamp in milliseconds.
     fn now_ms(&self) -> i64;
 
-    /// Scans `PATH` for built-in agents and computes their host binary fingerprints.
-    fn detect_agents_and_fingerprints(
-        &self,
-    ) -> (Vec<DetectedAgent>, HashMap<AgentProvider, String>);
+    /// Detects every entry in `catalog` (stat-only, zero subprocesses) and computes their
+    /// resolutions and host binary fingerprints keyed by `provider_id`.
+    fn detect_agents_and_fingerprints(&self, catalog: &AgentCatalog) -> DetectionBundle;
 
-    /// Re-stats the cached host binary path(s) for `provider` without re-scanning `PATH`.
-    fn binary_fingerprint(&self, provider: AgentProvider) -> String;
+    /// Computes the current host binary fingerprint for `provider_id` against `catalog`.
+    fn binary_fingerprint(&self, catalog: &AgentCatalog, provider_id: &str) -> String;
 
-    /// Computes the profile auth fingerprint from auth artifacts and `extra_env`.
-    fn auth_fingerprint(&self, profile: &AccountProfile) -> String;
+    /// Computes the profile auth fingerprint for `(profile, provider_id)`.
+    fn auth_fingerprint(&self, profile: &AccountProfile, provider_id: &str) -> String;
 }
 
-/// Production [`CapabilityHostEnv`] backed by `jiff`, `PATH` detection, and filesystem `stat`.
-#[derive(Debug, Default)]
+/// Production [`CapabilityHostEnv`] backed by `jiff`, `soramux_runtime::resolver`, and filesystem
+/// `stat`.
+#[derive(Debug)]
 pub struct SystemCapabilityHostEnv {
-    resolved_paths: Mutex<HashMap<AgentProvider, Vec<PathBuf>>>,
+    data_dir: PathBuf,
 }
 
 impl SystemCapabilityHostEnv {
-    /// Creates a new system host environment.
+    /// Creates a new system host environment anchored at `data_dir`.
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(data_dir: PathBuf) -> Self {
+        Self { data_dir }
+    }
+
+    fn resolver_env(&self, catalog: &AgentCatalog) -> ResolverEnv {
+        ResolverEnv::from_system(self.data_dir.clone())
+            .with_verified_tier2(catalog.verified_tier2_binaries.clone())
     }
 }
 
@@ -114,73 +148,39 @@ impl CapabilityHostEnv for SystemCapabilityHostEnv {
         now_ms()
     }
 
-    fn detect_agents_and_fingerprints(
-        &self,
-    ) -> (Vec<DetectedAgent>, HashMap<AgentProvider, String>) {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let pathext = std::env::var_os("PATHEXT");
-        let detected = soramux_runtime::host::detect_agents_in(&path, pathext.as_deref());
-        let mut fingerprints = HashMap::with_capacity(DEFAULT_AGENTS.len());
-        let mut resolved = HashMap::with_capacity(DEFAULT_AGENTS.len());
+    fn detect_agents_and_fingerprints(&self, catalog: &AgentCatalog) -> DetectionBundle {
+        let env = self.resolver_env(catalog);
+        let pairs = detect_agents_and_resolutions(catalog, RuntimeKind::RUNTIME_KIND_HOST, &env);
+        let mut detected = Vec::with_capacity(pairs.len());
+        let mut resolutions = HashMap::with_capacity(pairs.len());
+        let mut fingerprints = HashMap::with_capacity(pairs.len());
 
-        for spec in DEFAULT_AGENTS {
-            let mut programs = Vec::new();
-            if let Some(p) = spec.acp_command.and_then(|argv| argv.first().copied()) {
-                programs.push(p);
-            }
-            if let Some(p) = spec.tui_command.and_then(|argv| argv.first().copied())
-                && !programs.contains(&p)
-            {
-                programs.push(p);
-            }
-            let paths: Vec<PathBuf> = programs
-                .into_iter()
-                .filter_map(|prog| {
-                    soramux_runtime::host::find_on_path(prog, &path, pathext.as_deref())
-                })
-                .collect();
-            let fp = fingerprint_paths(&paths);
-            fingerprints.insert(spec.provider, fp);
-            resolved.insert(spec.provider, paths);
+        for (agent, resolution) in pairs {
+            let pid = agent.provider_id.clone();
+            let fp = catalog.get(&pid).map_or_else(String::new, |entry| {
+                compute_entry_binary_fingerprint(entry, &resolution, &catalog.acp, &env)
+            });
+            resolutions.insert(pid.clone(), resolution);
+            fingerprints.insert(pid, fp);
+            detected.push(agent);
         }
 
-        if let Ok(mut guard) = self.resolved_paths.lock() {
-            *guard = resolved;
-        }
-        (detected, fingerprints)
+        (detected, resolutions, fingerprints)
     }
 
-    fn binary_fingerprint(&self, provider: AgentProvider) -> String {
-        let paths = self
-            .resolved_paths
-            .lock()
-            .ok()
-            .and_then(|guard| guard.get(&provider).cloned())
-            .unwrap_or_default();
-        fingerprint_paths(&paths)
-    }
-
-    fn auth_fingerprint(&self, profile: &AccountProfile) -> String {
-        compute_auth_fingerprint(profile)
-    }
-}
-
-/// Computes `<canonical_path>:<file_size>:<mtime_ns>` for each resolved binary path, joined by `;`.
-fn fingerprint_paths(paths: &[PathBuf]) -> String {
-    let mut parts = Vec::with_capacity(paths.len());
-    for path in paths {
-        let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
-        let Ok(meta) = std::fs::metadata(&canonical) else {
-            continue;
+    fn binary_fingerprint(&self, catalog: &AgentCatalog, provider_id: &str) -> String {
+        let Some(entry) = catalog.get(provider_id) else {
+            return String::new();
         };
-        let mtime_ns = meta
-            .modified()
-            .ok()
-            .and_then(|t| jiff::Timestamp::try_from(t).ok())
-            .map_or(0, jiff::Timestamp::as_nanosecond);
-        parts.push(format!("{}:{}:{mtime_ns}", canonical.display(), meta.len()));
+        let env = self.resolver_env(catalog);
+        let resolution =
+            resolve_acp_entrypoint(entry, &catalog.acp, RuntimeKind::RUNTIME_KIND_HOST, &env);
+        compute_entry_binary_fingerprint(entry, &resolution, &catalog.acp, &env)
     }
-    parts.join(";")
+
+    fn auth_fingerprint(&self, profile: &AccountProfile, provider_id: &str) -> String {
+        compute_auth_fingerprint(profile, provider_id)
+    }
 }
 
 /// Known authentication artifact relative paths inside `profile.isolated_config_dir`.
@@ -209,10 +209,69 @@ fn auth_artifact_paths(provider: AgentProvider) -> &'static [&'static str] {
     }
 }
 
-/// Computes a deterministic auth fingerprint from known auth files and `extra_env` (never exposing
-/// raw secret values, spec §4.2).
+/// Walks `<isolated_config_dir>/agents/<provider_slug>/` (including its `data/` and `home/`
+/// subtrees, skipping transient `cache/` and `state/` subtrees) so any auth artifact created by
+/// a `registry:*` or `custom:*` agent invalidates `auth_fingerprint` (ADR 0010 §3.6.7a).
+fn collect_custom_agent_auth_artifacts(
+    agent_root: &Path,
+    prefix: &str,
+    parts: &mut Vec<String>,
+) {
+    if !agent_root.is_dir() {
+        return;
+    }
+    let mut stack: Vec<(PathBuf, usize)> = vec![(agent_root.to_path_buf(), 0)];
+    let mut seen = 0usize;
+    while let Some((dir, depth)) = stack.pop() {
+        if depth > MAX_CUSTOM_AUTH_WALK_DEPTH || seen >= MAX_CUSTOM_AUTH_FILES {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if seen >= MAX_CUSTOM_AUTH_FILES {
+                break;
+            }
+            let path = entry.path();
+            let Ok(meta) = std::fs::metadata(&path) else {
+                continue;
+            };
+            if meta.is_dir() {
+                // At depth 0, skip transient `cache` and `state` XDG dirs; inspect `data`,
+                // `home`, and any config subdirectories.
+                if depth == 0
+                    && entry
+                        .file_name()
+                        .to_str()
+                        .is_some_and(|name| matches!(name, "cache" | "state"))
+                {
+                    continue;
+                }
+                stack.push((path, depth + 1));
+            } else if meta.is_file() {
+                seen += 1;
+                let rel = path
+                    .strip_prefix(agent_root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let mtime_ns = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| jiff::Timestamp::try_from(t).ok())
+                    .map_or(0, jiff::Timestamp::as_nanosecond);
+                parts.push(format!("{prefix}/{rel}:{}:{mtime_ns}", meta.len()));
+            }
+        }
+    }
+}
+
+/// Computes a deterministic auth fingerprint from known auth files, per-agent isolated config
+/// roots (`<isolated_config_dir>/agents/<provider_slug>/` for non-built-ins), and `extra_env`
+/// without ever exposing raw secret values (ADR 0009 §4.2, ADR 0010 §3.6.7a).
 #[must_use]
-pub fn compute_auth_fingerprint(profile: &AccountProfile) -> String {
+pub fn compute_auth_fingerprint(profile: &AccountProfile, provider_id: &str) -> String {
     let provider = profile
         .provider
         .as_known()
@@ -231,6 +290,15 @@ pub fn compute_auth_fingerprint(profile: &AccountProfile) -> String {
             .map_or(0, jiff::Timestamp::as_nanosecond);
         parts.push(format!("{rel}:{}:{mtime_ns}", meta.len()));
     }
+
+    if let Ok(parsed) = ProviderId::parse(provider_id.trim())
+        && (parsed.is_registry() || parsed.is_custom())
+    {
+        let slug = parsed.provider_slug();
+        let agent_root = dir.join("agents").join(&slug);
+        collect_custom_agent_auth_artifacts(&agent_root, &format!("agents/{slug}"), &mut parts);
+    }
+
     parts.sort();
 
     // Hash all non-empty extra_env entries (sorted) so API key rotation or custom base-URL
@@ -283,17 +351,20 @@ fn fnv1a_env_map(entries: &BTreeMap<&str, &str>) -> u64 {
 /// Messages accepted by [`CapabilityRegistryActor`].
 #[derive(Debug)]
 pub enum CapabilityRegistryMsg {
-    /// Lists capabilities for all built-in providers (using existing default profiles) plus
-    /// `CUSTOM`. Never spawns subprocesses synchronously.
+    /// Lists capabilities for every catalog entry (built-ins + each `registry:*` / `custom:*`
+    /// entry) using existing default profiles. Never spawns subprocesses synchronously.
     List {
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<Vec<AgentCapability>>>,
     },
-    /// Returns cached capabilities filtered by optional `provider` and/or `profile_id`
-    /// (empty `profile_id` resolves the existing `"default"` profile without creating one).
+    /// Returns cached capabilities filtered by optional `provider_id` (takes precedence over
+    /// `provider`), `provider`, and/or `profile_id` (empty `profile_id` resolves the existing
+    /// `"default"` profile without creating one).
     Get {
         /// Optional provider filter (`None` or `UNSPECIFIED` = all providers).
         provider: Option<AgentProvider>,
+        /// Optional canonical `provider_id` filter (takes precedence over `provider`).
+        provider_id: Option<String>,
         /// Optional profile UUID (`None` or empty = existing default profile).
         profile_id: Option<String>,
         /// Reply port.
@@ -304,6 +375,8 @@ pub enum CapabilityRegistryMsg {
     Refresh {
         /// Optional provider filter (`None` or `UNSPECIFIED` = all installed providers).
         provider: Option<AgentProvider>,
+        /// Optional canonical `provider_id` filter (takes precedence over `provider`).
+        provider_id: Option<String>,
         /// Optional profile UUID (`None` or empty = existing default profile).
         profile_id: Option<String>,
         /// Bypass soft TTL (subject to the 15 s floor and failure backoff unless fingerprints
@@ -312,12 +385,15 @@ pub enum CapabilityRegistryMsg {
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<Vec<AgentCapability>>>,
     },
-    /// Records live capabilities observed on a running ACP `SessionActor` (spec §3.1, §5).
+    /// Records live capabilities observed on a running ACP `SessionActor` (ADR 0009 §3.1,
+    /// ADR 0010 §3.6.6).
     RecordLiveCapabilities {
         /// Resolved profile UUID.
         profile_id: String,
-        /// Session provider.
+        /// Session provider (`AGENT_PROVIDER_CUSTOM` for `registry:*` / `custom:*`).
         provider: AgentProvider,
+        /// Canonical `provider_id` (`"claude_code"`, `"registry:<id>"`, `"custom:<slug>"`).
+        provider_id: String,
         /// Session runtime kind (`HOST`, `PODMAN`, `DOCKER`, `WSL`, …).
         runtime_kind: RuntimeKind,
         /// `true` when the session runs in an isolated scratch cwd rather than a registered
@@ -329,6 +405,18 @@ pub enum CapabilityRegistryMsg {
         /// Live ACP observation extracted from `configOptions`.
         outcome: CapabilityProbeOutcome,
     },
+    /// Notification from the `AgentCatalog` `watch::Receiver` listener that a new catalog
+    /// snapshot was published (ADR 0010 §3.2, §4.2).
+    CatalogChanged {
+        /// Monotonic `AgentCatalog.catalog_generation`.
+        generation: u64,
+    },
+    /// Synchronizes detection and fingerprints against the latest `ctx.catalog()` before
+    /// replying (used by management RPCs such as `ReloadAgentConfig` / `UpsertCustomAgent`).
+    SyncCatalog {
+        /// Reply port.
+        reply: RpcReplyPort<()>,
+    },
     /// Internal: runs bounded startup warm-up over existing profiles without blocking `pre_start`.
     RunStartupWarmup,
     /// Internal: applies the result of a completed background probe with generation CAS.
@@ -337,6 +425,8 @@ pub enum CapabilityRegistryMsg {
         profile_id: String,
         /// Probed provider.
         provider: AgentProvider,
+        /// Canonical `provider_id`.
+        provider_id: String,
         /// Probed runtime kind.
         runtime_kind: RuntimeKind,
         /// Generation captured before the probe started.
@@ -362,7 +452,7 @@ pub struct CapabilityRegistryArgs {
     pub cache: Arc<dyn DynCapabilityCacheStore>,
     /// Injectable capability probe implementation.
     pub probe: Arc<dyn CapabilityProbe>,
-    /// Injectable clock, PATH detector, and fingerprinter.
+    /// Injectable clock, catalog detector, and fingerprinter.
     pub env: Arc<dyn CapabilityHostEnv>,
     /// Whether `pre_start` should schedule automatic startup warm-up over existing profiles.
     pub warmup_on_start: bool,
@@ -373,11 +463,13 @@ impl CapabilityRegistryArgs {
     #[must_use]
     pub fn production(ctx: SharedCtx, probe: Arc<dyn CapabilityProbe>) -> Self {
         let cache: Arc<dyn DynCapabilityCacheStore> = Arc::new(ctx.hot.clone());
+        let env: Arc<dyn CapabilityHostEnv> =
+            Arc::new(SystemCapabilityHostEnv::new(ctx.data_dir.clone()));
         Self {
             ctx,
             cache,
             probe,
-            env: Arc::new(SystemCapabilityHostEnv::new()),
+            env,
             warmup_on_start: true,
         }
     }
@@ -393,15 +485,16 @@ pub struct CapabilityRegistryState {
     cache: Arc<dyn DynCapabilityCacheStore>,
     probe: Arc<dyn CapabilityProbe>,
     env: Arc<dyn CapabilityHostEnv>,
-    entries: HashMap<(String, RuntimeKind), CachedCapabilityEnvelopeV1>,
+    entries: HashMap<CacheKey, CachedCapabilityEnvelopeV1>,
     detected_agents: Vec<DetectedAgent>,
-    binary_fingerprints: HashMap<AgentProvider, String>,
-    /// Active single-flight probes keyed by `(profile_id, runtime_kind)`.
+    resolutions: HashMap<String, AcpResolution>,
+    binary_fingerprints: HashMap<String, String>,
+    /// Active single-flight probes keyed by `(profile_id, runtime_kind, provider_id)`.
     /// Value is `true` once any client has observed `in_flight = true` for this probe.
-    in_flight: HashMap<(String, RuntimeKind), bool>,
+    in_flight: HashMap<CacheKey, bool>,
     /// Keys whose probe returned `UnsupportedProvider` / `UnsupportedRuntime` / `NotInstalled`;
     /// suppresses repeated automatic probes until fingerprints change or a forced refresh runs.
-    unsupported_keys: HashSet<(String, RuntimeKind)>,
+    unsupported_keys: HashSet<CacheKey>,
     probe_semaphore: Arc<Semaphore>,
 }
 
@@ -414,76 +507,78 @@ impl fmt::Debug for CapabilityRegistryState {
     }
 }
 
-/// Temporary Slice C bridge until Slice D wires `AgentCatalogActor` into `CapabilityRegistryActor`.
-///
-/// Resolves built-in Tier 2 `PATH` entrypoints only (`auto_runner_fallback = false`) so existing
-/// daemon probes keep their pre-ADR-0010 behavior while `HostCapabilityProbe` itself remains pure
-/// spec §3.6.2 (no legacy `PATH` lookup inside `HostCapabilityProbe`).
-///
-/// TODO(adr-0010-slice-d): remove once `CapabilityRegistryActor` resolves against `ctx.catalog()`.
-fn legacy_resolve_path_acp_entrypoint_for_slice_d(
-    provider: AgentProvider,
-    data_dir: &Path,
-) -> Option<ResolvedAcpEntrypoint> {
-    let provider_id = builtin_provider_id(provider)?;
-    let catalog = AgentCatalog::builtin_default();
-    let entry = catalog.get(provider_id)?;
-    let settings = AcpCatalogSettings {
-        auto_runner_fallback: false,
-        ..Default::default()
-    };
-    let env = soramux_runtime::resolver::ResolverEnv::from_system(data_dir.to_path_buf());
-    let resolution = soramux_runtime::resolver::resolve_acp_entrypoint(
-        entry,
-        &settings,
-        RuntimeKind::RUNTIME_KIND_HOST,
-        &env,
-    );
-    soramux_runtime::resolver::probe_entrypoint_for_resolution(&resolution)
-}
-
 fn normalize_provider(provider: Option<AgentProvider>) -> Option<AgentProvider> {
     provider.filter(|p| *p != AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
 }
 
-fn normalize_profile_id(profile_id: Option<String>) -> Option<String> {
-    profile_id.and_then(|s| {
+fn normalize_non_empty(value: Option<String>) -> Option<String> {
+    value.and_then(|s| {
         let trimmed = s.trim();
         (!trimmed.is_empty()).then(|| trimmed.to_owned())
     })
 }
 
-fn custom_capability(profile_id: Option<&str>) -> AgentCapability {
-    AgentCapability {
-        provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
-        display_name: "Custom command".to_owned(),
-        acp_available: false,
-        pty_available: true,
-        source: source_legacy_str(CapabilitySource::CAPABILITY_SOURCE_NONE).to_owned(),
-        profile_id: profile_id.unwrap_or_default().to_owned(),
-        source_kind: CapabilitySource::CAPABILITY_SOURCE_NONE.into(),
-        ..Default::default()
-    }
+/// Returns `true` for providers that have a local-cache or CLI catalog probe step independent of
+/// an ACP entrypoint (`codex` and `opencode`; ADR 0010 §3.6.3).
+fn provider_has_cli_or_cache_step(provider_id: &str) -> bool {
+    matches!(provider_id, "codex" | "opencode")
 }
 
+/// Returns all catalog entries in deterministic display order: built-ins in `DEFAULT_AGENTS`
+/// order, followed by `registry:*` and `custom:*` entries sorted by `provider_id`.
+fn ordered_catalog_entries(catalog: &AgentCatalog) -> Vec<&AgentCatalogEntry> {
+    let mut out = Vec::with_capacity(catalog.entries.len());
+    for spec in DEFAULT_AGENTS {
+        if let Some(pid) = builtin_provider_id(spec.provider)
+            && let Some(entry) = catalog.entries.get(pid)
+        {
+            out.push(entry);
+        }
+    }
+    for entry in catalog.entries.values() {
+        if entry.provider == AgentProvider::AGENT_PROVIDER_CUSTOM {
+            out.push(entry);
+        }
+    }
+    out
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "projection combines catalog entry, detection metadata, cached envelope, and in_flight flag"
+)]
 fn project_capability(
     provider: AgentProvider,
+    provider_id: &str,
+    entry: Option<&AgentCatalogEntry>,
     detected: Option<&DetectedAgent>,
     profile_id: Option<&str>,
     envelope: Option<&CachedCapabilityEnvelopeV1>,
     in_flight: bool,
 ) -> AgentCapability {
-    if provider == AgentProvider::AGENT_PROVIDER_CUSTOM {
-        return custom_capability(profile_id);
-    }
-
-    let display_name = default_spec(provider)
-        .map_or("Unknown", |s| s.display_name)
+    let display_name = detected
+        .map(|d| d.display_name.as_str())
+        .filter(|s| !s.is_empty())
+        .or_else(|| entry.map(|e| e.display_name.as_str()).filter(|s| !s.is_empty()))
+        .or_else(|| default_spec(provider).map(|s| s.display_name))
+        .unwrap_or(provider_id)
         .to_owned();
     let acp_available = detected.is_some_and(|d| d.acp_available);
     let pty_available = detected.is_some_and(|d| d.pty_available);
     let acp_command = detected.map_or_else(String::new, |d| d.acp_command.clone());
     let version = detected.map_or_else(String::new, |d| d.version.clone());
+    let resolution_source = detected.map_or_else(
+        || ResolutionSource::RESOLUTION_SOURCE_UNAVAILABLE.into(),
+        |d| d.resolution_source,
+    );
+    let cli_installed = detected.is_some_and(|d| d.cli_installed);
+    let runner_available = detected.is_some_and(|d| d.runner_available);
+    let install_hint = detected.map_or_else(String::new, |d| d.install_hint.clone());
+    let registry_version = detected.map_or_else(String::new, |d| d.registry_version.clone());
+    let default_transport = detected.map_or_else(
+        || AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
+        |d| d.default_transport,
+    );
 
     if let Some(env) = envelope {
         let source_kind = env.effective_source();
@@ -512,6 +607,13 @@ fn project_capability(
             error_message: env.error_message.clone(),
             source_kind: source_kind.into(),
             in_flight,
+            provider_id: provider_id.to_owned(),
+            resolution_source,
+            cli_installed,
+            runner_available,
+            install_hint,
+            registry_version,
+            default_transport,
             ..Default::default()
         }
     } else {
@@ -527,6 +629,13 @@ fn project_capability(
             profile_id: profile_id.unwrap_or_default().to_owned(),
             source_kind: CapabilitySource::CAPABILITY_SOURCE_NONE.into(),
             in_flight,
+            provider_id: provider_id.to_owned(),
+            resolution_source,
+            cli_installed,
+            runner_available,
+            install_hint,
+            registry_version,
+            default_transport,
             ..Default::default()
         }
     }
@@ -544,22 +653,26 @@ fn fingerprints_changed(
 }
 
 impl CapabilityRegistryState {
-    fn detected_for(&self, provider: AgentProvider) -> Option<&DetectedAgent> {
+    fn detected_for(&self, provider_id: &str) -> Option<&DetectedAgent> {
         self.detected_agents
             .iter()
-            .find(|d| d.provider.as_known() == Some(provider))
+            .find(|d| d.provider_id == provider_id)
     }
 
-    fn is_installed(&self, provider: AgentProvider) -> bool {
-        self.detected_for(provider)
+    fn is_installed(&self, provider_id: &str) -> bool {
+        self.detected_for(provider_id)
             .is_some_and(|d| d.acp_available || d.pty_available)
     }
 
     async fn refresh_detection(&mut self) {
         let env = Arc::clone(&self.env);
-        match tokio::task::spawn_blocking(move || env.detect_agents_and_fingerprints()).await {
-            Ok((detected, fingerprints)) => {
+        let catalog = self.ctx.catalog();
+        match tokio::task::spawn_blocking(move || env.detect_agents_and_fingerprints(&catalog))
+            .await
+        {
+            Ok((detected, resolutions, fingerprints)) => {
                 self.detected_agents = detected;
+                self.resolutions = resolutions;
                 self.binary_fingerprints = fingerprints;
             }
             Err(error) => {
@@ -568,30 +681,33 @@ impl CapabilityRegistryState {
         }
     }
 
-    async fn current_fingerprints(&mut self, profile: &AccountProfile) -> (String, String) {
-        let provider = profile
-            .provider
-            .as_known()
-            .unwrap_or(AgentProvider::AGENT_PROVIDER_UNSPECIFIED);
+    async fn current_fingerprints(
+        &mut self,
+        profile: &AccountProfile,
+        provider_id: &str,
+    ) -> (String, String) {
         let env = Arc::clone(&self.env);
+        let catalog = self.ctx.catalog();
         let profile_clone = profile.clone();
+        let pid = provider_id.to_owned();
         match tokio::task::spawn_blocking(move || {
             (
-                env.binary_fingerprint(provider),
-                env.auth_fingerprint(&profile_clone),
+                env.binary_fingerprint(&catalog, &pid),
+                env.auth_fingerprint(&profile_clone, &pid),
             )
         })
         .await
         {
             Ok((bin_fp, auth_fp)) => {
-                self.binary_fingerprints.insert(provider, bin_fp.clone());
+                self.binary_fingerprints
+                    .insert(provider_id.to_owned(), bin_fp.clone());
                 (bin_fp, auth_fp)
             }
             Err(error) => {
-                tracing::warn!(%error, "fingerprint task failed");
+                tracing::warn!(%error, %provider_id, "fingerprint task failed");
                 (
                     self.binary_fingerprints
-                        .get(&provider)
+                        .get(provider_id)
                         .cloned()
                         .unwrap_or_default(),
                     String::new(),
@@ -616,10 +732,51 @@ impl CapabilityRegistryState {
     async fn resolve_targets(
         &self,
         provider: Option<AgentProvider>,
+        provider_id: Option<String>,
         profile_id: Option<String>,
-    ) -> DaemonResult<Vec<(AgentProvider, Option<AccountProfile>)>> {
+    ) -> DaemonResult<Vec<(AgentProvider, String, Option<AccountProfile>)>> {
+        let catalog = self.ctx.catalog();
         let provider = normalize_provider(provider);
-        let profile_id = normalize_profile_id(profile_id);
+        let provider_id = normalize_non_empty(provider_id);
+        let profile_id = normalize_non_empty(profile_id);
+
+        // `provider_id` takes precedence over `provider` (ADR 0010 §3.6.8).
+        if let Some(raw_pid) = provider_id {
+            let parsed = ProviderId::parse(&raw_pid)?;
+            if parsed.is_terminal() {
+                return Err(DaemonError::invalid(
+                    "terminal provider does not expose agent capabilities",
+                ));
+            }
+            let canonical = parsed.as_canonical();
+            let entry = catalog.get(&canonical).ok_or_else(|| {
+                DaemonError::not_found(format!(
+                    "agent `{canonical}` is not registered in the agent catalog"
+                ))
+            })?;
+            let target_provider = entry.provider;
+            let opt_profile = if let Some(pid) = profile_id {
+                let profile = self
+                    .ctx
+                    .sqlite
+                    .get_profile(&pid)
+                    .await?
+                    .ok_or_else(|| DaemonError::not_found(format!("profile `{pid}` not found")))?;
+                let prof_provider = profile
+                    .provider
+                    .as_known()
+                    .unwrap_or(AgentProvider::AGENT_PROVIDER_UNSPECIFIED);
+                if prof_provider != target_provider {
+                    return Err(DaemonError::invalid(format!(
+                        "profile `{pid}` belongs to provider {prof_provider:?}, not {target_provider:?}"
+                    )));
+                }
+                Some(profile)
+            } else {
+                self.find_default_profile(target_provider).await?
+            };
+            return Ok(vec![(target_provider, canonical, opt_profile)]);
+        }
 
         if let Some(pid) = profile_id {
             let profile = self
@@ -639,28 +796,56 @@ impl CapabilityRegistryState {
                     "profile `{pid}` belongs to provider {prof_provider:?}, not {req_provider:?}"
                 )));
             }
-            return Ok(vec![(prof_provider, Some(profile))]);
+            if prof_provider == AgentProvider::AGENT_PROVIDER_CUSTOM {
+                // Fan out over all `registry:*` and `custom:*` catalog entries (ADR 0010 §3.6.7).
+                let targets = ordered_catalog_entries(&catalog)
+                    .into_iter()
+                    .filter(|e| e.provider == AgentProvider::AGENT_PROVIDER_CUSTOM)
+                    .map(|e| (e.provider, e.provider_id.clone(), Some(profile.clone())))
+                    .collect();
+                return Ok(targets);
+            }
+            let pid_str = builtin_provider_id(prof_provider)
+                .unwrap_or_default()
+                .to_owned();
+            return Ok(vec![(prof_provider, pid_str, Some(profile))]);
         }
 
         if let Some(req_provider) = provider {
-            if req_provider == AgentProvider::AGENT_PROVIDER_CUSTOM {
-                return Ok(vec![(AgentProvider::AGENT_PROVIDER_CUSTOM, None)]);
-            }
             let profile = self.find_default_profile(req_provider).await?;
-            return Ok(vec![(req_provider, profile)]);
+            if req_provider == AgentProvider::AGENT_PROVIDER_CUSTOM {
+                let targets = ordered_catalog_entries(&catalog)
+                    .into_iter()
+                    .filter(|e| e.provider == AgentProvider::AGENT_PROVIDER_CUSTOM)
+                    .map(|e| (e.provider, e.provider_id.clone(), profile.clone()))
+                    .collect();
+                return Ok(targets);
+            }
+            let pid_str = builtin_provider_id(req_provider)
+                .unwrap_or_default()
+                .to_owned();
+            return Ok(vec![(req_provider, pid_str, profile)]);
         }
 
-        let mut targets = Vec::with_capacity(DEFAULT_AGENTS.len() + 1);
-        for spec in DEFAULT_AGENTS {
-            let profile = self.find_default_profile(spec.provider).await?;
-            targets.push((spec.provider, profile));
+        // Unfiltered: one row per catalog entry (no synthetic `custom_capability`, ADR 0010 §3.6.8).
+        let entries = ordered_catalog_entries(&catalog);
+        let mut default_profiles: HashMap<AgentProvider, Option<AccountProfile>> = HashMap::new();
+        let mut targets = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let profile = if let Some(cached) = default_profiles.get(&entry.provider) {
+                cached.clone()
+            } else {
+                let fetched = self.find_default_profile(entry.provider).await?;
+                default_profiles.insert(entry.provider, fetched.clone());
+                fetched
+            };
+            targets.push((entry.provider, entry.provider_id.clone(), profile));
         }
-        targets.push((AgentProvider::AGENT_PROVIDER_CUSTOM, None));
         Ok(targets)
     }
 
-    /// Evaluates whether a probe should be spawned for `(profile, HOST)` and enqueues it without
-    /// waiting. Returns whether the key is currently in flight after the check.
+    /// Evaluates whether a probe should be spawned for `(profile, HOST, provider_id)` and enqueues
+    /// it without waiting. Returns whether the key is currently in flight after the check.
     #[allow(
         clippy::too_many_arguments,
         reason = "probe scheduling inputs are distinct and explicit"
@@ -670,21 +855,54 @@ impl CapabilityRegistryState {
         myself: &ActorRef<CapabilityRegistryMsg>,
         profile: &AccountProfile,
         provider: AgentProvider,
+        provider_id: &str,
         cur_bin_fp: String,
         cur_auth_fp: String,
         force: bool,
         observed_by_client: bool,
         allow_auto_probe_on_miss: bool,
     ) -> bool {
-        if provider == AgentProvider::AGENT_PROVIDER_CUSTOM
-            || provider == AgentProvider::AGENT_PROVIDER_UNSPECIFIED
-            || !self.is_installed(provider)
+        if provider == AgentProvider::AGENT_PROVIDER_UNSPECIFIED
+            || provider_id.is_empty()
+            || !self.is_installed(provider_id)
             || self.ctx.shutdown.is_cancelled()
         {
             return false;
         }
 
-        let key = (profile.profile_id.clone(), RuntimeKind::RUNTIME_KIND_HOST);
+        let catalog = self.ctx.catalog();
+        let Some(entry) = catalog.get(provider_id) else {
+            return false;
+        };
+        if entry.transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+            return false;
+        }
+
+        // Tier 4 `RUNNER` entrypoints are never probed (background, warm-up, or forced).
+        // Do not enqueue no-op probes for ACP-only providers when resolved via RUNNER (ADR 0010 §3.6.3).
+        let resolution = self.resolutions.get(provider_id);
+        let is_runner = matches!(
+            resolution,
+            Some(AcpResolution::Resolved(ep))
+                if ep.source == ResolutionSource::RESOLUTION_SOURCE_RUNNER
+        );
+        let acp_entrypoint = resolution.and_then(probe_entrypoint_for_resolution);
+        let cli_installed = self
+            .detected_for(provider_id)
+            .is_some_and(|d| d.cli_installed);
+        if is_runner && (!provider_has_cli_or_cache_step(provider_id) || !cli_installed) {
+            return false;
+        }
+        // Custom/registry entries have no CLI step: require a probeable ACP entrypoint.
+        if provider == AgentProvider::AGENT_PROVIDER_CUSTOM && acp_entrypoint.is_none() {
+            return false;
+        }
+
+        let key = (
+            profile.profile_id.clone(),
+            RuntimeKind::RUNTIME_KIND_HOST,
+            provider_id.to_owned(),
+        );
         if let Some(observed) = self.in_flight.get_mut(&key) {
             if observed_by_client {
                 *observed = true;
@@ -725,12 +943,14 @@ impl CapabilityRegistryState {
         let force_replace = force || fp_changed;
         self.in_flight.insert(key, observed_by_client);
 
-        let provider_id = builtin_provider_id(provider).unwrap_or_default().to_owned();
-        let acp_entrypoint =
-            legacy_resolve_path_acp_entrypoint_for_slice_d(provider, &self.ctx.data_dir);
+        let provider_slug = ProviderId::parse(provider_id)
+            .ok()
+            .filter(|p| p.is_registry() || p.is_custom())
+            .map(|p| p.provider_slug());
+
         let request = CapabilityProbeRequest {
             provider,
-            provider_id,
+            provider_id: provider_id.to_owned(),
             profile_id: profile.profile_id.clone(),
             isolated_config_dir: PathBuf::from(&profile.isolated_config_dir),
             extra_env: profile
@@ -742,16 +962,17 @@ impl CapabilityRegistryState {
             force,
             data_dir: self.ctx.data_dir.clone(),
             acp_entrypoint,
-            override_env: BTreeMap::new(),
-            node_bin_dir: None,
-            provider_slug: None,
-            config_dir_env: None,
+            override_env: entry.override_env.clone(),
+            node_bin_dir: catalog.acp.node_bin_dir.clone(),
+            provider_slug,
+            config_dir_env: entry.config_dir_env.clone(),
         };
         let probe = Arc::clone(&self.probe);
         let semaphore = Arc::clone(&self.probe_semaphore);
         let shutdown = self.ctx.shutdown.clone();
         let actor = myself.clone();
         let profile_id = profile.profile_id.clone();
+        let provider_id_owned = provider_id.to_owned();
 
         tokio::spawn(async move {
             let permit = tokio::select! {
@@ -769,6 +990,7 @@ impl CapabilityRegistryState {
             let _ = actor.send_message(CapabilityRegistryMsg::ProbeCompleted {
                 profile_id,
                 provider,
+                provider_id: provider_id_owned,
                 runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
                 expected_generation,
                 binary_fingerprint: cur_bin_fp,
@@ -785,19 +1007,22 @@ impl CapabilityRegistryState {
         &mut self,
         myself: &ActorRef<CapabilityRegistryMsg>,
         provider: Option<AgentProvider>,
+        provider_id: Option<String>,
         profile_id: Option<String>,
     ) -> DaemonResult<Vec<AgentCapability>> {
-        let targets = self.resolve_targets(provider, profile_id).await?;
+        let targets = self.resolve_targets(provider, provider_id, profile_id).await?;
+        let catalog = self.ctx.catalog();
         let mut out = Vec::with_capacity(targets.len());
 
-        for (prov, opt_profile) in targets {
+        for (prov, pid, opt_profile) in targets {
             let in_flight = if let Some(profile) = opt_profile.as_ref() {
-                if prov != AgentProvider::AGENT_PROVIDER_CUSTOM && self.is_installed(prov) {
-                    let (cur_bin_fp, cur_auth_fp) = self.current_fingerprints(profile).await;
+                if self.is_installed(&pid) {
+                    let (cur_bin_fp, cur_auth_fp) = self.current_fingerprints(profile, &pid).await;
                     self.maybe_enqueue_probe(
                         myself,
                         profile,
                         prov,
+                        &pid,
                         cur_bin_fp,
                         cur_auth_fp,
                         false,
@@ -812,12 +1037,18 @@ impl CapabilityRegistryState {
             };
 
             let envelope = opt_profile.as_ref().and_then(|p| {
-                self.entries
-                    .get(&(p.profile_id.clone(), RuntimeKind::RUNTIME_KIND_HOST))
+                self.entries.get(&(
+                    p.profile_id.clone(),
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    pid.clone(),
+                ))
             });
-            let detected = self.detected_for(prov);
+            let detected = self.detected_for(&pid);
+            let entry = catalog.get(&pid);
             out.push(project_capability(
                 prov,
+                &pid,
+                entry,
                 detected,
                 opt_profile.as_ref().map(|p| p.profile_id.as_str()),
                 envelope,
@@ -832,21 +1063,24 @@ impl CapabilityRegistryState {
         &mut self,
         myself: &ActorRef<CapabilityRegistryMsg>,
         provider: Option<AgentProvider>,
+        provider_id: Option<String>,
         profile_id: Option<String>,
         force: bool,
     ) -> DaemonResult<Vec<AgentCapability>> {
-        let targets = self.resolve_targets(provider, profile_id).await?;
+        let targets = self.resolve_targets(provider, provider_id, profile_id).await?;
         self.refresh_detection().await;
+        let catalog = self.ctx.catalog();
 
         let mut out = Vec::with_capacity(targets.len());
-        for (prov, opt_profile) in targets {
+        for (prov, pid, opt_profile) in targets {
             let in_flight = if let Some(profile) = opt_profile.as_ref() {
-                if prov != AgentProvider::AGENT_PROVIDER_CUSTOM && self.is_installed(prov) {
-                    let (cur_bin_fp, cur_auth_fp) = self.current_fingerprints(profile).await;
+                if self.is_installed(&pid) {
+                    let (cur_bin_fp, cur_auth_fp) = self.current_fingerprints(profile, &pid).await;
                     self.maybe_enqueue_probe(
                         myself,
                         profile,
                         prov,
+                        &pid,
                         cur_bin_fp,
                         cur_auth_fp,
                         force,
@@ -861,12 +1095,18 @@ impl CapabilityRegistryState {
             };
 
             let envelope = opt_profile.as_ref().and_then(|p| {
-                self.entries
-                    .get(&(p.profile_id.clone(), RuntimeKind::RUNTIME_KIND_HOST))
+                self.entries.get(&(
+                    p.profile_id.clone(),
+                    RuntimeKind::RUNTIME_KIND_HOST,
+                    pid.clone(),
+                ))
             });
-            let detected = self.detected_for(prov);
+            let detected = self.detected_for(&pid);
+            let entry = catalog.get(&pid);
             out.push(project_capability(
                 prov,
+                &pid,
+                entry,
                 detected,
                 opt_profile.as_ref().map(|p| p.profile_id.as_str()),
                 envelope,
@@ -877,28 +1117,46 @@ impl CapabilityRegistryState {
         Ok(out)
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors RecordLiveCapabilities message fields directly"
+    )]
     async fn record_live(
         &mut self,
         profile_id: String,
         provider: AgentProvider,
+        provider_id: String,
         runtime_kind: RuntimeKind,
         is_scratch: bool,
         initial_handshake: bool,
         outcome: CapabilityProbeOutcome,
     ) {
-        if profile_id.is_empty()
-            || matches!(
-                provider,
-                AgentProvider::AGENT_PROVIDER_UNSPECIFIED | AgentProvider::AGENT_PROVIDER_CUSTOM
-            )
-        {
+        let canonical_pid = {
+            let trimmed = provider_id.trim();
+            if !trimmed.is_empty() {
+                trimmed.to_owned()
+            } else if let Some(builtin) = builtin_provider_id(provider) {
+                builtin.to_owned()
+            } else {
+                String::new()
+            }
+        };
+        // Ignore legacy ad-hoc `custom_command` sessions (empty provider_id) and terminal sessions.
+        if profile_id.is_empty() || canonical_pid.is_empty() {
             return;
         }
+        let Ok(parsed_pid) = ProviderId::parse(&canonical_pid) else {
+            return;
+        };
+        if parsed_pid.is_terminal() {
+            return;
+        }
+        let effective_provider = parsed_pid.agent_provider();
 
         let (binary_fingerprint, auth_fingerprint) =
             match self.ctx.sqlite.get_profile(&profile_id).await {
                 Ok(Some(profile)) => {
-                    let (bin_fp, auth_fp) = self.current_fingerprints(&profile).await;
+                    let (bin_fp, auth_fp) = self.current_fingerprints(&profile, &canonical_pid).await;
                     if runtime_kind == RuntimeKind::RUNTIME_KIND_HOST {
                         (bin_fp, auth_fp)
                     } else {
@@ -908,7 +1166,7 @@ impl CapabilityRegistryState {
                 Ok(None) | Err(_) => (
                     if runtime_kind == RuntimeKind::RUNTIME_KIND_HOST {
                         self.binary_fingerprints
-                            .get(&provider)
+                            .get(&canonical_pid)
                             .cloned()
                             .unwrap_or_default()
                     } else {
@@ -918,9 +1176,14 @@ impl CapabilityRegistryState {
                 ),
             };
 
-        let key = (profile_id.clone(), runtime_kind);
+        let key = (profile_id.clone(), runtime_kind, canonical_pid.clone());
         let existing = self.entries.get(&key).cloned().unwrap_or_else(|| {
-            CachedCapabilityEnvelopeV1::new(provider, &profile_id, runtime_kind)
+            CachedCapabilityEnvelopeV1::new_for_provider_id(
+                effective_provider,
+                &canonical_pid,
+                &profile_id,
+                runtime_kind,
+            )
         });
 
         let merge_ctx = CapabilityMergeContext {
@@ -944,15 +1207,19 @@ impl CapabilityRegistryState {
             if let Err(error) = self.cache.put(&merged.envelope).await {
                 tracing::error!(
                     %profile_id,
+                    provider_id = %canonical_pid,
                     ?runtime_kind,
                     %error,
                     "failed to persist live capability update"
                 );
             }
             let in_flight = self.in_flight.contains_key(&key);
+            let catalog = self.ctx.catalog();
             let cap = project_capability(
-                provider,
-                self.detected_for(provider),
+                effective_provider,
+                &canonical_pid,
+                catalog.get(&canonical_pid),
+                self.detected_for(&canonical_pid),
                 Some(&profile_id),
                 Some(&merged.envelope),
                 in_flight,
@@ -969,6 +1236,7 @@ impl CapabilityRegistryState {
         &mut self,
         profile_id: String,
         provider: AgentProvider,
+        provider_id: String,
         runtime_kind: RuntimeKind,
         expected_generation: u64,
         binary_fingerprint: String,
@@ -976,11 +1244,17 @@ impl CapabilityRegistryState {
         force_replace: bool,
         result: Result<CapabilityProbeOutcome, CapabilityProbeError>,
     ) {
-        let key = (profile_id.clone(), runtime_kind);
+        let key = (profile_id.clone(), runtime_kind, provider_id.clone());
         let was_observed = self.in_flight.remove(&key).unwrap_or(false);
         let existing = self.entries.get(&key).cloned().unwrap_or_else(|| {
-            CachedCapabilityEnvelopeV1::new(provider, &profile_id, runtime_kind)
+            CachedCapabilityEnvelopeV1::new_for_provider_id(
+                provider,
+                &provider_id,
+                &profile_id,
+                runtime_kind,
+            )
         });
+        let catalog = self.ctx.catalog();
 
         let outcome = match result {
             Ok(outcome) => outcome,
@@ -989,13 +1263,15 @@ impl CapabilityRegistryState {
                 | CapabilityProbeError::UnsupportedRuntime(_)
                 | CapabilityProbeError::NotInstalled { .. },
             ) => {
-                self.unsupported_keys.insert(key);
+                self.unsupported_keys.insert(key.clone());
                 if was_observed {
                     let cap = project_capability(
                         provider,
-                        self.detected_for(provider),
+                        &provider_id,
+                        catalog.get(&provider_id),
+                        self.detected_for(&provider_id),
                         Some(&profile_id),
-                        self.entries.get(&(profile_id.clone(), runtime_kind)),
+                        self.entries.get(&key),
                         false,
                     );
                     self.ctx.publish(cap.into());
@@ -1029,7 +1305,7 @@ impl CapabilityRegistryState {
             CasMergeResult::StaleGeneration { expected, actual } => {
                 tracing::debug!(
                     %profile_id,
-                    ?provider,
+                    %provider_id,
                     expected,
                     actual,
                     "discarding stale capability probe result after generation advance"
@@ -1037,7 +1313,9 @@ impl CapabilityRegistryState {
                 if was_observed {
                     let cap = project_capability(
                         provider,
-                        self.detected_for(provider),
+                        &provider_id,
+                        catalog.get(&provider_id),
+                        self.detected_for(&provider_id),
                         Some(&profile_id),
                         Some(&existing),
                         false,
@@ -1052,6 +1330,7 @@ impl CapabilityRegistryState {
                 if needs_persist && let Err(error) = self.cache.put(&merged.envelope).await {
                     tracing::error!(
                         %profile_id,
+                        %provider_id,
                         ?runtime_kind,
                         %error,
                         "failed to persist probed capability envelope"
@@ -1060,7 +1339,9 @@ impl CapabilityRegistryState {
                 if merged.changed || was_observed {
                     let cap = project_capability(
                         provider,
-                        self.detected_for(provider),
+                        &provider_id,
+                        catalog.get(&provider_id),
+                        self.detected_for(&provider_id),
                         Some(&profile_id),
                         Some(&merged.envelope),
                         false,
@@ -1087,34 +1368,63 @@ impl CapabilityRegistryState {
         {
             Ok(profiles) => profiles,
             Err(error) => {
-                tracing::debug!(%error, "skipping capability startup warm-up: failed to list profiles");
+                tracing::debug!(%error, "skipping capability warm-up: failed to list profiles");
                 return;
             }
         };
+
+        let catalog = self.ctx.catalog();
+        let custom_acp_ids: Vec<String> = ordered_catalog_entries(&catalog)
+            .into_iter()
+            .filter(|e| {
+                e.provider == AgentProvider::AGENT_PROVIDER_CUSTOM
+                    && e.transport == AgentTransport::AGENT_TRANSPORT_ACP
+            })
+            .map(|e| e.provider_id.clone())
+            .collect();
 
         for profile in profiles {
             let Some(provider) = profile.provider.as_known() else {
                 continue;
             };
-            if matches!(
-                provider,
-                AgentProvider::AGENT_PROVIDER_UNSPECIFIED | AgentProvider::AGENT_PROVIDER_CUSTOM
-            ) || !self.is_installed(provider)
-            {
+            if provider == AgentProvider::AGENT_PROVIDER_UNSPECIFIED {
                 continue;
             }
-            let (cur_bin_fp, cur_auth_fp) = self.current_fingerprints(&profile).await;
-            let _ = self.maybe_enqueue_probe(
-                myself,
-                &profile,
-                provider,
-                cur_bin_fp,
-                cur_auth_fp,
-                false,
-                false,
-                true,
-            );
+            // CUSTOM profiles fan out over every ACP-capable `registry:*` / `custom:*` catalog
+            // entry (ADR 0010 §3.6.7).
+            let provider_ids: Vec<String> = if provider == AgentProvider::AGENT_PROVIDER_CUSTOM {
+                custom_acp_ids.clone()
+            } else if let Some(pid) = builtin_provider_id(provider) {
+                vec![pid.to_owned()]
+            } else {
+                continue;
+            };
+
+            for pid in provider_ids {
+                if !self.is_installed(&pid) {
+                    continue;
+                }
+                let (cur_bin_fp, cur_auth_fp) = self.current_fingerprints(&profile, &pid).await;
+                let _ = self.maybe_enqueue_probe(
+                    myself,
+                    &profile,
+                    provider,
+                    &pid,
+                    cur_bin_fp,
+                    cur_auth_fp,
+                    false,
+                    false,
+                    true,
+                );
+            }
         }
+    }
+
+    async fn handle_catalog_changed(&mut self, myself: &ActorRef<CapabilityRegistryMsg>) {
+        self.refresh_detection().await;
+        // Re-evaluate existing profiles against updated fingerprints and enqueue bounded
+        // background re-probes for stale/newly installed entries (ADR 0010 §3.6.4, §4.2).
+        self.run_startup_warmup(myself).await;
     }
 }
 
@@ -1131,8 +1441,21 @@ impl Actor for CapabilityRegistryActor {
         let mut entries = HashMap::new();
         match args.cache.list_all().await {
             Ok(list) => {
-                for env in list {
-                    entries.insert((env.profile_id.clone(), env.runtime_kind), env);
+                for mut env in list {
+                    // Legacy pre-ADR-0010 rows deserialize with empty `provider_id`; normalize to
+                    // the canonical built-in id so lookups never split (ADR 0010 §3.6.5).
+                    env.normalize_provider_id();
+                    if env.provider_id.is_empty() {
+                        continue;
+                    }
+                    entries.insert(
+                        (
+                            env.profile_id.clone(),
+                            env.runtime_kind,
+                            env.provider_id.clone(),
+                        ),
+                        env,
+                    );
                 }
             }
             Err(error) => {
@@ -1141,10 +1464,38 @@ impl Actor for CapabilityRegistryActor {
         }
 
         let env_for_detect = Arc::clone(&args.env);
-        let (detected_agents, binary_fingerprints) =
-            tokio::task::spawn_blocking(move || env_for_detect.detect_agents_and_fingerprints())
-                .await
-                .unwrap_or_else(|_| (Vec::new(), HashMap::new()));
+        let initial_catalog = args.ctx.catalog();
+        let (detected_agents, resolutions, binary_fingerprints) =
+            tokio::task::spawn_blocking(move || {
+                env_for_detect.detect_agents_and_fingerprints(&initial_catalog)
+            })
+            .await
+            .unwrap_or_else(|_| (Vec::new(), HashMap::new(), HashMap::new()));
+
+        // Subscribe to `AgentCatalogActor` updates via a lightweight watch listener task
+        // keeping the supervision graph acyclic (ADR 0010 §3.2).
+        let mut catalog_rx = args.ctx.subscribe_catalog();
+        let shutdown = args.ctx.shutdown.clone();
+        let actor_ref = myself.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    () = shutdown.cancelled() => break,
+                    changed = catalog_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                        let generation = catalog_rx.borrow_and_update().catalog_generation;
+                        if actor_ref
+                            .cast(CapabilityRegistryMsg::CatalogChanged { generation })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
 
         let state = CapabilityRegistryState {
             ctx: args.ctx,
@@ -1153,6 +1504,7 @@ impl Actor for CapabilityRegistryActor {
             env: args.env,
             entries,
             detected_agents,
+            resolutions,
             binary_fingerprints,
             in_flight: HashMap::new(),
             unsupported_keys: HashSet::new(),
@@ -1174,31 +1526,36 @@ impl Actor for CapabilityRegistryActor {
     ) -> Result<(), ActorProcessingErr> {
         match message {
             CapabilityRegistryMsg::List { reply: port } => {
-                let result = state.read_capabilities(&myself, None, None).await;
+                let result = state.read_capabilities(&myself, None, None, None).await;
                 reply(port, result);
             }
             CapabilityRegistryMsg::Get {
                 provider,
+                provider_id,
                 profile_id,
                 reply: port,
             } => {
-                let result = state.read_capabilities(&myself, provider, profile_id).await;
+                let result = state
+                    .read_capabilities(&myself, provider, provider_id, profile_id)
+                    .await;
                 reply(port, result);
             }
             CapabilityRegistryMsg::Refresh {
                 provider,
+                provider_id,
                 profile_id,
                 force,
                 reply: port,
             } => {
                 let result = state
-                    .refresh_capabilities(&myself, provider, profile_id, force)
+                    .refresh_capabilities(&myself, provider, provider_id, profile_id, force)
                     .await;
                 reply(port, result);
             }
             CapabilityRegistryMsg::RecordLiveCapabilities {
                 profile_id,
                 provider,
+                provider_id,
                 runtime_kind,
                 is_scratch,
                 initial_handshake,
@@ -1208,6 +1565,7 @@ impl Actor for CapabilityRegistryActor {
                     .record_live(
                         profile_id,
                         provider,
+                        provider_id,
                         runtime_kind,
                         is_scratch,
                         initial_handshake,
@@ -1215,12 +1573,21 @@ impl Actor for CapabilityRegistryActor {
                     )
                     .await;
             }
+            CapabilityRegistryMsg::CatalogChanged { generation } => {
+                tracing::debug!(generation, "capability registry observed catalog change");
+                state.handle_catalog_changed(&myself).await;
+            }
+            CapabilityRegistryMsg::SyncCatalog { reply: port } => {
+                state.handle_catalog_changed(&myself).await;
+                reply(port, ());
+            }
             CapabilityRegistryMsg::RunStartupWarmup => {
                 state.run_startup_warmup(&myself).await;
             }
             CapabilityRegistryMsg::ProbeCompleted {
                 profile_id,
                 provider,
+                provider_id,
                 runtime_kind,
                 expected_generation,
                 binary_fingerprint,
@@ -1232,6 +1599,7 @@ impl Actor for CapabilityRegistryActor {
                     .handle_probe_completed(
                         profile_id,
                         provider,
+                        provider_id,
                         runtime_kind,
                         expected_generation,
                         binary_fingerprint,
@@ -1249,9 +1617,11 @@ impl Actor for CapabilityRegistryActor {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
     use std::time::Duration;
 
+    use soramux_core::agent::{AgentCatalogEntry, ResolvedAcpEntrypoint};
     use soramux_core::capability::{
         CAPABILITY_FAILURE_BACKOFF_INITIAL_MS, CAPABILITY_REFRESH_FLOOR_MS,
     };
@@ -1263,7 +1633,7 @@ mod tests {
     use soramux_storage::{HotStore, SqliteStore};
     use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority};
     use tempfile::TempDir;
-    use tokio::sync::{Notify, mpsc};
+    use tokio::sync::{Notify, mpsc, watch};
     use tokio_util::sync::CancellationToken;
 
     use super::*;
@@ -1294,11 +1664,26 @@ mod tests {
         }
     }
 
+    fn fake_resolved_ep(provider_id: &str, source: ResolutionSource) -> ResolvedAcpEntrypoint {
+        ResolvedAcpEntrypoint {
+            provider_id: provider_id.to_owned(),
+            argv: vec![format!("/fake/{provider_id}")],
+            env: BTreeMap::new(),
+            override_env: BTreeMap::new(),
+            config_dir_env: None,
+            node_bin_dir: None,
+            source,
+            adapter_identity: format!("fake:{provider_id}"),
+            fingerprint_paths: Vec::new(),
+        }
+    }
+
     #[derive(Debug)]
     struct FakeHostEnv {
         now: AtomicI64,
-        installed: Mutex<HashSet<AgentProvider>>,
-        binary_fps: Mutex<HashMap<AgentProvider, String>>,
+        installed: Mutex<HashSet<String>>,
+        sources: Mutex<HashMap<String, ResolutionSource>>,
+        binary_fps: Mutex<HashMap<String, String>>,
         auth_fps: Mutex<HashMap<String, String>>,
     }
 
@@ -1306,13 +1691,18 @@ mod tests {
         fn new(now_ms: i64, providers: &[AgentProvider]) -> Self {
             let mut installed = HashSet::new();
             let mut binary_fps = HashMap::new();
+            let mut sources = HashMap::new();
             for &p in providers {
-                installed.insert(p);
-                binary_fps.insert(p, format!("bin-{p:?}-v1"));
+                if let Some(pid) = builtin_provider_id(p) {
+                    installed.insert(pid.to_owned());
+                    binary_fps.insert(pid.to_owned(), format!("bin-{pid}-v1"));
+                    sources.insert(pid.to_owned(), ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH);
+                }
             }
             Self {
                 now: AtomicI64::new(now_ms),
                 installed: Mutex::new(installed),
+                sources: Mutex::new(sources),
                 binary_fps: Mutex::new(binary_fps),
                 auth_fps: Mutex::new(HashMap::new()),
             }
@@ -1322,11 +1712,26 @@ mod tests {
             self.now.store(now_ms, Ordering::SeqCst);
         }
 
-        fn set_binary_fp(&self, provider: AgentProvider, fp: &str) {
+        fn set_installed(&self, provider_id: &str, source: ResolutionSource, fp: &str) {
+            self.installed
+                .lock()
+                .unwrap()
+                .insert(provider_id.to_owned());
+            self.sources
+                .lock()
+                .unwrap()
+                .insert(provider_id.to_owned(), source);
             self.binary_fps
                 .lock()
                 .unwrap()
-                .insert(provider, fp.to_owned());
+                .insert(provider_id.to_owned(), fp.to_owned());
+        }
+
+        fn set_binary_fp(&self, provider_id: &str, fp: &str) {
+            self.binary_fps
+                .lock()
+                .unwrap()
+                .insert(provider_id.to_owned(), fp.to_owned());
         }
 
         fn set_auth_fp(&self, profile_id: &str, fp: &str) {
@@ -1342,41 +1747,94 @@ mod tests {
             self.now.load(Ordering::SeqCst)
         }
 
-        fn detect_agents_and_fingerprints(
-            &self,
-        ) -> (Vec<DetectedAgent>, HashMap<AgentProvider, String>) {
+        fn detect_agents_and_fingerprints(&self, catalog: &AgentCatalog) -> DetectionBundle {
             let installed = self.installed.lock().unwrap().clone();
+            let sources = self.sources.lock().unwrap().clone();
             let fps = self.binary_fps.lock().unwrap().clone();
-            let detected = DEFAULT_AGENTS
-                .iter()
-                .map(|spec| {
-                    let present = installed.contains(&spec.provider);
-                    DetectedAgent {
-                        provider: spec.provider.into(),
-                        acp_available: present && spec.acp_command.is_some(),
-                        pty_available: present && spec.tui_command.is_some(),
-                        acp_command: if present {
-                            spec.acp_command.map_or_default(|c| c.join(" "))
-                        } else {
-                            String::new()
-                        },
-                        ..Default::default()
+            let mut detected = Vec::new();
+            let mut resolutions = HashMap::new();
+            let mut out_fps = HashMap::new();
+
+            for entry in ordered_catalog_entries(catalog) {
+                let pid = &entry.provider_id;
+                let present = installed.contains(pid);
+                let source = sources
+                    .get(pid)
+                    .copied()
+                    .unwrap_or(ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH);
+                let is_runner = source == ResolutionSource::RESOLUTION_SOURCE_RUNNER;
+                let acp_available = present
+                    && entry.transport == AgentTransport::AGENT_TRANSPORT_ACP
+                    && (entry.native_acp_command.is_some()
+                        || entry.override_command.is_some()
+                        || entry.installed_adapter.is_some()
+                        || is_runner);
+                let pty_available = present && entry.tui_command.is_some();
+
+                let resolution = if acp_available {
+                    AcpResolution::Resolved(fake_resolved_ep(pid, source))
+                } else {
+                    AcpResolution::Unavailable {
+                        install_hint: format!("install {pid}"),
+                        runner_available: false,
                     }
-                })
-                .collect();
-            (detected, fps)
+                };
+                let install_hint = if is_runner {
+                    format!("Install {pid} via InstallAgentAdapter")
+                } else if !acp_available {
+                    format!("install {pid}")
+                } else {
+                    String::new()
+                };
+                detected.push(DetectedAgent {
+                    provider: entry.provider.into(),
+                    acp_available,
+                    pty_available,
+                    acp_command: if acp_available {
+                        format!("/fake/{pid}")
+                    } else {
+                        String::new()
+                    },
+                    provider_id: pid.clone(),
+                    resolution_source: if acp_available {
+                        source.into()
+                    } else {
+                        ResolutionSource::RESOLUTION_SOURCE_UNAVAILABLE.into()
+                    },
+                    cli_installed: pty_available,
+                    runner_available: is_runner,
+                    install_hint,
+                    display_name: entry.display_name.clone(),
+                    default_transport: if acp_available {
+                        AgentTransport::AGENT_TRANSPORT_ACP.into()
+                    } else if pty_available {
+                        AgentTransport::AGENT_TRANSPORT_PTY.into()
+                    } else {
+                        AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into()
+                    },
+                    ..Default::default()
+                });
+                resolutions.insert(pid.clone(), resolution);
+                out_fps.insert(
+                    pid.clone(),
+                    fps.get(pid)
+                        .cloned()
+                        .unwrap_or_else(|| format!("bin-{pid}-v1")),
+                );
+            }
+            (detected, resolutions, out_fps)
         }
 
-        fn binary_fingerprint(&self, provider: AgentProvider) -> String {
+        fn binary_fingerprint(&self, _catalog: &AgentCatalog, provider_id: &str) -> String {
             self.binary_fps
                 .lock()
                 .unwrap()
-                .get(&provider)
+                .get(provider_id)
                 .cloned()
                 .unwrap_or_default()
         }
 
-        fn auth_fingerprint(&self, profile: &AccountProfile) -> String {
+        fn auth_fingerprint(&self, profile: &AccountProfile, _provider_id: &str) -> String {
             self.auth_fps
                 .lock()
                 .unwrap()
@@ -1392,6 +1850,7 @@ mod tests {
         calls: AtomicUsize,
         active: AtomicUsize,
         max_active: AtomicUsize,
+        recorded: Mutex<Vec<CapabilityProbeRequest>>,
         responses: Mutex<VecDeque<ProbeResponder>>,
     }
 
@@ -1409,6 +1868,7 @@ mod tests {
                 calls: AtomicUsize::new(0),
                 active: AtomicUsize::new(0),
                 max_active: AtomicUsize::new(0),
+                recorded: Mutex::new(Vec::new()),
                 responses: Mutex::new(VecDeque::new()),
             }
         }
@@ -1455,6 +1915,10 @@ mod tests {
         fn max_active(&self) -> usize {
             self.max_active.load(Ordering::SeqCst)
         }
+
+        fn recorded_requests(&self) -> Vec<CapabilityProbeRequest> {
+            self.recorded.lock().unwrap().clone()
+        }
     }
 
     impl CapabilityProbe for ScriptedProbe {
@@ -1462,6 +1926,7 @@ mod tests {
             self.calls.fetch_add(1, Ordering::SeqCst);
             let now_active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
             self.max_active.fetch_max(now_active, Ordering::SeqCst);
+            self.recorded.lock().unwrap().push(request.clone());
             let responder = self.responses.lock().unwrap().pop_front();
             Box::pin(async move {
                 let result = match responder {
@@ -1477,6 +1942,7 @@ mod tests {
     struct TestRig {
         _dir: TempDir,
         ctx: SharedCtx,
+        catalog_tx: watch::Sender<Arc<AgentCatalog>>,
         env: Arc<FakeHostEnv>,
         probe: Arc<ScriptedProbe>,
         registry: ActorRef<CapabilityRegistryMsg>,
@@ -1485,7 +1951,10 @@ mod tests {
         events_rx: mpsc::Receiver<DaemonEvent>,
     }
 
-    async fn build_test_ctx(dir: &TempDir) -> SharedCtx {
+    async fn build_test_ctx(
+        dir: &TempDir,
+        initial_catalog: AgentCatalog,
+    ) -> (SharedCtx, watch::Sender<Arc<AgentCatalog>>) {
         let sqlite = SqliteStore::open(&dir.path().join("soramux.db"))
             .await
             .unwrap();
@@ -1504,9 +1973,8 @@ mod tests {
         let hot = HotStore::open(&dir.path().join("hot.redb")).unwrap();
         let identity = Arc::new(PeerIdentity::load_or_create(dir.path()).unwrap());
         let endpoint = LocalEndpoint::Unix(dir.path().join("test.sock"));
-        let (_catalog_tx, catalog_rx) =
-            tokio::sync::watch::channel(Arc::new(AgentCatalog::builtin_default()));
-        Arc::new(Ctx {
+        let (catalog_tx, catalog_rx) = watch::channel(Arc::new(initial_catalog));
+        let ctx = Arc::new(Ctx {
             ns: soramux_core::ids::SessionId::new().to_string(),
             cluster: ClusterRef {
                 cluster_id: "local".to_owned(),
@@ -1537,12 +2005,43 @@ mod tests {
                 probe_interval: Duration::from_secs(30),
             },
             catalog_rx,
-        })
+        });
+        (ctx, catalog_tx)
+    }
+
+    fn add_custom_entry(catalog: &mut AgentCatalog, slug: &str, name: &str) {
+        let pid = format!("custom:{slug}");
+        catalog.entries.insert(
+            pid.clone(),
+            AgentCatalogEntry {
+                provider_id: pid,
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                display_name: name.to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP,
+                native_acp_command: None,
+                tui_command: None,
+                override_command: Some(vec![format!("/opt/{slug}"), "--acp".to_owned()]),
+                container_acp_command: None,
+                override_env: BTreeMap::new(),
+                config_dir_env: None,
+                adapter_package: None,
+                adapter_version_pin: None,
+                use_host_codex_binary: false,
+                installed_adapter: None,
+                from_config_file: false,
+            },
+        );
     }
 
     impl TestRig {
         async fn start(providers: &[AgentProvider], warmup_on_start: bool) -> Self {
-            Self::start_with_setup(providers, warmup_on_start, |_| Box::pin(async {})).await
+            Self::start_with_catalog(
+                AgentCatalog::builtin_default(),
+                providers,
+                warmup_on_start,
+                |_| Box::pin(async {}),
+            )
+            .await
         }
 
         async fn start_with_setup<F>(
@@ -1553,8 +2052,26 @@ mod tests {
         where
             F: FnOnce(SharedCtx) -> Pin<Box<dyn Future<Output = ()> + Send>>,
         {
+            Self::start_with_catalog(
+                AgentCatalog::builtin_default(),
+                providers,
+                warmup_on_start,
+                setup,
+            )
+            .await
+        }
+
+        async fn start_with_catalog<F>(
+            initial_catalog: AgentCatalog,
+            providers: &[AgentProvider],
+            warmup_on_start: bool,
+            setup: F,
+        ) -> Self
+        where
+            F: FnOnce(SharedCtx) -> Pin<Box<dyn Future<Output = ()> + Send>>,
+        {
             let dir = tempfile::tempdir().unwrap();
-            let ctx = build_test_ctx(&dir).await;
+            let (ctx, catalog_tx) = build_test_ctx(&dir, initial_catalog).await;
             setup(Arc::clone(&ctx)).await;
 
             let (event_bus, _) = Actor::spawn(
@@ -1607,6 +2124,7 @@ mod tests {
             Self {
                 _dir: dir,
                 ctx,
+                catalog_tx,
                 env,
                 probe,
                 registry,
@@ -1691,11 +2209,11 @@ mod tests {
             },
         );
 
-        // Refresh returns immediately with in_flight = true while probe is still blocked.
         let first = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: false,
                 reply: r,
@@ -1706,16 +2224,17 @@ mod tests {
         .unwrap();
         assert_eq!(first.len(), 1);
         assert!(first[0].in_flight);
+        assert_eq!(first[0].provider_id, "codex");
         assert_eq!(
             first[0].source_kind,
             CapabilitySource::CAPABILITY_SOURCE_NONE
         );
 
-        // Second concurrent Refresh coalesces (single-flight: still only 1 probe invocation).
         let second = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: true,
                 reply: r,
@@ -1726,17 +2245,16 @@ mod tests {
         .unwrap();
         assert!(second[0].in_flight);
 
-        // Wait until the probe is actually running, then release it.
         if rig.probe.calls() == 0 {
             started.notified().await;
         }
         assert_eq!(rig.probe.calls(), 1);
         release.notify_waiters();
 
-        // Completion publishes DaemonEvent.capability_updated with in_flight = false.
         let updated = rig.next_capability_event().await;
         assert!(!updated.in_flight);
         assert_eq!(updated.profile_id, profile.profile_id);
+        assert_eq!(updated.provider_id, "codex");
         assert_eq!(
             updated.source_kind,
             CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE
@@ -1747,11 +2265,11 @@ mod tests {
         assert_eq!(updated.models[0].supported_efforts.len(), 2);
         assert_eq!(updated.default_model_id, "gpt-5.3-codex");
 
-        // Cache hit: Get returns immediately without re-probing.
         let cached = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Get {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: None,
                 reply: r,
             },
@@ -1764,12 +2282,12 @@ mod tests {
         assert_eq!(cached[0].models[0].id, "gpt-5.3-codex");
         assert_eq!(rig.probe.calls(), 1);
 
-        // Within 15 s forced-refresh floor: force = true does not spawn a second probe.
         rig.env.set_now(1_000_000 + CAPABILITY_REFRESH_FLOOR_MS - 1);
         let floored = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: None,
                 force: true,
                 reply: r,
@@ -1814,6 +2332,7 @@ mod tests {
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: false,
                 reply: r,
@@ -1825,13 +2344,12 @@ mod tests {
         let e1 = rig.next_capability_event().await;
         assert_eq!(e1.models[0].id, "m-v1");
 
-        // Binary upgrade invalidates cache even before TTL or 15 s floor.
-        rig.env
-            .set_binary_fp(AgentProvider::AGENT_PROVIDER_CODEX, "bin-codex-v2");
+        rig.env.set_binary_fp("codex", "bin-codex-v2");
         let after_bin = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Get {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 reply: r,
             },
@@ -1843,12 +2361,12 @@ mod tests {
         let e2 = rig.next_capability_event().await;
         assert_eq!(e2.models[0].id, "m-v2");
 
-        // Auth change invalidates cache immediately too.
         rig.env.set_auth_fp(&profile.profile_id, "auth-v2");
         let after_auth = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Get {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 reply: r,
             },
@@ -1888,6 +2406,7 @@ mod tests {
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: false,
                 reply: r,
@@ -1901,13 +2420,13 @@ mod tests {
         assert_eq!(failed.error_message, "please login");
         assert_eq!(rig.probe.calls(), 1);
 
-        // During 30 s backoff window, Refresh does not re-probe.
         rig.env
             .set_now(1_000_000 + CAPABILITY_FAILURE_BACKOFF_INITIAL_MS - 1);
         let blocked = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: true,
                 reply: r,
@@ -1919,13 +2438,13 @@ mod tests {
         assert!(!blocked[0].in_flight);
         assert_eq!(rig.probe.calls(), 1);
 
-        // After backoff expires, Refresh probes and recovers.
         rig.env
             .set_now(1_000_000 + CAPABILITY_FAILURE_BACKOFF_INITIAL_MS);
         let recovered_req = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: false,
                 reply: r,
@@ -1951,7 +2470,6 @@ mod tests {
             .seed_profile("prof-merge", "default", AgentProvider::AGENT_PROVIDER_CODEX)
             .await;
 
-        // CLI probe populates two models.
         rig.probe.push_outcome(CapabilityProbeOutcome {
             models: vec![
                 model("m1", "Model 1", vec![effort("low", "Low")], "low"),
@@ -1965,6 +2483,7 @@ mod tests {
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: false,
                 reply: r,
@@ -1976,8 +2495,6 @@ mod tests {
         let cli_evt = rig.next_capability_event().await;
         assert_eq!(cli_evt.models.len(), 2);
 
-        // Live ACP session observes richer thought_level efforts for m2 without wiping m1 or
-        // drifting default_model_id.
         let live_outcome = CapabilityProbeOutcome {
             models: Vec::new(),
             default_model_id: String::new(),
@@ -1993,6 +2510,7 @@ mod tests {
             .cast(CapabilityRegistryMsg::RecordLiveCapabilities {
                 profile_id: profile.profile_id.clone(),
                 provider: AgentProvider::AGENT_PROVIDER_CODEX,
+                provider_id: "codex".to_owned(),
                 runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
                 is_scratch: false,
                 initial_handshake: false,
@@ -2010,22 +2528,22 @@ mod tests {
             CapabilitySource::CAPABILITY_SOURCE_ACP_LIVE
         );
 
-        // Sending the exact same live observation again must publish ZERO events (change-only).
         rig.registry
             .cast(CapabilityRegistryMsg::RecordLiveCapabilities {
                 profile_id: profile.profile_id.clone(),
                 provider: AgentProvider::AGENT_PROVIDER_CODEX,
+                provider_id: "codex".to_owned(),
                 runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
                 is_scratch: false,
                 initial_handshake: false,
                 outcome: live_outcome,
             })
             .unwrap();
-        // Synchronize via a Get call so the cast above has been processed before checking events.
         let _ = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Get {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 reply: r,
             },
@@ -2067,11 +2585,11 @@ mod tests {
             },
         );
 
-        // Start a slow probe at generation 0.
         let req = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
+                provider_id: None,
                 profile_id: Some(profile.profile_id.clone()),
                 force: true,
                 reply: r,
@@ -2085,12 +2603,11 @@ mod tests {
             started.notified().await;
         }
 
-        // While the probe is in flight, a live ACP session records fresher capabilities
-        // (advancing generation to 1).
         rig.registry
             .cast(CapabilityRegistryMsg::RecordLiveCapabilities {
                 profile_id: profile.profile_id.clone(),
                 provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                provider_id: "claude_code".to_owned(),
                 runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
                 is_scratch: true,
                 initial_handshake: true,
@@ -2106,8 +2623,6 @@ mod tests {
         let live_evt = rig.next_capability_event().await;
         assert_eq!(live_evt.models[0].id, "live-claude");
 
-        // Now release the slow probe; CAS must reject it even though force_replace was true,
-        // preserving "live-claude" and clearing in_flight.
         release.notify_waiters();
         let cleared_evt = rig.next_capability_event().await;
         assert!(!cleared_evt.in_flight);
@@ -2126,7 +2641,6 @@ mod tests {
         ];
         let mut rig = TestRig::start_with_setup(&providers, true, |ctx| {
             Box::pin(async move {
-                // Seed 3 existing profiles; OpenCode/Cursor have no profiles and must NOT be created.
                 for (id, prov) in [
                     ("p-claude", AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
                     ("p-codex", AgentProvider::AGENT_PROVIDER_CODEX),
@@ -2153,8 +2667,6 @@ mod tests {
         })
         .await;
 
-        // Wait briefly for startup warm-up probes (falling back to UnsupportedProvider in
-        // ScriptedProbe) to run.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
         while rig.probe.calls() < 3 && tokio::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -2162,7 +2674,7 @@ mod tests {
         assert_eq!(rig.probe.calls(), 3);
         assert!(rig.probe.max_active() <= MAX_CONCURRENT_CAPABILITY_PROBES);
 
-        // List still never creates missing profiles for OpenCode / Cursor.
+        // List returns one row per catalog entry (5 built-ins, no synthetic custom row).
         let listed = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::List { reply: r },
@@ -2170,16 +2682,15 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(listed.len() >= 6);
+        assert_eq!(listed.len(), 5);
         assert_eq!(rig.ctx.sqlite.list_profiles(None).await.unwrap().len(), 3);
 
-        // Drain any remaining state cleanly.
         let _ = &mut rig.events_rx;
         rig.stop().await;
     }
 
     #[tokio::test]
-    async fn hydrates_persisted_capabilities_from_redb_on_start() {
+    async fn hydrates_legacy_persisted_capabilities_from_redb_on_start() {
         let mut rig =
             TestRig::start_with_setup(&[AgentProvider::AGENT_PROVIDER_CODEX], false, |ctx| {
                 Box::pin(async move {
@@ -2200,16 +2711,17 @@ mod tests {
                         .await
                         .unwrap();
 
+                    // Simulate a legacy pre-ADR-0010 row with empty provider_id.
                     let mut env = CachedCapabilityEnvelopeV1::new(
                         AgentProvider::AGENT_PROVIDER_CODEX,
                         "p-hydrated",
                         RuntimeKind::RUNTIME_KIND_HOST,
                     );
+                    env.provider_id.clear();
                     env.models = vec![model("persisted-m", "Persisted", vec![], "")];
                     env.default_model_id = "persisted-m".to_owned();
                     env.models_source = CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE;
-                    env.binary_fingerprint =
-                        format!("bin-{:?}-v1", AgentProvider::AGENT_PROVIDER_CODEX);
+                    env.binary_fingerprint = "bin-codex-v1".to_owned();
                     env.auth_fingerprint = "auth-v1".to_owned();
                     env.fetched_unix_ms = 999_000;
                     env.generation = 3;
@@ -2223,6 +2735,7 @@ mod tests {
             &rig.registry,
             |r| CapabilityRegistryMsg::Get {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CODEX),
+                provider_id: None,
                 profile_id: None,
                 reply: r,
             },
@@ -2232,6 +2745,7 @@ mod tests {
         .unwrap();
         assert_eq!(got.len(), 1);
         assert!(!got[0].in_flight);
+        assert_eq!(got[0].provider_id, "codex");
         assert_eq!(got[0].profile_id, "p-hydrated");
         assert_eq!(got[0].models[0].id, "persisted-m");
         assert_eq!(got[0].source, "cli_probe");
@@ -2241,8 +2755,222 @@ mod tests {
         rig.stop().await;
     }
 
+    #[tokio::test]
+    async fn two_custom_agents_on_one_custom_profile_are_independent() {
+        let mut catalog = AgentCatalog::builtin_default();
+        add_custom_entry(&mut catalog, "alpha", "Alpha Agent");
+        add_custom_entry(&mut catalog, "beta", "Beta Agent");
+
+        let mut rig = TestRig::start_with_catalog(catalog, &[], false, |_| Box::pin(async {})).await;
+        rig.env.set_installed(
+            "custom:alpha",
+            ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+            "fp-alpha-1",
+        );
+        rig.env.set_installed(
+            "custom:beta",
+            ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+            "fp-beta-1",
+        );
+        // Sync detection before seeding the profile so Refresh triggers the probes.
+        call_infallible_sync(&rig.registry).await;
+        let profile = rig
+            .seed_profile("prof-custom", "default", AgentProvider::AGENT_PROVIDER_CUSTOM)
+            .await;
+
+        rig.probe.push_outcome(CapabilityProbeOutcome {
+            models: vec![model("alpha-m", "Alpha Model", vec![], "")],
+            default_model_id: "alpha-m".to_owned(),
+            source: CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE,
+            ..Default::default()
+        });
+        rig.probe.push_outcome(CapabilityProbeOutcome {
+            models: vec![model("beta-m", "Beta Model", vec![], "")],
+            default_model_id: "beta-m".to_owned(),
+            source: CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE,
+            ..Default::default()
+        });
+
+        let refreshed = call(
+            &rig.registry,
+            |r| CapabilityRegistryMsg::Refresh {
+                provider: Some(AgentProvider::AGENT_PROVIDER_CUSTOM),
+                provider_id: None,
+                profile_id: Some(profile.profile_id.clone()),
+                force: false,
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(refreshed.len(), 2);
+        assert!(refreshed.iter().all(|c| c.in_flight));
+
+        let _ = rig.next_capability_event().await;
+        let _ = rig.next_capability_event().await;
+
+        let alpha = call(
+            &rig.registry,
+            |r| CapabilityRegistryMsg::Get {
+                provider: None,
+                provider_id: Some("custom:alpha".to_owned()),
+                profile_id: Some(profile.profile_id.clone()),
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(alpha.len(), 1);
+        assert_eq!(alpha[0].provider_id, "custom:alpha");
+        assert_eq!(alpha[0].display_name, "Alpha Agent");
+        assert_eq!(alpha[0].models[0].id, "alpha-m");
+
+        let beta = call(
+            &rig.registry,
+            |r| CapabilityRegistryMsg::Get {
+                provider: None,
+                provider_id: Some("custom:beta".to_owned()),
+                profile_id: Some(profile.profile_id.clone()),
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(beta.len(), 1);
+        assert_eq!(beta[0].provider_id, "custom:beta");
+        assert_eq!(beta[0].display_name, "Beta Agent");
+        assert_eq!(beta[0].models[0].id, "beta-m");
+
+        // RecordLiveCapabilities also works for custom:* agents.
+        rig.registry
+            .cast(CapabilityRegistryMsg::RecordLiveCapabilities {
+                profile_id: profile.profile_id.clone(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+                provider_id: "custom:alpha".to_owned(),
+                runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
+                is_scratch: true,
+                initial_handshake: true,
+                outcome: CapabilityProbeOutcome {
+                    models: vec![model("alpha-live", "Alpha Live", vec![], "")],
+                    default_model_id: "alpha-live".to_owned(),
+                    source: CapabilitySource::CAPABILITY_SOURCE_ACP_LIVE,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        let live = rig.next_capability_event().await;
+        assert_eq!(live.provider_id, "custom:alpha");
+        assert_eq!(live.models[0].id, "alpha-live");
+
+        // Beta remains untouched.
+        let beta_after = call(
+            &rig.registry,
+            |r| CapabilityRegistryMsg::Get {
+                provider: None,
+                provider_id: Some("custom:beta".to_owned()),
+                profile_id: Some(profile.profile_id.clone()),
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(beta_after[0].models[0].id, "beta-m");
+
+        rig.stop().await;
+    }
+
+    #[tokio::test]
+    async fn runner_never_enqueues_probe_and_catalog_change_after_install_triggers_reprobe() {
+        let mut rig = TestRig::start(&[], false).await;
+        let profile = rig
+            .seed_profile(
+                "prof-claude",
+                "default",
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            )
+            .await;
+
+        // Configure Claude Code as Tier 4 RUNNER.
+        rig.env.set_installed(
+            "claude_code",
+            ResolutionSource::RESOLUTION_SOURCE_RUNNER,
+            "runner|npm:claude|fp1|cfg=0",
+        );
+        call_infallible_sync(&rig.registry).await;
+
+        // Even with force = true, RUNNER on ACP-only claude_code must NOT enqueue a probe.
+        let rows = call(
+            &rig.registry,
+            |r| CapabilityRegistryMsg::Refresh {
+                provider: None,
+                provider_id: Some("claude_code".to_owned()),
+                profile_id: Some(profile.profile_id.clone()),
+                force: true,
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].in_flight);
+        assert_eq!(
+            rows[0].resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_RUNNER)
+        );
+        assert_eq!(
+            rows[0].source_kind.as_known(),
+            Some(CapabilitySource::CAPABILITY_SOURCE_NONE)
+        );
+        assert!(!rows[0].install_hint.is_empty());
+        assert_eq!(rig.probe.calls(), 0);
+
+        // Now simulate Tier 3 adapter installation -> fingerprint & source change -> catalog watch
+        // fires CatalogChanged -> registry enqueues probe automatically!
+        rig.probe.push_outcome(CapabilityProbeOutcome {
+            models: vec![model("claude-tier3", "Claude Tier 3", vec![], "")],
+            default_model_id: "claude-tier3".to_owned(),
+            source: CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE,
+            ..Default::default()
+        });
+        rig.env.set_installed(
+            "claude_code",
+            ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE,
+            "registry_cache|npm:claude|fp2|cfg=0",
+        );
+        let mut next_catalog = (*rig.ctx.catalog()).clone();
+        next_catalog.catalog_generation += 1;
+        rig.catalog_tx.send_replace(Arc::new(next_catalog));
+
+        let updated = rig.next_capability_event().await;
+        assert_eq!(updated.provider_id, "claude_code");
+        assert_eq!(updated.models[0].id, "claude-tier3");
+        assert_eq!(
+            updated.resolution_source.as_known(),
+            Some(ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE)
+        );
+        assert_eq!(rig.probe.calls(), 1);
+        assert!(rig.probe.recorded_requests()[0].acp_entrypoint.is_some());
+
+        rig.stop().await;
+    }
+
+    async fn call_infallible_sync(registry: &ActorRef<CapabilityRegistryMsg>) {
+        crate::context::call_infallible(
+            registry,
+            |reply| CapabilityRegistryMsg::SyncCatalog { reply },
+            None,
+        )
+        .await
+        .unwrap();
+    }
+
     #[test]
-    fn auth_fingerprint_ignores_codex_config_toml_and_never_leaks_env_secrets() {
+    fn auth_fingerprint_ignores_codex_config_toml_tracks_custom_agent_dir_and_never_leaks_secrets() {
         let dir = tempfile::tempdir().unwrap();
         let mut profile = AccountProfile {
             profile_id: "p-auth".to_owned(),
@@ -2252,29 +2980,47 @@ mod tests {
             isolated_config_dir: dir.path().to_string_lossy().into_owned(),
             ..Default::default()
         };
-        let fp_empty = compute_auth_fingerprint(&profile);
+        let fp_empty = compute_auth_fingerprint(&profile, "codex");
 
-        // Codex initial config.toml must not change the auth fingerprint.
         std::fs::write(
             dir.path().join("config.toml"),
             "cli_auth_credentials_store = \"file\"\n",
         )
         .unwrap();
-        assert_eq!(compute_auth_fingerprint(&profile), fp_empty);
+        assert_eq!(compute_auth_fingerprint(&profile, "codex"), fp_empty);
 
-        // Creating auth.json invalidates the fingerprint.
         std::fs::write(dir.path().join("auth.json"), b"{\"token\":\"abc\"}").unwrap();
-        let fp_with_auth = compute_auth_fingerprint(&profile);
+        let fp_with_auth = compute_auth_fingerprint(&profile, "codex");
         assert_ne!(fp_with_auth, fp_empty);
 
-        // Adding a credential env var changes the fingerprint without containing the raw secret.
         let secret = "sk-super-secret-value-12345";
         profile
             .extra_env
             .insert("OPENAI_API_KEY".to_owned(), secret.to_owned());
-        let fp_with_env = compute_auth_fingerprint(&profile);
+        let fp_with_env = compute_auth_fingerprint(&profile, "codex");
         assert_ne!(fp_with_env, fp_with_auth);
         assert!(!fp_with_env.contains(secret));
-        assert!(fp_with_env.contains("OPENAI_API_KEY"));
+
+        // Non-built-in agents track `<isolated_config_dir>/agents/<provider_slug>/` (incl. data/ and home/).
+        let custom_dir = tempfile::tempdir().unwrap();
+        let custom_profile = AccountProfile {
+            profile_id: "p-custom".to_owned(),
+            cluster_id: "local".to_owned(),
+            name: "default".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+            isolated_config_dir: custom_dir.path().to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let fp_before = compute_auth_fingerprint(&custom_profile, "custom:my-agent");
+        let home_dir = custom_dir.path().join("agents/custom-my-agent/home");
+        std::fs::create_dir_all(&home_dir).unwrap();
+        std::fs::write(home_dir.join("credentials.json"), b"{\"ok\":true}").unwrap();
+        let fp_after = compute_auth_fingerprint(&custom_profile, "custom:my-agent");
+        assert_ne!(fp_after, fp_before);
+        // Another custom agent on the same CUSTOM profile is unaffected.
+        assert_eq!(
+            compute_auth_fingerprint(&custom_profile, "custom:other"),
+            fp_before
+        );
     }
 }

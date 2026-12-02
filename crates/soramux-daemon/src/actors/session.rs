@@ -1233,6 +1233,7 @@ impl SessionState {
                 let _ = registry.send_message(CapabilityRegistryMsg::RecordLiveCapabilities {
                     profile_id: self.profile.profile_id.clone(),
                     provider: self.provider(),
+                    provider_id: self.session.provider_id.clone(),
                     runtime_kind: self.runtime_kind(),
                     is_scratch: self.project.is_none(),
                     initial_handshake,
