@@ -33,7 +33,13 @@ conpty.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["io-std", "rt-multi-thread"] }
+
+[[test]]
+# Re-executes its own binary as a mock ACP agent via temp-PATH wrapper scripts.
+name = "host_capability_probe"
+path = "tests/host_capability_probe.rs"
+harness = false
 
 [lints]
 workspace = true
