@@ -31,7 +31,9 @@ use soramux_core::storage::SessionStore as _;
 use soramux_proto::connect::soramux::v1::{CoordinationService, CoordinationServiceClient};
 use tokio::sync::oneshot;
 
-use crate::actors::coordination::{CoordinationMsg, with_resolution};
+use crate::actors::coordination::{
+    CoordinationMsg, apply_remote_delegation_inheritance, with_resolution,
+};
 use crate::context::{SharedCtx, call};
 use crate::error::{DaemonError, DaemonResult};
 use crate::rpc::cluster_router::{ResolvedPeerClient, resolve_peer};
@@ -95,14 +97,10 @@ impl CoordinationRpc {
                     request.parent_session_id
                 ))
             })?;
-        // Profiles and projects are cluster-local, so only the provider is inherited; an explicit
-        // profile_id / project_id names the peer's own records.
-        if matches!(
-            request.provider.as_known(),
-            None | Some(soramux_core::proto::AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
-        ) {
-            request.provider = parent.provider;
-        }
+        // Profiles and projects are cluster-local, so only the provider / provider_id is
+        // inherited (ADR 0010 §6); an explicit profile_id / project_id names the peer's own
+        // records.
+        apply_remote_delegation_inheritance(&parent, &mut request);
         let peer = self.remote(caller, &request.target_cluster_id).await?;
         request.target_cluster_id.clone_from(&peer.cluster_id);
         let timeout = self.ctx.tunables.agent_start_timeout + Duration::from_secs(90);

@@ -14,8 +14,9 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use buffa::MessageField;
+use buffa::{EnumValue, MessageField};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
+use soramux_core::agent::{ProviderId, builtin_provider_id};
 use soramux_core::ids::{AskId, MessageId, ReportId};
 use soramux_core::proto::{
     AgentMessage, AgentProvider, AskHumanRequest, AskKind, AskRequest, AskResolution,
@@ -314,27 +315,90 @@ impl CoordinationState {
     }
 }
 
+/// Resolves the canonical `provider_id` from an explicit `provider_id` string and wire
+/// `AgentProvider` enum (ADR 0010 §6).
+#[must_use]
+pub fn effective_provider_id(provider_id: &str, provider: EnumValue<AgentProvider>) -> String {
+    let trimmed = provider_id.trim();
+    if !trimmed.is_empty() {
+        return trimmed.to_owned();
+    }
+    provider
+        .as_known()
+        .and_then(builtin_provider_id)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Applies ADR 0010 §6 provider inheritance to a `DelegateTaskRequest` before forwarding it to a
+/// remote peer cluster: inherits `parent`'s `provider_id` / `provider` only when the request
+/// specifies neither, and never overrides an explicit `request.provider_id` with `parent.provider`.
+pub fn apply_remote_delegation_inheritance(parent: &Session, request: &mut DelegateTaskRequest) {
+    let req_pid = request.provider_id.trim().to_owned();
+    if !req_pid.is_empty() {
+        if matches!(
+            request.provider.as_known(),
+            None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
+        ) && let Ok(parsed) = ProviderId::parse(&req_pid)
+        {
+            request.provider = parsed.agent_provider().into();
+        }
+        request.provider_id = req_pid;
+        return;
+    }
+    if matches!(
+        request.provider.as_known(),
+        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
+    ) {
+        request.provider = parent.provider;
+        request.provider_id = effective_provider_id(&parent.provider_id, parent.provider);
+    } else if let Some(p) = request.provider.as_known()
+        && let Some(id) = builtin_provider_id(p)
+    {
+        request.provider_id = id.to_owned();
+    }
+}
+
 /// Builds the child `CreateSessionRequest` for a delegation whose parent lives on another
 /// cluster: nothing can be inherited, and the child is not linked to a local parent row.
 fn remote_child(
     parent_cluster_id: &str,
     request: DelegateTaskRequest,
 ) -> DaemonResult<CreateSessionRequest> {
-    if matches!(
+    let req_pid = request.provider_id.trim().to_owned();
+    let has_provider = !matches!(
         request.provider.as_known(),
         None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
-    ) {
+    );
+    if req_pid.is_empty() && !has_provider {
         return Err(DaemonError::invalid(
-            "provider is required when the parent session lives on another cluster",
+            "provider or provider_id is required when the parent session lives on another cluster",
         ));
     }
+    let provider = if !req_pid.is_empty() {
+        if has_provider {
+            request.provider
+        } else {
+            ProviderId::parse(&req_pid)
+                .map_or(AgentProvider::AGENT_PROVIDER_CUSTOM, |p| p.agent_provider())
+                .into()
+        }
+    } else {
+        request.provider
+    };
+    let provider_id = if !req_pid.is_empty() {
+        req_pid
+    } else {
+        effective_provider_id("", provider)
+    };
     Ok(CreateSessionRequest {
         title: format!(
             "delegated from {parent_cluster_id}/{}: {}",
             request.parent_session_id,
             request.prompt.chars().take(40).collect::<String>()
         ),
-        provider: request.provider,
+        provider,
+        provider_id,
         profile_id: request.profile_id,
         runtime_kind: request.runtime_kind,
         project_id: request.project_id,
@@ -383,15 +447,44 @@ async fn delegate(
     })
 }
 
-/// Builds the child `CreateSessionRequest` for a local delegation, inheriting from the parent.
+/// Builds the child `CreateSessionRequest` for a local delegation, inheriting from the parent
+/// according to ADR 0010 §6:
+///
+/// 1. Effective child agent: `request.provider_id` if set; else `request.provider` if set; else
+///    the parent's `provider_id` / `provider`. A non-empty `request.provider_id` is never
+///    overridden by `parent.provider`.
+/// 2. The parent's `profile_id` is inherited only when the effective child `provider_id` equals
+///    the parent's.
 fn local_child(parent: Session, request: DelegateTaskRequest) -> CreateSessionRequest {
-    let provider = match request.provider.as_known() {
-        None | Some(AgentProvider::AGENT_PROVIDER_UNSPECIFIED) => parent.provider,
-        Some(p) => p.into(),
+    let parent_pid = effective_provider_id(&parent.provider_id, parent.provider);
+    let req_pid = request.provider_id.trim();
+
+    let (provider, provider_id) = if !req_pid.is_empty() {
+        let wire_provider = ProviderId::parse(req_pid)
+            .map_or(AgentProvider::AGENT_PROVIDER_CUSTOM, |p| p.agent_provider())
+            .into();
+        (wire_provider, req_pid.to_owned())
+    } else if let Some(p) = request
+        .provider
+        .as_known()
+        .filter(|p| *p != AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
+    {
+        (
+            p.into(),
+            builtin_provider_id(p).unwrap_or_default().to_owned(),
+        )
+    } else {
+        (parent.provider, parent_pid.clone())
+    };
+
+    let same_agent = if !provider_id.is_empty() || !parent_pid.is_empty() {
+        provider_id == parent_pid
+    } else {
+        provider == parent.provider
     };
     let profile_id = if !request.profile_id.is_empty() {
         request.profile_id.clone()
-    } else if provider == parent.provider {
+    } else if same_agent {
         parent.profile_id.clone()
     } else {
         String::new()
@@ -407,6 +500,7 @@ fn local_child(parent: Session, request: DelegateTaskRequest) -> CreateSessionRe
             request.prompt.chars().take(40).collect::<String>()
         ),
         provider,
+        provider_id,
         profile_id,
         runtime_kind: request.runtime_kind,
         project_id,
@@ -567,4 +661,142 @@ pub fn with_resolution(mut ask: AskRequest, resolution: AskResolution) -> AskReq
     ask.resolved = true;
     ask.resolution = MessageField::some(resolution);
     ask
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session_with(provider: AgentProvider, provider_id: &str, profile_id: &str) -> Session {
+        Session {
+            session_id: "parent-1".to_owned(),
+            provider: provider.into(),
+            provider_id: provider_id.to_owned(),
+            profile_id: profile_id.to_owned(),
+            project_id: "proj-1".to_owned(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn local_child_provider_id_precedence_and_profile_inheritance() {
+        // Explicit provider_id beats parent.provider and does NOT inherit parent's profile.
+        let parent = session_with(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            "claude_code",
+            "prof-claude",
+        );
+        let child = local_child(
+            parent.clone(),
+            DelegateTaskRequest {
+                provider_id: "custom:my-agent".to_owned(),
+                prompt: "do work".to_owned(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(child.provider_id, "custom:my-agent");
+        assert_eq!(child.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+        assert_eq!(child.profile_id, "");
+
+        // Same provider_id inherits parent's profile (including custom:* -> custom:*).
+        let custom_parent = session_with(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            "custom:alpha",
+            "prof-custom-1",
+        );
+        let inherited = local_child(
+            custom_parent.clone(),
+            DelegateTaskRequest {
+                prompt: "subtask".to_owned(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(inherited.provider_id, "custom:alpha");
+        assert_eq!(inherited.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+        assert_eq!(inherited.profile_id, "prof-custom-1");
+
+        // Different custom:* provider_id does NOT inherit parent's CUSTOM profile.
+        let sibling_custom = local_child(
+            custom_parent,
+            DelegateTaskRequest {
+                provider_id: "custom:beta".to_owned(),
+                prompt: "other custom".to_owned(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(sibling_custom.provider_id, "custom:beta");
+        assert_eq!(sibling_custom.profile_id, "");
+
+        // Explicit request.provider overrides parent and does not inherit mismatched profile.
+        let switched = local_child(
+            parent,
+            DelegateTaskRequest {
+                provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                prompt: "codex work".to_owned(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(switched.provider_id, "codex");
+        assert_eq!(switched.provider, AgentProvider::AGENT_PROVIDER_CODEX);
+        assert_eq!(switched.profile_id, "");
+    }
+
+    #[test]
+    fn remote_child_and_remote_inheritance_forward_provider_id() {
+        // remote_child accepts provider_id with UNSPECIFIED provider enum.
+        let child = remote_child(
+            "peer-a",
+            DelegateTaskRequest {
+                parent_session_id: "p1".to_owned(),
+                provider_id: "registry:goose".to_owned(),
+                prompt: "remote work".to_owned(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(child.provider_id, "registry:goose");
+        assert_eq!(child.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+
+        // Missing both provider and provider_id fails.
+        assert!(
+            remote_child(
+                "peer-a",
+                DelegateTaskRequest {
+                    parent_session_id: "p1".to_owned(),
+                    prompt: "remote work".to_owned(),
+                    ..Default::default()
+                },
+            )
+            .is_err()
+        );
+
+        // apply_remote_delegation_inheritance forwards parent.provider_id when unset...
+        let custom_parent = session_with(
+            AgentProvider::AGENT_PROVIDER_CUSTOM,
+            "registry:goose",
+            "prof-1",
+        );
+        let mut inherited = DelegateTaskRequest {
+            prompt: "work".to_owned(),
+            ..Default::default()
+        };
+        apply_remote_delegation_inheritance(&custom_parent, &mut inherited);
+        assert_eq!(inherited.provider_id, "registry:goose");
+        assert_eq!(inherited.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+
+        // ...and never overrides an explicit request.provider_id with parent.provider.
+        let claude_parent = session_with(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            "claude_code",
+            "prof-c",
+        );
+        let mut explicit = DelegateTaskRequest {
+            provider_id: "custom:reviewer".to_owned(),
+            prompt: "review".to_owned(),
+            ..Default::default()
+        };
+        apply_remote_delegation_inheritance(&claude_parent, &mut explicit);
+        assert_eq!(explicit.provider_id, "custom:reviewer");
+        assert_eq!(explicit.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+    }
 }
