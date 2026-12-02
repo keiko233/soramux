@@ -16,6 +16,7 @@ import { Route as settingsSettingsIndexRouteImport } from './routes/(settings)/s
 import { Route as settingsSettingsAgentsRouteImport } from './routes/(settings)/settings/agents'
 import { Route as settingsSettingsPeersRouteImport } from './routes/(settings)/settings/peers'
 import { Route as settingsSettingsWorktreesRouteImport } from './routes/(settings)/settings/worktrees'
+import { Route as mainMainSessionSessionIdRouteImport } from './routes/(main)/_main/session.$sessionId'
 import { Route as settingsSettingsAccountsIndexRouteImport } from './routes/(settings)/settings/accounts/index'
 import { Route as settingsSettingsAccountsNewRouteImport } from './routes/(settings)/settings/accounts/new'
 
@@ -54,6 +55,12 @@ const settingsSettingsWorktreesRoute =
     path: '/worktrees',
     getParentRoute: () => settingsSettingsRoute,
   } as any)
+const mainMainSessionSessionIdRoute =
+  mainMainSessionSessionIdRouteImport.update({
+    id: '/session/$sessionId',
+    path: '/session/$sessionId',
+    getParentRoute: () => mainMainRoute,
+  } as any)
 const settingsSettingsAccountsIndexRoute =
   settingsSettingsAccountsIndexRouteImport.update({
     id: '/accounts/',
@@ -74,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/settings/peers': typeof settingsSettingsPeersRoute
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/settings/': typeof settingsSettingsIndexRoute
+  '/session/$sessionId': typeof mainMainSessionSessionIdRoute
   '/settings/accounts/new': typeof settingsSettingsAccountsNewRoute
   '/settings/accounts/': typeof settingsSettingsAccountsIndexRoute
 }
@@ -83,6 +91,7 @@ export interface FileRoutesByTo {
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/': typeof mainMainIndexRoute
   '/settings': typeof settingsSettingsIndexRoute
+  '/session/$sessionId': typeof mainMainSessionSessionIdRoute
   '/settings/accounts/new': typeof settingsSettingsAccountsNewRoute
   '/settings/accounts': typeof settingsSettingsAccountsIndexRoute
 }
@@ -95,6 +104,7 @@ export interface FileRoutesById {
   '/(settings)/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/(main)/_main/': typeof mainMainIndexRoute
   '/(settings)/settings/': typeof settingsSettingsIndexRoute
+  '/(main)/_main/session/$sessionId': typeof mainMainSessionSessionIdRoute
   '/(settings)/settings/accounts/new': typeof settingsSettingsAccountsNewRoute
   '/(settings)/settings/accounts/': typeof settingsSettingsAccountsIndexRoute
 }
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/settings/peers'
     | '/settings/worktrees'
     | '/settings/'
+    | '/session/$sessionId'
     | '/settings/accounts/new'
     | '/settings/accounts/'
   fileRoutesByTo: FileRoutesByTo
@@ -116,6 +127,7 @@ export interface FileRouteTypes {
     | '/settings/worktrees'
     | '/'
     | '/settings'
+    | '/session/$sessionId'
     | '/settings/accounts/new'
     | '/settings/accounts'
   id:
@@ -127,6 +139,7 @@ export interface FileRouteTypes {
     | '/(settings)/settings/worktrees'
     | '/(main)/_main/'
     | '/(settings)/settings/'
+    | '/(main)/_main/session/$sessionId'
     | '/(settings)/settings/accounts/new'
     | '/(settings)/settings/accounts/'
   fileRoutesById: FileRoutesById
@@ -187,6 +200,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof settingsSettingsWorktreesRouteImport
       parentRoute: typeof settingsSettingsRoute
     }
+    '/(main)/_main/session/$sessionId': {
+      id: '/(main)/_main/session/$sessionId'
+      path: '/session/$sessionId'
+      fullPath: '/session/$sessionId'
+      preLoaderRoute: typeof mainMainSessionSessionIdRouteImport
+      parentRoute: typeof mainMainRoute
+    }
     '/(settings)/settings/accounts/': {
       id: '/(settings)/settings/accounts/'
       path: '/accounts'
@@ -206,10 +226,12 @@ declare module '@tanstack/react-router' {
 
 interface mainMainRouteChildren {
   mainMainIndexRoute: typeof mainMainIndexRoute
+  mainMainSessionSessionIdRoute: typeof mainMainSessionSessionIdRoute
 }
 
 const mainMainRouteChildren: mainMainRouteChildren = {
   mainMainIndexRoute: mainMainIndexRoute,
+  mainMainSessionSessionIdRoute: mainMainSessionSessionIdRoute,
 }
 
 const mainMainRouteWithChildren = mainMainRoute._addFileChildren(

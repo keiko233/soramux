@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { TooltipProvider } from "../../../../components/ui/tooltip";
+import { cn } from "../../../../components/ui/cn";
+import { AddProjectDialog } from "./add-project-dialog";
+import { ProjectSidebar } from "./project-sidebar";
+import { QuotaDialog } from "./quota-dialog";
+import { useSidebarCollapsed } from "./use-sidebar-collapsed";
+
+interface MainShellContextValue {
+  readonly sidebarCollapsed: boolean;
+  readonly toggleSidebar: () => void;
+  readonly openProjectPicker: () => void;
+}
+
+const MainShellContext = createContext<MainShellContextValue | undefined>(undefined);
+
+export function useMainShell(): MainShellContextValue {
+  const context = useContext(MainShellContext);
+  if (context === undefined) {
+    throw new Error("useMainShell must be used within MainShell");
+  }
+  return context;
+}
+
+export function MainShell({
+  selectedSessionId,
+  onNewSession,
+  children,
+  className,
+}: {
+  readonly selectedSessionId?: string;
+  readonly onNewSession: () => void;
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  const sidebar = useSidebarCollapsed();
+  const [addProjectOpen, setAddProjectOpen] = useState(false);
+  const [quotaOpen, setQuotaOpen] = useState(false);
+  const context = useMemo<MainShellContextValue>(
+    () => ({
+      sidebarCollapsed: sidebar.collapsed,
+      toggleSidebar: sidebar.toggle,
+      openProjectPicker: () => setAddProjectOpen(true),
+    }),
+    [sidebar.collapsed, sidebar.toggle],
+  );
+
+  return (
+    <TooltipProvider delayDuration={250}>
+      <MainShellContext.Provider value={context}>
+        <div
+          className={cn("relative flex h-screen min-h-0 bg-background text-foreground", className)}
+        >
+          <ProjectSidebar
+            collapsed={sidebar.collapsed}
+            onToggle={sidebar.toggle}
+            onNewSession={onNewSession}
+            onAddProject={() => setAddProjectOpen(true)}
+            onOpenQuota={() => setQuotaOpen(true)}
+            {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
+          />
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
+        </div>
+      </MainShellContext.Provider>
+      <AddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+      <QuotaDialog open={quotaOpen} onOpenChange={setQuotaOpen} />
+    </TooltipProvider>
+  );
+}

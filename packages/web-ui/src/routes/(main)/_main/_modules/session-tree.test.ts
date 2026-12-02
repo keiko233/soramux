@@ -1,0 +1,54 @@
+import { create } from "@bufbuild/protobuf";
+import {
+  AgentProvider,
+  AgentTransport,
+  ProjectSchema,
+  SessionSchema,
+  SessionStatus,
+} from "@soramux/proto-ts";
+import { describe, expect, it } from "vitest";
+import { buildSessionTree, sessionVisualStatus } from "./session-tree";
+
+function session(id: string, projectId: string, status: SessionStatus, updatedUnixMs: bigint) {
+  return create(SessionSchema, {
+    sessionId: id,
+    projectId,
+    status,
+    updatedUnixMs,
+    provider: AgentProvider.CLAUDE_CODE,
+    transport: AgentTransport.ACP,
+  });
+}
+
+describe("sessionVisualStatus", () => {
+  it("marks pending asks as attention even when the session reports running", () => {
+    expect(sessionVisualStatus(session("a", "p", SessionStatus.RUNNING, 1n), new Set(["a"]))).toBe(
+      "attention",
+    );
+  });
+
+  it("marks waiting sessions as attention and idle sessions as stopped", () => {
+    expect(sessionVisualStatus(session("a", "p", SessionStatus.WAITING_ASK, 1n))).toBe("attention");
+    expect(sessionVisualStatus(session("b", "p", SessionStatus.IDLE, 1n))).toBe("stopped");
+  });
+});
+
+describe("buildSessionTree", () => {
+  it("groups by project, sorts newest first, and keeps orphans under No project", () => {
+    const groups = buildSessionTree({
+      projects: [
+        create(ProjectSchema, { projectId: "p1", name: "soramux", repoRoot: "/repo" }),
+        create(ProjectSchema, { projectId: "p2", name: "empty", repoRoot: "/empty" }),
+      ],
+      sessions: [
+        session("a", "p1", SessionStatus.RUNNING, 10n),
+        session("b", "p1", SessionStatus.IDLE, 30n),
+        session("c", "unknown", SessionStatus.COMPLETED, 20n),
+      ],
+    });
+
+    expect(groups.map((group) => group.name)).toEqual(["soramux", "No project"]);
+    expect(groups[0]?.sessions.map((entry) => entry.session.sessionId)).toEqual(["b", "a"]);
+    expect(groups[1]?.sessions.map((entry) => entry.session.sessionId)).toEqual(["c"]);
+  });
+});
