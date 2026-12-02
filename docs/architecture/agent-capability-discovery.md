@@ -58,37 +58,35 @@ Capabilities track separate source attribution for the **model list** (`models_s
 
 ### 3.2 Per-Provider Probe Pipeline
 
-All CLI probes use `HostDriver::run_helper_bounded` (timeout **10 s**, stdout/stderr cap **1 MiB**). ACP probes use `AcpSessionHandle::connect` with a probe-only `AcpSessionConfig` (`client_capabilities`: `fs.readTextFile = false`, `fs.writeTextFile = false`, `terminal = false`; `mcp_servers = []`, since probes have no `SORAMUX_SESSION_TOKEN`). On teardown, ACP probes send `session/close` **only if** `InitializeResponse.agent_capabilities.session_capabilities.close` is advertised, then call `handle.shutdown()` + `HostDriver::teardown`. **No probe ever calls `session/prompt`.**
+All CLI probes use `HostDriver::run_helper_bounded` (timeout **10 s**, stdout/stderr cap **1 MiB**). ACP probes use `AcpSessionHandle::probe` with a probe-only `AcpSessionConfig` (`client_capabilities`: `fs.readTextFile = false`, `fs.writeTextFile = false`, `terminal = false`; `mcp_servers = []`, since probes have no `SORAMUX_SESSION_TOKEN`). On teardown, ACP probes send `session/close` **only if** `InitializeResponse.agent_capabilities.session_capabilities.close` is advertised, then call `handle.shutdown()` + `HostDriver::teardown`. **No probe ever calls `session/prompt`.**
 
-Before enabling CLI or ACP probes for OpenCode, Cursor, or Antigravity, soramux must fix the profile isolation gaps in `soramux-core`:
-
-- Set `XDG_DATA_HOME` (and `XDG_STATE_HOME` / `XDG_CACHE_HOME` under `isolated_config_dir`) for `AGENT_PROVIDER_OPENCODE` and `AGENT_PROVIDER_CURSOR`.
-- Add `CURSOR_API_KEY` to `CREDENTIAL_ENV_KEYS` in `account.rs`.
-- Verify empirically whether `agy models` honors `--gemini-dir` / `--app-data-dir` (if not, `agy models` must not be called and `agy` uses `agy acp` exclusively).
+**Resolved entrypoint integration (ADR 0010 §3.6.2–§3.6.3):** Every ACP probe step launches `CapabilityProbeRequest.acp_entrypoint.argv` (+ profile-specific args such as `antigravity_isolation_args`) under the 6-layer `AccountEnvSpec` environment (`BASE_ENV_ALLOWLIST` + `node_bin_dir` → `acp_entrypoint.env` → config-dir isolation including per-agent `<isolated_config_dir>/agents/<provider_slug>/` for non-built-ins → `override_env` → profile `extra_env`; no `SORAMUX_*` token) instead of resolving adapters independently on `PATH`. CLI catalog steps (`codex debug models`, `opencode models`, Codex `models_cache.json`) continue resolving the provider's own CLI on the sanitized `PATH`, and a missing provider CLI is **not** fatal when `acp_entrypoint` is `Some`. When `acp_entrypoint` is `None`, ACP steps are skipped. **Tier 4 `RESOLUTION_SOURCE_RUNNER` entrypoints are never probed** (background, warm-up, or forced — rejected both before enqueueing and inside `HostCapabilityProbe`); their capabilities arrive via `acp_live` or after `InstallAgentAdapter` populates Tier 3. `redact_for_request` redacts values from `acp_entrypoint.env` and `override_env` in addition to `extra_env`.
 
 Ordered probe chain per provider:
 
-1. **Codex (`codex` / `codex-acp`)**
+1. **Codex (`codex` / resolved ACP entrypoint)**
    - **Step 1 (`local_cache`):** Zero-spawn read of `$CODEX_HOME/models_cache.json` (streaming serde parser ignoring unknown fields such as embedded `model_messages` templates). Validate `client_version == codex_binary_version` (when known), `identity` matches current profile auth identity, and `fetched_at` is within TTL. Extract `slug`, `display_name`, `description`, `default_reasoning_level`, `supported_reasoning_levels[{effort, description}]`, filtering to `visibility == "list"`.
-   - **Step 2 (`cli_probe`):** Run `codex debug models` (with `CODEX_HOME` isolated; do **not** pass `--bundled` by default unless explicitly opted in as an offline fallback, because `--bundled` omits account-gated / refreshed models; pin parser against versioned fixture tests because `debug` is unstable).
-   - **Step 3 (`acp_probe`):** If `codex-acp` is installed and Step 1–2 did not populate capabilities, run a probe-only `AcpSessionHandle::connect`.
+   - **Step 2 (`cli_probe`):** If `codex` is on the sanitized `PATH`, run `codex debug models` (with `CODEX_HOME` isolated; do **not** pass `--bundled` by default unless explicitly opted in as an offline fallback, because `--bundled` omits account-gated / refreshed models; pin parser against versioned fixture tests because `debug` is unstable).
+   - **Step 3 (`acp_probe`):** If `acp_entrypoint` is `Some` (and not `RUNNER`) and Steps 1–2 did not populate capabilities, launch `acp_entrypoint.argv` in a probe-only ACP session (a missing `codex` CLI is not fatal).
 
-2. **Claude Code (`claude` / `claude-agent-acp`)**
-   - **ACP only (`acp_probe` / `acp_live`):** If `claude-agent-acp` is on `PATH`, run a probe-only ACP session (`initialize` → `session/new` → close/teardown) with `CLAUDE_CONFIG_DIR` / `CLAUDE_SECURESTORAGE_CONFIG_DIR` / `extra_env` sanitized. Documented side effect: starting a `claude-agent-acp` session initializes the adapter's bundled SDK/CLI and runs configured profile `SessionStart` hooks/MCPs; `binary_fingerprint` must cover the `claude-agent-acp` binary (and adapter package version if resolvable), not only `claude` on `PATH`.
-   - **PTY-only (no `claude-agent-acp`):** Do **not** invoke `--bare` (breaks OAuth/keychain subscriptions) and do **not** use undocumented `stream-json` control handshakes. Report `CAPABILITY_SOURCE_NONE` and rely on PTY `"Agent default"` or the PTY-only custom model ID input.
+2. **Claude Code (`claude` / resolved ACP entrypoint)**
+   - **ACP only (`acp_probe` / `acp_live`):** If `acp_entrypoint` is `Some` (and not `RUNNER`), launch `acp_entrypoint.argv` in a probe-only ACP session (`initialize` → `session/new` → close/teardown) with `CLAUDE_CONFIG_DIR` / `CLAUDE_SECURESTORAGE_CONFIG_DIR` / 6-layer env sanitized. Documented side effect: starting a `claude-agent-acp` session initializes the adapter's bundled SDK/CLI and runs configured profile `SessionStart` hooks/MCPs.
+   - **No probeable ACP entrypoint (`None` or `RUNNER`):** Do **not** invoke `--bare` (breaks OAuth/keychain subscriptions) and do **not** use undocumented `stream-json` control handshakes. Report `CAPABILITY_SOURCE_NONE` and rely on `acp_live` or `InstallAgentAdapter`.
    - Note: Do **not** skip probing based solely on `detect_auth_ready` (`account.rs` treats `settings.json` / `.claude.json` as auth-ready and macOS uses Keychain); instead let ACP `initialize` (`authMethods`) / `session/new` auth error drive `auth_required`.
 
-3. **Antigravity (`agy`)**
-   - **Step 1 (`acp_probe`):** Run `agy acp` (`--stdio` + `antigravity_isolation_args(profile_dir)`) as primary probe. Use ACP `InitializeResponse.auth_methods` and structured JSON-RPC error responses from `session/new` to detect `auth_required` (no stderr string-scraping).
+3. **Antigravity (`agy` / resolved ACP entrypoint)**
+   - **Step 1 (`acp_probe`):** Launch `acp_entrypoint.argv` with `antigravity_isolation_args(profile_dir)` appended as primary probe. Use ACP `InitializeResponse.auth_methods` and structured JSON-RPC error responses from `session/new` to detect `auth_required` (no stderr string-scraping).
    - **Step 2 (`cli_probe`, gated on isolation verification):** Enable `agy models` only after verifying `agy models` strictly honors `--gemini-dir` / `--app-data-dir` (and does not silently fall back to ambient `~/.gemini`) and defining its parser against authenticated CLI output.
 
-4. **OpenCode (`opencode`)**
-   - **Prerequisite:** Fix `build_sanitized_env` in `soramux-core::runtime` to isolate `XDG_DATA_HOME` (`auth.json` lives here) alongside `XDG_CONFIG_HOME`.
-   - **Step 1 (`cli_probe`):** Run `opencode models` (pass `--refresh` when triggered by `RefreshAgentCapabilities(force = true)`) and parse `<provider>/<model>` lines.
-   - **Step 2 (`acp_probe`):** Run `opencode acp` probe to discover models (via `configOptions`) and any per-model `thought_level` options.
+4. **OpenCode (`opencode` / resolved ACP entrypoint)**
+   - **Step 1 (`cli_probe`):** If `opencode` is on the sanitized `PATH`, run `opencode models` (pass `--refresh` when triggered by `RefreshAgentCapabilities(force = true)`) with all four `XDG_*` roots isolated and parse `<provider>/<model>` lines.
+   - **Step 2 (`acp_probe`):** If `acp_entrypoint` is `Some` (and not `RUNNER`) and Step 1 did not populate capabilities, launch `acp_entrypoint.argv` in a probe-only ACP session to discover models (via `configOptions`) and any per-model `thought_level` options (a missing `opencode` CLI is not fatal).
 
 5. **Cursor Agent (`cursor-agent`)**
-   - **Gated on verification:** Keep `acp_command: None` and `cursor-agent` probing disabled behind explicit verification until a real `cursor-agent` installation confirms: (a) profile isolation via `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/`CURSOR_API_KEY`, (b) `cursor-agent models` output format, and (c) `cursor-agent acp` stability (note: `agent` is too generic to auto-detect on `PATH`; detect only `cursor-agent` unless overridden in config). Enabling `acp_command` for Cursor will require updating `falls_back_to_pty_without_acp` in `soramux-core::agent::tests`.
+   - **Gated on verification:** Cursor capability probing stays disabled (`UnsupportedProvider`) even after Tier 2 `cursor-agent acp` verification enables ACP launch, until empirical verification confirms profile isolation via `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/`CURSOR_API_KEY`, `cursor-agent models` output format, and `cursor-agent acp` stability (bare `agent` is never auto-detected).
+
+6. **Registry & Custom Agents (`registry:<id>` / `custom:<slug>`, ADR 0010 §3.6.2)**
+   - **Generic `probe_custom` (`acp_probe` / `acp_live`):** Launches `acp_entrypoint.argv` under per-agent `<isolated_config_dir>/agents/<provider_slug>/` XDG + optional `config_dir_env` isolation. When `acp_entrypoint` is `None` (or `RUNNER`), returns `CAPABILITY_SOURCE_NONE`.
 
 ---
 
@@ -131,7 +129,7 @@ pub struct CachedCapabilityEnvelopeV1 {
 
 ### 4.2 Binary & Auth Fingerprinting, TTL, and Concurrency
 
-- **Binary fingerprint (`Host` runtime):** Since `detect_agents` does not run binaries (`DetectedAgent.version` is empty), compute `<canonical_path>:<file_size>:<mtime_ns>` for the resolved executable (following symlinks like `~/.local/bin/claude -> .../versions/<ver>`). Documented limitation: `.cmd` shims or `npx` wrapper scripts that delegate without changing the wrapper file do not change size/mtime on inner package upgrades; explicit `RefreshAgentCapabilities(force = true)` handles those. Container/WSL entries skip host binary fingerprint invalidation.
+- **Binary fingerprint (`Host` runtime, ADR 0010 §3.6.4):** Since `detect_agents` does not run binaries (`DetectedAgent.version` is empty), `soramux_runtime::resolver::compute_binary_fingerprint` encodes `"{source}|{adapter_identity}|{fingerprint_paths(acp fingerprint_paths ∪ CLI binaries)}|cfg={override_hash:016x}"`, where each path entry is `<canonical_path>:<file_size>:<mtime_ns>` (following symlinks, sorted and deduplicated) and `override_hash` is a 64-bit FNV-1a digest over `argv` plus sorted `(key, value)` pairs of `override_env` (never storing plaintext values). Tier switches, adapter installs/upgrades, CLI upgrades, and override argv/env edits therefore invalidate cached entries automatically through the existing `fingerprints_changed` rule. Container/WSL entries skip host binary fingerprint invalidation.
 - **Auth fingerprint:** Stat known auth files inside `profile.isolated_config_dir` (e.g., `auth.json`, `.credentials.json`, omitting non-auth `config.toml` so `create_profile`'s initial `config.toml` does not look authenticated) plus hash of credential key names/presence in `extra_env`. Changing auth files (e.g. user logs in or a session transitions to `IDLE`) invalidates `auth_required` and triggers a fresh probe.
 - **TTL & Backoff:**
   - `acp_live` entries do **not** expire on a time TTL (only invalidated by `binary_fingerprint` change, `auth_fingerprint` change, or explicit forced refresh).

@@ -43,22 +43,18 @@ flowchart LR
   `session/update` is decoded only to `{sessionId, update: Value}` so `update_json` is the agent's
   object verbatim. `session/cancel` also answers pending permission asks with `cancelled`.
 
-### 1.2 Agent & adapter installation
+### 1.2 Agent & adapter resolution
 
-soramux does not download or bundle agents or ACP adapters. Detection (`ClusterInfoResponse.detected_agents`)
-probes each registry entry on `PATH` (inside the target runtime for containers). If the ACP entrypoint
-is missing but the TUI exists, `AGENT_TRANSPORT_UNSPECIFIED` resolves to PTY and clients show an install
-hint; an explicit `AGENT_TRANSPORT_ACP` request fails with `failed_precondition`.
+ACP entrypoints are resolved through a pure, stat-only four-tier chain in `soramux_runtime::resolver::resolve_acp_entrypoint` ([ADR 0010](../adr/0010-acp-provider-resolution-and-terminal-mode.md), [ACP Provider Resolution](../architecture/acp-provider-resolution-and-terminal-mode.md) §3.2):
 
-Detection stays **spawn-free**: it only locates executables and never runs them, so
-`GetClusterInfo` / `ListAgentCapabilities` remain fast and side-effect free. Discovering the
-models and reasoning efforts an installed agent actually offers is a separate, profile-scoped
-concern (ADR 0009): `ClusterService.GetProfileCapabilities` serves cached
-`AgentCapability` records, and `ClusterService.RefreshAgentCapabilities` enqueues bounded
-background probes (`cli_probe`, `acp_probe`) that run under the profile's sanitized environment
-and report completion through `DaemonEvent.capability_updated`. A live ACP session additionally
-contributes `acp_live` observations from its own `configOptions`. See
-`docs/architecture/agent-capability-discovery.md` for merge/precedence rules.
+1. **Tier 1 (`RESOLUTION_SOURCE_USER_OVERRIDE`):** Explicit `acp_command` / `env` override from `<data_dir>/agents.toml` or RPC-managed `custom:<slug>` entries.
+2. **Tier 2 (`RESOLUTION_SOURCE_NATIVE_PATH`):** Native ACP binary on `PATH` (or `[acp].node_bin_dir`): `agy acp`, `opencode acp`, globally installed `claude-agent-acp` / `codex-acp`, and `cursor-agent acp` only once verified in-memory (bare `agent` is never auto-detected).
+3. **Tier 3 (`RESOLUTION_SOURCE_REGISTRY_CACHE`):** Verified adapters installed under `<data_dir>/tools/<id>/<version>/` (`binary`, `npx` launched directly as `node <entry.js>`, or `uvx` venv binary). Built-in providers require the installed version to match the expected version pin.
+4. **Tier 4 (`RESOLUTION_SOURCE_RUNNER`):** Exact-pinned `npx --yes --prefer-offline <pkg>@<version>` (or `node <npm-cli.js> exec --yes --prefer-offline -- <pkg>@<version>` on Windows, never `npx.cmd`) / `uvx <pkg>==<version>` fallback when `[acp].auto_runner_fallback` is enabled, with isolated `npm_config_*` / `UV_*` caches and `NO_BROWSER=1` for Codex. Never pulls unpinned `@latest`. Container runtimes never use host Tier 3 caches or host runners; they resolve only `container_acp_command` or built-in container entrypoints.
+
+Detection (`ClusterInfoResponse.detected_agents`, driven by `detect_agents_with_catalog`) stays **spawn-free** and **network-free**: it performs only `stat` checks and populates `provider_id`, `resolution_source`, `cli_installed`, `runner_available`, `install_hint`, `registry_version`, `display_name`, and `default_transport`. While Milestone 1 keeps `allow_pty_fallback = true`, `AGENT_TRANSPORT_UNSPECIFIED` falls back to PTY when no ACP entrypoint resolves and a TUI exists (terminal-transport custom entries report `default_transport = UNSPECIFIED` in Milestone 1); an explicit `AGENT_TRANSPORT_ACP` request fails with `failed_precondition`.
+
+Discovering the models and reasoning efforts an installed agent actually offers is a separate, profile-scoped concern (ADR 0009, extended by ADR 0010): `ClusterService.GetProfileCapabilities` serves cached `AgentCapability` records, and `ClusterService.RefreshAgentCapabilities` enqueues bounded background probes (`cli_probe`, `acp_probe`) that launch the same resolved `ResolvedAcpEntrypoint` under the profile's 6-layer sanitized environment and report completion through `DaemonEvent.capability_updated`. Tier 4 `RUNNER` entrypoints are never probed (background, warm-up, or forced); they contribute capabilities via `acp_live` once a session runs or after `InstallAgentAdapter` populates Tier 3. See `docs/architecture/agent-capability-discovery.md` for probe pipelines, fingerprinting, and merge/precedence rules.
 
 ### 1.3 Lifecycle
 
