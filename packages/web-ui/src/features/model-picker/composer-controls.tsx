@@ -119,7 +119,7 @@ export function InteractionModePill({
           title={m.interaction_mode_toggle_hint()}
           className="h-6 bg-s2 px-2 text-tx2 data-[state=on]:bg-s3 data-[state=on]:text-foreground"
         >
-          <span className="size-1.5 rounded-full bg-status-idle" aria-hidden="true" />
+          <span className="size-1.5 bg-status-idle" aria-hidden="true" />
           {m.interaction_mode_default()}
         </ToggleGroupItem>
         <ToggleGroupItem
@@ -129,7 +129,7 @@ export function InteractionModePill({
           title={m.interaction_mode_toggle_hint()}
           className="h-6 bg-s2 px-2 text-tx2 data-[state=on]:bg-s3 data-[state=on]:text-warn"
         >
-          <span className="size-1.5 rounded-full bg-warn" aria-hidden="true" />
+          <span className="size-1.5 bg-warn" aria-hidden="true" />
           {m.interaction_mode_plan()}
         </ToggleGroupItem>
       </ToggleGroup>
@@ -156,7 +156,7 @@ export function InteractionModePill({
       )}
     >
       <span
-        className={cn("size-1.5 rounded-full", value === "plan" ? "bg-warn" : "bg-status-idle")}
+        className={cn("size-1.5", value === "plan" ? "bg-warn" : "bg-status-idle")}
         aria-hidden="true"
       />
       {value === "plan" ? m.interaction_mode_plan() : m.interaction_mode_default()}
