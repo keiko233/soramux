@@ -10,8 +10,16 @@ import {
   type Session,
 } from "@soramux/proto-ts";
 import ArrowDown from "~icons/solar/arrow-down-linear";
+import ArrowUp from "~icons/solar/arrow-up-linear";
+import ChatSquare from "~icons/solar/chat-square-linear";
+import Check from "~icons/solar/check-linear";
 import ChevronRight from "~icons/solar/alt-arrow-right-linear";
-import CornerDownLeft from "~icons/solar/arrow-left-down-linear";
+import Command from "~icons/solar/command-linear";
+import DangerCircle from "~icons/solar/danger-circle-linear";
+import FileIcon from "~icons/solar/file-linear";
+import Loader from "~icons/solar/loader-linear";
+import Magnifer from "~icons/solar/magnifer-linear";
+import Pen from "~icons/solar/pen-linear";
 import Square from "~icons/solar/stop-linear";
 import Shield from "~icons/solar/shield-linear";
 import { useMemo, useRef, useState } from "react";
@@ -38,6 +46,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
+import { Kbd } from "../../components/ui/kbd";
+import { Textarea } from "../../components/ui/textarea";
 import { cn } from "../../components/ui/cn";
 import { m } from "../../paraglide/messages.js";
 import { getActiveLocale } from "../../platform/locale";
@@ -131,7 +141,7 @@ function InlineCode({ text }: { readonly text: string }) {
         part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
           <code
             key={`${part}-${index}`}
-            className="rounded border border-border bg-card px-1 py-px font-mono text-[0.92em] text-foreground"
+            className="bg-s3 px-1 font-mono text-[0.92em] text-foreground"
           >
             {part.slice(1, -1)}
           </code>
@@ -151,7 +161,7 @@ function MarkdownishText({ text }: { readonly text: string }) {
         index % 2 === 1 ? (
           <pre
             key={`code-${index}`}
-            className="my-2 overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-[12px] leading-relaxed text-foreground/85"
+            className="my-3 overflow-x-auto bg-s1 p-3 font-mono text-[12px] leading-5 text-tx2"
           >
             {segment.replace(/^\w*\n/, "")}
           </pre>
@@ -166,12 +176,12 @@ function MarkdownishText({ text }: { readonly text: string }) {
 function AgentProse({ text }: { readonly text: string }) {
   const paragraphs = text.split(/\n{2,}/);
   return (
-    <div className="space-y-2.5 text-[14px] leading-[1.7] text-foreground/90">
+    <div className="space-y-3 text-[14px] leading-6 text-foreground">
       {paragraphs.map((paragraph, index) => {
         const heading = /^(#{1,3})\s+(.+)$/.exec(paragraph);
         if (heading !== null) {
           return (
-            <p key={index} className="font-medium text-foreground">
+            <p key={index} className="font-semibold text-foreground">
               {heading[2]}
             </p>
           );
@@ -200,29 +210,42 @@ function AgentProse({ text }: { readonly text: string }) {
 
 function DiffCard({ summary }: { readonly summary: DiffSummary }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-[12px]">
-        <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
-          {summary.path}
+    <div className="overflow-hidden bg-s1">
+      <div className="flex min-h-7 items-center gap-2 bg-s2 px-3 text-[12px] leading-[18px]">
+        <FileIcon className="size-3.5 shrink-0 text-tx3" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate font-mono text-tx2">{summary.path}</span>
+        <span className="shrink-0 font-mono text-[11px] tabular-nums text-ok">
+          +{summary.additions}
         </span>
-        <span className="text-diff-added">+{summary.additions}</span>
-        <span className="text-diff-removed">−{summary.removals}</span>
+        <span className="shrink-0 font-mono text-[11px] tabular-nums text-err">
+          −{summary.removals}
+        </span>
       </div>
-      <div className="max-h-72 overflow-auto py-1.5 font-mono text-[12px] leading-[1.65]">
+      <div className="max-h-72 overflow-auto py-1 font-mono text-[12px] leading-5">
         {summary.lines.map((line, index) => (
           <div
             key={`${line.kind}-${index}`}
             className={cn(
-              "flex min-h-5 gap-2 px-3",
-              line.kind === "add" && "bg-diff-added-bg/70 text-diff-added",
-              line.kind === "remove" && "bg-diff-removed-bg/70 text-diff-removed",
-              line.kind === "context" && "text-muted-foreground",
+              "flex min-h-5",
+              line.kind === "add" && "bg-diff-added-bg",
+              line.kind === "remove" && "bg-diff-removed-bg",
             )}
           >
-            <span className="w-2 shrink-0 select-none opacity-80" aria-hidden="true">
+            <span className="w-10 shrink-0 pr-3 text-right text-tx3 select-none" aria-hidden="true">
               {line.kind === "add" ? "+" : line.kind === "remove" ? "−" : " "}
             </span>
-            <span className="whitespace-pre-wrap break-all">{line.text || " "}</span>
+            <code
+              className={cn(
+                "min-w-0 flex-1 pr-2 whitespace-pre-wrap break-all",
+                line.kind === "add"
+                  ? "text-diff-added"
+                  : line.kind === "remove"
+                    ? "text-diff-removed"
+                    : "text-tx2",
+              )}
+            >
+              {line.text || " "}
+            </code>
           </div>
         ))}
       </div>
@@ -247,47 +270,72 @@ function ToolCallGroup({
   readonly label: string;
   readonly tools: readonly ToolTranscriptItem[];
 }) {
-  const [open, setOpen] = useState(category === "edit");
-  const diffCount = tools.reduce((count, tool) => count + diffCards(tool.content).length, 0);
+  const running = tools.some((tool) => tool.status === "in_progress" || tool.status === "pending");
+  const failed = tools.some((tool) => tool.status === "failed");
+  const [openState, setOpenState] = useState<boolean | undefined>(undefined);
+  const open = openState ?? running;
+  const additions = tools.reduce(
+    (count, tool) => count + diffCards(tool.content).reduce((sum, diff) => sum + diff.additions, 0),
+    0,
+  );
+  const removals = tools.reduce(
+    (count, tool) => count + diffCards(tool.content).reduce((sum, diff) => sum + diff.removals, 0),
+    0,
+  );
+  const GroupIcon = category === "edit" ? Pen : category === "command" ? Command : Magnifer;
+  const displayLabel = running
+    ? tools.length === 1
+      ? m.transcript_group_running_one({ count: tools.length })
+      : m.transcript_group_running_other({ count: tools.length })
+    : label;
   return (
-    <div className="overflow-hidden rounded-[10px] border border-border">
+    <div className="overflow-hidden bg-s1">
       <button
         type="button"
-        className="flex h-7 w-full items-center gap-2 px-3 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+        className={cn(
+          "flex h-8 w-full items-center gap-2 px-3 text-left text-[13px] leading-none font-medium transition-colors hover:bg-s2 hover:text-foreground",
+          running || failed ? "text-foreground" : "text-tx2",
+        )}
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => setOpenState(!open)}
       >
         <ChevronRight
-          className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
+          className={cn("size-3.5 shrink-0 text-tx3 transition-transform", open && "rotate-90")}
         />
-        <span className="flex-1">{label}</span>
-        {diffCount > 0 ? (
-          <span className="text-[11px] text-muted-foreground/70">
-            {diffCount === 1
-              ? m.inspector_diff_count_one({ count: diffCount })
-              : m.inspector_diff_count_other({ count: diffCount })}
-          </span>
+        <GroupIcon className="size-3.5 shrink-0 text-tx2" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{displayLabel}</span>
+        {additions > 0 ? (
+          <span className="shrink-0 font-mono text-[12px] tabular-nums text-ok">+{additions}</span>
+        ) : null}
+        {removals > 0 ? (
+          <span className="shrink-0 font-mono text-[12px] tabular-nums text-err">−{removals}</span>
+        ) : null}
+        {running ? (
+          <Loader className="size-3.5 shrink-0 text-ac pulse-dot" aria-hidden="true" />
+        ) : null}
+        {failed ? (
+          <span className="shrink-0 text-[12px] font-normal text-err">{m.common_failed()}</span>
         ) : null}
       </button>
       {open ? (
-        <div className="space-y-2 border-t border-border px-3 py-2">
+        <div>
           {tools.map((tool) => {
             const subtitle = toolSubtitle(tool);
             const diffs = diffCards(tool.content);
             return (
-              <div key={tool.toolCallId} className="space-y-2">
-                <div className="flex items-start gap-2 font-mono text-[12px] text-muted-foreground">
-                  <span className="w-[54px] shrink-0 text-[11px] text-muted-foreground/70">
+              <div key={tool.toolCallId}>
+                <div className="flex min-h-7 items-center gap-2 border-t border-bg px-3 pl-8 font-mono text-[12px] leading-[18px] text-tx2">
+                  <span className="w-[52px] shrink-0 truncate text-[11px] text-tx3">
                     {tool.toolKind ?? m.inspector_tool_kind_fallback()}
                   </span>
                   <span className="min-w-0 flex-1 break-words">
-                    <span className="text-foreground/80">{tool.title}</span>
+                    <span className="text-tx2">{tool.title}</span>
                     {subtitle === undefined ? null : (
-                      <span className="block truncate text-muted-foreground/60">{subtitle}</span>
+                      <span className="block truncate text-tx3">{subtitle}</span>
                     )}
                   </span>
                   {tool.status === "failed" ? (
-                    <span className="text-[11px] text-destructive">{m.common_failed()}</span>
+                    <span className="shrink-0 text-[11px] text-err">{m.common_failed()}</span>
                   ) : null}
                 </div>
                 {diffs.map((diff, index) => (
@@ -302,29 +350,64 @@ function ToolCallGroup({
   );
 }
 
-function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "plan" }> }) {
+function ThoughtItem({ text }: { readonly text: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="space-y-1.5 border-l-2 border-border pl-3 text-xs">
-      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
-        {m.transcript_plan()}
-      </p>
-      <ul className="space-y-1">
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        className="flex items-center gap-1.5 self-start text-[13px] leading-5 text-tx3 transition-colors hover:text-tx2"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <ChevronRight
+          className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
+        />
+        {m.transcript_thought()}
+      </button>
+      {open ? (
+        <p className="border-l-2 border-s3 pl-2.5 text-[13px] leading-5 whitespace-pre-wrap text-tx3">
+          {text}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "plan" }> }) {
+  const completed = item.entries.filter((entry) => entry.status === "completed").length;
+  return (
+    <div className="bg-s2 px-3.5 py-3">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className="text-[11px] leading-4 font-semibold tracking-[0.06em] text-tx3 uppercase">
+          {m.transcript_plan()}
+        </span>
+        <span className="font-mono text-[12px] tabular-nums text-tx3">
+          {completed} / {item.entries.length}
+        </span>
+      </div>
+      <ul className="flex flex-col gap-1.5 text-[13px] leading-5">
         {item.entries.map((entry, index) => (
-          <li
-            key={`${entry.content}-${index}`}
-            className="flex items-start gap-2 text-muted-foreground"
-          >
+          <li key={`${entry.content}-${index}`} className="flex items-center gap-2">
+            {entry.status === "completed" ? (
+              <Check className="size-3.5 shrink-0 text-ok" aria-hidden="true" />
+            ) : entry.status === "in_progress" ? (
+              <span className="mx-1 size-1.5 shrink-0 bg-ok pulse-dot" aria-hidden="true" />
+            ) : (
+              <span
+                className="mx-1 size-1.5 shrink-0 border-[1.5px] border-status-idle"
+                aria-hidden="true"
+              />
+            )}
             <span
               className={cn(
-                "mt-1 inline-block size-1.5 shrink-0 rounded-full",
                 entry.status === "completed"
-                  ? "bg-success"
+                  ? "text-tx3 line-through"
                   : entry.status === "in_progress"
-                    ? "bg-warning"
-                    : "bg-muted-foreground/40",
+                    ? "text-foreground"
+                    : "text-tx2",
               )}
-            />
-            <span className={cn(entry.status === "completed" && "line-through opacity-60")}>
+            >
               {entry.content}
             </span>
           </li>
@@ -337,20 +420,28 @@ function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "pl
 function UsageItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "usage" }> }) {
   const usedPercent = item.size > 0 ? Math.min(100, (item.used / item.size) * 100) : 0;
   return (
-    <div className="space-y-1 text-[10px] text-muted-foreground">
-      <div className="flex items-center justify-between">
-        <span>{m.transcript_context()}</span>
-        <span>
-          {m.transcript_tokens({
-            used: item.used.toLocaleString(getActiveLocale()),
-            size: item.size.toLocaleString(getActiveLocale()),
-          })}
-          {item.costUsd !== undefined ? ` · $${item.costUsd.toFixed(4)}` : ""}
-        </span>
-      </div>
-      <div className="h-1 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${usedPercent}%` }} />
-      </div>
+    <div className="flex items-center gap-2.5 px-0.5 text-[12px] leading-[18px] text-tx3">
+      <span className="shrink-0">{m.transcript_context()}</span>
+      <span className="h-1 min-w-0 max-w-[220px] flex-1 overflow-hidden bg-s3">
+        <span className="block h-full bg-ac" style={{ width: `${usedPercent}%` }} />
+      </span>
+      <span className="min-w-0 truncate font-mono tabular-nums">
+        {m.transcript_tokens({
+          used: item.used.toLocaleString(getActiveLocale()),
+          size: item.size.toLocaleString(getActiveLocale()),
+        })}
+        {item.costUsd !== undefined ? ` · $${item.costUsd.toFixed(4)}` : ""}
+      </span>
+    </div>
+  );
+}
+
+function ModeItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "mode" }> }) {
+  return (
+    <div className="flex items-center gap-2.5 text-[12px] leading-[18px] text-tx3">
+      <span className="h-px w-6 shrink-0 bg-line" aria-hidden="true" />
+      <span className="shrink-0">{m.transcript_mode_changed({ mode: item.modeId })}</span>
+      <span className="h-px min-w-6 flex-1 bg-line" aria-hidden="true" />
     </div>
   );
 }
@@ -364,26 +455,75 @@ function PermissionButton({
   readonly disabled: boolean;
   readonly onSelect: () => void;
 }) {
-  const allow =
-    option.permissionKind === PermissionOptionKind.ALLOW_ONCE ||
-    option.permissionKind === PermissionOptionKind.ALLOW_ALWAYS;
-  const always = option.permissionKind === PermissionOptionKind.ALLOW_ALWAYS;
+  const variant =
+    option.permissionKind === PermissionOptionKind.ALLOW_ONCE
+      ? "primary"
+      : option.permissionKind === PermissionOptionKind.REJECT_ONCE ||
+          option.permissionKind === PermissionOptionKind.REJECT_ALWAYS
+        ? "destructive"
+        : "default";
+  const shortcut =
+    option.permissionKind === PermissionOptionKind.ALLOW_ONCE
+      ? "⏎"
+      : option.permissionKind === PermissionOptionKind.ALLOW_ALWAYS
+        ? "⇧⏎"
+        : option.permissionKind === PermissionOptionKind.REJECT_ONCE ||
+            option.permissionKind === PermissionOptionKind.REJECT_ALWAYS
+          ? "Esc"
+          : undefined;
   return (
-    <Button
-      variant={allow && !always ? "default" : allow ? "outline" : "ghost"}
-      size="sm"
-      disabled={disabled}
-      onClick={onSelect}
-    >
+    <Button variant={variant} size="sm" disabled={disabled} onClick={onSelect}>
       {option.label}
+      {shortcut === undefined ? null : (
+        <Kbd className={cn(variant === "primary" && "bg-ac-ink/15 text-ac-ink")}>{shortcut}</Kbd>
+      )}
     </Button>
   );
 }
 
-function AskCard({ ask }: { readonly ask: AskRequest }) {
+function permissionRank(kind: PermissionOptionKind): number {
+  switch (kind) {
+    case PermissionOptionKind.ALLOW_ONCE:
+      return 0;
+    case PermissionOptionKind.ALLOW_ALWAYS:
+      return 1;
+    case PermissionOptionKind.REJECT_ONCE:
+      return 2;
+    case PermissionOptionKind.REJECT_ALWAYS:
+      return 3;
+    default:
+      return 4;
+  }
+}
+
+function isRejectOption(option: AskOption): boolean {
+  return (
+    option.permissionKind === PermissionOptionKind.REJECT_ONCE ||
+    option.permissionKind === PermissionOptionKind.REJECT_ALWAYS
+  );
+}
+
+function AskCard({
+  ask,
+  providerName,
+  position,
+  total,
+}: {
+  readonly ask: AskRequest;
+  readonly providerName: string;
+  readonly position: number;
+  readonly total: number;
+}) {
   const resolveAsk = useResolveAsk();
   const [answer, setAnswer] = useState("");
   const busy = resolveAsk.isPending;
+  const isPermission = ask.kind === AskKind.PERMISSION || ask.options.length > 0;
+  const HeadingIcon = isPermission ? Shield : ChatSquare;
+  const orderedOptions = [...ask.options].sort(
+    (left, right) => permissionRank(left.permissionKind) - permissionRank(right.permissionKind),
+  );
+  const allowOptions = orderedOptions.filter((option) => !isRejectOption(option));
+  const rejectOptions = orderedOptions.filter(isRejectOption);
 
   const resolve = async (request: { selectedOptionId?: string; answer?: string }) => {
     try {
@@ -400,26 +540,54 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
 
   return (
     <section
+      role="alertdialog"
       aria-label={m.transcript_permission_request()}
-      className="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/5 p-3.5"
+      className="flex flex-col bg-s2 shadow-[inset_0_2px_0_var(--warn),var(--shadow-soft)]"
     >
-      <div className="flex items-start gap-2.5">
-        <Shield className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="text-sm font-medium text-foreground">
-            {ask.question || m.transcript_approval_needed()}
+      <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5">
+        <span className="text-warn" aria-hidden="true">
+          <HeadingIcon className="size-[18px]" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p className="truncate text-[14px] leading-[22px] font-semibold text-foreground">
+            {isPermission ? m.transcript_approval_needed() : ask.question}
           </p>
-          {ask.acpToolCallJson.length > 0 ? (
-            <p className="truncate font-mono text-[11px] text-muted-foreground">
-              {toolCallTitle(ask.acpToolCallJson)}
-            </p>
-          ) : null}
+          <p className="truncate text-[12px] leading-[18px] text-tx2">
+            {isPermission
+              ? ask.question || m.transcript_permission_request()
+              : m.transcript_ask_provider({ provider: providerName })}
+          </p>
         </div>
+        {total > 1 ? (
+          <span className="shrink-0 font-mono text-[11px] tabular-nums text-warn">
+            {m.transcript_ask_position({ current: position, total })}
+          </span>
+        ) : null}
       </div>
 
+      {isPermission && ask.acpToolCallJson.length > 0 ? (
+        <div className="px-4">
+          <div className="bg-terminal-background px-3 py-2.5 font-mono text-[12.5px] leading-5 text-terminal-foreground">
+            <span className="text-ok">$</span>{" "}
+            <span className="break-all">
+              {toolCallCommand(ask.acpToolCallJson) ?? toolCallTitle(ask.acpToolCallJson)}
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {ask.options.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {ask.options.map((option) => (
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3.5">
+          {allowOptions.map((option) => (
+            <PermissionButton
+              key={option.optionId}
+              option={option}
+              disabled={busy}
+              onSelect={() => void resolve({ selectedOptionId: option.optionId })}
+            />
+          ))}
+          {rejectOptions.length > 0 ? <span className="min-w-2 flex-1" /> : null}
+          {rejectOptions.map((option) => (
             <PermissionButton
               key={option.optionId}
               option={option}
@@ -429,11 +597,11 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
           ))}
         </div>
       ) : ask.suggestedOptions.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 px-4 py-3.5">
           {ask.suggestedOptions.map((option) => (
             <Button
               key={option}
-              variant="outline"
+              variant="default"
               size="sm"
               disabled={busy}
               onClick={() => void resolve({ answer: option })}
@@ -444,7 +612,7 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
         </div>
       ) : (
         <form
-          className="flex gap-2"
+          className="flex flex-col gap-2 px-4 pt-1 pb-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (answer.trim().length > 0) {
@@ -452,9 +620,13 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
             }
           }}
         >
-          <input
+          <Textarea
+            rows={3}
             aria-label={m.transcript_answer_aria()}
-            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
+            className={cn(
+              "min-h-20 text-[13px] leading-5",
+              ask.kind === AskKind.ELICITATION && "font-mono text-[12px]",
+            )}
             placeholder={
               ask.kind === AskKind.ELICITATION
                 ? m.transcript_answer_json_placeholder()
@@ -463,14 +635,26 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
             value={answer}
             onChange={(event) => setAnswer(event.target.value)}
           />
-          <Button type="submit" size="sm" disabled={busy || answer.trim().length === 0}>
-            {m.transcript_answer()}
-          </Button>
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate text-[12px] text-tx3">
+              {ask.kind === AskKind.ELICITATION
+                ? m.transcript_answer_hint()
+                : m.transcript_answer_placeholder()}
+            </span>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={busy || answer.trim().length === 0}
+            >
+              {m.transcript_answer()}
+            </Button>
+          </div>
         </form>
       )}
 
       {resolveAsk.error ? (
-        <p className="text-[11px] text-destructive">{describeConnectError(resolveAsk.error)}</p>
+        <p className="px-4 pb-3 text-[11px] text-err">{describeConnectError(resolveAsk.error)}</p>
       ) : null}
     </section>
   );
@@ -491,14 +675,32 @@ function toolCallTitle(rawJson: string): string {
   return m.inspector_tool_details();
 }
 
+function toolCallCommand(rawJson: string): string | undefined {
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (typeof value === "object" && value !== null && "rawInput" in value) {
+      const rawInput = (value as { rawInput: unknown }).rawInput;
+      if (typeof rawInput === "object" && rawInput !== null && "command" in rawInput) {
+        const command = (rawInput as { command: unknown }).command;
+        if (typeof command === "string" && command.length > 0) {
+          return command;
+        }
+      }
+    }
+  } catch {
+    // Fall through to the title.
+  }
+  return undefined;
+}
+
 function AssistantRow({ item }: { readonly item: TranscriptItem }) {
   switch (item.kind) {
     case "user":
       return (
-        <div className="flex flex-col items-end gap-1.5">
+        <div className="flex flex-col items-end gap-2">
           <TranscriptAttachmentStrip attachments={item.attachments} />
           {item.text.length === 0 ? null : (
-            <div className="max-w-[80%] rounded-2xl bg-secondary px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words">
+            <div className="max-w-[78%] bg-s3 px-4 py-3 text-[14px] leading-[22px] break-words whitespace-pre-wrap">
               <UserPromptText text={item.text} />
             </div>
           )}
@@ -507,19 +709,11 @@ function AssistantRow({ item }: { readonly item: TranscriptItem }) {
     case "message":
       return <AgentProse text={item.text} />;
     case "thought":
-      return (
-        <p className="border-l-2 border-border pl-2.5 text-xs italic leading-relaxed whitespace-pre-wrap text-muted-foreground/80">
-          {item.text}
-        </p>
-      );
+      return <ThoughtItem text={item.text} />;
     case "plan":
       return <PlanItem item={item} />;
     case "mode":
-      return (
-        <p className="text-[10px] text-muted-foreground/70">
-          {m.transcript_mode_changed({ mode: item.modeId })}
-        </p>
-      );
+      return <ModeItem item={item} />;
     case "usage":
       return <UsageItem item={item} />;
     case "tool":
@@ -573,9 +767,32 @@ function Composer({ session }: { readonly session: Session }) {
     }
   };
 
+  if (terminal) {
+    const failed = session.status === SessionStatus.FAILED;
+    return (
+      <div className="flex items-center gap-3 border-t border-bg bg-side px-3.5 py-3">
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] leading-4 font-medium text-tx2">
+          <span
+            className={cn("size-1.5", failed ? "bg-err" : "bg-status-idle")}
+            aria-hidden="true"
+          />
+          {failed ? m.session_status_error() : m.session_status_stopped()}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-tx2">
+          {m.transcript_prompt_stopped()}
+        </span>
+      </div>
+    );
+  }
+
   return (
-    <div className="shrink-0 px-6 pb-4">
-      <div className="mx-auto w-full max-w-[760px] rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)]">
+    <div className="flex flex-col">
+      <div
+        className={cn(
+          "bg-s1 focus-within:bg-s2",
+          session.status === SessionStatus.WAITING_ASK && "opacity-60",
+        )}
+      >
         <span id="session-followup-label" className="sr-only">
           {m.transcript_followup_label()}
         </span>
@@ -602,11 +819,12 @@ function Composer({ session }: { readonly session: Session }) {
           placeholder={
             terminal
               ? m.transcript_prompt_stopped()
-              : running
-                ? m.transcript_prompt_running()
-                : m.transcript_prompt_reply()
+              : session.status === SessionStatus.WAITING_ASK
+                ? m.transcript_prompt_waiting()
+                : running
+                  ? m.transcript_prompt_running()
+                  : m.transcript_prompt_reply()
           }
-          className="rounded-2xl"
           footer={
             <>
               <SessionModelPicker session={session} providerName={provider} disabled={terminal} />
@@ -637,17 +855,19 @@ function Composer({ session }: { readonly session: Session }) {
               <span className="flex-1" />
               {running ? (
                 <Button
-                  size="icon-sm"
+                  size="sm"
                   aria-label={m.transcript_stop_agent()}
                   title={m.transcript_stop_shortcut()}
                   disabled={cancelPrompt.isPending}
-                  className="rounded-full"
                   onClick={() => void cancelPrompt.mutateAsync({ sessionId: session.sessionId })}
                 >
                   <Square className="size-3.5" />
+                  {m.transcript_stop()}
+                  <Kbd>Esc</Kbd>
                 </Button>
               ) : (
                 <Button
+                  variant="primary"
                   size="icon-sm"
                   aria-label={m.transcript_send()}
                   disabled={
@@ -656,10 +876,9 @@ function Composer({ session }: { readonly session: Session }) {
                     !draft.canSubmit ||
                     draft.attachments.some((attachment) => attachment.status === "uploading")
                   }
-                  className="rounded-full"
                   onClick={() => void submit()}
                 >
-                  <CornerDownLeft className="size-4" />
+                  <ArrowUp className="size-4" />
                 </Button>
               )}
             </>
@@ -676,19 +895,15 @@ function Composer({ session }: { readonly session: Session }) {
         }}
       />
       {sendPrompt.error ? (
-        <p className="mx-auto mt-1.5 max-w-[760px] text-[10px] text-destructive">
-          {describeConnectError(sendPrompt.error)}
-        </p>
+        <p className="mt-1.5 px-1 text-[11px] text-err">{describeConnectError(sendPrompt.error)}</p>
       ) : null}
       {cancelPrompt.error ? (
-        <p className="mx-auto mt-1.5 max-w-[760px] text-[10px] text-destructive">
+        <p className="mt-1.5 px-1 text-[11px] text-err">
           {describeConnectError(cancelPrompt.error)}
         </p>
       ) : null}
       {setMode.error ? (
-        <p className="mx-auto mt-1.5 max-w-[760px] text-[10px] text-destructive">
-          {describeConnectError(setMode.error)}
-        </p>
+        <p className="mt-1.5 px-1 text-[11px] text-err">{describeConnectError(setMode.error)}</p>
       ) : null}
     </div>
   );
@@ -713,6 +928,7 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
   );
   const subagentTasks = subagents.data?.tasks ?? [];
   const hasSubagents = subagentTasks.length > 0;
+  const providerName = providerLabel(session.provider);
   const scroll = useScrollFollow();
 
   return (
@@ -721,24 +937,29 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
         <div
           ref={scroll.ref}
           onScroll={scroll.onScroll}
-          className="h-full overflow-auto px-6 pt-2 pb-6"
+          className="h-full overflow-auto px-8 pt-6 pb-3"
         >
-          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
+          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
             {transcriptQuery.isPending ? (
-              <p className="text-xs text-muted-foreground">{m.transcript_loading()}</p>
+              <p className="text-[13px] text-tx3">{m.transcript_loading()}</p>
             ) : null}
             {transcriptQuery.isError ? (
-              <p className="text-xs text-destructive">
-                {describeConnectError(transcriptQuery.error)}
-              </p>
+              <div role="alert" className="flex items-center gap-3 bg-s2 px-3 py-2.5">
+                <DangerCircle className="size-4 shrink-0 text-err" aria-hidden="true" />
+                <span className="min-w-0 flex-1 text-[13px] leading-5 text-tx2">
+                  {describeConnectError(transcriptQuery.error)}
+                </span>
+                <Button variant="default" size="sm" onClick={() => void transcriptQuery.refetch()}>
+                  {m.common_retry()}
+                </Button>
+              </div>
             ) : null}
-            {rows.length === 0 &&
-            sessionAsks.length === 0 &&
-            !hasSubagents &&
-            !transcriptQuery.isPending ? (
+            {rows.length === 0 && !hasSubagents && !transcriptQuery.isPending ? (
               <EmptyState
+                icon={<ChatSquare className="size-5" />}
                 title={m.transcript_empty_title()}
                 description={m.transcript_empty_description()}
+                className="py-16"
               />
             ) : null}
 
@@ -757,7 +978,7 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
 
             {!hasSubagents ? null : (
               <div className="space-y-2">
-                <p className="text-[10px] font-medium tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
                   {m.subagent_section_title()}
                 </p>
                 {subagentTasks.map((task) => (
@@ -765,10 +986,6 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
                 ))}
               </div>
             )}
-
-            {sessionAsks.map((ask) => (
-              <AskCard key={ask.askId} ask={ask} />
-            ))}
           </div>
         </div>
 
@@ -777,7 +994,7 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
             <Button
               variant="secondary"
               size="sm"
-              className="pointer-events-auto rounded-full border border-border shadow-lg"
+              className="pointer-events-auto shadow-soft"
               onClick={scroll.jumpToLatest}
             >
               <ArrowDown className="size-4" />
@@ -786,7 +1003,20 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
           </div>
         ) : null}
       </div>
-      <Composer session={session} />
+      <div className="shrink-0 px-8 pb-5">
+        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3">
+          {sessionAsks.map((ask, index) => (
+            <AskCard
+              key={ask.askId}
+              ask={ask}
+              providerName={providerName}
+              position={index + 1}
+              total={sessionAsks.length}
+            />
+          ))}
+          <Composer session={session} />
+        </div>
+      </div>
     </div>
   );
 }

@@ -71,13 +71,13 @@ function AttachmentTile({
       <button
         type="button"
         onClick={() => onOpen(preview)}
-        className="flex max-w-56 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1.5 text-left transition-colors hover:bg-muted"
+        className="flex max-w-56 items-center gap-2 bg-s2 px-2 py-1.5 text-left transition-colors hover:bg-s3"
         title={link.name}
       >
-        <FileText className="size-4 shrink-0 text-muted-foreground" />
+        <FileText className="size-4 shrink-0 text-tx3" />
         <span className="min-w-0">
           <span className="block truncate text-xs text-foreground">{link.name}</span>
-          <span className="block truncate text-[10px] text-muted-foreground">{link.id}</span>
+          <span className="block truncate text-[10px] text-tx3">{link.id}</span>
         </span>
       </button>
     );
@@ -87,24 +87,24 @@ function AttachmentTile({
       type="button"
       onClick={() => onOpen(preview)}
       className={cn(
-        "group flex max-w-44 items-center gap-2 rounded-lg border border-border bg-card p-1.5 text-left transition-colors hover:bg-muted",
+        "group flex max-w-44 items-center gap-2 bg-s2 p-1.5 text-left transition-colors hover:bg-s3",
       )}
       title={link.name}
     >
       {image && objectUrl.url !== undefined ? (
-        <img src={objectUrl.url} alt="" className="size-10 shrink-0 rounded-md object-cover" />
+        <img src={objectUrl.url} alt="" className="size-10 shrink-0 object-cover" />
       ) : (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
+        <span className="flex size-10 shrink-0 items-center justify-center bg-s3">
           {image ? (
-            <ImageIcon className="size-4 text-muted-foreground" />
+            <ImageIcon className="size-4 text-tx3" />
           ) : (
-            <FileText className="size-4 text-muted-foreground" />
+            <FileText className="size-4 text-tx3" />
           )}
         </span>
       )}
       <span className="min-w-0">
         <span className="block truncate text-xs text-foreground">{link.name}</span>
-        <span className="block truncate text-[10px] text-muted-foreground">
+        <span className="block truncate text-[10px] text-tx3">
           {size === undefined ? m.attachment_unknown_type() : formatFileSize(size)}
         </span>
       </span>
@@ -167,18 +167,18 @@ function InlineAttachmentPill({
     <button
       type="button"
       onClick={() => onOpen(preview)}
-      className="mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 rounded border border-border bg-muted px-1.5 align-middle font-mono text-[11px] text-foreground hover:bg-card"
+      className="mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 bg-s4/60 px-1.5 align-middle font-mono text-[11px] text-foreground hover:bg-s4"
     >
       {isImage && objectUrl.url !== undefined ? (
-        <img src={objectUrl.url} alt="" className="size-4 shrink-0 rounded-[3px] object-cover" />
+        <img src={objectUrl.url} alt="" className="size-4 shrink-0 object-cover" />
       ) : isImage ? (
-        <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <ImageIcon className="size-3.5 shrink-0 text-tx3" />
       ) : (
-        <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+        <FileText className="size-3.5 shrink-0 text-tx3" />
       )}
       <span className="max-w-44 truncate">{segment.name}</span>
       {preview.sizeBytes === undefined ? null : (
-        <span className="text-muted-foreground">{formatFileSize(preview.sizeBytes)}</span>
+        <span className="text-tx3">{formatFileSize(preview.sizeBytes)}</span>
       )}
     </button>
   );
@@ -208,9 +208,9 @@ export function UserPromptText({ text }: { readonly text: string }) {
                   path: segment.path,
                 })
               }
-              className="mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 rounded border border-border bg-muted px-1.5 align-middle font-mono text-[11px] text-foreground hover:bg-card"
+              className="mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 bg-s4/60 px-1.5 align-middle font-mono text-[11px] text-foreground hover:bg-s4"
             >
-              <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+              <FileText className="size-3.5 shrink-0 text-tx3" />
               <span className="max-w-52 truncate">{segment.path}</span>
             </button>
           );

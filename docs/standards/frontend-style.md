@@ -93,11 +93,11 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
   groups that show each tool's kind and title/path. Edit calls with ACP diffs render as diff cards
   with a file path, `+/-` counts, and coloured lines. Plans/thoughts/usage stay visually subtle.
   Auto-scroll to the bottom only while the reader is near it; otherwise show **Jump to latest**.
-- **Asks and composer**: render pending asks/permission requests for the session inline at the end
-  of the transcript as an amber card wired to `ResolveAsk` (permission options as buttons,
+- **Asks and composer**: render pending asks/permission requests for the session docked above the
+  composer as an amber card wired to `ResolveAsk` (permission options as buttons,
   elicitation/custom answers as form controls). The composer supports Enter to send and
   Shift+Enter for a newline, disables sending for stopped sessions, shows a provider chip, exposes
-  ACP modes from `session.acpInitJson` via `SetSessionMode`, and swaps its round Send button for
+  ACP modes from `session.acpInitJson` via `SetSessionMode`, and swaps its Send button for
   Stop (`CancelPrompt`) while the agent is running. The `+` attachment control uploads through
   `UploadAttachment`; pasted/dropped files and `@` workspace
   mentions insert atomic inline pills (`[Image: …; ref=att_…]`, `[File: …; ref=att_…]`,
