@@ -606,6 +606,61 @@ impl SoramuxClient {
     unary_rpc!(set_session_mode, session, SetSessionModeRequest, Session);
     unary_rpc!(set_session_model, session, SetSessionModelRequest, Session);
     unary_rpc!(
+        set_session_runtime_mode,
+        session,
+        SetSessionRuntimeModeRequest,
+        Session
+    );
+    unary_rpc!(
+        get_orchestrator_capabilities,
+        coordination,
+        GetOrchestratorCapabilitiesRequest,
+        GetOrchestratorCapabilitiesResponse
+    );
+    unary_rpc!(
+        get_task_status,
+        coordination,
+        GetTaskStatusRequest,
+        DelegatedTask
+    );
+    unary_rpc!(cancel_task, coordination, CancelTaskRequest, DelegatedTask);
+    unary_rpc!(
+        list_subagents,
+        coordination,
+        ListSubagentsRequest,
+        ListSubagentsResponse
+    );
+    unary_rpc!(
+        launch_session,
+        coordination,
+        LaunchSessionRequest,
+        ManagedSessionSummary
+    );
+    unary_rpc!(
+        list_managed_sessions,
+        coordination,
+        ListManagedSessionsRequest,
+        ListManagedSessionsResponse
+    );
+    unary_rpc!(
+        read_session,
+        coordination,
+        ReadSessionRequest,
+        ReadSessionResponse
+    );
+    unary_rpc!(
+        send_to_session,
+        coordination,
+        SendToSessionRequest,
+        ManagedSessionSummary
+    );
+    unary_rpc!(
+        cancel_managed_session,
+        coordination,
+        CancelManagedSessionRequest,
+        ManagedSessionSummary
+    );
+    unary_rpc!(
         get_transcript,
         session,
         GetTranscriptRequest,

@@ -17,8 +17,12 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use soramux_sdk::SoramuxClient;
+use soramux_sdk::v1::DelegateTaskRequest;
 
-use crate::cli::{parse_provider, parse_runtime};
+use crate::cli::{
+    parse_delegate_mode_slug, parse_provider, parse_runtime, parse_runtime_mode_slug,
+    parse_task_isolation_slug,
+};
 use crate::commands::{
     analyze_worktrees_request, ask_human_request, delegate_request, list_messages_request,
     lock_worktree_request, prune_worktrees_request, report_status_request, send_message_request,
@@ -156,6 +160,147 @@ struct DelegateTaskParams {
     /// Create an isolated worktree for the child session.
     #[serde(default)]
     create_worktree: bool,
+    /// Model id; defaults to the parent's model.
+    #[serde(default)]
+    model_id: Option<String>,
+    /// Reasoning effort id; defaults to the target model's default effort.
+    #[serde(default)]
+    reasoning_effort: Option<String>,
+    /// Delegation role (`implementation`, `research`, `review`, `design`, `test`, `general`).
+    #[serde(default)]
+    role: Option<String>,
+    /// Isolation: `shared` (default, parent's working dir) or `worktree`.
+    #[serde(default)]
+    isolation: Option<String>,
+    /// Mode: `async` (default; the parent is woken automatically, never poll) or `wait`.
+    #[serde(default)]
+    mode: Option<String>,
+    /// `wait` timeout in milliseconds (max 60000).
+    #[serde(default)]
+    timeout_ms: Option<u32>,
+    /// Child runtime mode slug (`approval-required`, `auto-accept-edits`, `auto`, `full-access`,
+    /// `inherit`); never exceeds the parent's own mode.
+    #[serde(default)]
+    runtime_mode: Option<String>,
+    /// Interaction mode: `inherit` (default), `default` or `plan`.
+    #[serde(default)]
+    interaction_mode: Option<String>,
+    /// Task title shown in the parent transcript.
+    #[serde(default)]
+    title: Option<String>,
+    /// Idempotency key: retries with the same key return the existing task.
+    #[serde(default)]
+    client_request_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct TaskStatusParams {
+    /// Delegated task id.
+    task_id: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct TaskCancelParams {
+    /// Delegated task id.
+    task_id: String,
+    /// Reason recorded on the task.
+    #[serde(default)]
+    reason: Option<String>,
+    /// Remove the child's worktree when clean.
+    #[serde(default)]
+    cleanup_worktree: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ListSubagentsParams {
+    /// Include finished tasks.
+    #[serde(default)]
+    include_finished: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct OrchestratorCapabilitiesParams {
+    /// Case-insensitive filter on provider / model.
+    #[serde(default)]
+    search: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SessionLaunchParams {
+    /// Initial prompt for the new top-level session.
+    prompt: String,
+    /// Registered project id (defaults to the caller's project).
+    #[serde(default)]
+    project_id: Option<String>,
+    /// Canonical provider id (defaults to the caller's provider).
+    #[serde(default)]
+    provider_id: Option<String>,
+    /// Account profile id.
+    #[serde(default)]
+    profile_id: Option<String>,
+    /// Model id.
+    #[serde(default)]
+    model_id: Option<String>,
+    /// Reasoning effort id.
+    #[serde(default)]
+    reasoning_effort: Option<String>,
+    /// Runtime mode slug; never exceeds the caller's mode.
+    #[serde(default)]
+    runtime_mode: Option<String>,
+    /// Interaction mode: `inherit`, `default` or `plan`.
+    #[serde(default)]
+    interaction_mode: Option<String>,
+    /// Workspace strategy: `current` (default) or `worktree`.
+    #[serde(default)]
+    workspace_strategy: Option<String>,
+    /// Base branch for `workspace_strategy = "worktree"`.
+    #[serde(default)]
+    base_branch: Option<String>,
+    /// Session title.
+    #[serde(default)]
+    title: Option<String>,
+    /// Idempotency key.
+    #[serde(default)]
+    client_request_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SessionListParams {
+    /// Registered project id filter.
+    #[serde(default)]
+    project_id: Option<String>,
+    /// Include stopped sessions.
+    #[serde(default)]
+    include_stopped: bool,
+    /// Include delegated subagent sessions.
+    #[serde(default)]
+    include_subagents: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SessionReadParams {
+    /// Session id.
+    session_id: String,
+    /// Maximum assistant-text excerpt size (default 4000).
+    #[serde(default)]
+    max_transcript_chars: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SessionSendParams {
+    /// Target top-level session id.
+    session_id: String,
+    /// Follow-up prompt text.
+    text: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SessionCancelParams {
+    /// Target session id.
+    session_id: String,
+    /// Stop the session instead of only cancelling the active turn.
+    #[serde(default)]
+    stop: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -281,7 +426,29 @@ impl SoramuxMcpServer {
         json_result(&report)
     }
 
-    /// Delegate a sub-task to a new child session.
+    /// Show providers, account profiles, cached models/efforts and the caller's runtime-mode
+    /// ceiling. Read-only and secret-free.
+    #[tool]
+    async fn soramux_orchestrator_capabilities(
+        &self,
+        Parameters(params): Parameters<OrchestratorCapabilitiesParams>,
+    ) -> Result<CallToolResult, String> {
+        let response = self
+            .client
+            .get_orchestrator_capabilities(soramux_sdk::v1::GetOrchestratorCapabilitiesRequest {
+                session_id: self.session_id.clone(),
+                search: params.search.unwrap_or_default(),
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&response)
+    }
+
+    /// Delegate a sub-task to a new child session. `mode = "async"` (default) returns at once and
+    /// wakes the parent automatically when the task finishes — do NOT poll; `mode = "wait"` holds
+    /// the call up to `timeout_ms` (max 60 s) and returns early on completion, failure or a
+    /// blocking Ask.
     #[tool]
     async fn soramux_delegate_task(
         &self,
@@ -314,22 +481,234 @@ impl SoramuxMcpServer {
             soramux_sdk::ClusterId::parse(target)
                 .map_err(|error| format!("invalid target cluster: {error}"))?;
         }
+        let isolation = parse_task_isolation_slug(params.isolation.as_deref().unwrap_or(""))
+            .ok_or_else(|| "isolation must be `shared` or `worktree`".to_owned())?;
+        let mode = parse_delegate_mode_slug(params.mode.as_deref().unwrap_or(""))
+            .ok_or_else(|| "mode must be `async` or `wait`".to_owned())?;
+        let runtime_mode = parse_runtime_mode_slug(params.runtime_mode.as_deref().unwrap_or(""))
+            .ok_or_else(|| {
+                format!(
+                    "unknown runtime_mode `{}`; expected approval-required, auto-accept-edits, \
+                     auto, full-access or inherit",
+                    params.runtime_mode.as_deref().unwrap_or_default()
+                )
+            })?;
+        let interaction_mode = params.interaction_mode.unwrap_or_default();
+        let interaction_mode = match interaction_mode.trim() {
+            "" | "inherit" | "default" | "plan" => interaction_mode.trim().to_owned(),
+            other => {
+                return Err(format!(
+                    "unknown interaction_mode `{other}`; expected inherit, default or plan"
+                ));
+            }
+        };
+        let role = params.role.unwrap_or_default();
+        if soramux_core::orchestration::normalize_delegate_role(&role).is_none() {
+            return Err(format!(
+                "unknown role `{role}`; expected implementation, research, review, design, test \
+                 or general"
+            ));
+        }
         let response = self
             .client
-            .delegate_task(delegate_request(
-                self.session_id.clone(),
-                params.prompt,
-                provider,
-                provider_id,
-                params.profile_id,
-                runtime,
-                params.project_id,
-                params.target_cluster_id,
-                params.create_worktree,
-            ))
+            .delegate_task(DelegateTaskRequest {
+                model_id: params.model_id.unwrap_or_default(),
+                reasoning_effort: params.reasoning_effort.unwrap_or_default(),
+                role: role.trim().to_owned(),
+                isolation: isolation.into(),
+                mode: mode.into(),
+                timeout_ms: params.timeout_ms.unwrap_or(0),
+                runtime_mode: runtime_mode.into(),
+                interaction_mode,
+                title: params.title.unwrap_or_default(),
+                client_request_id: params.client_request_id.unwrap_or_default(),
+                ..delegate_request(
+                    self.session_id.clone(),
+                    params.prompt,
+                    provider,
+                    provider_id,
+                    params.profile_id,
+                    runtime,
+                    params.project_id,
+                    params.target_cluster_id,
+                    params.create_worktree,
+                )
+            })
             .await
             .map_err(|error| format_sdk_error(&error))?;
         json_result(&response)
+    }
+
+    /// Read one delegated task (marks a terminal result delivered). Do not poll this from an
+    /// async delegation: the parent is woken automatically.
+    #[tool]
+    async fn soramux_task_status(
+        &self,
+        Parameters(params): Parameters<TaskStatusParams>,
+    ) -> Result<CallToolResult, String> {
+        let task = self
+            .client
+            .get_task_status(soramux_sdk::v1::GetTaskStatusRequest {
+                session_id: self.session_id.clone(),
+                task_id: params.task_id,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&task)
+    }
+
+    /// Cancel a delegated task and stop its child session.
+    #[tool]
+    async fn soramux_task_cancel(
+        &self,
+        Parameters(params): Parameters<TaskCancelParams>,
+    ) -> Result<CallToolResult, String> {
+        let task = self
+            .client
+            .cancel_task(soramux_sdk::v1::CancelTaskRequest {
+                session_id: self.session_id.clone(),
+                task_id: params.task_id,
+                reason: params.reason.unwrap_or_default(),
+                cleanup_worktree: params.cleanup_worktree,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&task)
+    }
+
+    /// List the subagents this session delegated to.
+    #[tool]
+    async fn soramux_list_subagents(
+        &self,
+        Parameters(params): Parameters<ListSubagentsParams>,
+    ) -> Result<CallToolResult, String> {
+        let response = self
+            .client
+            .list_subagents(soramux_sdk::v1::ListSubagentsRequest {
+                session_id: self.session_id.clone(),
+                include_finished: params.include_finished,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&response)
+    }
+
+    /// Launch an independent top-level session (visible in the sidebar). It runs asynchronously;
+    /// use `soramux_session_read` to collect its result.
+    #[tool]
+    async fn soramux_session_launch(
+        &self,
+        Parameters(params): Parameters<SessionLaunchParams>,
+    ) -> Result<CallToolResult, String> {
+        let runtime_mode = parse_runtime_mode_slug(params.runtime_mode.as_deref().unwrap_or(""))
+            .ok_or_else(|| {
+                format!(
+                    "unknown runtime_mode `{}`; expected approval-required, auto-accept-edits, \
+                     auto, full-access or inherit",
+                    params.runtime_mode.as_deref().unwrap_or_default()
+                )
+            })?;
+        let summary = self
+            .client
+            .launch_session(soramux_sdk::v1::LaunchSessionRequest {
+                caller_session_id: self.session_id.clone(),
+                project_id: params.project_id.unwrap_or_default(),
+                provider_id: params.provider_id.unwrap_or_default(),
+                profile_id: params.profile_id.unwrap_or_default(),
+                model_id: params.model_id.unwrap_or_default(),
+                reasoning_effort: params.reasoning_effort.unwrap_or_default(),
+                runtime_mode: runtime_mode.into(),
+                interaction_mode: params.interaction_mode.unwrap_or_default(),
+                workspace_strategy: params.workspace_strategy.unwrap_or_default(),
+                base_branch: params.base_branch.unwrap_or_default(),
+                title: params.title.unwrap_or_default(),
+                prompt: params.prompt,
+                client_request_id: params.client_request_id.unwrap_or_default(),
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&summary)
+    }
+
+    /// List managed top-level sessions (optionally filtered by project).
+    #[tool]
+    async fn soramux_session_list(
+        &self,
+        Parameters(params): Parameters<SessionListParams>,
+    ) -> Result<CallToolResult, String> {
+        let response = self
+            .client
+            .list_managed_sessions(soramux_sdk::v1::ListManagedSessionsRequest {
+                caller_session_id: self.session_id.clone(),
+                project_id: params.project_id.unwrap_or_default(),
+                include_stopped: params.include_stopped,
+                include_subagents: params.include_subagents,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&response)
+    }
+
+    /// Read a session's metadata, subagent list and recent assistant text.
+    #[tool]
+    async fn soramux_session_read(
+        &self,
+        Parameters(params): Parameters<SessionReadParams>,
+    ) -> Result<CallToolResult, String> {
+        let response = self
+            .client
+            .read_session(soramux_sdk::v1::ReadSessionRequest {
+                caller_session_id: self.session_id.clone(),
+                session_id: params.session_id,
+                max_transcript_chars: params.max_transcript_chars.unwrap_or(0),
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&response)
+    }
+
+    /// Send a follow-up prompt to a top-level session this caller launched.
+    #[tool]
+    async fn soramux_session_send(
+        &self,
+        Parameters(params): Parameters<SessionSendParams>,
+    ) -> Result<CallToolResult, String> {
+        let summary = self
+            .client
+            .send_to_session(soramux_sdk::v1::SendToSessionRequest {
+                caller_session_id: self.session_id.clone(),
+                session_id: params.session_id,
+                text: params.text,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&summary)
+    }
+
+    /// Interrupt a launched session's active turn, or stop it entirely (`stop = true`).
+    #[tool]
+    async fn soramux_session_cancel(
+        &self,
+        Parameters(params): Parameters<SessionCancelParams>,
+    ) -> Result<CallToolResult, String> {
+        let summary = self
+            .client
+            .cancel_managed_session(soramux_sdk::v1::CancelManagedSessionRequest {
+                caller_session_id: self.session_id.clone(),
+                session_id: params.session_id,
+                stop: params.stop,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+        json_result(&summary)
     }
 
     /// List the worktrees of a project with disk, dirty and orphan status.
@@ -462,9 +841,9 @@ mod tests {
     }
 
     #[test]
-    fn exposes_exactly_the_ten_agent_tools() {
+    fn exposes_exactly_the_agent_tools() {
         let tools = tools();
-        assert_eq!(tools.len(), 10);
+        assert_eq!(tools.len(), 19);
         let names: BTreeSet<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
         assert_eq!(
             names,
@@ -472,8 +851,17 @@ mod tests {
                 "soramux_ask_human",
                 "soramux_delegate_task",
                 "soramux_list_messages",
+                "soramux_list_subagents",
+                "soramux_orchestrator_capabilities",
                 "soramux_report_task_status",
                 "soramux_send_message",
+                "soramux_session_cancel",
+                "soramux_session_launch",
+                "soramux_session_list",
+                "soramux_session_read",
+                "soramux_session_send",
+                "soramux_task_cancel",
+                "soramux_task_status",
                 "soramux_worktree_analyze",
                 "soramux_worktree_list",
                 "soramux_worktree_lock",
@@ -546,6 +934,15 @@ mod tests {
                 BTreeSet::from(["state", "summary"]),
             ),
             ("soramux_delegate_task", BTreeSet::from(["prompt"])),
+            ("soramux_task_status", BTreeSet::from(["task_id"])),
+            ("soramux_task_cancel", BTreeSet::from(["task_id"])),
+            ("soramux_session_launch", BTreeSet::from(["prompt"])),
+            ("soramux_session_read", BTreeSet::from(["session_id"])),
+            (
+                "soramux_session_send",
+                BTreeSet::from(["session_id", "text"]),
+            ),
+            ("soramux_session_cancel", BTreeSet::from(["session_id"])),
             ("soramux_worktree_list", BTreeSet::from(["project_id"])),
             ("soramux_worktree_analyze", BTreeSet::from(["project_id"])),
             ("soramux_worktree_prune", BTreeSet::from(["project_id"])),
@@ -561,10 +958,14 @@ mod tests {
         for (name, required_fields) in expected {
             assert_eq!(required(&tool_by_name(name)), required_fields, "{name}");
         }
-        assert_eq!(
-            required(&tool_by_name("soramux_list_messages")),
-            BTreeSet::new()
-        );
+        for name in [
+            "soramux_list_messages",
+            "soramux_list_subagents",
+            "soramux_orchestrator_capabilities",
+            "soramux_session_list",
+        ] {
+            assert_eq!(required(&tool_by_name(name)), BTreeSet::new(), "{name}");
+        }
     }
 
     fn unreachable_server() -> SoramuxMcpServer {
@@ -588,6 +989,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one exhaustive dispatch assertion per tool"
+    )]
     async fn every_tool_dispatches_to_the_sdk() {
         let server = unreachable_server();
 
@@ -635,6 +1040,97 @@ mod tests {
                     project_id: None,
                     target_cluster_id: None,
                     create_worktree: false,
+                    model_id: None,
+                    reasoning_effort: None,
+                    role: None,
+                    isolation: None,
+                    mode: None,
+                    timeout_ms: None,
+                    runtime_mode: None,
+                    interaction_mode: None,
+                    title: None,
+                    client_request_id: None,
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_orchestrator_capabilities(Parameters(OrchestratorCapabilitiesParams {
+                    search: None,
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_task_status(Parameters(TaskStatusParams {
+                    task_id: "task-1".to_owned(),
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_task_cancel(Parameters(TaskCancelParams {
+                    task_id: "task-1".to_owned(),
+                    reason: None,
+                    cleanup_worktree: false,
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_list_subagents(Parameters(ListSubagentsParams {
+                    include_finished: false,
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_session_launch(Parameters(SessionLaunchParams {
+                    prompt: "build it".to_owned(),
+                    project_id: None,
+                    provider_id: None,
+                    profile_id: None,
+                    model_id: None,
+                    reasoning_effort: None,
+                    runtime_mode: None,
+                    interaction_mode: None,
+                    workspace_strategy: None,
+                    base_branch: None,
+                    title: None,
+                    client_request_id: None,
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_session_list(Parameters(SessionListParams {
+                    project_id: None,
+                    include_stopped: false,
+                    include_subagents: false,
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_session_read(Parameters(SessionReadParams {
+                    session_id: "session-2".to_owned(),
+                    max_transcript_chars: None,
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_session_send(Parameters(SessionSendParams {
+                    session_id: "session-2".to_owned(),
+                    text: "continue".to_owned(),
+                }))
+                .await,
+        );
+        assert_unreachable(
+            server
+                .soramux_session_cancel(Parameters(SessionCancelParams {
+                    session_id: "session-2".to_owned(),
+                    stop: false,
                 }))
                 .await,
         );
@@ -693,6 +1189,16 @@ mod tests {
                 project_id: None,
                 target_cluster_id: None,
                 create_worktree: false,
+                model_id: None,
+                reasoning_effort: None,
+                role: None,
+                isolation: None,
+                mode: None,
+                timeout_ms: None,
+                runtime_mode: None,
+                interaction_mode: None,
+                title: None,
+                client_request_id: None,
             }))
             .await
             .expect_err("invalid provider");
@@ -708,6 +1214,16 @@ mod tests {
                 project_id: None,
                 target_cluster_id: Some("bad cluster".to_owned()),
                 create_worktree: false,
+                model_id: None,
+                reasoning_effort: None,
+                role: None,
+                isolation: None,
+                mode: None,
+                timeout_ms: None,
+                runtime_mode: None,
+                interaction_mode: None,
+                title: None,
+                client_request_id: None,
             }))
             .await
             .expect_err("invalid target cluster");
@@ -723,6 +1239,16 @@ mod tests {
                 project_id: None,
                 target_cluster_id: None,
                 create_worktree: false,
+                model_id: None,
+                reasoning_effort: None,
+                role: None,
+                isolation: None,
+                mode: None,
+                timeout_ms: None,
+                runtime_mode: None,
+                interaction_mode: None,
+                title: None,
+                client_request_id: None,
             }))
             .await
             .expect_err("invalid provider_id");

@@ -16,9 +16,10 @@ use soramux_core::agent::{
     builtin_provider_id, is_valid_option_value, pty_model_effort_args,
 };
 use soramux_core::ids::SessionId;
+use soramux_core::orchestration::{DEFAULT_HOST_RUNTIME_MODE, resolve_runtime_mode};
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, ResolutionSource,
-    RuntimeKind, Session, SessionStatus,
+    RuntimeKind, RuntimeMode, Session, SessionStatus,
 };
 use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
@@ -54,6 +55,19 @@ pub enum SessionSupervisorMsg {
     Create {
         /// The request (boxed: it dwarfs the other variants).
         request: Box<CreateSessionRequest>,
+        /// Reply with the started session.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// Validate the delegation runtime-mode ceiling, persist and start a child session.
+    CreateChild {
+        /// The request (boxed: it dwarfs the other variants).
+        request: Box<CreateSessionRequest>,
+        /// Parent session whose runtime mode bounds this child.
+        parent_session_id: String,
+        /// Preallocated child session id (the task row exists before the child starts).
+        child_session_id: String,
+        /// Share the parent's working directory instead of deriving one from the request.
+        shared_working_dir: Option<String>,
         /// Reply with the started session.
         reply: RpcReplyPort<DaemonResult<Session>>,
     },
@@ -574,7 +588,19 @@ async fn resolve_profile(
     clippy::too_many_lines,
     reason = "linear validation pipeline; splitting it hides the order of checks"
 )]
-async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult<SessionArgs> {
+async fn prepare(
+    ctx: &SharedCtx,
+    request: CreateSessionRequest,
+    reserved_session_id: Option<String>,
+    shared_working_dir: Option<String>,
+) -> DaemonResult<SessionArgs> {
+    let runtime_mode = resolve_runtime_mode(
+        request
+            .runtime_mode
+            .as_known()
+            .unwrap_or(RuntimeMode::RUNTIME_MODE_UNSPECIFIED),
+        DEFAULT_HOST_RUNTIME_MODE,
+    );
     let custom = request.custom_command.trim().to_owned();
     let requested_transport = request
         .transport
@@ -782,7 +808,7 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
     apply_profile_launch(profile.as_ref(), &mut base_argv)?;
     let argv = base_argv.clone();
 
-    let session_id = SessionId::new().to_string();
+    let session_id = reserved_session_id.unwrap_or_else(|| SessionId::new().to_string());
     let title = if request.title.trim().is_empty() {
         if (transport == AgentTransport::AGENT_TRANSPORT_TERMINAL
             || provider == AgentProvider::AGENT_PROVIDER_CUSTOM)
@@ -798,7 +824,9 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         request.title.trim().to_owned()
     };
 
-    let (working_dir, git_branch, worktree_path) = if request.create_worktree {
+    let (working_dir, git_branch, worktree_path) = if let Some(shared) = shared_working_dir {
+        (shared, String::new(), None)
+    } else if request.create_worktree {
         let worktrees = ctx.worktrees()?;
         let record = call(
             &worktrees,
@@ -856,6 +884,7 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         transport: transport.into(),
         model_id: initial_session_model,
         reasoning_effort: initial_session_effort,
+        runtime_mode: runtime_mode.into(),
         ..Default::default()
     };
     ctx.sqlite.upsert_session(&session, None, None).await?;
@@ -1027,10 +1056,82 @@ async fn mark_terminal(ctx: &SharedCtx, mut session: Session, status: SessionSta
 }
 
 impl SupervisorState {
+    async fn create_child(
+        &mut self,
+        myself: &ActorRef<SessionSupervisorMsg>,
+        request: CreateSessionRequest,
+        parent_session_id: String,
+        child_session_id: String,
+        shared_working_dir: Option<String>,
+        port: RpcReplyPort<DaemonResult<Session>>,
+    ) {
+        let parent = match self.ctx.sqlite.get_session(&parent_session_id).await {
+            Ok(Some(parent)) => parent,
+            Ok(None) => {
+                reply(
+                    port,
+                    Err(DaemonError::not_found(format!(
+                        "parent session `{parent_session_id}` not found"
+                    ))),
+                );
+                return;
+            }
+            Err(error) => {
+                reply(port, Err(error.into()));
+                return;
+            }
+        };
+        let parent_mode = resolve_runtime_mode(
+            parent
+                .runtime_mode
+                .as_known()
+                .unwrap_or(RuntimeMode::RUNTIME_MODE_UNSPECIFIED),
+            DEFAULT_HOST_RUNTIME_MODE,
+        );
+        let requested = request
+            .runtime_mode
+            .as_known()
+            .unwrap_or(RuntimeMode::RUNTIME_MODE_UNSPECIFIED);
+        let Some(resolved) =
+            soramux_core::orchestration::resolve_child_runtime_mode(requested, parent_mode)
+        else {
+            reply(
+                port,
+                Err(DaemonError::PermissionDenied(format!(
+                    "child runtime mode `{}` exceeds the parent session ceiling `{}`",
+                    soramux_core::orchestration::runtime_mode_slug(requested),
+                    soramux_core::orchestration::runtime_mode_slug(parent_mode)
+                ))),
+            );
+            return;
+        };
+        let mut request = request;
+        request.runtime_mode = resolved.into();
+        self.create_with(
+            myself,
+            request,
+            Some(child_session_id),
+            shared_working_dir,
+            port,
+        )
+        .await;
+    }
+
     async fn create(
         &mut self,
         myself: &ActorRef<SessionSupervisorMsg>,
         request: CreateSessionRequest,
+        port: RpcReplyPort<DaemonResult<Session>>,
+    ) {
+        self.create_with(myself, request, None, None, port).await;
+    }
+
+    async fn create_with(
+        &mut self,
+        myself: &ActorRef<SessionSupervisorMsg>,
+        request: CreateSessionRequest,
+        reserved_session_id: Option<String>,
+        shared_working_dir: Option<String>,
         port: RpcReplyPort<DaemonResult<Session>>,
     ) {
         if !self.accepting {
@@ -1040,7 +1141,8 @@ impl SupervisorState {
             );
             return;
         }
-        let args = match prepare(&self.ctx, request).await {
+        let args = match prepare(&self.ctx, request, reserved_session_id, shared_working_dir).await
+        {
             Ok(args) => args,
             Err(error) => {
                 reply(port, Err(error));
@@ -1401,6 +1503,24 @@ impl Actor for SessionSupervisor {
                 reply: port,
             } => {
                 state.create(&myself, *request, port).await;
+            }
+            SessionSupervisorMsg::CreateChild {
+                request,
+                parent_session_id,
+                child_session_id,
+                shared_working_dir,
+                reply: port,
+            } => {
+                state
+                    .create_child(
+                        &myself,
+                        *request,
+                        parent_session_id,
+                        child_session_id,
+                        shared_working_dir,
+                        port,
+                    )
+                    .await;
             }
             SessionSupervisorMsg::Stop {
                 session_id,

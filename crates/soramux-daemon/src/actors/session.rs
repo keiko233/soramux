@@ -14,7 +14,7 @@
 //! update is persisted to `transcript_items` and published as `acp_update`.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,11 +27,15 @@ use soramux_core::agent::is_valid_option_value;
 use soramux_core::attachment::AttachmentRecord;
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::ids::AskId;
+use soramux_core::orchestration::{
+    DEFAULT_HOST_RUNTIME_MODE, PermissionDecision, PermissionToolClass, permission_decision,
+    resolve_runtime_mode,
+};
 use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
     CapabilitySource, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded, PtyKind,
-    RuntimeKind, SendPromptRequest, Session, SessionStatus,
+    RuntimeKind, RuntimeMode, SendPromptRequest, Session, SessionStatus,
 };
 use soramux_core::runtime::{
     AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
@@ -245,6 +249,18 @@ pub enum SessionMsg {
         /// Decision.
         decision: AcpPermissionDecision,
     },
+    /// Switch the live permission policy and persist it.
+    SetRuntimeMode {
+        /// Requested policy; `UNSPECIFIED` is rejected.
+        runtime_mode: RuntimeMode,
+        /// Reply with the updated session.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
+    /// A delegated child changed state (sent by `CoordinationActor` through the supervisor).
+    ChildTaskUpdate {
+        /// Rendered wakeup prompt.
+        text: String,
+    },
     /// Internal: one event from the ACP connection.
     Acp {
         /// Channel generation the event belongs to.
@@ -382,6 +398,8 @@ pub struct SessionState {
     wsl: Option<WslDriver>,
     /// Per-session restricted proxy socket of the current container.
     proxy: Option<AgentProxy>,
+    /// Child-task notifications waiting for the current turn to end.
+    pending_wakeups: Vec<String>,
 }
 
 impl std::fmt::Debug for SessionState {
@@ -486,6 +504,96 @@ fn permission_question(tool_call_json: &str) -> String {
             || "The agent requests permission to run a tool".to_owned(),
             |title| format!("Allow the agent to: {title}?"),
         )
+}
+
+/// True when every path referenced by the ACP tool call resolves inside `working_dir`.
+///
+/// Reads `locations[].path` and common path-bearing keys under `rawInput`; a tool call with no
+/// referenced paths counts as inside.
+fn permission_inside_workdir(working_dir: &Path, tool_call_json: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(tool_call_json) else {
+        return true;
+    };
+    let mut paths = Vec::new();
+    if let Some(locations) = value.get("locations").and_then(serde_json::Value::as_array) {
+        for location in locations {
+            if let Some(path) = location.get("path").and_then(serde_json::Value::as_str) {
+                paths.push(path.to_owned());
+            }
+        }
+    }
+    let collect_raw = |raw: &serde_json::Value, paths: &mut Vec<String>| {
+        let Some(object) = raw.as_object() else {
+            return;
+        };
+        for key in [
+            "path",
+            "file_path",
+            "filePath",
+            "cwd",
+            "directory",
+            "notebook_path",
+        ] {
+            if let Some(path) = object.get(key).and_then(serde_json::Value::as_str) {
+                paths.push(path.to_owned());
+            }
+        }
+        for key in ["paths", "files"] {
+            if let Some(list) = object.get(key).and_then(serde_json::Value::as_array) {
+                for item in list {
+                    if let Some(path) = item.as_str() {
+                        paths.push(path.to_owned());
+                    }
+                }
+            }
+        }
+    };
+    for key in ["rawInput", "raw_input"] {
+        if let Some(raw) = value.get(key) {
+            collect_raw(raw, &mut paths);
+        }
+    }
+    paths
+        .into_iter()
+        .all(|path| permission_path_inside(working_dir, Path::new(&path)))
+}
+
+/// Lexically resolves `.`/`..` then checks containment, so `workdir/../etc` is rejected even
+/// though the unnormalized path textually starts with `workdir`.
+fn permission_path_inside(working_dir: &Path, requested: &Path) -> bool {
+    let joined = if requested.is_absolute() {
+        requested.to_path_buf()
+    } else {
+        working_dir.join(requested)
+    };
+    let mut normalized = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    return false;
+                }
+            }
+            Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                normalized.push(component);
+            }
+        }
+    }
+    normalized.starts_with(working_dir)
+}
+
+/// Selects `allow_always` when offered, else `allow_once`.
+fn auto_approve_option(prompt: &AcpPermissionPrompt) -> Option<String> {
+    auto_approve_choice(&prompt.options)
+}
+
+fn auto_approve_choice(options: &[soramux_runtime::acp::AcpPermissionOption]) -> Option<String> {
+    options
+        .iter()
+        .find(|o| o.kind == "allow_always")
+        .or_else(|| options.iter().find(|o| o.kind == "allow_once"))
+        .map(|o| o.option_id.clone())
 }
 
 fn init_json(info: &AcpInitInfo) -> String {
@@ -1457,6 +1565,22 @@ impl SessionState {
         self.failure_reason = Some(reason);
         self.teardown_channel().await;
         self.set_status(SessionStatus::SESSION_STATUS_FAILED).await;
+        self.notify_child_stopped(true);
+    }
+
+    /// Tells `CoordinationActor` that this (child) session reached a terminal state.
+    fn notify_child_stopped(&self, failed: bool) {
+        if self.session.parent_session_id.is_empty() {
+            return;
+        }
+        let Ok(coordination) = self.ctx.coordination() else {
+            return;
+        };
+        let _ = coordination.send_message(CoordinationMsg::ChildSessionStopped {
+            child_session_id: self.session.session_id.clone(),
+            failed,
+            reason: self.failure_reason.clone().unwrap_or_default(),
+        });
     }
 
     fn initial_text(&self) -> Option<String> {
@@ -1842,6 +1966,56 @@ impl SessionState {
             acp_tool_call_json: prompt.tool_call_json.clone(),
             ..Default::default()
         };
+        let runtime_mode = resolve_runtime_mode(
+            self.session
+                .runtime_mode
+                .as_known()
+                .unwrap_or(RuntimeMode::RUNTIME_MODE_UNSPECIFIED),
+            DEFAULT_HOST_RUNTIME_MODE,
+        );
+        let tool_kind = serde_json::from_str::<serde_json::Value>(&prompt.tool_call_json)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("kind")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            })
+            .unwrap_or_default();
+        let class = PermissionToolClass::from_acp_kind(&tool_kind);
+        let inside_workdir =
+            permission_inside_workdir(Path::new(&self.session.working_dir), &prompt.tool_call_json);
+        if permission_decision(runtime_mode, class, inside_workdir)
+            == PermissionDecision::AutoApprove
+            && let Some(option_id) = auto_approve_option(&prompt)
+        {
+            let ask_id = ask.ask_id.clone();
+            if let Err(error) = prompt.resolve(AcpPermissionDecision::Selected(option_id.clone())) {
+                tracing::warn!(%ask_id, %error, "auto-approved permission prompt is gone");
+            }
+            match self.ctx.coordination() {
+                Ok(coordination) => {
+                    let resolution = soramux_core::proto::AskResolution {
+                        ask_id,
+                        selected_option_id: option_id,
+                        resolved_unix_ms: now_ms(),
+                        ..Default::default()
+                    };
+                    if coordination
+                        .send_message(CoordinationMsg::RegisterResolvedAsk { ask, resolution })
+                        .is_err()
+                    {
+                        tracing::warn!(
+                            "coordination mailbox closed; auto-approved ask not recorded"
+                        );
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "cannot record auto-approved permission request");
+                }
+            }
+            return;
+        }
         match self.ctx.coordination() {
             Ok(coordination) => {
                 let ask_id = ask.ask_id.clone();
@@ -1908,12 +2082,91 @@ impl SessionState {
             },
         };
         self.cancel_pending("turn ended");
+        let failed = ended
+            .stop_reason
+            .as_known()
+            .is_some_and(|reason| reason == PromptStopReason::PROMPT_STOP_REASON_ERROR);
         self.ctx.publish(ended.into());
         if let Some(status) = self.settled_status()
             && status != status_of(&self.session)
         {
             self.set_status(status).await;
         }
+        if !self.session.parent_session_id.is_empty()
+            && let Ok(coordination) = self.ctx.coordination()
+        {
+            let _ = coordination.send_message(CoordinationMsg::ChildTurnEnded {
+                child_session_id: self.session.session_id.clone(),
+                failed,
+            });
+        }
+        self.deliver_pending_wakeups().await;
+        // ADR0011-GLUE: post-turn quota refresh
+    }
+
+    /// Queues a delegated-child notification, delivering immediately when the parent is idle.
+    async fn child_task_update(&mut self, text: String) {
+        if text.trim().is_empty() {
+            return;
+        }
+        self.pending_wakeups.push(text);
+        self.deliver_pending_wakeups().await;
+    }
+
+    /// Delivers queued child notifications as one prompt turn when the session is idle.
+    async fn deliver_pending_wakeups(&mut self) {
+        if self.pending_wakeups.is_empty()
+            || self.turn_in_flight
+            || !self.pending.is_empty()
+            || !matches!(self.channel, Channel::Acp { .. })
+            || matches!(
+                status_of(&self.session),
+                SessionStatus::SESSION_STATUS_STOPPED
+                    | SessionStatus::SESSION_STATUS_FAILED
+                    | SessionStatus::SESSION_STATUS_COMPLETED
+            )
+        {
+            return;
+        }
+        let text = std::mem::take(&mut self.pending_wakeups).join("\n\n");
+        let request = SendPromptRequest {
+            session_id: self.session.session_id.clone(),
+            text,
+            ..Default::default()
+        };
+        if let Err(error) = self.send_prompt(request).await {
+            tracing::warn!(session_id = %self.session.session_id, %error, "child-task wakeup not delivered");
+        }
+    }
+
+    async fn set_runtime_mode(&mut self, runtime_mode: RuntimeMode) -> DaemonResult<Session> {
+        if runtime_mode == RuntimeMode::RUNTIME_MODE_UNSPECIFIED {
+            return Err(DaemonError::invalid(
+                "runtime_mode must not be UNSPECIFIED when setting a live session policy",
+            ));
+        }
+        if is_terminal_status(status_of(&self.session)) {
+            return Err(DaemonError::precondition(
+                "cannot change the runtime mode of a terminal session",
+            ));
+        }
+        if self.is_terminal_transport() {
+            return Err(DaemonError::precondition(
+                "SetSessionRuntimeMode is not supported for Terminal sessions",
+            ));
+        }
+        if self
+            .session
+            .runtime_mode
+            .as_known()
+            .is_some_and(|current| current == runtime_mode)
+        {
+            return Ok(self.session.clone());
+        }
+        self.session.runtime_mode = runtime_mode.into();
+        self.session.updated_unix_ms = now_ms();
+        self.persist_and_publish(None).await;
+        Ok(self.session.clone())
     }
 
     async fn stop(
@@ -1996,6 +2249,7 @@ impl Actor for SessionActor {
             apple: None,
             wsl: None,
             proxy: None,
+            pending_wakeups: Vec::new(),
         }))
     }
 
@@ -2320,6 +2574,9 @@ impl Actor for SessionActor {
                 reply: port,
             } => {
                 let result = state.stop(force_kill, cleanup_worktree, reason).await;
+                if result.is_ok() {
+                    state.notify_child_stopped(false);
+                }
                 reply(port, result);
                 myself.stop(None);
             }
@@ -2338,6 +2595,16 @@ impl Actor for SessionActor {
                 {
                     state.set_status(status).await;
                 }
+                state.deliver_pending_wakeups().await;
+            }
+            SessionMsg::SetRuntimeMode {
+                runtime_mode,
+                reply: port,
+            } => {
+                reply(port, state.set_runtime_mode(runtime_mode).await);
+            }
+            SessionMsg::ChildTaskUpdate { text } => {
+                state.child_task_update(text).await;
             }
             SessionMsg::Acp { generation, event } => {
                 if generation != state.generation {
@@ -2451,5 +2718,65 @@ mod tests {
             Some("claude-opus-4")
         );
         assert_eq!(effort_outcome.default_reasoning_effort, "max");
+    }
+
+    #[test]
+    fn permission_inside_workdir_reads_locations_and_raw_input() {
+        let root = Path::new("/repo/.worktree/fix");
+        assert!(permission_inside_workdir(root, r#"{"title":"no paths"}"#));
+        assert!(permission_inside_workdir(
+            root,
+            r#"{"locations":[{"path":"src/main.rs"}],"rawInput":{"file_path":"README.md"}}"#,
+        ));
+        assert!(!permission_inside_workdir(
+            root,
+            r#"{"locations":[{"path":"/etc/passwd"}]}"#,
+        ));
+        assert!(!permission_inside_workdir(
+            root,
+            r#"{"rawInput":{"paths":["ok.txt","../../outside.txt"]}}"#,
+        ));
+        // `..` normalization: textually prefixed but lexically outside.
+        assert!(!permission_inside_workdir(
+            root,
+            r#"{"rawInput":{"path":"../../outside.txt"}}"#,
+        ));
+        // A sibling directory that shares the prefix must not count as inside.
+        assert!(!permission_inside_workdir(
+            root,
+            r#"{"rawInput":{"path":"/repo/.worktree/fix-other/x"}}"#,
+        ));
+    }
+
+    #[test]
+    fn auto_approve_prefers_allow_always_then_once() {
+        let options = |options: &[(&str, &str)]| {
+            options
+                .iter()
+                .map(|(id, kind)| soramux_runtime::acp::AcpPermissionOption {
+                    option_id: (*id).to_owned(),
+                    name: (*id).to_owned(),
+                    kind: (*kind).to_owned(),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            auto_approve_choice(&options(&[
+                ("once", "allow_once"),
+                ("always", "allow_always"),
+            ])),
+            Some("always".to_owned())
+        );
+        assert_eq!(
+            auto_approve_choice(&options(&[
+                ("reject", "reject_once"),
+                ("once", "allow_once"),
+            ])),
+            Some("once".to_owned())
+        );
+        assert_eq!(
+            auto_approve_choice(&options(&[("reject", "reject_once")])),
+            None
+        );
     }
 }

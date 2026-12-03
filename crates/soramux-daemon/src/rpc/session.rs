@@ -493,17 +493,40 @@ impl SessionService for SessionRpc {
         }
     }
 
-    #[allow(
-        clippy::unused_async_trait_impl,
-        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
-    )]
     async fn set_session_runtime_mode(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, soramux_core::proto::SetSessionRuntimeModeRequest>,
+        request: ServiceRequest<'_, soramux_core::proto::SetSessionRuntimeModeRequest>,
     ) -> ServiceResult<Session> {
-        Err(ConnectError::unimplemented(
-            "set_session_runtime_mode: TODO(adr-0011 wave 1C)",
-        ))
+        let request = request.to_owned_message();
+        let result = async {
+            let requested = request
+                .runtime_mode
+                .as_known()
+                .unwrap_or(soramux_core::proto::RuntimeMode::RUNTIME_MODE_UNSPECIFIED);
+            let runtime_mode = soramux_core::orchestration::resolve_runtime_mode(
+                requested,
+                soramux_core::orchestration::DEFAULT_HOST_RUNTIME_MODE,
+            );
+            if let Some(session) = self.ctx.sqlite.get_session(&request.session_id).await?
+                && crate::actors::is_terminal_status(crate::actors::status_of(&session))
+            {
+                return Err(DaemonError::precondition(
+                    "cannot change the runtime mode of a terminal session",
+                ));
+            }
+            let live = live_session(&self.ctx, &request.session_id).await?;
+            call(
+                &live,
+                |r| SessionMsg::SetRuntimeMode {
+                    runtime_mode,
+                    reply: r,
+                },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
     }
 }

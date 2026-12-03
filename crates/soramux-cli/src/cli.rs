@@ -54,6 +54,9 @@ pub enum Command {
     Task(TaskCommand),
     /// Delegate a sub-task to a new child session.
     Delegate(DelegateArgs),
+    /// Orchestrator tooling: capabilities, managed top-level sessions, runtime mode.
+    #[command(subcommand)]
+    Orchestrator(OrchestratorCommand),
     /// Operator commands to start sessions and attach to their terminals (ADR 0010).
     #[command(subcommand)]
     Session(SessionCommand),
@@ -342,6 +345,188 @@ pub struct ListArgs {
 pub enum TaskCommand {
     /// Report progress / completion / failure.
     Report(ReportArgs),
+    /// Read one delegated task (marks a finished result as delivered).
+    Status(TaskStatusArgs),
+    /// Cancel a delegated task and stop its child session.
+    Cancel(TaskCancelArgs),
+    /// List the subagents this session delegated to.
+    List(TaskListArgs),
+}
+
+/// `soramux task status`.
+#[derive(Debug, Args)]
+pub struct TaskStatusArgs {
+    /// Delegated task id.
+    #[arg(value_name = "TASK_ID")]
+    pub task_id: String,
+}
+
+/// `soramux task cancel`.
+#[derive(Debug, Args)]
+pub struct TaskCancelArgs {
+    /// Delegated task id.
+    #[arg(value_name = "TASK_ID")]
+    pub task_id: String,
+    /// Reason recorded on the task.
+    #[arg(long, value_name = "TEXT", default_value = "")]
+    pub reason: String,
+    /// Remove the child's worktree when clean.
+    #[arg(long)]
+    pub cleanup_worktree: bool,
+}
+
+/// `soramux task list`.
+#[derive(Debug, Args)]
+pub struct TaskListArgs {
+    /// Include finished tasks.
+    #[arg(long)]
+    pub include_finished: bool,
+}
+
+/// `soramux orchestrator ...`.
+#[derive(Debug, Subcommand)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "clap subcommand args are parsed once at startup"
+)]
+pub enum OrchestratorCommand {
+    /// Show providers, account profiles, cached models/efforts and allowed runtime modes.
+    Capabilities(OrchestratorCapabilitiesArgs),
+    /// Managed top-level sessions launched by this session.
+    #[command(subcommand)]
+    Session(ManagedSessionCommand),
+}
+
+/// `soramux orchestrator capabilities`.
+#[derive(Debug, Args)]
+pub struct OrchestratorCapabilitiesArgs {
+    /// Case-insensitive filter on provider / model.
+    #[arg(long, value_name = "TEXT", default_value = "")]
+    pub search: String,
+}
+
+/// `soramux orchestrator session ...`.
+#[derive(Debug, Subcommand)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "clap subcommand args are parsed once at startup"
+)]
+pub enum ManagedSessionCommand {
+    /// Launch an independent top-level session.
+    Launch(ManagedSessionLaunchArgs),
+    /// List top-level sessions (optionally including subagents / stopped ones).
+    List(ManagedSessionListArgs),
+    /// Read a session's metadata, subagents and the tail of its assistant text.
+    Read(ManagedSessionReadArgs),
+    /// Send a follow-up prompt to a top-level session.
+    Send(ManagedSessionSendArgs),
+    /// Interrupt the active turn (or stop the session).
+    Cancel(ManagedSessionCancelArgs),
+    /// Change a live session's runtime permission mode.
+    RuntimeMode(ManagedSessionRuntimeModeArgs),
+}
+
+/// `soramux orchestrator session launch`.
+#[derive(Debug, Args)]
+pub struct ManagedSessionLaunchArgs {
+    /// Initial prompt for the new session.
+    #[arg(value_name = "PROMPT")]
+    pub prompt: String,
+    /// Registered project id (defaults to the caller's project).
+    #[arg(long, value_name = "ID")]
+    pub project: Option<String>,
+    /// Canonical provider id (defaults to the caller's provider).
+    #[arg(long = "provider-id", value_name = "ID")]
+    pub provider_id: Option<String>,
+    /// Account profile id.
+    #[arg(long, value_name = "ID")]
+    pub profile: Option<String>,
+    /// Model id.
+    #[arg(long, value_name = "ID")]
+    pub model: Option<String>,
+    /// Reasoning effort id.
+    #[arg(long = "effort", value_name = "ID")]
+    pub reasoning_effort: Option<String>,
+    /// Runtime mode slug (`approval-required`, `auto-accept-edits`, `auto`, `full-access`).
+    #[arg(long = "runtime-mode", value_name = "MODE", default_value = "inherit")]
+    pub runtime_mode: String,
+    /// Interaction mode (`inherit`, `default`, `plan`).
+    #[arg(
+        long = "interaction-mode",
+        value_name = "MODE",
+        default_value = "inherit"
+    )]
+    pub interaction_mode: String,
+    /// Workspace strategy (`current` or `worktree`).
+    #[arg(long, value_name = "STRATEGY", default_value = "current")]
+    pub workspace: String,
+    /// Base branch for `--workspace worktree`.
+    #[arg(long, value_name = "BRANCH", default_value = "")]
+    pub base_branch: String,
+    /// Session title.
+    #[arg(long, value_name = "TEXT", default_value = "")]
+    pub title: String,
+    /// Idempotency key.
+    #[arg(long, value_name = "KEY", default_value = "")]
+    pub client_request_id: String,
+}
+
+/// `soramux orchestrator session list`.
+#[derive(Debug, Args)]
+pub struct ManagedSessionListArgs {
+    /// Registered project id filter.
+    #[arg(long, value_name = "ID")]
+    pub project: Option<String>,
+    /// Include stopped sessions.
+    #[arg(long)]
+    pub include_stopped: bool,
+    /// Include delegated subagent sessions.
+    #[arg(long = "include-subagents")]
+    pub include_subagents: bool,
+}
+
+/// `soramux orchestrator session read`.
+#[derive(Debug, Args)]
+pub struct ManagedSessionReadArgs {
+    /// Session id.
+    #[arg(value_name = "SESSION_ID")]
+    pub session_id: String,
+    /// Maximum assistant-text excerpt size (default 4000).
+    #[arg(long, value_name = "N", default_value_t = 0)]
+    pub max_transcript_chars: u32,
+}
+
+/// `soramux orchestrator session send`.
+#[derive(Debug, Args)]
+pub struct ManagedSessionSendArgs {
+    /// Session id.
+    #[arg(value_name = "SESSION_ID")]
+    pub session_id: String,
+    /// Prompt text.
+    #[arg(value_name = "TEXT")]
+    pub text: String,
+}
+
+/// `soramux orchestrator session cancel`.
+#[derive(Debug, Args)]
+pub struct ManagedSessionCancelArgs {
+    /// Session id.
+    #[arg(value_name = "SESSION_ID")]
+    pub session_id: String,
+    /// Stop the session instead of only cancelling the active turn.
+    #[arg(long)]
+    pub stop: bool,
+}
+
+/// `soramux orchestrator session runtime-mode`.
+#[derive(Debug, Args)]
+pub struct ManagedSessionRuntimeModeArgs {
+    /// Session id.
+    #[arg(value_name = "SESSION_ID")]
+    pub session_id: String,
+    /// Runtime mode slug (`approval-required`, `auto-accept-edits`, `auto`, `full-access`).
+    #[arg(value_name = "MODE")]
+    pub mode: String,
 }
 
 /// `soramux task report`.
@@ -452,6 +637,37 @@ pub struct DelegateArgs {
     /// Create an isolated worktree for the child session.
     #[arg(long)]
     pub worktree: bool,
+    /// Model id (defaults to the parent's model).
+    #[arg(long, value_name = "ID")]
+    pub model: Option<String>,
+    /// Reasoning effort id (defaults to the target model's default).
+    #[arg(long = "effort", value_name = "ID")]
+    pub reasoning_effort: Option<String>,
+    /// Delegate role (`implementation`, `research`, `review`, `design`, `test`, `general`).
+    #[arg(long, value_name = "ROLE", default_value = "")]
+    pub role: String,
+    /// Isolation (`shared` or `worktree`); defaults to `shared`.
+    #[arg(long, value_name = "ISOLATION", default_value = "")]
+    pub isolation: String,
+    /// Delegation mode (`async` or `wait`); async wakes the parent automatically.
+    #[arg(long, value_name = "MODE", default_value = "async")]
+    pub mode: String,
+    /// `wait` timeout in milliseconds (max 60000).
+    #[arg(long, value_name = "MS", default_value_t = 0)]
+    pub timeout_ms: u32,
+    /// Child runtime mode slug (`approval-required`, `auto-accept-edits`, `auto`, `full-access`,
+    /// `inherit`).
+    #[arg(long = "runtime-mode", value_name = "MODE", default_value = "")]
+    pub runtime_mode: String,
+    /// Interaction mode (`inherit`, `default`, `plan`).
+    #[arg(long = "interaction-mode", value_name = "MODE", default_value = "")]
+    pub interaction_mode: String,
+    /// Task title shown in the parent transcript.
+    #[arg(long, value_name = "TEXT", default_value = "")]
+    pub title: String,
+    /// Idempotency key: retrying with the same key returns the existing task.
+    #[arg(long, value_name = "KEY", default_value = "")]
+    pub client_request_id: String,
 }
 
 impl DelegateArgs {
@@ -911,6 +1127,47 @@ impl fmt::Debug for GlobalOptions {
 #[must_use]
 pub fn parse_task_state(value: &str) -> Option<TaskState> {
     TaskState::parse(value)
+}
+
+/// Parses a runtime-mode slug into the protobuf enum (`""` / `inherit` → `UNSPECIFIED`).
+#[must_use]
+pub fn parse_runtime_mode_slug(value: &str) -> Option<v1::RuntimeMode> {
+    match soramux_core::orchestration::parse_runtime_mode_slug(value)? {
+        soramux_core::proto::RuntimeMode::RUNTIME_MODE_UNSPECIFIED => {
+            Some(v1::RuntimeMode::Unspecified)
+        }
+        soramux_core::proto::RuntimeMode::RUNTIME_MODE_APPROVAL_REQUIRED => {
+            Some(v1::RuntimeMode::ApprovalRequired)
+        }
+        soramux_core::proto::RuntimeMode::RUNTIME_MODE_AUTO_ACCEPT_EDITS => {
+            Some(v1::RuntimeMode::AutoAcceptEdits)
+        }
+        soramux_core::proto::RuntimeMode::RUNTIME_MODE_AUTO => Some(v1::RuntimeMode::Auto),
+        soramux_core::proto::RuntimeMode::RUNTIME_MODE_FULL_ACCESS => {
+            Some(v1::RuntimeMode::FullAccess)
+        }
+    }
+}
+
+/// Parses a task-isolation slug (`shared` / `worktree`); `""` → `UNSPECIFIED`.
+#[must_use]
+pub fn parse_task_isolation_slug(value: &str) -> Option<v1::TaskIsolation> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" | "inherit" | "unspecified" => Some(v1::TaskIsolation::Unspecified),
+        "shared" => Some(v1::TaskIsolation::Shared),
+        "worktree" => Some(v1::TaskIsolation::Worktree),
+        _ => None,
+    }
+}
+
+/// Parses a delegate-mode slug (`async` / `wait`); `""` → `ASYNC` (the default).
+#[must_use]
+pub fn parse_delegate_mode_slug(value: &str) -> Option<v1::DelegateMode> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" | "async" => Some(v1::DelegateMode::Async),
+        "wait" => Some(v1::DelegateMode::Wait),
+        _ => None,
+    }
 }
 
 /// Parses an MCP/provider string into a protobuf [`v1::AgentProvider`].

@@ -22,10 +22,15 @@ mod common;
 
 use std::process::ExitCode;
 
-const TESTS: [&str; 3] = [
+const TESTS: [&str; 8] = [
     "acp_prompt_permission_ask_resolve_and_fs_sandbox",
     "acp_prompt_attachments_and_inline_references",
+    "delegate_child_turn_end_wakes_parent",
+    "delegate_wait_returns_early_and_times_out",
+    "managed_session_launch_read_send_cancel",
     "operator_terminal_lifecycle_and_ws_pty_auth_matrix",
+    "parent_wakeup_queued_while_running",
+    "runtime_mode_auto_approves_permission",
 ];
 
 fn main() -> ExitCode {
@@ -73,6 +78,21 @@ fn main() -> ExitCode {
                         "acp_prompt_attachments_and_inline_references" => {
                             e2e::acp_prompt_attachments_and_inline_references().await;
                         }
+                        "delegate_child_turn_end_wakes_parent" => {
+                            e2e::delegate_child_turn_end_wakes_parent().await;
+                        }
+                        "delegate_wait_returns_early_and_times_out" => {
+                            e2e::delegate_wait_returns_early_and_times_out().await;
+                        }
+                        "runtime_mode_auto_approves_permission" => {
+                            e2e::runtime_mode_auto_approves_permission().await;
+                        }
+                        "managed_session_launch_read_send_cancel" => {
+                            e2e::managed_session_launch_read_send_cancel().await;
+                        }
+                        "parent_wakeup_queued_while_running" => {
+                            e2e::parent_wakeup_queued_while_running().await;
+                        }
                         _ => e2e::acp_prompt_permission_ask_resolve_and_fs_sandbox().await,
                     }
                 });
@@ -110,7 +130,8 @@ mod mock_agent {
         SessionConfigOptionCategory, SessionConfigSelectOption, SessionMode, SessionModeState,
         SessionNotification, SessionUpdate, SetSessionConfigOptionRequest,
         SetSessionConfigOptionResponse, SetSessionModeRequest, SetSessionModeResponse, StopReason,
-        TextContent, ToolCallUpdate, ToolCallUpdateFields, WriteTextFileRequest,
+        TextContent, ToolCallLocation, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
+        WriteTextFileRequest,
     };
     use agent_client_protocol::{Agent, ByteStreams, ErrorCode};
     use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
@@ -228,6 +249,14 @@ mod mock_agent {
                 TextContent::new(text),
             ))),
         )
+    }
+
+    /// `--slow-on-prompt=<ms>` keeps a prompt turn open for that many milliseconds.
+    fn slow_prompt_ms() -> Option<u64> {
+        std::env::args().find_map(|arg| {
+            let value = arg.strip_prefix("--slow-on-prompt=")?;
+            value.parse().ok()
+        })
     }
 
     /// What the agent can see of its own environment (never prints secrets).
@@ -354,6 +383,25 @@ mod mock_agent {
                     if let Ok(mut seen) = o2.lock() {
                         seen.prompt_report = prompt_report(&req.prompt);
                     }
+                    if std::env::args().any(|a| a == "--report-task-on-prompt") {
+                        // Delegation fixture: no permission prompt, one result turn.
+                        let cx2 = cx.clone();
+                        return cx.spawn(async move {
+                            let cx = cx2;
+                            cx.send_notification(chunk("child result: all checks passed"))?;
+                            responder.respond(PromptResponse::new(StopReason::EndTurn))
+                        });
+                    }
+                    if let Some(delay_ms) = slow_prompt_ms() {
+                        // Fixture: keep the turn in flight for a deterministic window.
+                        let cx2 = cx.clone();
+                        return cx.spawn(async move {
+                            let cx = cx2;
+                            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                            cx.send_notification(chunk("slow result"))?;
+                            responder.respond(PromptResponse::new(StopReason::EndTurn))
+                        });
+                    }
                     let observed = Arc::clone(&o2);
                     let cx2 = cx.clone();
                     // Talking back to the client must happen off the dispatch loop.
@@ -366,7 +414,10 @@ mod mock_agent {
                                 ACP_SESSION,
                                 ToolCallUpdate::new(
                                     "call-1",
-                                    ToolCallUpdateFields::new().title("Write notes/out.txt"),
+                                    ToolCallUpdateFields::new()
+                                        .title("Write notes/out.txt")
+                                        .kind(ToolKind::Edit)
+                                        .locations(vec![ToolCallLocation::new("notes/out.txt")]),
                                 ),
                                 vec![
                                     PermissionOption::new(
@@ -456,12 +507,16 @@ mod e2e {
     use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
     use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
     use soramux_proto::v1::{
-        AgentProvider, AgentTransport, AskKind, AuthHandshake, CancelPromptRequest,
-        CreateAccountProfileRequest, CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest,
-        GetTranscriptRequest, PermissionOptionKind, PromptStopReason, PtyKind,
-        RegisterProjectRequest, ResolveAskRequest, RuntimeKind, SendPromptRequest, Session,
-        SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-        UploadAttachmentRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
+        AgentProvider, AgentTransport, AskKind, AuthHandshake, CancelManagedSessionRequest,
+        CancelPromptRequest, CreateAccountProfileRequest, CreateSessionRequest, DaemonEvent,
+        DelegateMode, DelegateTaskRequest, Empty, GetSessionRequest, GetTaskStatusRequest,
+        GetTranscriptRequest, LaunchSessionRequest, ListManagedSessionsRequest,
+        PermissionOptionKind, PromptStopReason, PtyKind, ReadSessionRequest,
+        RegisterProjectRequest, ResolveAskRequest, RuntimeKind, RuntimeMode, SendPromptRequest,
+        SendToSessionRequest, Session, SessionStatus, SetSessionModeRequest,
+        SetSessionModelRequest, SetSessionRuntimeModeRequest, StopSessionRequest, TaskIsolation,
+        TaskWorkState, UploadAttachmentRequest, UpsertCustomAgentRequest, WatchEventsRequest,
+        WsClientFrame, WsServerFrame,
     };
     use soramux_storage::{HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
     use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -473,6 +528,53 @@ mod e2e {
     fn is_status(event: &DaemonEvent, session_id: &str, status: SessionStatus) -> bool {
         matches!(&event.payload, Some(Payload::SessionUpserted(s))
             if s.session_id == session_id && s.status == status)
+    }
+
+    /// Registers this test binary as an ACP custom agent (the delegation fixtures' launch spec).
+    async fn register_mock_agent(daemon: &TestDaemon, slug: &str, extra_args: &str) {
+        let exe = std::env::current_exe().unwrap();
+        daemon
+            .cluster(None)
+            .upsert_custom_agent(UpsertCustomAgentRequest {
+                slug: slug.to_owned(),
+                display_name: "Mock ACP Agent".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                command: vec![
+                    exe.display().to_string(),
+                    "--mock-acp-agent".to_owned(),
+                    extra_args.to_owned(),
+                ],
+                ..Default::default()
+            })
+            .await
+            .expect("UpsertCustomAgent");
+    }
+
+    /// Operator-created ACP mock session (the delegation fixtures' parent).
+    async fn create_mock_session(
+        daemon: &TestDaemon,
+        slug: &str,
+        project_id: &str,
+        profile_id: &str,
+        extra_args: &str,
+        runtime_mode: RuntimeMode,
+    ) -> Session {
+        register_mock_agent(daemon, slug, extra_args).await;
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "delegation fixture".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                provider_id: format!("custom:{slug}"),
+                profile_id: profile_id.to_owned(),
+                project_id: project_id.to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                runtime_mode: runtime_mode.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("CreateSession (mock ACP)")
+            .into_owned()
     }
 
     fn update_text(event: &DaemonEvent) -> Option<String> {
@@ -492,6 +594,632 @@ mod e2e {
             |e| matches!(&e.payload, Some(Payload::TurnEnded(t)) if t.session_id == session_id),
         )
         .await
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one end-to-end scenario, asserted step by step"
+    )]
+    pub async fn delegate_child_turn_end_wakes_parent() {
+        let daemon = TestDaemon::start().await;
+        let repo = git_repo(daemon.dir.path(), "repo-delegate");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "mock".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let parent = create_mock_session(
+            &daemon,
+            "mock-delegate-parent",
+            &project.project_id,
+            &profile.profile_id,
+            "--report-task-on-prompt",
+            RuntimeMode::RUNTIME_MODE_AUTO,
+        )
+        .await;
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+        let agent_token = daemon.handle().mint_session_token(&parent.session_id, None);
+
+        // A child may never exceed the parent's runtime mode.
+        assert_code(
+            daemon
+                .coordination(Some(&agent_token))
+                .delegate_task(DelegateTaskRequest {
+                    parent_session_id: parent.session_id.clone(),
+                    prompt: "escalate".to_owned(),
+                    runtime_mode: RuntimeMode::RUNTIME_MODE_FULL_ACCESS.into(),
+                    ..Default::default()
+                })
+                .await,
+            ErrorCode::PermissionDenied,
+        );
+
+        // Delegate as the parent agent; the child shares the parent's working directory.
+        let delegated = daemon
+            .coordination(Some(&agent_token))
+            .delegate_task(DelegateTaskRequest {
+                parent_session_id: parent.session_id.clone(),
+                prompt: "run the checks".to_owned(),
+                mode: DelegateMode::DELEGATE_MODE_ASYNC.into(),
+                isolation: TaskIsolation::TASK_ISOLATION_SHARED.into(),
+                role: "test".to_owned(),
+                title: "checks".to_owned(),
+                client_request_id: "delegate-e2e-1".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("DelegateTask")
+            .into_owned();
+        assert!(!delegated.task_id.is_empty());
+        assert!(!delegated.child_session_id.is_empty());
+        assert_eq!(delegated.work_state, TaskWorkState::TASK_WORK_STATE_WORKING);
+        assert!(
+            delegated.next_hint.contains("do not poll"),
+            "{}",
+            delegated.next_hint
+        );
+
+        // The child's first turn ends without ReportTaskStatus → RESULT_AVAILABLE with the
+        // transcript excerpt as the summary.
+        let (update, _) = wait_for(&mut events, |e| {
+            matches!(&e.payload, Some(Payload::DelegatedTaskUpdated(t))
+                if t.task_id == delegated.task_id
+                    && t.work_state == TaskWorkState::TASK_WORK_STATE_RESULT_AVAILABLE)
+        })
+        .await;
+        let Some(Payload::DelegatedTaskUpdated(task)) = update.payload else {
+            unreachable!()
+        };
+        assert!(
+            task.summary.contains("child result"),
+            "summary: {}",
+            task.summary
+        );
+
+        // `delegated_task_updated` is persisted: replaying from seq 1 sees it again.
+        let mut replay = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest {
+                after_seq: 1,
+                ..Default::default()
+            })
+            .await
+            .expect("WatchEvents replay");
+        wait_for(&mut replay, |e| {
+            matches!(&e.payload, Some(Payload::DelegatedTaskUpdated(t))
+                if t.task_id == delegated.task_id
+                    && t.work_state == TaskWorkState::TASK_WORK_STATE_RESULT_AVAILABLE)
+        })
+        .await;
+
+        // The parent (idle) is woken with a synthetic prompt turn: the mock agent's reply is
+        // streamed back on the parent session.
+        wait_for(&mut events, |e| {
+            matches!(&e.payload, Some(Payload::AcpUpdate(u))
+                if u.session_id == parent.session_id
+                    && serde_json::from_str::<serde_json::Value>(&u.update_json)
+                        .ok()
+                        .and_then(|v| v["content"]["text"].as_str().map(str::to_owned))
+                        .is_some_and(|t| t.contains("child result")))
+        })
+        .await;
+
+        // Status marks the terminal result delivered; retries return the same task.
+        let status = daemon
+            .coordination(Some(&agent_token))
+            .get_task_status(GetTaskStatusRequest {
+                session_id: parent.session_id.clone(),
+                task_id: delegated.task_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("GetTaskStatus")
+            .into_owned();
+        assert!(status.delivered);
+        let retry = daemon
+            .coordination(Some(&agent_token))
+            .delegate_task(DelegateTaskRequest {
+                parent_session_id: parent.session_id.clone(),
+                prompt: "run the checks".to_owned(),
+                mode: DelegateMode::DELEGATE_MODE_ASYNC.into(),
+                client_request_id: "delegate-e2e-1".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("idempotent DelegateTask")
+            .into_owned();
+        assert_eq!(retry.task_id, delegated.task_id);
+        assert_eq!(retry.child_session_id, delegated.child_session_id);
+    }
+
+    /// `DELEGATE_MODE_WAIT` returns as soon as the child's first turn ends (well before the
+    /// timeout) and, when the child never answers, returns `WORKING` after the timeout without
+    /// cancelling the task.
+    pub async fn delegate_wait_returns_early_and_times_out() {
+        let daemon = TestDaemon::start().await;
+        let repo = git_repo(daemon.dir.path(), "repo-delegate-wait");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "mock-wait".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let parent = create_mock_session(
+            &daemon,
+            "mock-delegate-wait-parent",
+            &project.project_id,
+            &profile.profile_id,
+            "--report-task-on-prompt",
+            RuntimeMode::RUNTIME_MODE_AUTO,
+        )
+        .await;
+        register_mock_agent(
+            &daemon,
+            "mock-delegate-wait-child",
+            "--slow-on-prompt=30000",
+        )
+        .await;
+        let agent_token = daemon.handle().mint_session_token(&parent.session_id, None);
+
+        // Early return: the child answers its first prompt almost immediately.
+        let started = std::time::Instant::now();
+        let early = daemon
+            .coordination(Some(&agent_token))
+            .delegate_task(DelegateTaskRequest {
+                parent_session_id: parent.session_id.clone(),
+                prompt: "finish quickly".to_owned(),
+                mode: DelegateMode::DELEGATE_MODE_WAIT.into(),
+                timeout_ms: 30_000,
+                isolation: TaskIsolation::TASK_ISOLATION_SHARED.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("WAIT DelegateTask")
+            .into_owned();
+        assert_eq!(
+            early.work_state,
+            TaskWorkState::TASK_WORK_STATE_RESULT_AVAILABLE
+        );
+        assert!(early.summary.contains("child result"), "{}", early.summary);
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "WAIT returned only after {:?}",
+            started.elapsed()
+        );
+
+        // Timeout: a child that never answers keeps the task WORKING and is not cancelled.
+        let hung = daemon
+            .coordination(Some(&agent_token))
+            .delegate_task(DelegateTaskRequest {
+                parent_session_id: parent.session_id.clone(),
+                prompt: "run slowly".to_owned(),
+                provider_id: "custom:mock-delegate-wait-child".to_owned(),
+                mode: DelegateMode::DELEGATE_MODE_WAIT.into(),
+                timeout_ms: 250,
+                isolation: TaskIsolation::TASK_ISOLATION_SHARED.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("timed-out WAIT DelegateTask")
+            .into_owned();
+        assert_eq!(
+            hung.work_state,
+            TaskWorkState::TASK_WORK_STATE_WORKING,
+            "WAIT timeout must leave the task running"
+        );
+        assert!(hung.next_hint.contains("do not poll"), "{}", hung.next_hint);
+    }
+
+    /// `RuntimeMode::AUTO` auto-approves an in-worktree `edit` permission request without
+    /// asking the human; the request is still recorded, already resolved.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one end-to-end scenario, asserted step by step"
+    )]
+    pub async fn runtime_mode_auto_approves_permission() {
+        let daemon = TestDaemon::start().await;
+        let repo = git_repo(daemon.dir.path(), "repo-runtime-mode");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "mock-mode".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let session = create_mock_session(
+            &daemon,
+            "mock-runtime-mode",
+            &project.project_id,
+            &profile.profile_id,
+            "",
+            RuntimeMode::RUNTIME_MODE_APPROVAL_REQUIRED,
+        )
+        .await;
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+
+        // Switch the live session to AUTO; the persisted row follows immediately.
+        let updated = daemon
+            .session(None)
+            .set_session_runtime_mode(SetSessionRuntimeModeRequest {
+                session_id: session.session_id.clone(),
+                runtime_mode: RuntimeMode::RUNTIME_MODE_AUTO.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("SetSessionRuntimeMode")
+            .into_owned();
+        assert_eq!(updated.runtime_mode, RuntimeMode::RUNTIME_MODE_AUTO);
+        let reloaded = daemon
+            .session(None)
+            .get_session(GetSessionRequest {
+                session_id: session.session_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        assert_eq!(reloaded.runtime_mode, RuntimeMode::RUNTIME_MODE_AUTO);
+        wait_for(&mut events, |e| {
+            matches!(&e.payload, Some(Payload::SessionUpserted(s))
+                if s.session_id == session.session_id
+                    && s.runtime_mode == RuntimeMode::RUNTIME_MODE_AUTO)
+        })
+        .await;
+
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: session.session_id.clone(),
+                text: "write the file".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("SendPrompt");
+        // No human ask: the mock's follow-up `fs/write_text_file` only runs when the daemon
+        // answered the permission request itself. The request is still recorded, already
+        // resolved by the runtime-mode policy.
+        let (turn, seen) = wait_turn_end(&mut events, &session.session_id).await;
+        let ask = seen
+            .iter()
+            .find_map(|e| match &e.payload {
+                Some(Payload::AskCreated(a)) => Some(a.clone()),
+                _ => None,
+            })
+            .expect("auto-approved permission is recorded as a resolved ask");
+        assert!(ask.resolved);
+        let Some(resolution) = ask.resolution.as_option() else {
+            panic!("auto-approved ask carries its resolution");
+        };
+        assert_eq!(resolution.selected_option_id, "allow");
+        assert_eq!(ask.options[0].option_id, "allow");
+        assert!(
+            seen.iter()
+                .any(|e| matches!(&e.payload, Some(Payload::AskResolved(r))
+                    if r.ask_id == ask.ask_id && r.selected_option_id == "allow")),
+            "the permission ask is auto-resolved"
+        );
+        assert!(
+            !seen.iter().any(|e| is_status(
+                e,
+                &session.session_id,
+                SessionStatus::SESSION_STATUS_WAITING_ASK
+            )),
+            "AUTO mode never parks the session in WAITING_ASK"
+        );
+        let Some(Payload::TurnEnded(turn)) = turn.payload else {
+            unreachable!()
+        };
+        assert_eq!(
+            turn.stop_reason,
+            PromptStopReason::PROMPT_STOP_REASON_END_TURN
+        );
+        let texts: Vec<String> = seen.iter().filter_map(update_text).collect();
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("RESULT outcome=allow inside=true")),
+            "{texts:?}"
+        );
+    }
+
+    /// `LaunchSession` creates a top-level session the caller can list, read, prompt and stop.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one end-to-end scenario, asserted step by step"
+    )]
+    pub async fn managed_session_launch_read_send_cancel() {
+        let daemon = TestDaemon::start().await;
+        let repo = git_repo(daemon.dir.path(), "repo-managed");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "mock-managed".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let caller = create_mock_session(
+            &daemon,
+            "mock-managed-caller",
+            &project.project_id,
+            &profile.profile_id,
+            "--report-task-on-prompt",
+            RuntimeMode::RUNTIME_MODE_AUTO,
+        )
+        .await;
+        register_mock_agent(&daemon, "mock-managed-child", "--report-task-on-prompt").await;
+        let agent_token = daemon
+            .handle()
+            .mint_session_token(&caller.session_id, Some(&project.project_id));
+
+        // Launch is idempotent per (caller, client_request_id) and inherits the caller's ceiling.
+        let launched = daemon
+            .coordination(Some(&agent_token))
+            .launch_session(LaunchSessionRequest {
+                project_id: project.project_id.clone(),
+                provider_id: "custom:mock-managed-child".to_owned(),
+                runtime_mode: RuntimeMode::RUNTIME_MODE_AUTO.into(),
+                prompt: "work on the repo".to_owned(),
+                title: "managed worker".to_owned(),
+                client_request_id: "launch-e2e-1".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("LaunchSession")
+            .into_owned();
+        assert!(launched.parent_session_id.is_empty());
+        assert_eq!(
+            launched.launched_by_session_id, caller.session_id,
+            "launch attribution is tracked"
+        );
+        assert_eq!(launched.runtime_mode, RuntimeMode::RUNTIME_MODE_AUTO);
+        let retried = daemon
+            .coordination(Some(&agent_token))
+            .launch_session(LaunchSessionRequest {
+                project_id: project.project_id.clone(),
+                provider_id: "custom:mock-managed-child".to_owned(),
+                runtime_mode: RuntimeMode::RUNTIME_MODE_AUTO.into(),
+                prompt: "work on the repo".to_owned(),
+                title: "managed worker".to_owned(),
+                client_request_id: "launch-e2e-1".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("idempotent LaunchSession")
+            .into_owned();
+        assert_eq!(retried.session_id, launched.session_id);
+
+        // A ceiling above the caller's is rejected.
+        assert_code(
+            daemon
+                .coordination(Some(&agent_token))
+                .launch_session(LaunchSessionRequest {
+                    project_id: project.project_id.clone(),
+                    provider_id: "custom:mock-managed-child".to_owned(),
+                    runtime_mode: RuntimeMode::RUNTIME_MODE_FULL_ACCESS.into(),
+                    prompt: "too privileged".to_owned(),
+                    ..Default::default()
+                })
+                .await,
+            ErrorCode::PermissionDenied,
+        );
+
+        let listed = daemon
+            .coordination(Some(&agent_token))
+            .list_managed_sessions(ListManagedSessionsRequest {
+                caller_session_id: caller.session_id.clone(),
+                project_id: project.project_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("ListManagedSessions")
+            .into_owned();
+        assert!(
+            listed
+                .sessions
+                .iter()
+                .any(|s| s.session_id == launched.session_id),
+            "{:?}",
+            listed
+                .sessions
+                .iter()
+                .map(|s| &s.session_id)
+                .collect::<Vec<_>>()
+        );
+
+        let read = daemon
+            .coordination(Some(&agent_token))
+            .read_session(ReadSessionRequest {
+                caller_session_id: caller.session_id.clone(),
+                session_id: launched.session_id.clone(),
+                max_transcript_chars: 64,
+                ..Default::default()
+            })
+            .await
+            .expect("ReadSession")
+            .into_owned();
+        assert!(read.last_assistant_text.contains("child result"));
+        assert!(read.last_assistant_text.chars().count() <= 64);
+        assert_eq!(
+            read.session.as_option().map(|s| s.session_id.as_str()),
+            Some(launched.session_id.as_str())
+        );
+
+        // Send a follow-up prompt, then cancel the active turn and stop the session.
+        daemon
+            .coordination(Some(&agent_token))
+            .send_to_session(SendToSessionRequest {
+                caller_session_id: caller.session_id.clone(),
+                session_id: launched.session_id.clone(),
+                text: "one more turn".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("SendToSession");
+        let stopped = daemon
+            .coordination(Some(&agent_token))
+            .cancel_managed_session(CancelManagedSessionRequest {
+                caller_session_id: caller.session_id.clone(),
+                session_id: launched.session_id.clone(),
+                stop: true,
+                ..Default::default()
+            })
+            .await
+            .expect("CancelManagedSession(stop)")
+            .into_owned();
+        assert_eq!(stopped.status, SessionStatus::SESSION_STATUS_STOPPED);
+    }
+
+    /// A wakeup produced while the parent's own turn is running is queued and delivered once
+    /// that turn ends.
+    pub async fn parent_wakeup_queued_while_running() {
+        let daemon = TestDaemon::start().await;
+        let repo = git_repo(daemon.dir.path(), "repo-queued-wakeup");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "mock-queued".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let parent = create_mock_session(
+            &daemon,
+            "mock-queued-parent",
+            &project.project_id,
+            &profile.profile_id,
+            "--slow-on-prompt=3000",
+            RuntimeMode::RUNTIME_MODE_AUTO,
+        )
+        .await;
+        register_mock_agent(&daemon, "mock-queued-child", "--report-task-on-prompt").await;
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+        let agent_token = daemon.handle().mint_session_token(&parent.session_id, None);
+
+        // Put the parent in a (busy) turn, then delegate: the child finishes while the parent runs.
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: parent.session_id.clone(),
+                text: "busy work".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("parent SendPrompt");
+        let delegated = daemon
+            .coordination(Some(&agent_token))
+            .delegate_task(DelegateTaskRequest {
+                parent_session_id: parent.session_id.clone(),
+                prompt: "quick child".to_owned(),
+                provider_id: "custom:mock-queued-child".to_owned(),
+                mode: DelegateMode::DELEGATE_MODE_ASYNC.into(),
+                isolation: TaskIsolation::TASK_ISOLATION_SHARED.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("DelegateTask")
+            .into_owned();
+
+        wait_for(&mut events, |e| {
+            matches!(&e.payload, Some(Payload::DelegatedTaskUpdated(t))
+                if t.task_id == delegated.task_id
+                    && t.work_state == TaskWorkState::TASK_WORK_STATE_RESULT_AVAILABLE)
+        })
+        .await;
+        // While the parent is still running, the wakeup must not start another turn.
+        assert_code(
+            daemon
+                .session(None)
+                .send_prompt(SendPromptRequest {
+                    session_id: parent.session_id.clone(),
+                    text: "still running".to_owned(),
+                    ..Default::default()
+                })
+                .await,
+            ErrorCode::FailedPrecondition,
+        );
+        // The busy turn ends; the queued wakeup then runs as its own turn (observable as a
+        // second `turn_ended` on the parent).
+        wait_turn_end(&mut events, &parent.session_id).await;
+        let (second_turn, _) = wait_for(&mut events, |e| {
+            matches!(&e.payload, Some(Payload::TurnEnded(t))
+                if t.session_id == parent.session_id)
+        })
+        .await;
+        assert!(matches!(second_turn.payload, Some(Payload::TurnEnded(_))));
     }
 
     #[expect(

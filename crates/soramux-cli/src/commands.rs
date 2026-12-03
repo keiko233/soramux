@@ -17,8 +17,8 @@ use soramux_sdk::{
 use crate::ask::ask_and_wait;
 use crate::cli::{
     AskArgs, AskCommand, CapabilitiesArgs, ClusterCommand, Command, DelegateArgs, GlobalOptions,
-    LockArgs, MsgCommand, PairArgs, PruneArgs, ReportArgs, SendArgs, TaskCommand, UnlockArgs,
-    WorktreeCommand,
+    LockArgs, ManagedSessionCommand, MsgCommand, OrchestratorCommand, PairArgs, PruneArgs,
+    ReportArgs, SendArgs, TaskCommand, UnlockArgs, WorktreeCommand,
 };
 use crate::output::format_bytes;
 
@@ -39,7 +39,40 @@ pub async fn execute(
             handle_list_messages(client, options, args.limit).await
         }
         Command::Task(TaskCommand::Report(args)) => handle_report(client, options, args).await,
+        Command::Task(TaskCommand::Status(args)) => {
+            let task = client
+                .get_task_status(soramux_sdk::v1::GetTaskStatusRequest {
+                    session_id: options.require_session()?.to_owned(),
+                    task_id: args.task_id,
+                    ..Default::default()
+                })
+                .await?;
+            print_task(options, &task)
+        }
+        Command::Task(TaskCommand::Cancel(args)) => {
+            let task = client
+                .cancel_task(soramux_sdk::v1::CancelTaskRequest {
+                    session_id: options.require_session()?.to_owned(),
+                    task_id: args.task_id,
+                    reason: args.reason,
+                    cleanup_worktree: args.cleanup_worktree,
+                    ..Default::default()
+                })
+                .await?;
+            print_task(options, &task)
+        }
+        Command::Task(TaskCommand::List(args)) => {
+            let response = client
+                .list_subagents(soramux_sdk::v1::ListSubagentsRequest {
+                    session_id: options.require_session()?.to_owned(),
+                    include_finished: args.include_finished,
+                    ..Default::default()
+                })
+                .await?;
+            print_tasks(options, &response.tasks)
+        }
         Command::Delegate(args) => handle_delegate(client, options, args).await,
+        Command::Orchestrator(command) => handle_orchestrator(client, options, command).await,
         Command::Worktree(WorktreeCommand::List(args)) => {
             handle_worktree_analyze(client, options, &args.project, false).await
         }
@@ -589,6 +622,12 @@ async fn handle_delegate(
         soramux_core::agent::ProviderId::parse(provider_id.trim())
             .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
     }
+    let isolation = crate::cli::parse_task_isolation_slug(&args.isolation)
+        .ok_or_else(|| anyhow::anyhow!("unknown isolation `{}`", args.isolation))?;
+    let mode = crate::cli::parse_delegate_mode_slug(&args.mode)
+        .ok_or_else(|| anyhow::anyhow!("unknown delegation mode `{}`", args.mode))?;
+    let runtime_mode = crate::cli::parse_runtime_mode_slug(&args.runtime_mode)
+        .ok_or_else(|| anyhow::anyhow!("unknown runtime mode `{}`", args.runtime_mode))?;
     let response = client
         .delegate_task(DelegateTaskRequest {
             parent_session_id: parent,
@@ -604,14 +643,474 @@ async fn handle_delegate(
             project_id: args.project.unwrap_or_default(),
             prompt,
             create_worktree: args.worktree,
+            model_id: args.model.unwrap_or_default(),
+            reasoning_effort: args.reasoning_effort.unwrap_or_default(),
+            role: args.role,
+            isolation: isolation.into(),
+            mode: mode.into(),
+            timeout_ms: args.timeout_ms,
+            runtime_mode: runtime_mode.into(),
+            interaction_mode: args.interaction_mode,
+            title: args.title,
+            client_request_id: args.client_request_id,
+            ..Default::default()
+        })
+        .await?;
+    print_delegated(options, &response)
+}
+
+fn runtime_mode_slug(mode: Option<soramux_sdk::v1::RuntimeMode>) -> &'static str {
+    match mode {
+        Some(soramux_sdk::v1::RuntimeMode::ApprovalRequired) => "approval-required",
+        Some(soramux_sdk::v1::RuntimeMode::AutoAcceptEdits) => "auto-accept-edits",
+        Some(soramux_sdk::v1::RuntimeMode::Auto) => "auto",
+        Some(soramux_sdk::v1::RuntimeMode::FullAccess) => "full-access",
+        _ => "inherit",
+    }
+}
+
+fn work_state_slug(state: Option<soramux_sdk::v1::TaskWorkState>) -> &'static str {
+    match state {
+        Some(soramux_sdk::v1::TaskWorkState::Working) => "working",
+        Some(soramux_sdk::v1::TaskWorkState::WaitingAsk) => "waiting_ask",
+        Some(soramux_sdk::v1::TaskWorkState::WaitingForChildren) => "waiting_for_children",
+        Some(soramux_sdk::v1::TaskWorkState::ResultAvailable) => "result_available",
+        Some(soramux_sdk::v1::TaskWorkState::Failed) => "failed",
+        Some(soramux_sdk::v1::TaskWorkState::Cancelled) => "cancelled",
+        _ => "unspecified",
+    }
+}
+
+fn isolation_slug(isolation: Option<soramux_sdk::v1::TaskIsolation>) -> &'static str {
+    match isolation {
+        Some(soramux_sdk::v1::TaskIsolation::Shared) => "shared",
+        Some(soramux_sdk::v1::TaskIsolation::Worktree) => "worktree",
+        _ => "unspecified",
+    }
+}
+
+fn status_slug(status: Option<soramux_sdk::v1::SessionStatus>) -> &'static str {
+    match status {
+        Some(soramux_sdk::v1::SessionStatus::Starting) => "starting",
+        Some(soramux_sdk::v1::SessionStatus::Idle) => "idle",
+        Some(soramux_sdk::v1::SessionStatus::Running) => "running",
+        Some(soramux_sdk::v1::SessionStatus::WaitingAsk) => "waiting_ask",
+        Some(soramux_sdk::v1::SessionStatus::Stopped) => "stopped",
+        Some(soramux_sdk::v1::SessionStatus::Failed) => "failed",
+        Some(soramux_sdk::v1::SessionStatus::Completed) => "completed",
+        _ => "unspecified",
+    }
+}
+
+/// JSON-friendly delegated-task view with slug enums.
+fn task_json(task: &soramux_sdk::v1::DelegatedTask) -> serde_json::Value {
+    serde_json::json!({
+        "task_id": task.task_id,
+        "cluster_id": task.cluster_id,
+        "parent_session_id": task.parent_session_id,
+        "child_session_id": task.child_session_id,
+        "client_request_id": task.client_request_id,
+        "role": task.role,
+        "title": task.title,
+        "isolation": isolation_slug(task.isolation.as_known()),
+        "work_state": work_state_slug(task.work_state.as_known()),
+        "summary": task.summary,
+        "artifact_paths": task.artifact_paths,
+        "delivered": task.delivered,
+        "provider_id": task.provider_id,
+        "model_id": task.model_id,
+        "reasoning_effort": task.reasoning_effort,
+        "created_unix_ms": task.created_unix_ms,
+        "updated_unix_ms": task.updated_unix_ms,
+        "completed_unix_ms": task.completed_unix_ms,
+    })
+}
+
+fn print_task(
+    options: &GlobalOptions,
+    task: &soramux_sdk::v1::DelegatedTask,
+) -> anyhow::Result<()> {
+    if options.json {
+        return print_json(&task_json(task));
+    }
+    println!(
+        "{} {} {}",
+        task.task_id,
+        work_state_slug(task.work_state.as_known()),
+        empty_as(&task.title, "-")
+    );
+    if !task.summary.is_empty() {
+        println!("  summary: {}", task.summary);
+    }
+    println!("  child:   {}", task.child_session_id);
+    Ok(())
+}
+
+fn print_delegated(
+    options: &GlobalOptions,
+    response: &soramux_sdk::v1::DelegateTaskResponse,
+) -> anyhow::Result<()> {
+    if options.json {
+        return print_json(&serde_json::json!({
+            "task_id": response.task_id,
+            "child_session_id": response.child_session_id,
+            "target_cluster_id": response.target_cluster_id,
+            "work_state": work_state_slug(response.work_state.as_known()),
+            "summary": response.summary,
+            "next_hint": response.next_hint,
+        }));
+    }
+    println!(
+        "{} {} {}",
+        response.task_id,
+        work_state_slug(response.work_state.as_known()),
+        empty_as(&response.child_session_id, "-")
+    );
+    if !response.summary.is_empty() {
+        println!("  summary: {}", response.summary);
+    }
+    if !response.next_hint.is_empty() {
+        println!("  next:    {}", response.next_hint);
+    }
+    Ok(())
+}
+
+fn print_tasks(
+    options: &GlobalOptions,
+    tasks: &[soramux_sdk::v1::DelegatedTask],
+) -> anyhow::Result<()> {
+    if options.json {
+        let values: Vec<serde_json::Value> = tasks.iter().map(task_json).collect();
+        return print_json(&serde_json::json!({ "tasks": values }));
+    }
+    if tasks.is_empty() {
+        println!("no subagents");
+        return Ok(());
+    }
+    let rows: Vec<[String; 5]> = tasks
+        .iter()
+        .map(|task| {
+            [
+                task.task_id.clone(),
+                work_state_slug(task.work_state.as_known()).to_owned(),
+                empty_as(&task.role, "-").to_owned(),
+                empty_as(&task.title, "-").to_owned(),
+                task.child_session_id.clone(),
+            ]
+        })
+        .collect();
+    print_table(&["TASK", "STATE", "ROLE", "TITLE", "CHILD"], &rows);
+    Ok(())
+}
+
+async fn handle_orchestrator(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    command: OrchestratorCommand,
+) -> anyhow::Result<()> {
+    match command {
+        OrchestratorCommand::Capabilities(args) => {
+            handle_orchestrator_capabilities(client, options, args).await
+        }
+        OrchestratorCommand::Session(command) => {
+            handle_managed_session(client, options, command).await
+        }
+    }
+}
+
+async fn handle_orchestrator_capabilities(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: crate::cli::OrchestratorCapabilitiesArgs,
+) -> anyhow::Result<()> {
+    let response = client
+        .get_orchestrator_capabilities(soramux_sdk::v1::GetOrchestratorCapabilitiesRequest {
+            session_id: options.require_session()?.to_owned(),
+            search: args.search,
             ..Default::default()
         })
         .await?;
     if options.json {
-        print_json(&response)?;
-    } else {
-        println!("{}", response.child_session_id);
+        let providers: Vec<serde_json::Value> = response
+            .providers
+            .iter()
+            .map(|provider| {
+                serde_json::json!({
+                    "provider_id": provider.provider_id,
+                    "display_name": provider.display_name,
+                    "can_run_child_task": provider.can_run_child_task,
+                    "profiles": provider.profiles.iter().map(|profile| serde_json::json!({
+                        "profile_id": profile.profile_id,
+                        "name": profile.name,
+                        "short_badge": profile.short_badge,
+                        "auth_ready": profile.auth_ready,
+                    })).collect::<Vec<_>>(),
+                    "models": provider.models.iter().map(|model| serde_json::json!({
+                        "id": model.id,
+                        "name": model.name,
+                        "short_name": model.short_name,
+                        "efforts": model.efforts,
+                        "default_effort": model.default_effort,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        return print_json(&serde_json::json!({
+            "caller_session_id": response.caller_session_id,
+            "inherited_provider_id": response.inherited_provider_id,
+            "inherited_profile_id": response.inherited_profile_id,
+            "inherited_model_id": response.inherited_model_id,
+            "inherited_reasoning_effort": response.inherited_reasoning_effort,
+            "runtime_mode": runtime_mode_slug(response.runtime_mode.as_known()),
+            "allowed_runtime_modes": response
+                .allowed_runtime_modes
+                .iter()
+                .map(|mode| runtime_mode_slug(mode.as_known()))
+                .collect::<Vec<_>>(),
+            "max_depth": response.max_depth,
+            "max_concurrent_children": response.max_concurrent_children,
+            "caller_depth": response.caller_depth,
+            "providers": providers,
+        }));
     }
+    println!(
+        "runtime mode: {} (allowed: {})",
+        runtime_mode_slug(response.runtime_mode.as_known()),
+        response
+            .allowed_runtime_modes
+            .iter()
+            .map(|mode| runtime_mode_slug(mode.as_known()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    println!(
+        "depth: {}/{}  children: max {}",
+        response.caller_depth, response.max_depth, response.max_concurrent_children
+    );
+    for provider in &response.providers {
+        println!(
+            "{} ({}){} — {} model(s)",
+            provider.provider_id,
+            empty_as(&provider.display_name, "-"),
+            if provider.can_run_child_task {
+                ""
+            } else {
+                " [no ACP]"
+            },
+            provider.models.len()
+        );
+        for profile in &provider.profiles {
+            println!(
+                "  [{}] {} {}",
+                profile.short_badge,
+                profile.name,
+                if profile.auth_ready {
+                    ""
+                } else {
+                    "(not authenticated)"
+                }
+            );
+        }
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match arm per managed-session subcommand"
+)]
+async fn handle_managed_session(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    command: ManagedSessionCommand,
+) -> anyhow::Result<()> {
+    match command {
+        ManagedSessionCommand::Launch(args) => {
+            let runtime_mode = crate::cli::parse_runtime_mode_slug(&args.runtime_mode)
+                .ok_or_else(|| anyhow::anyhow!("unknown runtime mode `{}`", args.runtime_mode))?;
+            let summary = client
+                .launch_session(soramux_sdk::v1::LaunchSessionRequest {
+                    caller_session_id: options.require_session()?.to_owned(),
+                    project_id: args.project.unwrap_or_default(),
+                    provider_id: args.provider_id.unwrap_or_default(),
+                    profile_id: args.profile.unwrap_or_default(),
+                    model_id: args.model.unwrap_or_default(),
+                    reasoning_effort: args.reasoning_effort.unwrap_or_default(),
+                    runtime_mode: runtime_mode.into(),
+                    interaction_mode: args.interaction_mode,
+                    workspace_strategy: args.workspace,
+                    base_branch: args.base_branch,
+                    title: args.title,
+                    prompt: args.prompt,
+                    client_request_id: args.client_request_id,
+                    ..Default::default()
+                })
+                .await?;
+            print_managed_summary(options, &summary)
+        }
+        ManagedSessionCommand::List(args) => {
+            let response = client
+                .list_managed_sessions(soramux_sdk::v1::ListManagedSessionsRequest {
+                    caller_session_id: options.require_session()?.to_owned(),
+                    project_id: args.project.unwrap_or_default(),
+                    include_stopped: args.include_stopped,
+                    include_subagents: args.include_subagents,
+                    ..Default::default()
+                })
+                .await?;
+            if options.json {
+                let sessions: Vec<serde_json::Value> =
+                    response.sessions.iter().map(managed_summary_json).collect();
+                return print_json(&serde_json::json!({ "sessions": sessions }));
+            }
+            if response.sessions.is_empty() {
+                println!("no managed sessions");
+                return Ok(());
+            }
+            let rows: Vec<[String; 5]> = response
+                .sessions
+                .iter()
+                .map(|session| {
+                    [
+                        session.session_id.clone(),
+                        status_slug(session.status.as_known()).to_owned(),
+                        runtime_mode_slug(session.runtime_mode.as_known()).to_owned(),
+                        empty_as(&session.title, "-").to_owned(),
+                        session.updated_unix_ms.to_string(),
+                    ]
+                })
+                .collect();
+            print_table(
+                &["SESSION", "STATUS", "RUNTIME", "TITLE", "UPDATED_MS"],
+                &rows,
+            );
+            Ok(())
+        }
+        ManagedSessionCommand::Read(args) => {
+            let response = client
+                .read_session(soramux_sdk::v1::ReadSessionRequest {
+                    caller_session_id: options.require_session()?.to_owned(),
+                    session_id: args.session_id,
+                    max_transcript_chars: args.max_transcript_chars,
+                    ..Default::default()
+                })
+                .await?;
+            if options.json {
+                let mut value = response
+                    .session
+                    .as_option()
+                    .map_or_else(|| serde_json::json!({}), managed_summary_json);
+                value["last_assistant_text"] =
+                    serde_json::Value::String(response.last_assistant_text);
+                value["transcript_len"] = response.transcript_len.into();
+                value["subagents"] =
+                    serde_json::Value::Array(response.subagents.iter().map(task_json).collect());
+                return print_json(&value);
+            }
+            if let Some(session) = response.session.as_option() {
+                println!("{} {}", session.session_id, empty_as(&session.title, "-"));
+                println!("  status:   {}", status_slug(session.status.as_known()));
+                println!(
+                    "  runtime:  {}",
+                    runtime_mode_slug(session.runtime_mode.as_known())
+                );
+                println!("  workdir:  {}", empty_as(&session.working_dir, "-"));
+                println!("  branch:   {}", empty_as(&session.git_branch, "-"));
+                println!("  subagents: {}", response.subagents.len());
+                if !response.last_assistant_text.is_empty() {
+                    println!("--- last assistant text ---");
+                    println!("{}", response.last_assistant_text);
+                }
+            }
+            Ok(())
+        }
+        ManagedSessionCommand::Send(args) => {
+            let summary = client
+                .send_to_session(soramux_sdk::v1::SendToSessionRequest {
+                    caller_session_id: options.require_session()?.to_owned(),
+                    session_id: args.session_id,
+                    text: args.text,
+                    ..Default::default()
+                })
+                .await?;
+            print_managed_summary(options, &summary)
+        }
+        ManagedSessionCommand::Cancel(args) => {
+            let summary = client
+                .cancel_managed_session(soramux_sdk::v1::CancelManagedSessionRequest {
+                    caller_session_id: options.require_session()?.to_owned(),
+                    session_id: args.session_id,
+                    stop: args.stop,
+                    ..Default::default()
+                })
+                .await?;
+            print_managed_summary(options, &summary)
+        }
+        ManagedSessionCommand::RuntimeMode(args) => {
+            let runtime_mode = crate::cli::parse_runtime_mode_slug(&args.mode)
+                .ok_or_else(|| anyhow::anyhow!("unknown runtime mode `{}`", args.mode))?;
+            let session = client
+                .set_session_runtime_mode(soramux_sdk::v1::SetSessionRuntimeModeRequest {
+                    session_id: args.session_id,
+                    runtime_mode: runtime_mode.into(),
+                    ..Default::default()
+                })
+                .await?;
+            if options.json {
+                return print_json(&serde_json::json!({
+                    "session_id": session.session_id,
+                    "runtime_mode": runtime_mode_slug(session.runtime_mode.as_known()),
+                }));
+            }
+            println!(
+                "{} runtime mode: {}",
+                session.session_id,
+                runtime_mode_slug(session.runtime_mode.as_known())
+            );
+            Ok(())
+        }
+    }
+}
+
+fn managed_summary_json(summary: &soramux_sdk::v1::ManagedSessionSummary) -> serde_json::Value {
+    serde_json::json!({
+        "session_id": summary.session_id,
+        "cluster_id": summary.cluster_id,
+        "title": summary.title,
+        "provider_id": summary.provider_id,
+        "profile_id": summary.profile_id,
+        "model_id": summary.model_id,
+        "reasoning_effort": summary.reasoning_effort,
+        "project_id": summary.project_id,
+        "working_dir": summary.working_dir,
+        "git_branch": summary.git_branch,
+        "status": status_slug(summary.status.as_known()),
+        "parent_session_id": summary.parent_session_id,
+        "runtime_mode": runtime_mode_slug(summary.runtime_mode.as_known()),
+        "created_unix_ms": summary.created_unix_ms,
+        "updated_unix_ms": summary.updated_unix_ms,
+        "launched_by_session_id": summary.launched_by_session_id,
+    })
+}
+
+fn print_managed_summary(
+    options: &GlobalOptions,
+    summary: &soramux_sdk::v1::ManagedSessionSummary,
+) -> anyhow::Result<()> {
+    if options.json {
+        return print_json(&managed_summary_json(summary));
+    }
+    println!(
+        "{} {} {}",
+        summary.session_id,
+        status_slug(summary.status.as_known()),
+        empty_as(&summary.title, "-")
+    );
+    println!(
+        "  runtime: {}",
+        runtime_mode_slug(summary.runtime_mode.as_known())
+    );
+    println!("  workdir: {}", empty_as(&summary.working_dir, "-"));
     Ok(())
 }
 
