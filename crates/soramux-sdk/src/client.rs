@@ -9,14 +9,16 @@ use soramux_proto::connect::soramux::v1::{
     WorkspaceServiceClient,
 };
 use soramux_proto::v1::{
-    AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, AskHumanRequest, AskRequest,
-    AskResolution, ClusterInfoResponse, DelegateTaskRequest, DelegateTaskResponse, Empty,
-    GetProfileCapabilitiesRequest, ListAgentCapabilitiesResponse, ListMessagesRequest,
-    ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse, LockWorktreeRequest,
-    PeerNode, PingRequest, PingResponse, PruneWorktreesRequest, PruneWorktreesResponse,
-    RefreshAgentCapabilitiesRequest, RegisterPeerRequest, RemovePeerRequest,
-    ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, TaskReport,
-    UnlockWorktreeRequest, WorktreeInfo,
+    AgentCapability, AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse,
+    AskHumanRequest, AskRequest, AskResolution, ClusterInfoResponse, DelegateTaskRequest,
+    DelegateTaskResponse, Empty, GetProfileCapabilitiesRequest, InstallAgentAdapterRequest,
+    InstallAgentAdapterResponse, ListAcpRegistryRequest, ListAcpRegistryResponse,
+    ListAgentCapabilitiesResponse, ListMessagesRequest, ListMessagesResponse, ListPeersResponse,
+    ListPendingAsksResponse, LockWorktreeRequest, PeerNode, PingRequest, PingResponse,
+    PruneWorktreesRequest, PruneWorktreesResponse, RefreshAgentCapabilitiesRequest,
+    RegisterPeerRequest, RemoveCustomAgentRequest, RemovePeerRequest, ReportTaskStatusRequest,
+    ResolveAskRequest, SendMessageRequest, TaskReport, UnlockWorktreeRequest,
+    UpsertCustomAgentRequest, WorktreeInfo,
 };
 use soramux_transport::{LocalConnector, LocalEndpoint};
 
@@ -256,6 +258,101 @@ impl SoramuxClient {
             .map_err(SdkError::from)
     }
 
+    /// Re-reads `<data_dir>/agents.toml`, rebuilds the `AgentCatalog` snapshot, and returns the
+    /// refreshed capability rows (operator only, ADR 0010 §4.1).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn reload_agent_config(&self) -> Result<ListAgentCapabilitiesResponse, SdkError> {
+        self.cluster()
+            .reload_agent_config(Empty::default())
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Creates or replaces a SQLite-backed custom agent (`provider_id = "custom:<slug>"`) and
+    /// returns its refreshed capability row (operator only, ADR 0010 §3.1).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures (e.g.
+    /// [`SdkError::InvalidArgument`] for an unsupported transport).
+    pub async fn upsert_custom_agent(
+        &self,
+        request: UpsertCustomAgentRequest,
+    ) -> Result<AgentCapability, SdkError> {
+        self.cluster()
+            .upsert_custom_agent(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Removes a custom agent definition by slug (operator only).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn remove_custom_agent(&self, slug: &str) -> Result<(), SdkError> {
+        self.cluster()
+            .remove_custom_agent(RemoveCustomAgentRequest {
+                slug: slug.to_owned(),
+                ..Default::default()
+            })
+            .await
+            .map(|_| ())
+            .map_err(SdkError::from)
+    }
+
+    /// Fetches and caches the official ACP Registry, returning the projected entries
+    /// (operator only).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures (including
+    /// [`SdkError::Unavailable`] for network/HTTPS failures).
+    pub async fn sync_acp_registry(&self) -> Result<ListAcpRegistryResponse, SdkError> {
+        self.cluster()
+            .sync_acp_registry(Empty::default())
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Lists the cached ACP Registry entries, optionally filtered by a substring `query`
+    /// (operator only).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn list_acp_registry(
+        &self,
+        request: ListAcpRegistryRequest,
+    ) -> Result<ListAcpRegistryResponse, SdkError> {
+        self.cluster()
+            .list_acp_registry(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Starts an asynchronous adapter installation job (operator only) and returns its initial
+    /// `QUEUED` event.
+    ///
+    /// Progress is delivered as `DaemonEvent.adapter_install_updated`; use
+    /// [`crate::events::await_adapter_install`] or `WatchEvents` to follow it to
+    /// `COMPLETED` / `FAILED`.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn install_agent_adapter(
+        &self,
+        request: InstallAgentAdapterRequest,
+    ) -> Result<InstallAgentAdapterResponse, SdkError> {
+        self.cluster()
+            .install_agent_adapter(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
     /// Lists paired federation peers (operator only).
     ///
     /// # Errors
@@ -377,6 +474,44 @@ impl SoramuxClient {
             .await
             .map(connectrpc::UnaryResponse::into_owned)
             .map_err(SdkError::from)
+    }
+
+    /// Creates a session with an explicit canonical `provider_id` and transport.
+    ///
+    /// `provider_id` takes precedence over `CreateSessionRequest.provider`; pass `""` to keep the
+    /// enum/default resolution. `transport` may be `UNSPECIFIED` (catalog default), `ACP`,
+    /// `TERMINAL` (standalone operator shell), or the deprecated explicit `PTY`.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn create_session_with_provider(
+        &self,
+        request: soramux_proto::v1::CreateSessionRequest,
+        provider_id: &str,
+        transport: soramux_proto::v1::AgentTransport,
+    ) -> Result<soramux_proto::v1::Session, SdkError> {
+        self.create_session(crate::create_session_request_with_provider(
+            request,
+            provider_id,
+            transport,
+        ))
+        .await
+    }
+
+    /// Delegates a task to a child session, selecting the child agent by canonical `provider_id`.
+    ///
+    /// The daemon gives a non-empty `provider_id` strict precedence over `provider` and never
+    /// overrides it with the parent's provider (ADR 0010 §6).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn delegate_task_with_provider(
+        &self,
+        request: DelegateTaskRequest,
+        provider_id: &str,
+    ) -> Result<DelegateTaskResponse, SdkError> {
+        self.delegate_task(crate::delegate_request_with_provider(request, provider_id))
+            .await
     }
 
     /// Reports task progress to the parent / human.

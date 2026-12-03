@@ -2,7 +2,9 @@
 
 use buffa::Message as _;
 use futures::{SinkExt, StreamExt};
-use soramux_proto::v1::{AuthHandshake, PtyKind, PtyResize, WsClientFrame, WsServerFrame};
+use soramux_proto::v1::{
+    AgentTransport, AuthHandshake, PtyKind, PtyResize, Session, WsClientFrame, WsServerFrame,
+};
 use soramux_transport::{LocalStream, connect_local_stream};
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
@@ -12,6 +14,20 @@ use crate::{SdkError, SoramuxClient};
 #[derive(Debug)]
 pub struct PtyConnection {
     socket: WebSocketStream<LocalStream>,
+}
+
+/// The `PtyKind` to request for a session's Terminal view.
+///
+/// Every session exposes an operator shell on `PTY_KIND_TERMINAL`; only a legacy
+/// `AGENT_TRANSPORT_PTY` session additionally owns an agent-TUI PTY on `PTY_KIND_AGENT`
+/// (ADR 0010 §5.3). `AGENT_TRANSPORT_TERMINAL` sessions serve `PTY_KIND_TERMINAL` from their own
+/// shell.
+#[must_use]
+pub fn terminal_pty_kind(session: &Session) -> PtyKind {
+    match session.transport.as_known() {
+        Some(AgentTransport::AGENT_TRANSPORT_PTY) => PtyKind::PTY_KIND_AGENT,
+        _ => PtyKind::PTY_KIND_TERMINAL,
+    }
 }
 
 impl PtyConnection {
@@ -252,5 +268,26 @@ mod tests {
             percent_encode("session/with space"),
             "session%2Fwith%20space"
         );
+    }
+
+    #[test]
+    fn terminal_view_uses_agent_kind_only_for_legacy_pty_sessions() {
+        let legacy = Session {
+            transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+            ..Default::default()
+        };
+        assert_eq!(terminal_pty_kind(&legacy), PtyKind::PTY_KIND_AGENT);
+
+        for transport in [
+            AgentTransport::AGENT_TRANSPORT_ACP,
+            AgentTransport::AGENT_TRANSPORT_TERMINAL,
+            AgentTransport::AGENT_TRANSPORT_UNSPECIFIED,
+        ] {
+            let session = Session {
+                transport: transport.into(),
+                ..Default::default()
+            };
+            assert_eq!(terminal_pty_kind(&session), PtyKind::PTY_KIND_TERMINAL);
+        }
     }
 }

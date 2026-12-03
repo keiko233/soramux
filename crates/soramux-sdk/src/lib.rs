@@ -17,13 +17,18 @@ mod config;
 mod error;
 mod events;
 mod pty;
+mod requests;
 mod transcript;
 
 pub use client::SoramuxClient;
 pub use config::{SoramuxClientConfig, endpoint_from_socket_arg};
 pub use error::SdkError;
-pub use events::{EventStreamConfig, EventStreamSignal, spawn_event_stream};
-pub use pty::PtyConnection;
+pub use events::{
+    EventStreamConfig, EventStreamSignal, adapter_install_finished, install_agent_adapter_and_wait,
+    spawn_event_stream,
+};
+pub use pty::{PtyConnection, terminal_pty_kind};
+pub use requests::{create_session_request_with_provider, delegate_request_with_provider};
 pub use transcript::{ContentKind, TranscriptEntry, TranscriptState};
 
 pub use soramux_core::ids::ClusterId;

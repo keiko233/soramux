@@ -14,16 +14,21 @@ use connectrpc::{
     ConnectError, ConnectRpcService, RequestContext, Response, Router, ServiceRequest,
     ServiceResult,
 };
-use soramux_proto::connect::soramux::v1::CoordinationService;
+use soramux_proto::connect::soramux::v1::{ClusterService, CoordinationService, SessionService};
 use soramux_proto::v1::{
-    AgentMessage, AskHumanRequest, AskRequest, AskResolution, DelegateTaskRequest,
-    DelegateTaskResponse, Empty, ListMessagesRequest, ListMessagesResponse,
+    AdapterInstallEvent, AdapterInstallState, AgentCapability, AgentMessage, AgentProvider,
+    AgentTransport, AskHumanRequest, AskRequest, AskResolution, CreateSessionRequest,
+    DelegateTaskRequest, DelegateTaskResponse, Empty, InstallAgentAdapterRequest,
+    InstallAgentAdapterResponse, ListAcpRegistryRequest, ListAcpRegistryResponse,
+    ListAgentCapabilitiesResponse, ListMessagesRequest, ListMessagesResponse,
     ListPendingAsksResponse, ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest,
-    TaskReport,
+    TaskReport, UpsertCustomAgentRequest,
 };
 use soramux_sdk::{
     ClusterId, LocalEndpoint, SdkError, SoramuxClient, SoramuxClientConfig,
-    connect::soramux::v1::CoordinationServiceExt as _,
+    connect::soramux::v1::{
+        ClusterServiceExt as _, CoordinationServiceExt as _, SessionServiceExt as _,
+    },
 };
 use soramux_transport::LocalListener;
 use tempfile::TempDir;
@@ -41,6 +46,9 @@ struct RecordedHeaders {
 struct TestState {
     requests: Mutex<Vec<RecordedHeaders>>,
     deny: AtomicBool,
+    created_sessions: Mutex<Vec<CreateSessionRequest>>,
+    delegated: Mutex<Vec<DelegateTaskRequest>>,
+    installed: Mutex<Vec<InstallAgentAdapterRequest>>,
 }
 
 impl TestState {
@@ -65,6 +73,171 @@ impl TestState {
 #[derive(Debug)]
 struct TestCoordination {
     state: Arc<TestState>,
+}
+
+#[derive(Debug)]
+struct TestCluster {
+    state: Arc<TestState>,
+}
+
+#[allow(
+    refining_impl_trait,
+    clippy::unused_async_trait_impl,
+    reason = "test handlers return owned messages and stay async for trait parity"
+)]
+impl ClusterService for TestCluster {
+    async fn get_cluster_info(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::ClusterInfoResponse> {
+        Ok(Response::new(
+            soramux_proto::v1::ClusterInfoResponse::default(),
+        ))
+    }
+
+    async fn list_agent_capabilities(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<ListAgentCapabilitiesResponse> {
+        Ok(Response::new(ListAgentCapabilitiesResponse {
+            agents: vec![AgentCapability {
+                provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                provider_id: "codex".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))
+    }
+
+    async fn get_profile_capabilities(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetProfileCapabilitiesRequest>,
+    ) -> ServiceResult<ListAgentCapabilitiesResponse> {
+        Ok(Response::new(ListAgentCapabilitiesResponse::default()))
+    }
+
+    async fn refresh_agent_capabilities(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RefreshAgentCapabilitiesRequest>,
+    ) -> ServiceResult<ListAgentCapabilitiesResponse> {
+        Ok(Response::new(ListAgentCapabilitiesResponse::default()))
+    }
+
+    async fn list_peers(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::ListPeersResponse> {
+        Ok(Response::new(
+            soramux_proto::v1::ListPeersResponse::default(),
+        ))
+    }
+
+    async fn register_peer(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RegisterPeerRequest>,
+    ) -> ServiceResult<soramux_proto::v1::PeerNode> {
+        Ok(Response::new(soramux_proto::v1::PeerNode::default()))
+    }
+
+    async fn remove_peer(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RemovePeerRequest>,
+    ) -> ServiceResult<Empty> {
+        Ok(Response::new(Empty::default()))
+    }
+
+    fn ping(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::PingRequest>,
+    ) -> impl Future<Output = ServiceResult<soramux_proto::v1::PingResponse>> + Send {
+        std::future::ready(Ok(
+            Response::new(soramux_proto::v1::PingResponse::default()),
+        ))
+    }
+
+    async fn sync_acp_registry(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<ListAcpRegistryResponse> {
+        Ok(Response::new(ListAcpRegistryResponse {
+            synced_unix_ms: 42,
+            ..Default::default()
+        }))
+    }
+
+    async fn list_acp_registry(
+        &self,
+        _context: RequestContext,
+        request: ServiceRequest<'_, ListAcpRegistryRequest>,
+    ) -> ServiceResult<ListAcpRegistryResponse> {
+        Ok(Response::new(ListAcpRegistryResponse {
+            entries: vec![soramux_proto::v1::AcpRegistryEntry {
+                id: request.query.to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))
+    }
+
+    async fn install_agent_adapter(
+        &self,
+        _context: RequestContext,
+        request: ServiceRequest<'_, InstallAgentAdapterRequest>,
+    ) -> ServiceResult<InstallAgentAdapterResponse> {
+        let request = request.to_owned_message();
+        self.state.installed.lock().unwrap().push(request.clone());
+        Ok(Response::new(InstallAgentAdapterResponse {
+            job: buffa::MessageField::some(AdapterInstallEvent {
+                job_id: "job-1".to_owned(),
+                agent_id: request.agent_id,
+                state: AdapterInstallState::ADAPTER_INSTALL_STATE_QUEUED.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))
+    }
+
+    async fn upsert_custom_agent(
+        &self,
+        _context: RequestContext,
+        request: ServiceRequest<'_, UpsertCustomAgentRequest>,
+    ) -> ServiceResult<AgentCapability> {
+        Ok(Response::new(AgentCapability {
+            provider_id: format!("custom:{}", request.slug),
+            ..Default::default()
+        }))
+    }
+
+    async fn remove_custom_agent(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RemoveCustomAgentRequest>,
+    ) -> ServiceResult<Empty> {
+        Ok(Response::new(Empty::default()))
+    }
+
+    async fn reload_agent_config(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<ListAgentCapabilitiesResponse> {
+        Ok(Response::new(ListAgentCapabilitiesResponse {
+            agents: vec![AgentCapability {
+                provider_id: "claude_code".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))
+    }
 }
 
 #[allow(
@@ -153,8 +326,13 @@ impl CoordinationService for TestCoordination {
     async fn delegate_task(
         &self,
         _context: RequestContext,
-        _request: ServiceRequest<'_, DelegateTaskRequest>,
+        request: ServiceRequest<'_, DelegateTaskRequest>,
     ) -> ServiceResult<DelegateTaskResponse> {
+        self.state
+            .delegated
+            .lock()
+            .unwrap()
+            .push(request.to_owned_message());
         Ok(Response::new(DelegateTaskResponse {
             child_session_id: "child-1".to_owned(),
             ..Default::default()
@@ -172,6 +350,123 @@ impl CoordinationService for TestCoordination {
             summary: request.summary.to_owned(),
             ..Default::default()
         }))
+    }
+}
+
+#[derive(Debug)]
+struct TestSessions {
+    state: Arc<TestState>,
+}
+
+#[allow(
+    refining_impl_trait,
+    clippy::unused_async_trait_impl,
+    reason = "test handlers return owned messages and stay async for trait parity"
+)]
+impl SessionService for TestSessions {
+    async fn create_session(
+        &self,
+        _context: RequestContext,
+        request: ServiceRequest<'_, CreateSessionRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        let request = request.to_owned_message();
+        self.state
+            .created_sessions
+            .lock()
+            .unwrap()
+            .push(request.clone());
+        Ok(Response::new(soramux_proto::v1::Session {
+            session_id: "session-created".to_owned(),
+            provider_id: request.provider_id,
+            transport: request.transport,
+            ..Default::default()
+        }))
+    }
+
+    async fn list_sessions(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ListSessionsRequest>,
+    ) -> ServiceResult<soramux_proto::v1::ListSessionsResponse> {
+        Ok(Response::new(
+            soramux_proto::v1::ListSessionsResponse::default(),
+        ))
+    }
+
+    async fn get_session(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetSessionRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Ok(Response::new(soramux_proto::v1::Session::default()))
+    }
+
+    async fn stop_session(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::StopSessionRequest>,
+    ) -> ServiceResult<Empty> {
+        Ok(Response::new(Empty::default()))
+    }
+
+    async fn send_prompt(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::SendPromptRequest>,
+    ) -> ServiceResult<Empty> {
+        Ok(Response::new(Empty::default()))
+    }
+
+    async fn switch_session_account(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::SwitchSessionAccountRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Ok(Response::new(soramux_proto::v1::Session::default()))
+    }
+
+    async fn cancel_prompt(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::CancelPromptRequest>,
+    ) -> ServiceResult<Empty> {
+        Ok(Response::new(Empty::default()))
+    }
+
+    async fn set_session_mode(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::SetSessionModeRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Ok(Response::new(soramux_proto::v1::Session::default()))
+    }
+
+    async fn set_session_model(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::SetSessionModelRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Ok(Response::new(soramux_proto::v1::Session::default()))
+    }
+
+    async fn get_transcript(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetTranscriptRequest>,
+    ) -> ServiceResult<soramux_proto::v1::GetTranscriptResponse> {
+        Ok(Response::new(
+            soramux_proto::v1::GetTranscriptResponse::default(),
+        ))
+    }
+
+    async fn watch_events(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::WatchEventsRequest>,
+    ) -> ServiceResult<connectrpc::ServiceStream<soramux_proto::v1::DaemonEvent>> {
+        Err(ConnectError::unavailable(
+            "event stream is not used by this test",
+        ))
     }
 }
 
@@ -193,7 +488,16 @@ impl TestServer {
         let service = Arc::new(TestCoordination {
             state: Arc::clone(&state),
         });
-        let router = service.register(Router::new());
+        let cluster = Arc::new(TestCluster {
+            state: Arc::clone(&state),
+        });
+        let sessions = Arc::new(TestSessions {
+            state: Arc::clone(&state),
+        });
+        let router = service
+            .register(Router::new())
+            .merge(cluster.register(Router::new()))
+            .merge(sessions.register(Router::new()));
         let listener = LocalListener::bind(endpoint.clone())
             .await
             .expect("bind listener");
@@ -370,5 +674,96 @@ async fn cluster_clone_reuses_local_endpoint_and_replaces_routing_header() {
         request.authorization.as_deref(),
         Some("Bearer cluster-token")
     );
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn admin_agent_rpcs_are_typed_and_round_trip() {
+    let server = TestServer::start(false).await;
+    let client = client_for(&server, "local", None);
+
+    let capabilities = client.reload_agent_config().await.expect("reload config");
+    assert_eq!(capabilities.agents.len(), 1);
+    assert_eq!(capabilities.agents[0].provider_id, "claude_code");
+
+    let custom = client
+        .upsert_custom_agent(UpsertCustomAgentRequest {
+            slug: "reviewer".to_owned(),
+            display_name: "Reviewer".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+            command: vec!["reviewer-acp".to_owned()],
+            ..Default::default()
+        })
+        .await
+        .expect("upsert custom");
+    assert_eq!(custom.provider_id, "custom:reviewer");
+    client
+        .remove_custom_agent("reviewer")
+        .await
+        .expect("remove custom");
+
+    let synced = client.sync_acp_registry().await.expect("sync registry");
+    assert_eq!(synced.synced_unix_ms, 42);
+    let listed = client
+        .list_acp_registry(ListAcpRegistryRequest {
+            query: "goose".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("list registry");
+    assert_eq!(listed.entries[0].id, "goose");
+
+    let started = client
+        .install_agent_adapter(InstallAgentAdapterRequest {
+            agent_id: "codex".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("install");
+    assert_eq!(
+        started.job.as_option().map(|job| job.job_id.as_str()),
+        Some("job-1")
+    );
+    assert_eq!(server.state.installed.lock().unwrap()[0].agent_id, "codex");
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn provider_id_helpers_fill_create_and_delegate_requests() {
+    let server = TestServer::start(false).await;
+    let client = client_for(&server, "local", None);
+
+    let created = client
+        .create_session_with_provider(
+            CreateSessionRequest {
+                title: "shell".to_owned(),
+                project_id: "project-1".to_owned(),
+                ..Default::default()
+            },
+            "terminal",
+            AgentTransport::AGENT_TRANSPORT_TERMINAL,
+        )
+        .await
+        .expect("create session");
+    assert_eq!(created.provider_id, "terminal");
+    assert_eq!(created.transport, AgentTransport::AGENT_TRANSPORT_TERMINAL);
+
+    let delegated = client
+        .delegate_task_with_provider(
+            DelegateTaskRequest {
+                parent_session_id: "parent".to_owned(),
+                prompt: "review".to_owned(),
+                ..Default::default()
+            },
+            "registry:goose",
+        )
+        .await
+        .expect("delegate");
+    assert_eq!(delegated.child_session_id, "child-1");
+
+    let recorded_create = server.state.created_sessions.lock().unwrap()[0].clone();
+    assert_eq!(recorded_create.provider_id, "terminal");
+    let recorded_delegate = server.state.delegated.lock().unwrap()[0].clone();
+    assert_eq!(recorded_delegate.provider_id, "registry:goose");
     server.stop().await;
 }

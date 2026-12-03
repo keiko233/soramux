@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use soramux_proto::v1::{DaemonEvent, WatchEventsRequest};
+use soramux_proto::v1::{
+    __buffa::oneof::daemon_event::Payload, AdapterInstallEvent, AdapterInstallState, DaemonEvent,
+    InstallAgentAdapterRequest, WatchEventsRequest,
+};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -192,6 +195,83 @@ async fn send(
     sender.send(signal).await.map_err(|_| ())
 }
 
+/// Returns `true` once an install job reached a terminal state.
+#[must_use]
+pub fn adapter_install_finished(event: &AdapterInstallEvent) -> bool {
+    matches!(
+        event.state.as_known(),
+        Some(
+            AdapterInstallState::ADAPTER_INSTALL_STATE_COMPLETED
+                | AdapterInstallState::ADAPTER_INSTALL_STATE_FAILED
+        )
+    )
+}
+
+/// Starts `InstallAgentAdapter` and follows `adapter_install_updated` events for that job until
+/// it reaches `COMPLETED` or `FAILED`.
+///
+/// `on_progress` is called for the initial `QUEUED` event and every subsequent status update, so
+/// the CLI and UI can render live progress without polling. The event stream is opened before
+/// the RPC is issued to avoid missing an early `COMPLETED` on fast installs.
+///
+/// # Errors
+/// Returns a typed [`SdkError`] when the install cannot be started, the event stream fails, or
+/// the stream ends before the job finishes. `Ok` carries the terminal event, including
+/// [`AdapterInstallState::ADAPTER_INSTALL_STATE_FAILED`] (callers decide how to surface it).
+pub async fn install_agent_adapter_and_wait<F>(
+    client: &SoramuxClient,
+    request: InstallAgentAdapterRequest,
+    mut on_progress: F,
+) -> Result<AdapterInstallEvent, SdkError>
+where
+    F: FnMut(&AdapterInstallEvent) + Send,
+{
+    let mut stream = client
+        .session()
+        .watch_events(WatchEventsRequest {
+            after_seq: 0,
+            ..Default::default()
+        })
+        .await
+        .map_err(SdkError::from)?;
+    let response = client.install_agent_adapter(request).await?;
+    let initial = response
+        .job
+        .as_option()
+        .cloned()
+        .ok_or_else(|| SdkError::Rpc {
+            code: "protocol".to_owned(),
+            message: "InstallAgentAdapter returned no job".to_owned(),
+        })?;
+    let job_id = initial.job_id.clone();
+    on_progress(&initial);
+    if adapter_install_finished(&initial) {
+        return Ok(initial);
+    }
+
+    loop {
+        match stream.message::<DaemonEvent>().await {
+            Ok(Some(message)) => {
+                let event = message.to_owned_message();
+                if let Some(Payload::AdapterInstallUpdated(update)) = event.payload
+                    && update.job_id == job_id
+                {
+                    on_progress(&update);
+                    if adapter_install_finished(&update) {
+                        return Ok(*update);
+                    }
+                }
+            }
+            Ok(None) => {
+                return Err(SdkError::Unavailable(format!(
+                    "event stream ended before adapter install job {job_id} finished"
+                )));
+            }
+            Err(error) => return Err(SdkError::from(error)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,5 +300,34 @@ mod tests {
     fn evicted_cursor_resets_to_live_mode() {
         assert_eq!(reset_evicted_cursor(42), (0, true));
         assert_eq!(reset_evicted_cursor(0), (0, false));
+    }
+
+    #[test]
+    fn only_completed_and_failed_installs_are_terminal() {
+        for (state, finished) in [
+            (
+                AdapterInstallState::ADAPTER_INSTALL_STATE_UNSPECIFIED,
+                false,
+            ),
+            (AdapterInstallState::ADAPTER_INSTALL_STATE_QUEUED, false),
+            (
+                AdapterInstallState::ADAPTER_INSTALL_STATE_DOWNLOADING,
+                false,
+            ),
+            (AdapterInstallState::ADAPTER_INSTALL_STATE_VERIFYING, false),
+            (AdapterInstallState::ADAPTER_INSTALL_STATE_EXTRACTING, false),
+            (
+                AdapterInstallState::ADAPTER_INSTALL_STATE_INSTALLING_DEPS,
+                false,
+            ),
+            (AdapterInstallState::ADAPTER_INSTALL_STATE_COMPLETED, true),
+            (AdapterInstallState::ADAPTER_INSTALL_STATE_FAILED, true),
+        ] {
+            let event = AdapterInstallEvent {
+                state: state.into(),
+                ..Default::default()
+            };
+            assert_eq!(adapter_install_finished(&event), finished, "{state:?}");
+        }
     }
 }
