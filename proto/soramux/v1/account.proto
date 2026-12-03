@@ -1,8 +1,8 @@
 // Copyright (C) 2026 The soramux Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// AccountService: account profiles, quota snapshots, token usage.
-// Canonical contract: docs/SPEC.md §5. Breaking changes are gated by `buf breaking`.
+// AccountService: provider instances, account profiles, live status, quota snapshots, token usage.
+// Canonical contract: docs/SPEC.md §5, ADR 0012. Breaking changes are gated by `buf breaking`.
 
 syntax = "proto3";
 package soramux.v1;
@@ -12,25 +12,60 @@ import "soramux/v1/common.proto";
 service AccountService {
   rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
   rpc CreateAccountProfile(CreateAccountProfileRequest) returns (AccountProfile);
+  rpc UpdateAccountProfile(UpdateAccountProfileRequest) returns (AccountProfile);
   rpc DeleteAccountProfile(DeleteAccountProfileRequest) returns (Empty);
+  rpc CheckAccountStatus(CheckAccountStatusRequest) returns (AccountStatus);
+  rpc CheckAllAccountStatuses(CheckAllAccountStatusesRequest) returns (CheckAllAccountStatusesResponse);
+  rpc ImportLocalProviders(ImportLocalProvidersRequest) returns (ImportLocalProvidersResponse);
   rpc GetQuotaSnapshots(GetQuotaSnapshotsRequest) returns (GetQuotaSnapshotsResponse);
   rpc RefreshQuota(RefreshQuotaRequest) returns (QuotaSnapshot);
   rpc GetUsageSummary(GetUsageSummaryRequest) returns (UsageSummaryResponse);
 }
 
+enum AccountAuthState {
+  ACCOUNT_AUTH_STATE_UNSPECIFIED = 0;
+  ACCOUNT_AUTH_STATE_AUTHENTICATED = 1;
+  ACCOUNT_AUTH_STATE_UNAUTHENTICATED = 2;
+  ACCOUNT_AUTH_STATE_DISABLED = 3;
+  ACCOUNT_AUTH_STATE_ERROR = 4;
+}
+
+message AccountStatus {
+  string profile_id = 1;
+  AccountAuthState auth_state = 2;
+  string identity_label = 3; // Non-secret email or account label
+  string subscription_tier = 4; // e.g. "ChatGPT Free Subscription", "Claude Pro Subscription", "Google account", "API Key"
+  string auth_source = 5; // e.g. "oauth", "api_key", "cli_auth", "none"
+  string binary_version = 6; // e.g. "v0.173.0"
+  string latest_version = 7; // Optional latest known version
+  bool update_available = 8;
+  int64 last_checked_unix_ms = 9;
+  string error_message = 10;
+}
+
 message AccountProfile {
   string profile_id = 1;
   string cluster_id = 2;
-  string name = 3; // e.g. "claude-work", "claude-personal"
+  string name = 3; // e.g. "Codex", "Claude Work", "Antigravity Pro"
   AgentProvider provider = 4;
   string isolated_config_dir = 5; // Mounted as volume in container mode or env-injected on host
   map<string, string> extra_env = 6;
   bool auth_ready = 7;
   int64 created_unix_ms = 8;
+  string short_badge = 9; // 1-4 char Icon Rail badge (e.g. "AN"); coordinated with ADR 0011
+  string provider_id = 10; // Canonical provider_id ("claude_code", "codex", "registry:<id>", "custom:<slug>")
+  bool enabled = 11; // Disabled instances are hidden from session pickers and skipped by probes
+  bool usage_access_enabled = 12; // Controls session history scanning & background quota probing
+  string executable_path = 13; // Optional per-instance CLI/ACP executable override
+  string provider_home_dir = 14; // Optional shared/base provider home (e.g. "~/.codex")
+  repeated string launch_args = 15; // Optional extra CLI args appended on launch
+  AccountStatus status = 16; // Read-only cached status snapshot
 }
 
 message ListAccountsRequest {
   AgentProvider provider_filter = 1;
+  string provider_id_filter = 2;
+  bool enabled_only = 3;
 }
 
 message ListAccountsResponse {
@@ -41,11 +76,58 @@ message CreateAccountProfileRequest {
   string name = 1;
   AgentProvider provider = 2;
   map<string, string> extra_env = 3;
+  string short_badge = 4; // Optional Icon Rail badge; coordinated with ADR 0011
+  string provider_id = 5; // Optional canonical provider_id; derived from provider for built-ins
+  optional bool enabled = 6; // Default true
+  optional bool usage_access_enabled = 7; // Default true
+  string executable_path = 8;
+  string provider_home_dir = 9;
+  string isolated_config_dir = 10; // Optional custom isolated home dir; empty = daemon-managed dir
+  repeated string launch_args = 11;
+}
+
+message UpdateAccountProfileRequest {
+  string profile_id = 1;
+  optional string name = 2; // Unset = unchanged; coordinated with ADR 0011
+  optional string short_badge = 3; // Unset = unchanged; "" clears; coordinated with ADR 0011
+  optional bool enabled = 4;
+  optional bool usage_access_enabled = 5;
+  optional string executable_path = 6; // "" clears
+  optional string provider_home_dir = 7; // "" clears
+  optional string isolated_config_dir = 8; // "" resets to daemon-managed default dir
+  bool replace_launch_args = 9;
+  repeated string launch_args = 10; // Applied when replace_launch_args is true
+  bool replace_extra_env = 11;
+  map<string, string> extra_env = 12; // Applied when replace_extra_env is true
 }
 
 message DeleteAccountProfileRequest {
   string profile_id = 1;
   bool wipe_config_dir = 2;
+}
+
+message CheckAccountStatusRequest {
+  string profile_id = 1;
+  bool force = 2;
+}
+
+message CheckAllAccountStatusesRequest {
+  repeated string profile_ids = 1; // Empty = all profiles
+  bool force = 2;
+}
+
+message CheckAllAccountStatusesResponse {
+  repeated AccountStatus statuses = 1;
+  int64 checked_unix_ms = 2;
+}
+
+message ImportLocalProvidersRequest {
+  bool dry_run = 1;
+}
+
+message ImportLocalProvidersResponse {
+  repeated AccountProfile imported = 1;
+  repeated string skipped_provider_ids = 2;
 }
 
 message QuotaWindow {

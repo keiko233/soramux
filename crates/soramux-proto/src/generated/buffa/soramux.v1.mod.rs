@@ -50,11 +50,18 @@ pub mod __buffa {
     pub fn register_types(reg: &mut ::buffa::type_registry::TypeRegistry) {
         reg.register_json_any(super::__EMPTY_JSON_ANY);
         reg.register_json_any(super::__CLUSTER_REF_JSON_ANY);
+        reg.register_json_any(super::__ACCOUNT_STATUS_JSON_ANY);
         reg.register_json_any(super::__ACCOUNT_PROFILE_JSON_ANY);
         reg.register_json_any(super::__LIST_ACCOUNTS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_ACCOUNTS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__CREATE_ACCOUNT_PROFILE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__UPDATE_ACCOUNT_PROFILE_REQUEST_JSON_ANY);
         reg.register_json_any(super::__DELETE_ACCOUNT_PROFILE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CHECK_ACCOUNT_STATUS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CHECK_ALL_ACCOUNT_STATUSES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CHECK_ALL_ACCOUNT_STATUSES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__IMPORT_LOCAL_PROVIDERS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__IMPORT_LOCAL_PROVIDERS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__QUOTA_WINDOW_JSON_ANY);
         reg.register_json_any(super::__QUOTA_SNAPSHOT_JSON_ANY);
         reg.register_json_any(super::__GET_QUOTA_SNAPSHOTS_REQUEST_JSON_ANY);
@@ -165,6 +172,10 @@ pub use self::__buffa::view::ClusterRefView;
 #[doc(inline)]
 pub use self::__buffa::view::ClusterRefOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::AccountStatusView;
+#[doc(inline)]
+pub use self::__buffa::view::AccountStatusOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::AccountProfileView;
 #[doc(inline)]
 pub use self::__buffa::view::AccountProfileOwnedView;
@@ -181,9 +192,33 @@ pub use self::__buffa::view::CreateAccountProfileRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::CreateAccountProfileRequestOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::UpdateAccountProfileRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UpdateAccountProfileRequestOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::DeleteAccountProfileRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::DeleteAccountProfileRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckAccountStatusRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckAccountStatusRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckAllAccountStatusesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckAllAccountStatusesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckAllAccountStatusesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckAllAccountStatusesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLocalProvidersRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLocalProvidersRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLocalProvidersResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLocalProvidersResponseOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::QuotaWindowView;
 #[doc(inline)]

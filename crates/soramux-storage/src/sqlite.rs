@@ -310,15 +310,32 @@ fn worktree_from_row(row: &SqliteRow) -> Result<WorktreeRecord, StorageError> {
 fn profile_from_row(row: &SqliteRow) -> Result<AccountProfile, StorageError> {
     let extra_env_json = required_text(row, "extra_env_json")?;
     let extra_env: EnvMap = serde_json::from_str(&extra_env_json)?;
+    let launch_args_json =
+        optional_text(row, "launch_args_json")?.unwrap_or_else(|| "[]".to_owned());
+    let launch_args: Vec<String> = serde_json::from_str(&launch_args_json)?;
+    let provider = parse_provider(&required_text(row, "provider")?)?;
+    let mut provider_id = optional_text(row, "provider_id")?.unwrap_or_default();
+    if provider_id.is_empty()
+        && let Some(builtin) = soramux_core::agent::builtin_provider_id(provider)
+    {
+        provider_id = builtin.to_owned();
+    }
     Ok(AccountProfile {
         profile_id: required_text(row, "profile_id")?,
         cluster_id: required_text(row, "cluster_id")?,
         name: required_text(row, "name")?,
-        provider: parse_provider(&required_text(row, "provider")?)?.into(),
+        provider: provider.into(),
         isolated_config_dir: required_text(row, "isolated_config_dir")?,
         extra_env,
         auth_ready: required_bool(row, "auth_ready")?,
         created_unix_ms: required_integer(row, "created_unix_ms")?,
+        short_badge: optional_text(row, "short_badge")?.unwrap_or_default(),
+        provider_id,
+        enabled: optional_bool(row, "enabled")?.unwrap_or(true),
+        usage_access_enabled: optional_bool(row, "usage_access_enabled")?.unwrap_or(true),
+        executable_path: optional_text(row, "executable_path")?.unwrap_or_default(),
+        provider_home_dir: optional_text(row, "provider_home_dir")?.unwrap_or_default(),
+        launch_args,
         ..Default::default()
     })
 }
@@ -764,11 +781,15 @@ impl AccountStore for SqliteStore {
         updated_unix_ms: i64,
     ) -> Result<(), Self::Error> {
         let extra_env_json = serde_json::to_string(&profile.extra_env)?;
+        let launch_args_json = serde_json::to_string(&profile.launch_args)?;
+        let provider_id = soramux_core::runtime::resolve_profile_provider_id(profile);
         sqlx::query(
             "INSERT INTO account_profiles (
                 profile_id, cluster_id, name, provider, isolated_config_dir,
-                extra_env_json, auth_ready, created_unix_ms, updated_unix_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                extra_env_json, auth_ready, created_unix_ms, updated_unix_ms,
+                short_badge, provider_id, enabled, usage_access_enabled,
+                executable_path, provider_home_dir, launch_args_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (profile_id) DO UPDATE SET
                 cluster_id = excluded.cluster_id,
                 name = excluded.name,
@@ -776,7 +797,14 @@ impl AccountStore for SqliteStore {
                 isolated_config_dir = excluded.isolated_config_dir,
                 extra_env_json = excluded.extra_env_json,
                 auth_ready = excluded.auth_ready,
-                updated_unix_ms = excluded.updated_unix_ms",
+                updated_unix_ms = excluded.updated_unix_ms,
+                short_badge = excluded.short_badge,
+                provider_id = excluded.provider_id,
+                enabled = excluded.enabled,
+                usage_access_enabled = excluded.usage_access_enabled,
+                executable_path = excluded.executable_path,
+                provider_home_dir = excluded.provider_home_dir,
+                launch_args_json = excluded.launch_args_json",
         )
         .bind(&profile.profile_id)
         .bind(&profile.cluster_id)
@@ -787,6 +815,13 @@ impl AccountStore for SqliteStore {
         .bind(profile.auth_ready)
         .bind(profile.created_unix_ms)
         .bind(updated_unix_ms)
+        .bind(&profile.short_badge)
+        .bind(&provider_id)
+        .bind(profile.enabled)
+        .bind(profile.usage_access_enabled)
+        .bind(&profile.executable_path)
+        .bind(&profile.provider_home_dir)
+        .bind(launch_args_json)
         .execute(&self.pool)
         .await?;
         Ok(())

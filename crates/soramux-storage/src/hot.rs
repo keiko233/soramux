@@ -20,7 +20,8 @@ use soramux_core::capability::{
 };
 use soramux_core::proto::RuntimeKind;
 use soramux_core::storage::{
-    EventLog, QuotaCacheEntry, QuotaCacheStore, ReplayBatch, ScrollbackStore,
+    AccountStatusCacheStore, EventLog, QuotaCacheEntry, QuotaCacheStore, ReplayBatch,
+    ScrollbackStore,
 };
 
 use crate::{EVENT_RING_CAPACITY, SCROLLBACK_MAX_BYTES, StorageError};
@@ -37,6 +38,9 @@ const QUOTA_TABLE: TableDefinition<'static, &'static str, &'static [u8]> =
 /// Versioned capability cache envelope keyed by `"{profile_id}:{runtime_kind}"`.
 const CAPABILITIES_TABLE: TableDefinition<'static, &'static str, &'static [u8]> =
     TableDefinition::new("capabilities_cache_v1");
+/// Protobuf-encoded `AccountStatus` snapshot keyed by `profile_id` (ADR 0012).
+const ACCOUNT_STATUS_TABLE: TableDefinition<'static, &'static str, &'static [u8]> =
+    TableDefinition::new("account_status_v1");
 
 /// Current quota cache envelope version.
 const QUOTA_ENVELOPE_VERSION: u8 = 1;
@@ -96,6 +100,7 @@ impl HotStore {
             write.open_table(SCROLLBACK_TABLE)?;
             write.open_table(QUOTA_TABLE)?;
             write.open_table(CAPABILITIES_TABLE)?;
+            write.open_table(ACCOUNT_STATUS_TABLE)?;
         }
         write.commit()?;
 
@@ -517,6 +522,92 @@ impl QuotaCacheStore for HotStore {
         let db = Arc::clone(&self.db);
         let profile_id = profile_id.to_owned();
         async move { run_blocking(move || delete_quota_cache(&db, &profile_id)).await }
+    }
+}
+
+fn get_account_status_bytes(
+    db: &Database,
+    profile_id: &str,
+) -> Result<Option<Vec<u8>>, StorageError> {
+    let read = db.begin_read()?;
+    let table = read.open_table(ACCOUNT_STATUS_TABLE)?;
+    Ok(table.get(profile_id)?.map(|v| v.value().to_vec()))
+}
+
+fn put_account_status_bytes(
+    db: &Database,
+    profile_id: &str,
+    encoded: &[u8],
+) -> Result<(), StorageError> {
+    let write = db.begin_write()?;
+    {
+        let mut table = write.open_table(ACCOUNT_STATUS_TABLE)?;
+        table.insert(profile_id, encoded)?;
+    }
+    write.commit()?;
+    Ok(())
+}
+
+fn delete_account_status(db: &Database, profile_id: &str) -> Result<(), StorageError> {
+    let write = db.begin_write()?;
+    {
+        let mut table = write.open_table(ACCOUNT_STATUS_TABLE)?;
+        table.remove(profile_id)?;
+    }
+    write.commit()?;
+    Ok(())
+}
+
+fn list_account_status_bytes(db: &Database) -> Result<Vec<(String, Vec<u8>)>, StorageError> {
+    let read = db.begin_read()?;
+    let table = read.open_table(ACCOUNT_STATUS_TABLE)?;
+    let mut out = Vec::new();
+    for entry in table.iter()? {
+        let (k, v) = entry?;
+        out.push((k.value().to_owned(), v.value().to_vec()));
+    }
+    Ok(out)
+}
+
+impl AccountStatusCacheStore for HotStore {
+    type Error = StorageError;
+
+    fn get_account_status_bytes(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        let profile_id = profile_id.to_owned();
+        async move { run_blocking(move || get_account_status_bytes(&db, &profile_id)).await }
+    }
+
+    fn put_account_status_bytes(
+        &self,
+        profile_id: &str,
+        encoded_status: &[u8],
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        let profile_id = profile_id.to_owned();
+        let encoded_status = encoded_status.to_vec();
+        async move {
+            run_blocking(move || put_account_status_bytes(&db, &profile_id, &encoded_status)).await
+        }
+    }
+
+    fn delete_account_status(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        let profile_id = profile_id.to_owned();
+        async move { run_blocking(move || delete_account_status(&db, &profile_id)).await }
+    }
+
+    fn list_account_status_bytes(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(String, Vec<u8>)>, Self::Error>> + Send {
+        let db = Arc::clone(&self.db);
+        async move { run_blocking(move || list_account_status_bytes(&db)).await }
     }
 }
 

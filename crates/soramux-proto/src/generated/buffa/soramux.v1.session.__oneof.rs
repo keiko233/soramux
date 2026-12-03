@@ -21,6 +21,9 @@ pub mod daemon_event {
         AdapterInstallUpdated(
             ::buffa::alloc::boxed::Box<super::super::super::AdapterInstallEvent>,
         ),
+        AccountStatusUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::AccountStatus>,
+        ),
     }
     impl ::buffa::Oneof for Payload {}
     impl From<super::super::super::Session> for Payload {
@@ -124,6 +127,16 @@ pub mod daemon_event {
             Self::Some(Payload::from(v))
         }
     }
+    impl From<super::super::super::AccountStatus> for Payload {
+        fn from(v: super::super::super::AccountStatus) -> Self {
+            Self::AccountStatusUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::AccountStatus> for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::AccountStatus) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
     impl ::serde::Serialize for Payload {
         fn serialize<S: ::serde::Serializer>(
             &self,
@@ -164,6 +177,9 @@ pub mod daemon_event {
                 }
                 Self::AdapterInstallUpdated(v) => {
                     map.serialize_entry("adapterInstallUpdated", &**v)?;
+                }
+                Self::AccountStatusUpdated(v) => {
+                    map.serialize_entry("accountStatusUpdated", &**v)?;
                 }
             }
             map.end()

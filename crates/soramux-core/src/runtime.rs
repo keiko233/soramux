@@ -306,6 +306,96 @@ pub fn antigravity_isolation_args(isolated_config_dir: &Path) -> Vec<String> {
     ]
 }
 
+/// Default host-relative home directory for a built-in provider (ADR 0012).
+#[must_use]
+pub const fn default_provider_home_rel_path(provider: AgentProvider) -> Option<&'static str> {
+    match provider {
+        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => Some(".claude"),
+        AgentProvider::AGENT_PROVIDER_CODEX => Some(".codex"),
+        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY => Some(".gemini"),
+        AgentProvider::AGENT_PROVIDER_OPENCODE => Some(".config/opencode"),
+        AgentProvider::AGENT_PROVIDER_CURSOR => Some(".cursor"),
+        AgentProvider::AGENT_PROVIDER_CUSTOM | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => None,
+    }
+}
+
+/// Top-level entry names inside `provider_home_dir` that hold credentials or account-scoped state
+/// and MUST NOT be symlinked into `isolated_config_dir` (ADR 0012 §4.1).
+#[must_use]
+pub const fn provider_isolated_entry_names(provider: AgentProvider) -> &'static [&'static str] {
+    match provider {
+        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => &[
+            ".credentials.json",
+            "credentials.json",
+            ".claude.json",
+            "projects",
+            ".soramux-rate-limit.json",
+        ],
+        AgentProvider::AGENT_PROVIDER_CODEX => &[
+            "auth.json",
+            "sessions",
+            "history.jsonl",
+            ".soramux-rate-limit.json",
+        ],
+        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY => &[
+            "oauth_creds.json",
+            "google_accounts.json",
+            "antigravity-cli",
+            ".soramux-rate-limit.json",
+        ],
+        AgentProvider::AGENT_PROVIDER_OPENCODE => &["auth.json", ".soramux-rate-limit.json"],
+        AgentProvider::AGENT_PROVIDER_CURSOR => {
+            &["auth.json", ".cursor", ".soramux-rate-limit.json"]
+        }
+        AgentProvider::AGENT_PROVIDER_CUSTOM | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => &[
+            "auth.json",
+            ".credentials.json",
+            "credentials.json",
+            ".soramux-rate-limit.json",
+        ],
+    }
+}
+
+/// Default interactive login command for a built-in provider, if any (ADR 0012).
+#[must_use]
+pub const fn provider_login_command(provider: AgentProvider) -> Option<&'static [&'static str]> {
+    match provider {
+        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => Some(&["claude", "login"]),
+        AgentProvider::AGENT_PROVIDER_CODEX => Some(&["codex", "login"]),
+        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY => Some(&["agy", "auth", "login"]),
+        AgentProvider::AGENT_PROVIDER_OPENCODE => Some(&["opencode", "auth", "login"]),
+        AgentProvider::AGENT_PROVIDER_CURSOR => Some(&["cursor-agent", "login"]),
+        AgentProvider::AGENT_PROVIDER_CUSTOM | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => None,
+    }
+}
+
+/// Normalizes a profile short badge: trims whitespace, keeps ASCII alphanumerics uppercased,
+/// and caps length at 4 characters (ADR 0011 / ADR 0012).
+#[must_use]
+pub fn normalize_short_badge(raw: &str) -> String {
+    raw.trim()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(4)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// Returns the canonical `provider_id` for an [`AccountProfile`], falling back to the built-in
+/// provider id when `profile.provider_id` is empty (ADR 0012).
+#[must_use]
+pub fn resolve_profile_provider_id(profile: &crate::proto::AccountProfile) -> String {
+    if !profile.provider_id.trim().is_empty() {
+        return profile.provider_id.trim().to_owned();
+    }
+    profile
+        .provider
+        .as_known()
+        .and_then(crate::agent::builtin_provider_id)
+        .unwrap_or_default()
+        .to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

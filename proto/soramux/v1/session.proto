@@ -189,5 +189,7 @@ message DaemonEvent {
     PromptTurnEnded turn_ended = 18;
     AgentCapability capability_updated = 19;
     AdapterInstallEvent adapter_install_updated = 20;
+    // Field 21 reserved for ADR 0011 (delegated_task_updated).
+    AccountStatus account_status_updated = 22;
   }
 }

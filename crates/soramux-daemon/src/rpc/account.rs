@@ -2,10 +2,12 @@
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, CreateAccountProfileRequest, DeleteAccountProfileRequest, Empty,
-    GetQuotaSnapshotsRequest, GetQuotaSnapshotsResponse, GetUsageSummaryRequest,
+    AccountProfile, AccountStatus, AgentProvider, CheckAccountStatusRequest,
+    CheckAllAccountStatusesRequest, CheckAllAccountStatusesResponse, CreateAccountProfileRequest,
+    DeleteAccountProfileRequest, Empty, GetQuotaSnapshotsRequest, GetQuotaSnapshotsResponse,
+    GetUsageSummaryRequest, ImportLocalProvidersRequest, ImportLocalProvidersResponse,
     ListAccountsRequest, ListAccountsResponse, QuotaSnapshot, RefreshQuotaRequest,
-    UsageSummaryResponse,
+    UpdateAccountProfileRequest, UsageSummaryResponse,
 };
 use soramux_proto::connect::soramux::v1::AccountService;
 
@@ -80,6 +82,16 @@ impl AccountService for AccountRpc {
         rpc(result)
     }
 
+    async fn update_account_profile(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, UpdateAccountProfileRequest>,
+    ) -> ServiceResult<AccountProfile> {
+        rpc(Err(DaemonError::Internal(
+            "UpdateAccountProfile not yet wired (ADR 0012 Wave 1)".to_owned(),
+        )))
+    }
+
     async fn delete_account_profile(
         &self,
         _ctx: RequestContext,
@@ -102,6 +114,36 @@ impl AccountService for AccountRpc {
         }
         .await;
         rpc(result)
+    }
+
+    async fn check_account_status(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, CheckAccountStatusRequest>,
+    ) -> ServiceResult<AccountStatus> {
+        rpc(Err(DaemonError::Internal(
+            "CheckAccountStatus not yet wired (ADR 0012 Wave 1)".to_owned(),
+        )))
+    }
+
+    async fn check_all_account_statuses(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, CheckAllAccountStatusesRequest>,
+    ) -> ServiceResult<CheckAllAccountStatusesResponse> {
+        rpc(Err(DaemonError::Internal(
+            "CheckAllAccountStatuses not yet wired (ADR 0012 Wave 1)".to_owned(),
+        )))
+    }
+
+    async fn import_local_providers(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, ImportLocalProvidersRequest>,
+    ) -> ServiceResult<ImportLocalProvidersResponse> {
+        rpc(Err(DaemonError::Internal(
+            "ImportLocalProviders not yet wired (ADR 0012 Wave 1)".to_owned(),
+        )))
     }
 
     async fn get_quota_snapshots(

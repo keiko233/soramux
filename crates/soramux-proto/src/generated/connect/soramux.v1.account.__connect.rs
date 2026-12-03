@@ -14,6 +14,10 @@ pub type OwnedCreateAccountProfileRequestView = ::buffa::view::OwnedView<
 pub type OwnedAccountProfileView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::AccountProfileView<'static>,
 >;
+///Shorthand for `OwnedView<UpdateAccountProfileRequestView<'static>>`.
+pub type OwnedUpdateAccountProfileRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::UpdateAccountProfileRequestView<'static>,
+>;
 ///Shorthand for `OwnedView<DeleteAccountProfileRequestView<'static>>`.
 pub type OwnedDeleteAccountProfileRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::DeleteAccountProfileRequestView<'static>,
@@ -21,6 +25,32 @@ pub type OwnedDeleteAccountProfileRequestView = ::buffa::view::OwnedView<
 ///Shorthand for `OwnedView<EmptyView<'static>>`.
 pub type OwnedEmptyView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+>;
+///Shorthand for `OwnedView<CheckAccountStatusRequestView<'static>>`.
+pub type OwnedCheckAccountStatusRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::CheckAccountStatusRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AccountStatusView<'static>>`.
+pub type OwnedAccountStatusView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::AccountStatusView<'static>,
+>;
+///Shorthand for `OwnedView<CheckAllAccountStatusesRequestView<'static>>`.
+pub type OwnedCheckAllAccountStatusesRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesRequestView<'static>,
+>;
+///Shorthand for `OwnedView<CheckAllAccountStatusesResponseView<'static>>`.
+pub type OwnedCheckAllAccountStatusesResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesResponseView<
+        'static,
+    >,
+>;
+///Shorthand for `OwnedView<ImportLocalProvidersRequestView<'static>>`.
+pub type OwnedImportLocalProvidersRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ImportLocalProvidersResponseView<'static>>`.
+pub type OwnedImportLocalProvidersResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersResponseView<'static>,
 >;
 ///Shorthand for `OwnedView<GetQuotaSnapshotsRequestView<'static>>`.
 pub type OwnedGetQuotaSnapshotsRequestView = ::buffa::view::OwnedView<
@@ -126,6 +156,110 @@ for crate::proto::soramux::v1::__buffa::view::EmptyView<'_> {
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::Empty>
 for ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::AccountStatus>
+for crate::proto::soramux::v1::__buffa::view::AccountStatusView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::AccountStatus>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::AccountStatusView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::CheckAllAccountStatusesResponse>
+for crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::CheckAllAccountStatusesResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesResponseView<
+        'static,
+    >,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ImportLocalProvidersResponse>
+for crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ImportLocalProvidersResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersResponseView<'static>,
 > {
     fn encode(
         &self,
@@ -264,9 +398,33 @@ pub const ACCOUNT_SERVICE_CREATE_ACCOUNT_PROFILE_SPEC: ::connectrpc::Spec = ::co
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UpdateAccountProfile` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const ACCOUNT_SERVICE_UPDATE_ACCOUNT_PROFILE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.AccountService/UpdateAccountProfile",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `DeleteAccountProfile` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const ACCOUNT_SERVICE_DELETE_ACCOUNT_PROFILE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.AccountService/DeleteAccountProfile",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `CheckAccountStatus` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const ACCOUNT_SERVICE_CHECK_ACCOUNT_STATUS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.AccountService/CheckAccountStatus",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `CheckAllAccountStatuses` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const ACCOUNT_SERVICE_CHECK_ALL_ACCOUNT_STATUSES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.AccountService/CheckAllAccountStatuses",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ImportLocalProviders` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const ACCOUNT_SERVICE_IMPORT_LOCAL_PROVIDERS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.AccountService/ImportLocalProviders",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -385,6 +543,29 @@ pub trait AccountService: Send + Sync + 'static {
             > + Send + use<'a, Self>,
         >,
     > + Send;
+    /// Handle the UpdateAccountProfile RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn update_account_profile<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::UpdateAccountProfileRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::AccountProfile,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
     /// Handle the DeleteAccountProfile RPC.
     ///
     /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
@@ -405,6 +586,75 @@ pub trait AccountService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::Empty,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the CheckAccountStatus RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn check_account_status<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::CheckAccountStatusRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::AccountStatus,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the CheckAllAccountStatuses RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn check_all_account_statuses<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::CheckAllAccountStatusesRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::CheckAllAccountStatusesResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ImportLocalProviders RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn import_local_providers<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ImportLocalProvidersRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ImportLocalProvidersResponse,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -567,6 +817,33 @@ impl<S: AccountService> AccountServiceExt for S {
             .with_spec(ACCOUNT_SERVICE_CREATE_ACCOUNT_PROFILE_SPEC)
             .route_view(
                 ACCOUNT_SERVICE_SERVICE_NAME,
+                "UpdateAccountProfile",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::UpdateAccountProfileRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::UpdateAccountProfileRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.update_account_profile(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::AccountProfile>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(ACCOUNT_SERVICE_UPDATE_ACCOUNT_PROFILE_SPEC)
+            .route_view(
+                ACCOUNT_SERVICE_SERVICE_NAME,
                 "DeleteAccountProfile",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -592,6 +869,91 @@ impl<S: AccountService> AccountServiceExt for S {
                 },
             )
             .with_spec(ACCOUNT_SERVICE_DELETE_ACCOUNT_PROFILE_SPEC)
+            .route_view(
+                ACCOUNT_SERVICE_SERVICE_NAME,
+                "CheckAccountStatus",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::CheckAccountStatusRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::CheckAccountStatusRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.check_account_status(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::AccountStatus>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(ACCOUNT_SERVICE_CHECK_ACCOUNT_STATUS_SPEC)
+            .route_view(
+                ACCOUNT_SERVICE_SERVICE_NAME,
+                "CheckAllAccountStatuses",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::CheckAllAccountStatusesRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.check_all_account_statuses(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::CheckAllAccountStatusesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(ACCOUNT_SERVICE_CHECK_ALL_ACCOUNT_STATUSES_SPEC)
+            .route_view(
+                ACCOUNT_SERVICE_SERVICE_NAME,
+                "ImportLocalProviders",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ImportLocalProvidersRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.import_local_providers(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ImportLocalProvidersResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(ACCOUNT_SERVICE_IMPORT_LOCAL_PROVIDERS_SPEC)
             .route_view(
                 ACCOUNT_SERVICE_SERVICE_NAME,
                 "GetQuotaSnapshots",
@@ -743,10 +1105,34 @@ impl<T: AccountService> ::connectrpc::Dispatcher for AccountServiceServer<T> {
                         .with_spec(ACCOUNT_SERVICE_CREATE_ACCOUNT_PROFILE_SPEC),
                 )
             }
+            "UpdateAccountProfile" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(ACCOUNT_SERVICE_UPDATE_ACCOUNT_PROFILE_SPEC),
+                )
+            }
             "DeleteAccountProfile" => {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(ACCOUNT_SERVICE_DELETE_ACCOUNT_PROFILE_SPEC),
+                )
+            }
+            "CheckAccountStatus" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(ACCOUNT_SERVICE_CHECK_ACCOUNT_STATUS_SPEC),
+                )
+            }
+            "CheckAllAccountStatuses" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(ACCOUNT_SERVICE_CHECK_ALL_ACCOUNT_STATUSES_SPEC),
+                )
+            }
+            "ImportLocalProviders" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(ACCOUNT_SERVICE_IMPORT_LOCAL_PROVIDERS_SPEC),
                 )
             }
             "GetQuotaSnapshots" => {
@@ -824,6 +1210,26 @@ impl<T: AccountService> ::connectrpc::Dispatcher for AccountServiceServer<T> {
                         .encode::<crate::proto::soramux::v1::AccountProfile>(format)
                 })
             }
+            "UpdateAccountProfile" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::UpdateAccountProfileRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::UpdateAccountProfileRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::UpdateAccountProfileRequest,
+                    >::from_parts(&req, &body);
+                    svc.update_account_profile(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::AccountProfile>(format)
+                })
+            }
             "DeleteAccountProfile" => {
                 let svc = ::std::sync::Arc::clone(&self.inner);
                 Box::pin(async move {
@@ -842,6 +1248,70 @@ impl<T: AccountService> ::connectrpc::Dispatcher for AccountServiceServer<T> {
                     svc.delete_account_profile(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::Empty>(format)
+                })
+            }
+            "CheckAccountStatus" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::CheckAccountStatusRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::CheckAccountStatusRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::CheckAccountStatusRequest,
+                    >::from_parts(&req, &body);
+                    svc.check_account_status(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::AccountStatus>(format)
+                })
+            }
+            "CheckAllAccountStatuses" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::CheckAllAccountStatusesRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::CheckAllAccountStatusesRequest,
+                    >::from_parts(&req, &body);
+                    svc.check_all_account_statuses(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::CheckAllAccountStatusesResponse,
+                        >(format)
+                })
+            }
+            "ImportLocalProviders" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ImportLocalProvidersRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ImportLocalProvidersRequest,
+                    >::from_parts(&req, &body);
+                    svc.import_local_providers(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ImportLocalProvidersResponse,
+                        >(format)
                 })
             }
             "GetQuotaSnapshots" => {
@@ -1122,6 +1592,47 @@ where
             )
             .await
     }
+    /// Call the UpdateAccountProfile RPC. Sends a request to /soramux.v1.AccountService/UpdateAccountProfile.
+    pub async fn update_account_profile(
+        &self,
+        request: crate::proto::soramux::v1::UpdateAccountProfileRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AccountProfileView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.update_account_profile_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UpdateAccountProfile RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn update_account_profile_with_options(
+        &self,
+        request: crate::proto::soramux::v1::UpdateAccountProfileRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AccountProfileView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                ACCOUNT_SERVICE_UPDATE_ACCOUNT_PROFILE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
     /// Call the DeleteAccountProfile RPC. Sends a request to /soramux.v1.AccountService/DeleteAccountProfile.
     pub async fn delete_account_profile(
         &self,
@@ -1157,6 +1668,137 @@ where
                 &self.transport,
                 &self.config,
                 ACCOUNT_SERVICE_DELETE_ACCOUNT_PROFILE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the CheckAccountStatus RPC. Sends a request to /soramux.v1.AccountService/CheckAccountStatus.
+    pub async fn check_account_status(
+        &self,
+        request: crate::proto::soramux::v1::CheckAccountStatusRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AccountStatusView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.check_account_status_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the CheckAccountStatus RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn check_account_status_with_options(
+        &self,
+        request: crate::proto::soramux::v1::CheckAccountStatusRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AccountStatusView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                ACCOUNT_SERVICE_CHECK_ACCOUNT_STATUS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the CheckAllAccountStatuses RPC. Sends a request to /soramux.v1.AccountService/CheckAllAccountStatuses.
+    pub async fn check_all_account_statuses(
+        &self,
+        request: crate::proto::soramux::v1::CheckAllAccountStatusesRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.check_all_account_statuses_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the CheckAllAccountStatuses RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn check_all_account_statuses_with_options(
+        &self,
+        request: crate::proto::soramux::v1::CheckAllAccountStatusesRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::CheckAllAccountStatusesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                ACCOUNT_SERVICE_CHECK_ALL_ACCOUNT_STATUSES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ImportLocalProviders RPC. Sends a request to /soramux.v1.AccountService/ImportLocalProviders.
+    pub async fn import_local_providers(
+        &self,
+        request: crate::proto::soramux::v1::ImportLocalProvidersRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.import_local_providers_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ImportLocalProviders RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn import_local_providers_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ImportLocalProvidersRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ImportLocalProvidersResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                ACCOUNT_SERVICE_IMPORT_LOCAL_PROVIDERS_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

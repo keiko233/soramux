@@ -103,6 +103,36 @@ pub trait QuotaCacheStore: Send + Sync {
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
+/// Hot cache store for probed `AccountStatus` snapshots (`redb` `account_status_v1`, ADR 0012).
+pub trait AccountStatusCacheStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Fetches the protobuf-encoded `AccountStatus` bytes for `profile_id`.
+    fn get_account_status_bytes(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send;
+
+    /// Inserts or replaces the protobuf-encoded `AccountStatus` bytes for `profile_id`.
+    fn put_account_status_bytes(
+        &self,
+        profile_id: &str,
+        encoded_status: &[u8],
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Removes the cached `AccountStatus` for `profile_id`.
+    fn delete_account_status(
+        &self,
+        profile_id: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Lists all `(profile_id, encoded_status)` pairs in the cache.
+    fn list_account_status_bytes(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(String, Vec<u8>)>, Self::Error>> + Send;
+}
+
 /// Relational record for a registered cluster.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClusterRecord {

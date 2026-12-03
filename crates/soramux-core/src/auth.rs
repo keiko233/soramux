@@ -96,9 +96,18 @@ mod tests {
                 "agent token must be refused for operator RPC {procedure}"
             );
         }
-        assert!(!is_procedure_allowed_for_agent(
-            "/soramux.v1.AccountService/DeleteAccountProfile"
-        ));
+        for procedure in [
+            "/soramux.v1.AccountService/DeleteAccountProfile",
+            "/soramux.v1.AccountService/UpdateAccountProfile",
+            "/soramux.v1.AccountService/CheckAccountStatus",
+            "/soramux.v1.AccountService/CheckAllAccountStatuses",
+            "/soramux.v1.AccountService/ImportLocalProviders",
+        ] {
+            assert!(
+                !is_procedure_allowed_for_agent(procedure),
+                "agent token must be refused for operator RPC {procedure}"
+            );
+        }
         assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.SessionService/StopSession"
         ));
