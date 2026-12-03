@@ -526,8 +526,8 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         .into_owned();
     assert!(import.skipped_provider_ids.is_empty() || !import.imported.is_empty());
 
-    // Quota: first refresh probes, a forced refresh inside 60 s hits the hard floor, an
-    // unforced one is served from the 300 s cache.
+    // Quota: first refresh probes, a forced refresh inside 60 s returns the cached snapshot
+    // until the hard floor passes (ADR 0011 §3.2), an unforced one is served from the cache.
     let refresh = |force| RefreshQuotaRequest {
         profile_id: profile.profile_id.clone(),
         force,
@@ -540,10 +540,14 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         .expect("RefreshQuota")
         .into_owned();
     assert_eq!(first.profile_id, profile.profile_id);
-    assert_code(
-        daemon.account(None).refresh_quota(refresh(true)).await,
-        ErrorCode::ResourceExhausted,
-    );
+    let floored = daemon
+        .account(None)
+        .refresh_quota(refresh(true))
+        .await
+        .expect("floored RefreshQuota")
+        .into_owned();
+    assert_eq!(floored.fetched_unix_ms, first.fetched_unix_ms);
+    assert!(floored.next_allowed_probe_unix_ms > first.fetched_unix_ms);
     let cached = daemon
         .account(None)
         .refresh_quota(refresh(false))
