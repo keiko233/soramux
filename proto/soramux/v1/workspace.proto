@@ -26,6 +26,9 @@ service WorkspaceService {
   rpc GetGitStatus(GetGitStatusRequest) returns (GetGitStatusResponse);
   rpc GetPrStatus(GetPrStatusRequest) returns (GetPrStatusResponse);
 
+  // Case-insensitive workspace file search for the composer `@` mention menu.
+  rpc SearchWorkspaceFiles(SearchWorkspaceFilesRequest) returns (SearchWorkspaceFilesResponse);
+
   // Read-Only Host Directory Browser for the Project Picker ("Open folder…").
   // Operator-only (denied to agent tokens), directories-only, confined to configured browse roots.
   // Routes through ClusterRouterLayer via x-cluster-id so operators can browse paired peers.
@@ -177,6 +180,24 @@ message GetPrStatusResponse {
   string url = 4;
   string state = 5;
   string ci_status = 6;
+}
+
+message SearchWorkspaceFilesRequest {
+  string session_id = 1;
+  string project_id = 2;
+  string query = 3;
+  uint32 limit = 4; // 0 = daemon default; capped by the daemon
+}
+
+message WorkspaceFileMatch {
+  string relative_path = 1;
+  string name = 2;
+  uint64 size_bytes = 3;
+}
+
+message SearchWorkspaceFilesResponse {
+  repeated WorkspaceFileMatch files = 1;
+  bool truncated = 2;
 }
 
 message BrowseHostDirectoryRequest {

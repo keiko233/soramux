@@ -28,15 +28,16 @@ use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload
 use soramux_proto::v1::{
     AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
     BrowseHostDirectoryRequest, CancelPromptRequest, CapabilitySource, CreateAccountProfileRequest,
-    CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetGitStatusRequest,
-    GetPrStatusRequest, GetProfileCapabilitiesRequest, GetQuotaSnapshotsRequest, GetSessionRequest,
-    InstallAgentAdapterRequest, ListAccountsRequest, ListAcpRegistryRequest, ListMessagesRequest,
-    ListSessionsRequest, PingRequest, PtyKind, PtyResize, RefreshAgentCapabilitiesRequest,
-    RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest, RemoveCustomAgentRequest,
-    ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest,
-    Session, SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-    SwitchSessionAccountRequest, UpsertCustomAgentRequest, WatchEventsRequest, WsClientFrame,
-    WsServerFrame,
+    CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetAttachmentRequest,
+    GetGitStatusRequest, GetPrStatusRequest, GetProfileCapabilitiesRequest,
+    GetQuotaSnapshotsRequest, GetSessionRequest, InstallAgentAdapterRequest, ListAccountsRequest,
+    ListAcpRegistryRequest, ListMessagesRequest, ListSessionsRequest, PingRequest, PtyKind,
+    PtyResize, RefreshAgentCapabilitiesRequest, RefreshQuotaRequest, RegisterPeerRequest,
+    RegisterProjectRequest, RemoveCustomAgentRequest, ReportTaskStatusRequest, ResolveAskRequest,
+    RuntimeKind, SearchWorkspaceFilesRequest, SendMessageRequest, SendPromptRequest, Session,
+    SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
+    SwitchSessionAccountRequest, UploadAttachmentRequest, UpsertCustomAgentRequest,
+    WatchEventsRequest, WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -2453,4 +2454,231 @@ command = ["{}"]
     );
 
     restarted.stop().await;
+}
+
+/// Uploads, reads, and searches attachments and workspace files through the public RPCs.
+#[tokio::test]
+async fn attachments_round_trip_and_workspace_search_is_scoped() {
+    let daemon = TestDaemon::start().await;
+    let repo = git_repo(daemon.dir.path(), "repo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/main.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(repo.join("src/search-hit.txt"), "needle\n").unwrap();
+    std::fs::create_dir_all(repo.join("node_modules/pkg")).unwrap();
+    std::fs::write(repo.join("node_modules/pkg/search-hit.txt"), "ignored\n").unwrap();
+    std::fs::create_dir_all(repo.join(".git/objects")).unwrap();
+    std::fs::write(repo.join(".git/search-hit.txt"), "ignored\n").unwrap();
+    let project = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: repo.to_string_lossy().into_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+
+    // Empty payloads are rejected with INVALID_ARGUMENT.
+    assert_code(
+        daemon
+            .session(None)
+            .upload_attachment(UploadAttachmentRequest {
+                name: "empty.png".to_owned(),
+                mime_type: "image/png".to_owned(),
+                data: Vec::new(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+    // Oversized payloads are rejected before touching the attachment store.
+    let oversized = vec![0u8; soramux_core::attachment::MAX_ATTACHMENT_BYTES + 1];
+    assert_code(
+        daemon
+            .session(None)
+            .upload_attachment(UploadAttachmentRequest {
+                name: "big.bin".to_owned(),
+                mime_type: "application/octet-stream".to_owned(),
+                data: oversized,
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    // A real PNG signature is sniffed even when the declared MIME lies.
+    let png: &[u8] = b"\x89PNG\r\n\x1a\nfake-body";
+    let uploaded = daemon
+        .session(None)
+        .upload_attachment(UploadAttachmentRequest {
+            name: "../../escape/photo.png".to_owned(),
+            mime_type: "text/plain".to_owned(),
+            data: png.to_vec(),
+            ..Default::default()
+        })
+        .await
+        .expect("UploadAttachment")
+        .into_owned();
+    assert!(uploaded.attachment_id.starts_with("att_"));
+    assert_eq!(uploaded.name, "photo.png");
+    assert_eq!(uploaded.mime_type, "image/png");
+    assert_eq!(uploaded.size_bytes, png.len() as u64);
+    assert!(uploaded.is_image);
+    assert!(uploaded.created_unix_ms > 0);
+
+    let fetched = daemon
+        .session(None)
+        .get_attachment(GetAttachmentRequest {
+            attachment_id: uploaded.attachment_id.clone(),
+            ..Default::default()
+        })
+        .await
+        .expect("GetAttachment")
+        .into_owned();
+    assert_eq!(fetched.data, png);
+    let meta = fetched.attachment.as_option().expect("attachment metadata");
+    assert_eq!(meta.attachment_id, uploaded.attachment_id);
+    assert_eq!(meta.mime_type, "image/png");
+
+    // The payload lives under <data_dir>/attachments and the sanitized name never escaped.
+    let stored = daemon.data_dir().join("attachments");
+    let entries: Vec<_> = std::fs::read_dir(&stored)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        entries
+            .iter()
+            .any(|name| name.starts_with(&uploaded.attachment_id)
+                && name.to_lowercase().ends_with(".png")),
+        "{entries:?}"
+    );
+    assert!(!daemon.dir.path().join("escape").exists());
+
+    // Unknown and malformed ids are typed errors.
+    assert_code(
+        daemon
+            .session(None)
+            .get_attachment(GetAttachmentRequest {
+                attachment_id: "att_00000000-0000-7000-8000-000000000000".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::NotFound,
+    );
+    assert_code(
+        daemon
+            .session(None)
+            .get_attachment(GetAttachmentRequest {
+                attachment_id: "../../etc/passwd".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    // Project-scoped search skips VCS/build directories and ranks file names first.
+    let by_project = daemon
+        .workspace(None)
+        .search_workspace_files(SearchWorkspaceFilesRequest {
+            project_id: project.project_id.clone(),
+            query: "search-hit".to_owned(),
+            limit: 10,
+            ..Default::default()
+        })
+        .await
+        .expect("SearchWorkspaceFiles(project)")
+        .into_owned();
+    let paths: Vec<&str> = by_project
+        .files
+        .iter()
+        .map(|file| file.relative_path.as_str())
+        .collect();
+    assert_eq!(paths, ["src/search-hit.txt"]);
+    assert_eq!(by_project.files[0].name, "search-hit.txt");
+    assert!(!by_project.truncated);
+    assert_code(
+        daemon
+            .workspace(None)
+            .search_workspace_files(SearchWorkspaceFilesRequest {
+                project_id: String::new(),
+                query: "main".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    // Session-scoped search runs inside the session worktree, not the project root.
+    let session = pty_session(&daemon, &project.project_id, true).await;
+    std::fs::write(
+        Path::new(&session.working_dir).join("worktree-only.rs"),
+        "//\n",
+    )
+    .unwrap();
+    let by_session = daemon
+        .workspace(None)
+        .search_workspace_files(SearchWorkspaceFilesRequest {
+            session_id: session.session_id.clone(),
+            query: "worktree-only".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("SearchWorkspaceFiles(session)")
+        .into_owned();
+    assert_eq!(by_session.files.len(), 1);
+    assert_eq!(by_session.files[0].relative_path, "worktree-only.rs");
+    assert!(by_session.files[0].size_bytes > 0);
+
+    // Agent tokens may search their own session; foreign sessions are denied.
+    let token = daemon
+        .handle()
+        .mint_session_token(&session.session_id, Some(&project.project_id));
+    daemon
+        .workspace(Some(&token))
+        .search_workspace_files(SearchWorkspaceFilesRequest {
+            query: "main".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("agent session-scoped search");
+    let other = pty_session(&daemon, "", false).await;
+    assert_code(
+        daemon
+            .workspace(Some(&token))
+            .search_workspace_files(SearchWorkspaceFilesRequest {
+                session_id: other.session_id.clone(),
+                query: "main".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    // An agent naming a foreign project alongside its own session is denied too (the
+    // session worktree is searched, but the project reference must still be in scope).
+    let repo_other = git_repo(daemon.dir.path(), "other-repo");
+    let other_project = daemon
+        .workspace(None)
+        .register_project(RegisterProjectRequest {
+            repo_root: repo_other.to_string_lossy().into_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    assert_code(
+        daemon
+            .workspace(Some(&token))
+            .search_workspace_files(SearchWorkspaceFilesRequest {
+                session_id: session.session_id.clone(),
+                project_id: other_project.project_id,
+                query: "main".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+
+    daemon.stop().await;
 }

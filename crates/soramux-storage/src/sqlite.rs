@@ -11,15 +11,16 @@ use soramux_core::agent::{
     AdapterDistributionKind, CustomAgentConfig, InstalledAdapterRecord, ProviderId,
     validate_identifier_segment,
 };
+use soramux_core::attachment::AttachmentRecord;
 use soramux_core::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AskKind, AskRequest,
     AskResolution, ClusterRef, ModelUsageRow, PeerNode, Project, RuntimeKind, Session,
     SessionStatus, TaskReport, UsageSummaryResponse,
 };
 use soramux_core::storage::{
-    AccountStore, AgentConfigStore, AskStore, ClusterRecord, ClusterStore, MessageStore,
-    ProjectStore, SessionStore, TaskReportStore, TranscriptPage, TranscriptStore, UsageStore,
-    UsageTurnRecord, WorktreeRecord, WorktreeStore,
+    AccountStore, AgentConfigStore, AskStore, AttachmentStore, ClusterRecord, ClusterStore,
+    MessageStore, ProjectStore, SessionStore, TaskReportStore, TranscriptPage, TranscriptStore,
+    UsageStore, UsageTurnRecord, WorktreeRecord, WorktreeStore,
 };
 use sqlx::ConnectOptions as _;
 use sqlx::Connection as _;
@@ -319,6 +320,22 @@ fn profile_from_row(row: &SqliteRow) -> Result<AccountProfile, StorageError> {
         auth_ready: required_bool(row, "auth_ready")?,
         created_unix_ms: required_integer(row, "created_unix_ms")?,
         ..Default::default()
+    })
+}
+
+fn attachment_from_row(row: &SqliteRow) -> Result<AttachmentRecord, StorageError> {
+    Ok(AttachmentRecord {
+        attachment_id: required_text(row, "attachment_id")?,
+        name: required_text(row, "name")?,
+        mime_type: required_text(row, "mime_type")?,
+        size_bytes: to_u64(
+            required_integer(row, "size_bytes")?,
+            "attachments.size_bytes",
+        )?,
+        sha256: required_text(row, "sha256")?,
+        storage_rel_path: required_text(row, "storage_rel_path")?,
+        is_image: required_bool(row, "is_image")?,
+        created_unix_ms: required_integer(row, "created_unix_ms")?,
     })
 }
 
@@ -806,6 +823,57 @@ impl AccountStore for SqliteStore {
             .execute(&self.pool)
             .await?;
         Ok(result.rows_affected() > 0)
+    }
+}
+
+impl AttachmentStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn insert_attachment(&self, record: &AttachmentRecord) -> Result<(), Self::Error> {
+        sqlx::query(
+            "INSERT INTO attachments (
+                attachment_id, name, mime_type, size_bytes, sha256, storage_rel_path,
+                is_image, created_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&record.attachment_id)
+        .bind(&record.name)
+        .bind(&record.mime_type)
+        .bind(to_i64(record.size_bytes, "attachments.size_bytes")?)
+        .bind(&record.sha256)
+        .bind(&record.storage_rel_path)
+        .bind(record.is_image)
+        .bind(record.created_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_attachment(
+        &self,
+        attachment_id: &str,
+    ) -> Result<Option<AttachmentRecord>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM attachments WHERE attachment_id = ?")
+            .bind(attachment_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(attachment_from_row).transpose()
+    }
+
+    async fn get_attachments(
+        &self,
+        attachment_ids: &[String],
+    ) -> Result<Vec<AttachmentRecord>, Self::Error> {
+        if attachment_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut records = Vec::with_capacity(attachment_ids.len());
+        for attachment_id in attachment_ids {
+            if let Some(record) = self.get_attachment(attachment_id).await? {
+                records.push(record);
+            }
+        }
+        Ok(records)
     }
 }
 
@@ -2227,6 +2295,76 @@ mod tests {
                 .await,
             Err(StorageError::NotFound { .. })
         ));
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn attachment_store_round_trip_and_ordered_bulk_lookup() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        let first = AttachmentRecord {
+            attachment_id: "att_0199c0de-0000-7000-8000-000000000001".to_owned(),
+            name: "image.png".to_owned(),
+            mime_type: "image/png".to_owned(),
+            size_bytes: 128,
+            sha256: "a".repeat(64),
+            storage_rel_path: "att_0199c0de-0000-7000-8000-000000000001.png".to_owned(),
+            is_image: true,
+            created_unix_ms: 1_000,
+        };
+        let second = AttachmentRecord {
+            attachment_id: "att_0199c0de-0000-7000-8000-000000000002".to_owned(),
+            name: "spec.pdf".to_owned(),
+            mime_type: "application/pdf".to_owned(),
+            size_bytes: 4_096,
+            sha256: "b".repeat(64),
+            storage_rel_path: "att_0199c0de-0000-7000-8000-000000000002.pdf".to_owned(),
+            is_image: false,
+            created_unix_ms: 2_000,
+        };
+        store.insert_attachment(&first).await.unwrap();
+        store.insert_attachment(&second).await.unwrap();
+
+        assert_eq!(
+            store.get_attachment(&first.attachment_id).await.unwrap(),
+            Some(first.clone())
+        );
+        assert_eq!(
+            store
+                .get_attachments(&[
+                    second.attachment_id.clone(),
+                    "att_missing".to_owned(),
+                    first.attachment_id.clone(),
+                ])
+                .await
+                .unwrap(),
+            vec![second.clone(), first.clone()]
+        );
+        assert!(store.get_attachments(&[]).await.unwrap().is_empty());
+
+        let mut duplicate = second.clone();
+        duplicate.name = "duplicate.pdf".to_owned();
+        assert!(
+            store.insert_attachment(&duplicate).await.is_err(),
+            "attachment ids are immutable"
+        );
+        let mut duplicate_path = second.clone();
+        duplicate_path.attachment_id = "att_0199c0de-0000-7000-8000-000000000003".to_owned();
+        assert!(
+            store.insert_attachment(&duplicate_path).await.is_err(),
+            "storage paths are unique"
+        );
+
+        let index: String = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'index' AND name = 'idx_attachments_created_unix_ms'",
+        )
+        .fetch_one(&store.pool)
+        .await
+        .unwrap();
+        assert_eq!(index, "idx_attachments_created_unix_ms");
 
         store.close().await.unwrap();
     }

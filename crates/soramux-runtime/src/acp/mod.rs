@@ -28,16 +28,17 @@ use std::time::Duration;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     AuthMethod, CancelNotification, ClientCapabilities, CloseSessionRequest, ContentBlock,
-    CreateTerminalRequest, CreateTerminalResponse, FileSystemCapabilities, Implementation,
-    InitializeRequest, InitializeResponse, KillTerminalRequest, KillTerminalResponse,
-    LoadSessionRequest, McpServer, NewSessionRequest, PermissionOptionKind, PromptRequest,
-    ReadTextFileRequest, ReadTextFileResponse, ReleaseTerminalRequest, ReleaseTerminalResponse,
-    RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, ResourceLink,
-    SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
-    SessionConfigOptionValue, SessionConfigSelectOptions, SessionId, SetSessionConfigOptionRequest,
-    SetSessionModeRequest, StopReason, TerminalExitStatus, TerminalOutputRequest,
-    TerminalOutputResponse, TextContent, WaitForTerminalExitRequest, WaitForTerminalExitResponse,
-    WriteTextFileRequest, WriteTextFileResponse,
+    CreateTerminalRequest, CreateTerminalResponse, FileSystemCapabilities, ImageContent,
+    Implementation, InitializeRequest, InitializeResponse, KillTerminalRequest,
+    KillTerminalResponse, LoadSessionRequest, McpServer, NewSessionRequest, PermissionOptionKind,
+    PromptRequest, ReadTextFileRequest, ReadTextFileResponse, ReleaseTerminalRequest,
+    ReleaseTerminalResponse, RequestPermissionOutcome, RequestPermissionRequest,
+    RequestPermissionResponse, ResourceLink, SelectedPermissionOutcome, SessionConfigKind,
+    SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
+    SessionConfigSelectOptions, SessionId, SetSessionConfigOptionRequest, SetSessionModeRequest,
+    StopReason, TerminalExitStatus, TerminalOutputRequest, TerminalOutputResponse, TextContent,
+    WaitForTerminalExitRequest, WaitForTerminalExitResponse, WriteTextFileRequest,
+    WriteTextFileResponse,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Agent, ByteStreams, Client, ErrorCode, JsonRpcNotification};
@@ -47,6 +48,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
+use base64::Engine as _;
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::proto::{
     AcpUpdate, CapabilitySource, EffortOption, ModelOption, PromptStopReason, PromptTurnEnded,
@@ -147,6 +149,17 @@ impl AcpSessionConfig {
     }
 }
 
+/// Agent-advertised `promptCapabilities` (ACP `initialize`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PromptCapabilities {
+    /// Agent supports `image` content blocks in prompts.
+    pub image: bool,
+    /// Agent supports `audio` content blocks in prompts.
+    pub audio: bool,
+    /// Agent supports embedded `resource` context blocks in prompts.
+    pub embedded_context: bool,
+}
+
 /// What the agent reported during `initialize` and session setup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AcpInitInfo {
@@ -176,6 +189,27 @@ pub struct AcpInitInfo {
     pub config_options: Vec<SessionConfigOption>,
     /// Verbatim `configOptions` JSON array, if the agent advertises config options.
     pub config_options_json: Option<String>,
+    /// `promptCapabilities` advertised by the agent.
+    pub prompt_capabilities: PromptCapabilities,
+}
+
+/// One attachment resolved from SQLite and the daemon's immutable attachment store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedAttachment {
+    /// `att_<uuid>` identifier referenced by inline prompt tokens.
+    pub attachment_id: String,
+    /// Sanitized display name.
+    pub name: String,
+    /// Sniffed MIME type.
+    pub mime_type: String,
+    /// Payload size in bytes.
+    pub size_bytes: u64,
+    /// Whether the payload is an inline-previewable image.
+    pub is_image: bool,
+    /// Absolute host path of the stored payload.
+    pub host_path: PathBuf,
+    /// Path as visible to the agent (host path or container path).
+    pub agent_path: PathBuf,
 }
 
 /// Output of a non-prompting ACP capability probe ([`AcpSessionHandle::probe`]).
@@ -766,6 +800,7 @@ pub struct AcpSessionHandle {
     cx: ConnectionTo<Agent>,
     acp_session_id: SessionId,
     close_session_supported: bool,
+    prompt_capabilities: PromptCapabilities,
     state: Arc<ClientState>,
     shutdown_tx: Mutex<Option<oneshot::Sender<()>>>,
     task: Mutex<Option<JoinHandle<()>>>,
@@ -908,6 +943,7 @@ impl AcpSessionHandle {
                 cx,
                 acp_session_id: SessionId::new(""),
                 close_session_supported: false,
+                prompt_capabilities: PromptCapabilities::default(),
                 state,
                 shutdown_tx: Mutex::new(Some(shutdown_tx)),
                 task: Mutex::new(Some(task)),
@@ -946,6 +982,7 @@ impl AcpSessionHandle {
             Ok((acp_session_id, info)) => {
                 handle.acp_session_id = acp_session_id;
                 handle.close_session_supported = info.close_session_supported;
+                handle.prompt_capabilities = info.prompt_capabilities;
                 Ok((handle, info, events_rx))
             }
             Err(err) => {
@@ -1152,6 +1189,11 @@ impl AcpSessionHandle {
             current_mode_id: modes.as_ref().map(|m| m.current_mode_id.0.to_string()),
             config_options: config_options.unwrap_or_default(),
             config_options_json,
+            prompt_capabilities: PromptCapabilities {
+                image: init.agent_capabilities.prompt_capabilities.image,
+                audio: init.agent_capabilities.prompt_capabilities.audio,
+                embedded_context: init.agent_capabilities.prompt_capabilities.embedded_context,
+            },
         };
         Ok((acp_session_id, info))
     }
@@ -1160,6 +1202,24 @@ impl AcpSessionHandle {
     #[must_use]
     pub fn acp_session_id(&self) -> &str {
         &self.acp_session_id.0
+    }
+
+    /// Whether the agent advertised `promptCapabilities.image`.
+    #[must_use]
+    pub const fn prompt_image_supported(&self) -> bool {
+        self.prompt_capabilities.image
+    }
+
+    /// Whether the agent advertised `promptCapabilities.audio`.
+    #[must_use]
+    pub const fn prompt_audio_supported(&self) -> bool {
+        self.prompt_capabilities.audio
+    }
+
+    /// Whether the agent advertised `promptCapabilities.embeddedContext`.
+    #[must_use]
+    pub const fn prompt_embedded_context_supported(&self) -> bool {
+        self.prompt_capabilities.embedded_context
     }
 
     /// Whether the agent advertised `sessionCapabilities.close` during `initialize`.
@@ -1212,12 +1272,30 @@ impl AcpSessionHandle {
         &self,
         request: &SendPromptRequest,
     ) -> Result<PromptTurnEnded, RuntimeError> {
+        self.prompt_with_attachments(request, &[]).await
+    }
+
+    /// Sends `session/prompt` with resolved attachments and waits for the turn to end.
+    ///
+    /// `content_json` remains a verbatim override. Otherwise the text block is enriched with a
+    /// `<soramux_context>` metadata block and `[Attached …]` path lines, images are inlined as
+    /// base64 `ImageContent` when the agent advertised `promptCapabilities.image`, and other
+    /// attachments are sent as `ResourceLink`s to their agent-visible paths.
+    ///
+    /// # Errors
+    /// Same as [`Self::prompt`], plus [`RuntimeError::Io`] when an attachment payload cannot be
+    /// read.
+    pub async fn prompt_with_attachments(
+        &self,
+        request: &SendPromptRequest,
+        attachments: &[ResolvedAttachment],
+    ) -> Result<PromptTurnEnded, RuntimeError> {
         if self.state.probe_only {
             return Err(RuntimeError::InvalidSpec(
                 "session/prompt is disabled in ACP probe-only mode".to_owned(),
             ));
         }
-        let blocks = self.prompt_blocks(request).await?;
+        let blocks = self.prompt_blocks(request, attachments).await?;
         let response = self
             .cx
             .send_request(PromptRequest::new(self.acp_session_id.clone(), blocks))
@@ -1244,14 +1322,18 @@ impl AcpSessionHandle {
     async fn prompt_blocks(
         &self,
         request: &SendPromptRequest,
+        attachments: &[ResolvedAttachment],
     ) -> Result<Vec<ContentBlock>, RuntimeError> {
         if !request.content_json.is_empty() {
             return serde_json::from_str(&request.content_json)
                 .map_err(|e| RuntimeError::InvalidSpec(format!("content_json: {e}")));
         }
         let mut blocks = Vec::new();
-        if !request.text.is_empty() {
-            blocks.push(ContentBlock::Text(TextContent::new(request.text.clone())));
+        if !request.text.is_empty() || !attachments.is_empty() {
+            blocks.push(ContentBlock::Text(TextContent::new(enrich_prompt_text(
+                &request.text,
+                attachments,
+            ))));
         }
         for rel in &request.resource_paths {
             let root = self.state.working_dir.clone();
@@ -1273,10 +1355,49 @@ impl AcpSessionHandle {
                 file_uri(&path),
             )));
         }
+        for attachment in attachments {
+            if attachment.is_image && self.prompt_capabilities.image {
+                let path = attachment.host_path.clone();
+                let data = spawn_blocking(move || {
+                    std::fs::read(&path).map_err(|error| {
+                        RuntimeError::io(format!("read `{}`", path.display()), error)
+                    })
+                })
+                .await?;
+                blocks.push(ContentBlock::Image(
+                    ImageContent::new(
+                        base64::engine::general_purpose::STANDARD.encode(data),
+                        attachment.mime_type.clone(),
+                    )
+                    .uri(file_uri(&attachment.agent_path)),
+                ));
+            } else {
+                blocks.push(ContentBlock::ResourceLink(
+                    ResourceLink::new(attachment.name.clone(), file_uri(&attachment.agent_path))
+                        .mime_type(attachment.mime_type.clone())
+                        .size(i64::try_from(attachment.size_bytes).unwrap_or(i64::MAX)),
+                ));
+            }
+        }
         if blocks.is_empty() {
             return Err(RuntimeError::InvalidSpec("prompt is empty".to_owned()));
         }
         Ok(blocks)
+    }
+
+    /// Reserves `count` contiguous transcript indices for daemon-emitted updates.
+    ///
+    /// The daemon must persist and publish the updates before dispatching the prompt. Reserving
+    /// from the same atomic counter that stamps agent notifications keeps all indices strictly
+    /// monotonic and collision-free.
+    #[must_use]
+    pub fn reserve_transcript_indices(&self, count: usize) -> u64 {
+        if count == 0 {
+            return self.state.next_index.load(Ordering::Relaxed);
+        }
+        self.state
+            .next_index
+            .fetch_add(count as u64, Ordering::Relaxed)
     }
 
     /// Sends `session/cancel` and answers every pending permission prompt with `cancelled`
@@ -1409,6 +1530,51 @@ fn file_uri(path: &Path) -> String {
     out
 }
 
+fn enrich_prompt_text(text: &str, attachments: &[ResolvedAttachment]) -> String {
+    if attachments.is_empty() {
+        return text.to_owned();
+    }
+    let mut enriched = String::with_capacity(text.len() + attachments.len() * 192);
+    enriched.push_str(text);
+    if !text.is_empty() {
+        enriched.push_str("\n\n");
+    }
+    enriched.push_str("<soramux_context version=\"1\">\n");
+    let mut path_lines = String::new();
+    for attachment in attachments {
+        let kind = if attachment.is_image { "image" } else { "file" };
+        let path = escape_xml(&attachment.agent_path.to_string_lossy());
+        let _ = writeln!(
+            enriched,
+            "  <context kind=\"{kind}\" id=\"{}\" name=\"{}\" mimeType=\"{}\" sizeBytes=\"{}\" attachmentId=\"{}\" path=\"{path}\" />",
+            escape_xml(&attachment.attachment_id),
+            escape_xml(&attachment.name),
+            escape_xml(&attachment.mime_type),
+            attachment.size_bytes,
+            escape_xml(&attachment.attachment_id),
+        );
+        let label = if attachment.is_image { "image" } else { "file" };
+        let _ = writeln!(
+            path_lines,
+            "[Attached {label} \"{}\" is saved at: {}]",
+            attachment.name,
+            attachment.agent_path.display()
+        );
+    }
+    enriched.push_str("</soramux_context>\n");
+    enriched.push_str(&path_lines);
+    enriched
+}
+
+fn escape_xml(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
 /// Logs an agent's stderr line by line at `debug` until EOF, so the pipe never fills up.
 pub fn forward_stderr(
     stderr: impl AsyncRead + Send + Unpin + 'static,
@@ -1439,6 +1605,33 @@ mod tests {
             file_uri(Path::new("/repo/.worktree/a b/%x#.rs")),
             "file:///repo/.worktree/a%20b/%25x%23.rs"
         );
+    }
+
+    #[test]
+    fn prompt_text_lists_attachment_metadata_and_paths() {
+        let attachment = ResolvedAttachment {
+            attachment_id: "att_1".to_owned(),
+            name: "a&b.png".to_owned(),
+            mime_type: "image/png".to_owned(),
+            size_bytes: 65_000,
+            is_image: true,
+            host_path: PathBuf::from("/data/att_1.png"),
+            agent_path: PathBuf::from("/workspace/.soramux-attachments/att_1.png"),
+        };
+        let text = enrich_prompt_text("look", std::slice::from_ref(&attachment));
+        assert!(text.starts_with("look\n\n<soramux_context version=\"1\">"));
+        assert!(text.contains("kind=\"image\""));
+        assert!(text.contains("name=\"a&amp;b.png\""));
+        assert!(text.contains("mimeType=\"image/png\""));
+        assert!(text.contains("sizeBytes=\"65000\""));
+        assert!(text.contains("attachmentId=\"att_1\""));
+        assert!(text.contains("path=\"/workspace/.soramux-attachments/att_1.png\""));
+        assert!(text.contains(
+            "[Attached image \"a&b.png\" is saved at: /workspace/.soramux-attachments/att_1.png]"
+        ));
+        assert!(text.contains("</soramux_context>\n[Attached image"));
+        assert!(text.ends_with("att_1.png]\n"));
+        assert_eq!(enrich_prompt_text("plain", &[]), "plain");
     }
 
     #[test]

@@ -8,6 +8,7 @@ import type {
   ToolCallContent,
   ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
+import { findLast } from "../../platform/find-last";
 import type { AcpUpdate } from "@soramux/proto-ts";
 import { m } from "../../paraglide/messages.js";
 
@@ -16,6 +17,16 @@ interface MessageTranscriptItem {
   readonly id: string;
   readonly messageId: string | undefined;
   readonly text: string;
+  readonly attachments: readonly TranscriptAttachment[];
+}
+
+export interface TranscriptAttachment {
+  readonly kind: "attachment" | "workspace";
+  readonly id: string;
+  readonly uri: string;
+  readonly name: string;
+  readonly mimeType: string | undefined;
+  readonly sizeBytes: number | undefined;
 }
 
 export interface ToolTranscriptItem {
@@ -130,6 +141,33 @@ function contentText(content: ContentBlock): string {
   }
 }
 
+function transcriptAttachment(content: ContentBlock): TranscriptAttachment | undefined {
+  if (content.type !== "resource_link") {
+    return undefined;
+  }
+  if (content.uri.startsWith("soramux-attachment://")) {
+    return {
+      kind: "attachment",
+      id: content.uri.slice("soramux-attachment://".length),
+      uri: content.uri,
+      name: content.name,
+      mimeType: content.mimeType ?? undefined,
+      sizeBytes: content.size ?? undefined,
+    };
+  }
+  if (content.uri.startsWith("soramux-workspace://")) {
+    return {
+      kind: "workspace",
+      id: content.uri.slice("soramux-workspace://".length),
+      uri: content.uri,
+      name: content.name,
+      mimeType: content.mimeType ?? undefined,
+      sizeBytes: content.size ?? undefined,
+    };
+  }
+  return undefined;
+}
+
 function toolItem(update: ToolCall | ToolCallUpdate, id: string): ToolTranscriptItem {
   return {
     kind: "tool",
@@ -187,12 +225,39 @@ export function foldTranscript(updates: readonly AcpUpdate[]): TranscriptItem[] 
             : parsed.sessionUpdate === "user_message_chunk"
               ? "user"
               : "message";
-        const text = contentText(parsed.content);
+        const attachment = transcriptAttachment(parsed.content);
+        const text = attachment === undefined ? contentText(parsed.content) : "";
+        if (attachment !== undefined) {
+          const existing = findLast(
+            items,
+            (item): item is MessageTranscriptItem =>
+              item.kind === "user" && item.messageId === parsed.messageId,
+          );
+          if (existing !== undefined) {
+            const index = items.lastIndexOf(existing);
+            items[index] = {
+              ...existing,
+              attachments: [...existing.attachments, attachment],
+            };
+            break;
+          }
+        }
         const last = items.at(-1);
         if (last?.kind === kind && last.messageId === parsed.messageId) {
-          items[items.length - 1] = { ...last, text: last.text + text };
+          items[items.length - 1] = {
+            ...last,
+            text: last.text + text,
+            attachments:
+              attachment === undefined ? last.attachments : [...last.attachments, attachment],
+          };
         } else {
-          items.push({ kind, id, messageId: parsed.messageId ?? undefined, text });
+          items.push({
+            kind,
+            id,
+            messageId: parsed.messageId ?? undefined,
+            text,
+            attachments: attachment === undefined ? [] : [attachment],
+          });
         }
         break;
       }

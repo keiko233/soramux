@@ -19,10 +19,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{
-    EnvVariable, McpServer, McpServerStdio, SessionConfigOption,
+    ContentBlock, ContentChunk, EnvVariable, McpServer, McpServerStdio, MessageId, ResourceLink,
+    SessionConfigOption, SessionUpdate, TextContent,
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::agent::is_valid_option_value;
+use soramux_core::attachment::AttachmentRecord;
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::ids::AskId;
 use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
@@ -34,12 +36,12 @@ use soramux_core::proto::{
 use soramux_core::runtime::{
     AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
 };
-use soramux_core::storage::{SessionStore as _, TranscriptStore as _};
+use soramux_core::storage::{AttachmentStore as _, SessionStore as _, TranscriptStore as _};
 use soramux_runtime::RuntimeError;
 use soramux_runtime::acp::{
     AcpClientEvent, AcpInitInfo, AcpPermissionDecision, AcpPermissionPrompt, AcpSessionConfig,
-    AcpSessionHandle, HelperExecTarget, config_options_to_probe_outcome, extract_model_and_effort,
-    find_effort_config_option, find_model_config_option, forward_stderr,
+    AcpSessionHandle, HelperExecTarget, ResolvedAttachment, config_options_to_probe_outcome,
+    extract_model_and_effort, find_effort_config_option, find_model_config_option, forward_stderr,
 };
 use soramux_runtime::apple_container::{
     APPLE_CONTAINER_AGENT_SOCKET, APPLE_CONTAINER_HOME, APPLE_CONTAINER_WORKSPACE,
@@ -65,6 +67,7 @@ use crate::actors::session_supervisor::SessionSupervisorMsg;
 use crate::actors::usage::{AcpUsageSample, UsageScannerMsg};
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal_status, status_of};
+use crate::attachment_store::attachments_root;
 use crate::context::{SharedCtx, call, call_infallible, now_ms, reply};
 use crate::error::{DaemonError, DaemonResult};
 use crate::rpc::agent_proxy::AgentProxy;
@@ -305,6 +308,10 @@ pub struct SessionArgs {
     pub model_id: String,
     /// Optional requested reasoning effort (applied via ACP `session/set_config_option` on start).
     pub reasoning_effort: String,
+    /// Uploaded attachment ids delivered with the first prompt.
+    pub initial_attachment_ids: Vec<String>,
+    /// Workspace-relative resource links delivered with the first prompt.
+    pub initial_resource_paths: Vec<String>,
     /// Run in a Podman/Docker container instead of on the host.
     pub launch: Option<PlatformLaunch>,
 }
@@ -321,13 +328,20 @@ enum Channel {
     None,
     Acp {
         handle: Arc<AcpSessionHandle>,
-        prompts: mpsc::UnboundedSender<SendPromptRequest>,
+        prompts: mpsc::UnboundedSender<PromptDispatch>,
         process: Option<AgentProcess>,
         _pump: JoinHandle<()>,
     },
     Pty {
         io: ActorRef<PtyIoMsg>,
     },
+}
+
+/// One prompt turn after daemon-side attachment resolution.
+#[derive(Debug)]
+struct PromptDispatch {
+    request: SendPromptRequest,
+    attachments: Vec<ResolvedAttachment>,
 }
 
 /// Actor state.
@@ -343,6 +357,8 @@ pub struct SessionState {
     mode_id: String,
     model_id: String,
     reasoning_effort: String,
+    initial_attachment_ids: Vec<String>,
+    initial_resource_paths: Vec<String>,
     config_options: Vec<SessionConfigOption>,
     channel: Channel,
     /// Bumped whenever the channel is replaced; events from older channels are ignored.
@@ -380,7 +396,7 @@ type Turn = std::pin::Pin<Box<dyn Future<Output = Result<PromptTurnEnded, Runtim
 /// What woke the ACP pump.
 enum Step {
     Event(Option<AcpClientEvent>),
-    Prompt(Option<SendPromptRequest>),
+    Prompt(Option<PromptDispatch>),
     TurnDone(Result<PromptTurnEnded, RuntimeError>),
 }
 
@@ -388,7 +404,7 @@ enum Step {
 async fn acp_pump(
     handle: Arc<AcpSessionHandle>,
     mut events: mpsc::UnboundedReceiver<AcpClientEvent>,
-    mut prompts: mpsc::UnboundedReceiver<SendPromptRequest>,
+    mut prompts: mpsc::UnboundedReceiver<PromptDispatch>,
     session: ActorRef<SessionMsg>,
     generation: u64,
 ) {
@@ -421,9 +437,13 @@ async fn acp_pump(
                 }
             }
             Step::Event(None) => return,
-            Step::Prompt(Some(request)) => {
+            Step::Prompt(Some(dispatch)) => {
                 let handle = Arc::clone(&handle);
-                turn = Some(Box::pin(async move { handle.prompt(&request).await }));
+                turn = Some(Box::pin(async move {
+                    handle
+                        .prompt_with_attachments(&dispatch.request, &dispatch.attachments)
+                        .await
+                }));
             }
             Step::Prompt(None) => prompts_open = false,
             Step::TurnDone(result) => {
@@ -474,6 +494,11 @@ fn init_json(info: &AcpInitInfo) -> String {
             "version": info.agent_version,
         },
         "agentCapabilities": { "loadSession": info.load_session_supported },
+        "promptCapabilities": {
+            "image": info.prompt_capabilities.image,
+            "audio": info.prompt_capabilities.audio,
+            "embeddedContext": info.prompt_capabilities.embedded_context,
+        },
         "authMethods": parse(&info.auth_methods_json),
         "modes": info.modes_json.as_deref().map(parse),
         "configOptions": info.config_options_json.as_deref().map(parse),
@@ -1213,6 +1238,9 @@ impl SessionState {
         self.session.acp_session_id.clone_from(&info.acp_session_id);
         self.session.current_mode_id = info.current_mode_id.clone().unwrap_or_default();
         self.session.acp_init_json = init_json(&info);
+        if !self.initial_attachment_ids.is_empty() || !self.initial_resource_paths.is_empty() {
+            self.ensure_attachment_exclude().await;
+        }
         // Only a fresh `session/new` response before soramux applies any initial model override
         // represents the agent's baseline `default_model_id` (spec §3.1).
         self.apply_config_options(info.config_options, !info.resumed);
@@ -1457,43 +1485,264 @@ impl SessionState {
         (!task.is_empty()).then(|| task.to_owned())
     }
 
+    /// True when the agent runs in an OCI / Apple Container / WSL sandbox.
+    fn is_container_runtime(&self) -> bool {
+        self.launch.is_some()
+    }
+
+    /// Copies attachment payloads into `<working_dir>/.soramux-attachments/` and returns the
+    /// agent-visible absolute path for each storage-relative payload.
+    async fn stage_container_attachments(
+        &self,
+        records: &[AttachmentRecord],
+    ) -> DaemonResult<Vec<PathBuf>> {
+        let staging_dir = self
+            .working_dir()
+            .join(soramux_core::worktree::ATTACHMENTS_DIR);
+        tokio::fs::create_dir_all(&staging_dir)
+            .await
+            .map_err(|error| {
+                DaemonError::Internal(format!("create attachment staging dir: {error}"))
+            })?;
+        let mut paths = Vec::with_capacity(records.len());
+        for record in records {
+            let source = attachments_root(&self.ctx.data_dir).join(&record.storage_rel_path);
+            let destination = staging_dir.join(&record.storage_rel_path);
+            tokio::fs::copy(&source, &destination)
+                .await
+                .map_err(|error| {
+                    DaemonError::Internal(format!(
+                        "copy attachment `{}` into the session worktree: {error}",
+                        record.attachment_id
+                    ))
+                })?;
+            let agent_root = match &self.launch {
+                Some(PlatformLaunch::Oci(_)) => Some(PathBuf::from(CONTAINER_WORKSPACE)),
+                Some(PlatformLaunch::AppleContainer(_)) => {
+                    Some(PathBuf::from(APPLE_CONTAINER_WORKSPACE))
+                }
+                Some(PlatformLaunch::Wsl(_)) => {
+                    self.wsl.as_ref().map(WslDriver::wsl_cwd).map(PathBuf::from)
+                }
+                None => None,
+            }
+            .ok_or_else(|| {
+                DaemonError::Internal("container runtime path is not available".to_owned())
+            })?;
+            paths.push(
+                agent_root
+                    .join(soramux_core::worktree::ATTACHMENTS_DIR)
+                    .join(&record.storage_rel_path),
+            );
+        }
+        Ok(paths)
+    }
+
+    async fn resolve_attachments(
+        &self,
+        attachment_ids: &[String],
+    ) -> DaemonResult<Vec<ResolvedAttachment>> {
+        if attachment_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let records = self.ctx.sqlite.get_attachments(attachment_ids).await?;
+        if let Some(missing) = attachment_ids
+            .iter()
+            .find(|id| !records.iter().any(|record| record.attachment_id == **id))
+        {
+            return Err(DaemonError::not_found(format!(
+                "attachment `{missing}` not found"
+            )));
+        }
+        let container_paths = if self.is_container_runtime() {
+            Some(self.stage_container_attachments(&records).await?)
+        } else {
+            None
+        };
+        Ok(records
+            .into_iter()
+            .enumerate()
+            .map(|(index, record)| {
+                let host_path = attachments_root(&self.ctx.data_dir).join(&record.storage_rel_path);
+                let agent_path = match &container_paths {
+                    Some(paths) => paths
+                        .get(index)
+                        .cloned()
+                        .unwrap_or_else(|| host_path.clone()),
+                    None => host_path.clone(),
+                };
+                ResolvedAttachment {
+                    attachment_id: record.attachment_id,
+                    name: record.name,
+                    mime_type: record.mime_type,
+                    size_bytes: record.size_bytes,
+                    is_image: record.is_image,
+                    host_path,
+                    agent_path,
+                }
+            })
+            .collect())
+    }
+
+    /// Adds `.soramux-attachments/` to the repository's local exclude file (best effort).
+    async fn ensure_attachment_exclude(&self) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let git_dir = Path::new(&project.repo_root).join(".git");
+        if tokio::fs::metadata(&git_dir).await.is_err() {
+            return;
+        }
+        let exclude = git_dir.join("info/exclude");
+        let existing = match tokio::fs::read_to_string(&exclude).await {
+            Ok(existing) => existing,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                tracing::debug!(%error, "attachment exclude file not readable");
+                return;
+            }
+        };
+        let Some(updated) = soramux_core::worktree::ensure_attachments_exclude_content(&existing)
+        else {
+            return;
+        };
+        if let Some(parent) = exclude.parent()
+            && let Err(error) = tokio::fs::create_dir_all(parent).await
+        {
+            tracing::debug!(%error, "attachment exclude dir not created");
+            return;
+        }
+        if let Err(error) = tokio::fs::write(&exclude, updated).await {
+            tracing::debug!(%error, "attachment exclude not updated");
+        }
+    }
+
+    fn user_prompt_updates(
+        request: &SendPromptRequest,
+        attachments: &[ResolvedAttachment],
+    ) -> DaemonResult<(Vec<String>, PromptDispatch)> {
+        let message_id = format!("usr_{}", uuid::Uuid::now_v7());
+        // Transcript rows store the inner ACP `SessionUpdate` (exactly like agent updates);
+        // the `sessionId` wrapper is only added on the wire by the ACP SDK.
+        let user_chunk = |block: ContentBlock| -> DaemonResult<String> {
+            serde_json::to_string(&SessionUpdate::UserMessageChunk(
+                ContentChunk::new(block).message_id(MessageId::new(message_id.clone())),
+            ))
+            .map_err(|error| DaemonError::Internal(format!("serialize user chunk: {error}")))
+        };
+        let mut updates = Vec::new();
+        if !request.content_json.is_empty() {
+            let blocks = serde_json::from_str::<Vec<ContentBlock>>(&request.content_json)
+                .map_err(|error| DaemonError::invalid(format!("content_json: {error}")))?;
+            for block in blocks {
+                updates.push(user_chunk(block)?);
+            }
+            return Ok((
+                updates,
+                PromptDispatch {
+                    request: request.clone(),
+                    attachments: attachments.to_vec(),
+                },
+            ));
+        }
+        if !request.text.is_empty() {
+            updates.push(user_chunk(ContentBlock::Text(TextContent::new(
+                request.text.clone(),
+            )))?);
+        }
+        for attachment in attachments {
+            updates.push(user_chunk(ContentBlock::ResourceLink(
+                ResourceLink::new(
+                    attachment.name.clone(),
+                    format!("soramux-attachment://{}", attachment.attachment_id),
+                )
+                .mime_type(attachment.mime_type.clone())
+                .size(i64::try_from(attachment.size_bytes).unwrap_or(i64::MAX)),
+            ))?);
+        }
+        for path in &request.resource_paths {
+            let name = Path::new(path)
+                .file_name()
+                .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
+            updates.push(user_chunk(ContentBlock::ResourceLink(ResourceLink::new(
+                name,
+                format!("soramux-workspace://{path}"),
+            )))?);
+        }
+        Ok((
+            updates,
+            PromptDispatch {
+                request: request.clone(),
+                attachments: attachments.to_vec(),
+            },
+        ))
+    }
+
     async fn send_prompt(&mut self, request: SendPromptRequest) -> DaemonResult<()> {
         if self.is_terminal_transport() {
             return Err(DaemonError::precondition(
                 "SendPrompt is not supported for Terminal sessions; attach over /ws/pty",
             ));
         }
-        match &self.channel {
-            Channel::None => Err(DaemonError::precondition("session is not running")),
+        let (handle, prompts) = match &self.channel {
+            Channel::None => {
+                return Err(DaemonError::precondition("session is not running"));
+            }
             Channel::Pty { io } => {
+                if !request.attachment_ids.is_empty() || !request.resource_paths.is_empty() {
+                    return Err(DaemonError::precondition(
+                        "PTY sessions do not support attachment_ids or resource_paths",
+                    ));
+                }
                 if request.text.is_empty() {
                     return Err(DaemonError::invalid("text is required for PTY sessions"));
                 }
-                io.send_message(PtyIoMsg::Input(request.text.into_bytes()))
-                    .map_err(|_| DaemonError::unavailable("PTY channel is gone"))
+                return io
+                    .send_message(PtyIoMsg::Input(request.text.into_bytes()))
+                    .map_err(|_| DaemonError::unavailable("PTY channel is gone"));
             }
-            Channel::Acp { prompts, .. } => {
-                if self.turn_in_flight {
-                    return Err(DaemonError::precondition(
-                        "a prompt turn is already in progress; cancel it or wait for turn_ended",
-                    ));
-                }
-                if request.text.is_empty()
-                    && request.resource_paths.is_empty()
-                    && request.content_json.is_empty()
-                {
-                    return Err(DaemonError::invalid(
-                        "one of text, resource_paths or content_json is required",
-                    ));
-                }
-                prompts
-                    .send(request)
-                    .map_err(|_| DaemonError::unavailable("ACP channel is gone"))?;
-                self.turn_in_flight = true;
-                self.set_status(SessionStatus::SESSION_STATUS_RUNNING).await;
-                Ok(())
-            }
+            Channel::Acp {
+                handle, prompts, ..
+            } => (Arc::clone(handle), prompts.clone()),
+        };
+        if self.turn_in_flight {
+            return Err(DaemonError::precondition(
+                "a prompt turn is already in progress; cancel it or wait for turn_ended",
+            ));
         }
+        if request.text.is_empty()
+            && request.resource_paths.is_empty()
+            && request.attachment_ids.is_empty()
+            && request.content_json.is_empty()
+        {
+            return Err(DaemonError::invalid(
+                "one of text, resource_paths, attachment_ids or content_json is required",
+            ));
+        }
+        let attachments = self.resolve_attachments(&request.attachment_ids).await?;
+        if !attachments.is_empty() {
+            self.ensure_attachment_exclude().await;
+        }
+        let (user_updates, dispatch) = Self::user_prompt_updates(&request, &attachments)?;
+        let start = handle.reserve_transcript_indices(user_updates.len());
+        for (offset, update_json) in user_updates.into_iter().enumerate() {
+            let update = soramux_core::proto::AcpUpdate {
+                session_id: self.session.session_id.clone(),
+                index: start + u64::try_from(offset).unwrap_or(u64::MAX),
+                kind: "user_message_chunk".to_owned(),
+                update_json,
+                acp_protocol_version: u32::from(soramux_runtime::ACP_PROTOCOL_VERSION),
+                unix_ms: now_ms(),
+                ..Default::default()
+            };
+            self.on_update(update).await;
+        }
+        prompts
+            .send(dispatch)
+            .map_err(|_| DaemonError::unavailable("ACP channel is gone"))?;
+        self.turn_in_flight = true;
+        self.set_status(SessionStatus::SESSION_STATUS_RUNNING).await;
+        Ok(())
     }
 
     async fn on_update(&mut self, update: soramux_core::proto::AcpUpdate) {
@@ -1725,6 +1974,8 @@ impl Actor for SessionActor {
             mode_id: args.mode_id,
             model_id: args.model_id,
             reasoning_effort: args.reasoning_effort,
+            initial_attachment_ids: args.initial_attachment_ids,
+            initial_resource_paths: args.initial_resource_paths,
             config_options: Vec::new(),
             channel: Channel::None,
             generation: 0,
@@ -1768,8 +2019,11 @@ impl Actor for SessionActor {
             SessionMsg::Start { reply: port } => match state.start_channel(&myself, None).await {
                 Ok(()) => {
                     if !state.is_terminal_transport()
-                        && let Some(text) = state.initial_text()
+                        && (state.initial_text().is_some()
+                            || !state.initial_attachment_ids.is_empty()
+                            || !state.initial_resource_paths.is_empty())
                     {
+                        let text = state.initial_text().unwrap_or_default();
                         let request = SendPromptRequest {
                             session_id: state.session.session_id.clone(),
                             text: if state.transport() == AgentTransport::AGENT_TRANSPORT_PTY {
@@ -1777,6 +2031,8 @@ impl Actor for SessionActor {
                             } else {
                                 text
                             },
+                            attachment_ids: state.initial_attachment_ids.clone(),
+                            resource_paths: state.initial_resource_paths.clone(),
                             ..Default::default()
                         };
                         if let Err(error) = state.send_prompt(request).await {

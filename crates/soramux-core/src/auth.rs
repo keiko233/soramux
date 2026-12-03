@@ -32,6 +32,7 @@ const AGENT_ALLOWED_PROCEDURES: &[&str] = &[
     "/soramux.v1.WorkspaceService/GetGitDiff",
     "/soramux.v1.WorkspaceService/GetGitStatus",
     "/soramux.v1.WorkspaceService/GetPrStatus",
+    "/soramux.v1.WorkspaceService/SearchWorkspaceFiles",
 ];
 
 /// Returns `true` if `procedure_path` (e.g. `"/soramux.v1.CoordinationService/AskHuman"`)
@@ -52,6 +53,9 @@ mod tests {
         ));
         assert!(is_procedure_allowed_for_agent(
             "/soramux.v1.WorkspaceService/AnalyzeWorktrees"
+        ));
+        assert!(is_procedure_allowed_for_agent(
+            "/soramux.v1.WorkspaceService/SearchWorkspaceFiles"
         ));
         // Human-only and admin RPCs must be denied.
         assert!(!is_procedure_allowed_for_agent(

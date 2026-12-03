@@ -50,6 +50,22 @@ pub type OwnedGetTranscriptRequestView = ::buffa::view::OwnedView<
 pub type OwnedGetTranscriptResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::GetTranscriptResponseView<'static>,
 >;
+///Shorthand for `OwnedView<UploadAttachmentRequestView<'static>>`.
+pub type OwnedUploadAttachmentRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::UploadAttachmentRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AttachmentView<'static>>`.
+pub type OwnedAttachmentView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::AttachmentView<'static>,
+>;
+///Shorthand for `OwnedView<GetAttachmentRequestView<'static>>`.
+pub type OwnedGetAttachmentRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetAttachmentRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetAttachmentResponseView<'static>>`.
+pub type OwnedGetAttachmentResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetAttachmentResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<WatchEventsRequestView<'static>>`.
 pub type OwnedWatchEventsRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::WatchEventsRequestView<'static>,
@@ -138,6 +154,74 @@ for crate::proto::soramux::v1::__buffa::view::GetTranscriptResponseView<'_> {
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::GetTranscriptResponse>
 for ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::GetTranscriptResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::Attachment>
+for crate::proto::soramux::v1::__buffa::view::AttachmentView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::Attachment>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::AttachmentView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::GetAttachmentResponse>
+for crate::proto::soramux::v1::__buffa::view::GetAttachmentResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::GetAttachmentResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetAttachmentResponseView<'static>,
 > {
     fn encode(
         &self,
@@ -253,6 +337,18 @@ pub const SESSION_SERVICE_SET_SESSION_MODEL_SPEC: ::connectrpc::Spec = ::connect
 /// Static [`Spec`](::connectrpc::Spec) for the `GetTranscript` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const SESSION_SERVICE_GET_TRANSCRIPT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.SessionService/GetTranscript",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UploadAttachment` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_UPLOAD_ATTACHMENT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/UploadAttachment",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetAttachment` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_GET_ATTACHMENT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/GetAttachment",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -540,6 +636,53 @@ pub trait SessionService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::GetTranscriptResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Prompt attachments (operator only): immutable files under \<data_dir\>/attachments/.
+    /// Uploads are capped at 16 MiB and rejected with INVALID_ARGUMENT when empty/oversized.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn upload_attachment<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::UploadAttachmentRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Attachment,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GetAttachment RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_attachment<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GetAttachmentRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::GetAttachmentResponse,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -872,6 +1015,62 @@ impl<S: SessionService> SessionServiceExt for S {
                 },
             )
             .with_spec(SESSION_SERVICE_GET_TRANSCRIPT_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "UploadAttachment",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::UploadAttachmentRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::UploadAttachmentRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.upload_attachment(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Attachment>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_UPLOAD_ATTACHMENT_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "GetAttachment",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GetAttachmentRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GetAttachmentRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_attachment(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::GetAttachmentResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_GET_ATTACHMENT_SPEC)
             .route_view_server_stream::<
                 _,
                 _,
@@ -1012,6 +1211,18 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(SESSION_SERVICE_GET_TRANSCRIPT_SPEC),
+                )
+            }
+            "UploadAttachment" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_UPLOAD_ATTACHMENT_SPEC),
+                )
+            }
+            "GetAttachment" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_GET_ATTACHMENT_SPEC),
                 )
             }
             "WatchEvents" => {
@@ -1236,6 +1447,48 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                         .await?
                         .encode::<
                             crate::proto::soramux::v1::GetTranscriptResponse,
+                        >(format)
+                })
+            }
+            "UploadAttachment" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::UploadAttachmentRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::UploadAttachmentRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::UploadAttachmentRequest,
+                    >::from_parts(&req, &body);
+                    svc.upload_attachment(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Attachment>(format)
+                })
+            }
+            "GetAttachment" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GetAttachmentRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GetAttachmentRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GetAttachmentRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_attachment(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::GetAttachmentResponse,
                         >(format)
                 })
             }
@@ -1805,6 +2058,92 @@ where
                 &self.transport,
                 &self.config,
                 SESSION_SERVICE_GET_TRANSCRIPT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the UploadAttachment RPC. Sends a request to /soramux.v1.SessionService/UploadAttachment.
+    pub async fn upload_attachment(
+        &self,
+        request: crate::proto::soramux::v1::UploadAttachmentRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AttachmentView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.upload_attachment_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UploadAttachment RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn upload_attachment_with_options(
+        &self,
+        request: crate::proto::soramux::v1::UploadAttachmentRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::AttachmentView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_UPLOAD_ATTACHMENT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetAttachment RPC. Sends a request to /soramux.v1.SessionService/GetAttachment.
+    pub async fn get_attachment(
+        &self,
+        request: crate::proto::soramux::v1::GetAttachmentRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GetAttachmentResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_attachment_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetAttachment RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_attachment_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GetAttachmentRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GetAttachmentResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_GET_ATTACHMENT_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

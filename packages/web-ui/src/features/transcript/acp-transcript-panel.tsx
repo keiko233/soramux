@@ -12,10 +12,14 @@ import {
 import ArrowDown from "~icons/lucide/arrow-down";
 import ChevronRight from "~icons/lucide/chevron-right";
 import CornerDownLeft from "~icons/lucide/corner-down-left";
-import Plus from "~icons/lucide/plus";
 import Square from "~icons/lucide/square";
 import Shield from "~icons/lucide/shield";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useProjects } from "../../api/workspace";
+import { AttachmentPreviewDialog } from "../composer/attachment-preview-dialog";
+import { ComposerAttachmentTray, type DraftAttachment } from "../composer/composer-attachment-tray";
+import { PromptEditor, type PromptEditorHandle } from "../composer/prompt-editor";
+import { useComposerAttachments } from "../composer/use-composer-attachments";
 import { usePendingAsks, useResolveAsk } from "../../api/asks";
 import { describeConnectError } from "../../api/errors";
 import {
@@ -33,7 +37,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
-import { Textarea } from "../../components/ui/textarea";
 import { cn } from "../../components/ui/cn";
 import { m } from "../../paraglide/messages.js";
 import { getActiveLocale } from "../../platform/locale";
@@ -42,6 +45,7 @@ import { foldTranscript, type TranscriptItem, type ToolTranscriptItem } from "./
 import { SessionModelPicker } from "./session-model-picker";
 import { groupToolCalls, type ToolGroupCategory } from "./tool-groups";
 import { useScrollFollow } from "./use-scroll-follow";
+import { TranscriptAttachmentStrip, UserPromptText } from "./transcript-attachments";
 
 interface ModeOption {
   readonly id: string;
@@ -489,10 +493,13 @@ function AssistantRow({ item }: { readonly item: TranscriptItem }) {
   switch (item.kind) {
     case "user":
       return (
-        <div className="flex justify-end">
-          <div className="max-w-[80%] rounded-2xl bg-secondary px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words">
-            {item.text}
-          </div>
+        <div className="flex flex-col items-end gap-1.5">
+          <TranscriptAttachmentStrip attachments={item.attachments} />
+          {item.text.length === 0 ? null : (
+            <div className="max-w-[80%] rounded-2xl bg-secondary px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words">
+              <UserPromptText text={item.text} />
+            </div>
+          )}
         </div>
       );
     case "message":
@@ -523,6 +530,12 @@ function Composer({ session }: { readonly session: Session }) {
   const cancelPrompt = useCancelPrompt();
   const setMode = useSetSessionMode();
   const [prompt, setPrompt] = useState("");
+  const draft = useComposerAttachments(prompt, setPrompt);
+  const editorRef = useRef<PromptEditorHandle>(null);
+  const projects = useProjects();
+  const projectId =
+    projects.data?.projects.find((project) => project.projectId === session.projectId)?.projectId ??
+    session.projectId;
   const modeInfo = useMemo(() => parseModes(session.acpInitJson), [session.acpInitJson]);
   const running = isTurnActive(session.status);
   const terminal = isTerminal(session.status);
@@ -531,12 +544,25 @@ function Composer({ session }: { readonly session: Session }) {
 
   const submit = async () => {
     const text = prompt.trim();
-    if (text.length === 0 || terminal || running) {
+    const attachmentIds = draft.attachmentIdsFor(prompt);
+    const resourcePaths = draft.resourcePathsFor(prompt);
+    if (
+      (text.length === 0 && attachmentIds.length === 0 && resourcePaths.length === 0) ||
+      terminal ||
+      running ||
+      draft.attachments.some((attachment) => attachment.status === "uploading")
+    ) {
       return;
     }
     try {
-      await sendPrompt.mutateAsync({ sessionId: session.sessionId, text });
+      await sendPrompt.mutateAsync({
+        sessionId: session.sessionId,
+        text,
+        attachmentIds,
+        resourcePaths,
+      });
       setPrompt("");
+      draft.reset();
     } catch {
       // The mutation error is rendered below.
     }
@@ -545,14 +571,29 @@ function Composer({ session }: { readonly session: Session }) {
   return (
     <div className="shrink-0 px-6 pb-4">
       <div className="mx-auto w-full max-w-[760px] rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)]">
-        <label htmlFor="session-followup" className="sr-only">
+        <span id="session-followup-label" className="sr-only">
           {m.transcript_followup_label()}
-        </label>
-        <Textarea
-          id="session-followup"
-          rows={1}
-          value={prompt}
+        </span>
+        <ComposerAttachmentTray
+          attachments={draft.attachments}
+          onPreview={draft.setPreview}
+          onInsertRef={(attachment: DraftAttachment) =>
+            editorRef.current?.insertAttachment(attachment)
+          }
+          onRemove={draft.removeAttachment}
           disabled={terminal}
+        />
+        <PromptEditor
+          ref={editorRef}
+          value={prompt}
+          onChange={setPrompt}
+          attachments={draft.attachments}
+          onAttachmentsChange={draft.setAttachments}
+          onSubmit={() => void submit()}
+          disabled={terminal}
+          labelledBy="session-followup-label"
+          sessionId={session.sessionId}
+          {...(projectId.length === 0 ? {} : { projectId })}
           placeholder={
             terminal
               ? m.transcript_prompt_stopped()
@@ -560,76 +601,75 @@ function Composer({ session }: { readonly session: Session }) {
                 ? m.transcript_prompt_running()
                 : m.transcript_prompt_reply()
           }
-          className="min-h-10 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 pb-0.5 text-xs/relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
-          onChange={(event) => setPrompt(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              void submit();
-            }
-          }}
+          className="rounded-2xl"
+          footer={
+            <>
+              <SessionModelPicker session={session} providerName={provider} disabled={terminal} />
+              {modeInfo.modes.length > 0 ? (
+                <Select
+                  value={modeValue.length > 0 ? modeValue : undefined}
+                  disabled={setMode.isPending || terminal}
+                  onValueChange={(modeId) => {
+                    void setMode.mutateAsync({ sessionId: session.sessionId, modeId });
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label={m.transcript_agent_mode()}
+                    className="h-7 w-auto gap-1 border-0 bg-transparent px-2 text-xs shadow-none dark:bg-transparent"
+                  >
+                    <SelectValue placeholder={m.transcript_mode_placeholder()} />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {modeInfo.modes.map((mode) => (
+                      <SelectItem key={mode.id} value={mode.id}>
+                        {mode.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+              <span className="flex-1" />
+              {running ? (
+                <Button
+                  size="icon-sm"
+                  aria-label={m.transcript_stop_agent()}
+                  title={m.transcript_stop_shortcut()}
+                  disabled={cancelPrompt.isPending}
+                  className="rounded-full"
+                  onClick={() => void cancelPrompt.mutateAsync({ sessionId: session.sessionId })}
+                >
+                  <Square className="size-3 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  size="icon-sm"
+                  aria-label={m.transcript_send()}
+                  disabled={
+                    terminal ||
+                    sendPrompt.isPending ||
+                    !draft.canSubmit ||
+                    draft.attachments.some((attachment) => attachment.status === "uploading")
+                  }
+                  className="rounded-full"
+                  onClick={() => void submit()}
+                >
+                  <CornerDownLeft className="size-3.5" />
+                </Button>
+              )}
+            </>
+          }
         />
-        <div className="flex items-center gap-1 px-2 pt-1 pb-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={m.transcript_attach_files()}
-            title={m.transcript_attachments_soon()}
-            disabled
-            className="text-muted-foreground"
-          >
-            <Plus className="size-4" />
-          </Button>
-          <SessionModelPicker session={session} providerName={provider} disabled={terminal} />
-          {modeInfo.modes.length > 0 ? (
-            <Select
-              value={modeValue.length > 0 ? modeValue : undefined}
-              disabled={setMode.isPending || terminal}
-              onValueChange={(modeId) => {
-                void setMode.mutateAsync({ sessionId: session.sessionId, modeId });
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                aria-label={m.transcript_agent_mode()}
-                className="h-7 w-auto gap-1 border-0 bg-transparent px-2 text-xs shadow-none dark:bg-transparent"
-              >
-                <SelectValue placeholder={m.transcript_mode_placeholder()} />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {modeInfo.modes.map((mode) => (
-                  <SelectItem key={mode.id} value={mode.id}>
-                    {mode.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-          <span className="flex-1" />
-          {running ? (
-            <Button
-              size="icon-sm"
-              aria-label={m.transcript_stop_agent()}
-              title={m.transcript_stop_shortcut()}
-              disabled={cancelPrompt.isPending}
-              className="rounded-full"
-              onClick={() => void cancelPrompt.mutateAsync({ sessionId: session.sessionId })}
-            >
-              <Square className="size-3 fill-current" />
-            </Button>
-          ) : (
-            <Button
-              size="icon-sm"
-              aria-label={m.transcript_send()}
-              disabled={terminal || sendPrompt.isPending || prompt.trim().length === 0}
-              className="rounded-full"
-              onClick={() => void submit()}
-            >
-              <CornerDownLeft className="size-3.5" />
-            </Button>
-          )}
-        </div>
       </div>
+      <AttachmentPreviewDialog
+        preview={draft.preview}
+        open={draft.preview !== undefined}
+        onOpenChange={(open) => {
+          if (!open) {
+            draft.setPreview(undefined);
+          }
+        }}
+      />
       {sendPrompt.error ? (
         <p className="mx-auto mt-1.5 max-w-[760px] text-[10px] text-destructive">
           {describeConnectError(sendPrompt.error)}

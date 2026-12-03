@@ -11,6 +11,7 @@ use serde::Deserialize;
 use soramux_core::proto::{
     BrowseHostDirectoryResponse, DirEntry, GetGitDiffResponse, GetGitStatusResponse,
     GetPrStatusResponse, GitFileChange, HostDirEntry, ReadFileResponse,
+    SearchWorkspaceFilesResponse, WorkspaceFileMatch,
 };
 use soramux_core::worktree::is_confined_path;
 use tokio::io::AsyncReadExt as _;
@@ -37,6 +38,25 @@ const GH_MAX_STDERR_BYTES: usize = 8 * 1024;
 
 /// Maximum child directories returned by [`browse_host_directory`].
 const MAX_BROWSE_ENTRIES: usize = 4096;
+
+/// Default and maximum matches returned by [`search_workspace_files`].
+pub const SEARCH_WORKSPACE_DEFAULT_LIMIT: usize = 50;
+pub const SEARCH_WORKSPACE_MAX_LIMIT: usize = 200;
+
+/// Bounded number of directory entries inspected by one workspace search.
+const SEARCH_WORKSPACE_MAX_ENTRIES: usize = 10_000;
+
+/// Directories never traversed by the composer's `@` mention search.
+const SEARCH_WORKSPACE_SKIPPED_DIRS: &[&str] = &[
+    ".git",
+    ".worktree",
+    ".soramux-attachments",
+    "node_modules",
+    "target",
+    "dist",
+    ".next",
+    ".turbo",
+];
 
 /// Maximum bytes read from `.git/HEAD` when classifying a browsed folder.
 const MAX_GIT_HEAD_BYTES: u64 = 512;
@@ -502,6 +522,134 @@ pub async fn read_file_bounded(
         })
     })
     .await
+}
+
+/// Searches files under `root` for a case-insensitive substring match.
+///
+/// The walk is read-only, confined to a canonicalized `root`, skips VCS/build/cache directories,
+/// stops after [`SEARCH_WORKSPACE_MAX_ENTRIES`] entries, and ranks exact basename matches first,
+/// then basename prefix matches, then path substring matches. Symlinks are never followed.
+///
+/// # Errors
+/// [`RuntimeError::NotFound`] / [`RuntimeError::InvalidSpec`] if `root` is not a directory, or
+/// [`RuntimeError::Io`] if canonicalization or directory reads fail.
+pub async fn search_workspace_files(
+    root: &Path,
+    query: &str,
+    limit: usize,
+) -> Result<SearchWorkspaceFilesResponse, RuntimeError> {
+    let root = root.to_path_buf();
+    let query = query.trim().to_lowercase();
+    let limit = match limit {
+        0 => SEARCH_WORKSPACE_DEFAULT_LIMIT,
+        value => value.min(SEARCH_WORKSPACE_MAX_LIMIT),
+    };
+    spawn_blocking(move || search_workspace_files_sync(&root, &query, limit)).await
+}
+
+fn search_workspace_files_sync(
+    root: &Path,
+    query: &str,
+    limit: usize,
+) -> Result<SearchWorkspaceFilesResponse, RuntimeError> {
+    let canonical_root = std::fs::canonicalize(root).map_err(|error| match error.kind() {
+        ErrorKind::NotFound => RuntimeError::NotFound(root.to_path_buf()),
+        _ => RuntimeError::io(format!("canonicalize `{}`", root.display()), error),
+    })?;
+    if !std::fs::metadata(&canonical_root).is_ok_and(|meta| meta.is_dir()) {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "workspace root `{}` is not a directory",
+            canonical_root.display()
+        )));
+    }
+
+    let mut pending = vec![canonical_root.clone()];
+    let mut inspected = 0usize;
+    let mut truncated = false;
+    let mut matches = Vec::new();
+
+    while let Some(dir) = pending.pop() {
+        let read = std::fs::read_dir(&dir)
+            .map_err(|error| RuntimeError::io(format!("read dir `{}`", dir.display()), error))?;
+        for entry in read {
+            inspected += 1;
+            if inspected > SEARCH_WORKSPACE_MAX_ENTRIES {
+                truncated = true;
+                pending.clear();
+                break;
+            }
+            let Ok(entry) = entry else {
+                continue;
+            };
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if file_type.is_dir() {
+                if !SEARCH_WORKSPACE_SKIPPED_DIRS.contains(&name.as_str()) {
+                    pending.push(entry.path());
+                }
+                continue;
+            }
+            if !file_type.is_file() {
+                continue;
+            }
+            let relative_path = entry.path().strip_prefix(&canonical_root).map_or_else(
+                |_| name.clone(),
+                |path| path.to_string_lossy().replace('\\', "/"),
+            );
+            let lower_name = name.to_lowercase();
+            let lower_path = relative_path.to_lowercase();
+            let rank = if query.is_empty() || lower_name == query {
+                0
+            } else if lower_name.starts_with(query) {
+                1
+            } else if lower_name.contains(query) {
+                2
+            } else if lower_path.contains(query) {
+                3
+            } else {
+                continue;
+            };
+            let size_bytes = entry.metadata().map_or(0, |meta| meta.len());
+            matches.push((
+                rank,
+                relative_path.len(),
+                lower_name,
+                WorkspaceFileMatch {
+                    relative_path,
+                    name,
+                    size_bytes,
+                    ..Default::default()
+                },
+            ));
+        }
+        if truncated {
+            break;
+        }
+    }
+
+    matches.sort_by(|left, right| {
+        left.0
+            .cmp(&right.0)
+            .then_with(|| left.2.len().cmp(&right.2.len()))
+            .then_with(|| left.2.cmp(&right.2))
+            .then_with(|| left.1.cmp(&right.1))
+            .then_with(|| left.3.relative_path.cmp(&right.3.relative_path))
+    });
+    if matches.len() > limit {
+        matches.truncate(limit);
+        truncated = true;
+    }
+
+    Ok(SearchWorkspaceFilesResponse {
+        files: matches.into_iter().map(|(_, _, _, file)| file).collect(),
+        truncated,
+        ..Default::default()
+    })
 }
 
 /// Unified diff of the working tree (`staged = false`) or index (`staged = true`) with
@@ -1728,6 +1876,78 @@ mod tests {
             browse_host_directory(&roots, Some(&home), "~/file.txt", false).await,
             Err(RuntimeError::InvalidSpec(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn search_workspace_files_ranks_and_skips_noise_directories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("repo");
+        std::fs::create_dir_all(root.join("src/deep")).unwrap();
+        std::fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        std::fs::create_dir_all(root.join("target/debug")).unwrap();
+        std::fs::create_dir_all(root.join(".git/objects")).unwrap();
+        std::fs::create_dir_all(root.join(".soramux-attachments")).unwrap();
+        std::fs::write(root.join("main.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(root.join("src/deep/main-helper.rs"), "helper\n").unwrap();
+        std::fs::write(root.join("src/domain.rs"), "domain\n").unwrap();
+        std::fs::write(root.join("node_modules/pkg/main.rs"), "ignored\n").unwrap();
+        std::fs::write(root.join("target/debug/main.rs"), "ignored\n").unwrap();
+        std::fs::write(root.join(".git/objects/main.rs"), "ignored\n").unwrap();
+        std::fs::write(root.join(".soramux-attachments/main.rs"), "ignored\n").unwrap();
+
+        let result = search_workspace_files(&root, "MAIN", 10).await.unwrap();
+        assert!(!result.truncated);
+        assert_eq!(
+            result
+                .files
+                .iter()
+                .map(|file| file.relative_path.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "main.rs",
+                "src/main.rs",
+                "src/deep/main-helper.rs",
+                "src/domain.rs",
+            ]
+        );
+        assert_eq!(result.files[0].name, "main.rs");
+        assert!(result.files[0].size_bytes > 0);
+
+        // Limit truncation is reported so the composer can hint at narrowing the query.
+        let limited = search_workspace_files(&root, "main", 2).await.unwrap();
+        assert_eq!(limited.files.len(), 2);
+        assert!(limited.truncated);
+
+        // Empty query is a broad listing, but still skips excluded directories.
+        let all = search_workspace_files(&root, "", 100).await.unwrap();
+        assert!(
+            all.files
+                .iter()
+                .all(|file| !file.relative_path.contains("node_modules"))
+        );
+        assert!(
+            all.files
+                .iter()
+                .all(|file| !file.relative_path.contains(".soramux-attachments"))
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn search_workspace_files_never_follows_symlinks_outside_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("repo");
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), "secret\n").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("escape")).unwrap();
+        std::fs::write(root.join("visible.txt"), "visible\n").unwrap();
+
+        let result = search_workspace_files(&root, "txt", 10).await.unwrap();
+        assert_eq!(result.files.len(), 1);
+        assert_eq!(result.files[0].relative_path, "visible.txt");
     }
 
     fn run_git_test(dir: &Path, args: &[&str]) {

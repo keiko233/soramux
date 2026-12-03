@@ -78,6 +78,14 @@ pub type OwnedGetPrStatusRequestView = ::buffa::view::OwnedView<
 pub type OwnedGetPrStatusResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::GetPrStatusResponseView<'static>,
 >;
+///Shorthand for `OwnedView<SearchWorkspaceFilesRequestView<'static>>`.
+pub type OwnedSearchWorkspaceFilesRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesRequestView<'static>,
+>;
+///Shorthand for `OwnedView<SearchWorkspaceFilesResponseView<'static>>`.
+pub type OwnedSearchWorkspaceFilesResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<BrowseHostDirectoryRequestView<'static>>`.
 pub type OwnedBrowseHostDirectoryRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::BrowseHostDirectoryRequestView<'static>,
@@ -426,6 +434,40 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::SearchWorkspaceFilesResponse>
+for crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::SearchWorkspaceFilesResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::BrowseHostDirectoryResponse>
 for crate::proto::soramux::v1::__buffa::view::BrowseHostDirectoryResponseView<'_> {
     fn encode(
@@ -525,6 +567,12 @@ pub const WORKSPACE_SERVICE_GET_GIT_STATUS_SPEC: ::connectrpc::Spec = ::connectr
 /// Static [`Spec`](::connectrpc::Spec) for the `GetPrStatus` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const WORKSPACE_SERVICE_GET_PR_STATUS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.WorkspaceService/GetPrStatus",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SearchWorkspaceFiles` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const WORKSPACE_SERVICE_SEARCH_WORKSPACE_FILES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.WorkspaceService/SearchWorkspaceFiles",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -832,6 +880,29 @@ pub trait WorkspaceService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::GetPrStatusResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Case-insensitive workspace file search for the composer `@` mention menu.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn search_workspace_files<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::SearchWorkspaceFilesRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::SearchWorkspaceFilesResponse,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -1205,6 +1276,35 @@ impl<S: WorkspaceService> WorkspaceServiceExt for S {
             .with_spec(WORKSPACE_SERVICE_GET_PR_STATUS_SPEC)
             .route_view(
                 WORKSPACE_SERVICE_SERVICE_NAME,
+                "SearchWorkspaceFiles",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::SearchWorkspaceFilesRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.search_workspace_files(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::SearchWorkspaceFilesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(WORKSPACE_SERVICE_SEARCH_WORKSPACE_FILES_SPEC)
+            .route_view(
+                WORKSPACE_SERVICE_SERVICE_NAME,
                 "BrowseHostDirectory",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -1350,6 +1450,12 @@ impl<T: WorkspaceService> ::connectrpc::Dispatcher for WorkspaceServiceServer<T>
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(WORKSPACE_SERVICE_GET_PR_STATUS_SPEC),
+                )
+            }
+            "SearchWorkspaceFiles" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(WORKSPACE_SERVICE_SEARCH_WORKSPACE_FILES_SPEC),
                 )
             }
             "BrowseHostDirectory" => {
@@ -1599,6 +1705,28 @@ impl<T: WorkspaceService> ::connectrpc::Dispatcher for WorkspaceServiceServer<T>
                     svc.get_pr_status(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::GetPrStatusResponse>(format)
+                })
+            }
+            "SearchWorkspaceFiles" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::SearchWorkspaceFilesRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::SearchWorkspaceFilesRequest,
+                    >::from_parts(&req, &body);
+                    svc.search_workspace_files(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::SearchWorkspaceFilesResponse,
+                        >(format)
                 })
             }
             "BrowseHostDirectory" => {
@@ -2220,6 +2348,51 @@ where
                 &self.transport,
                 &self.config,
                 WORKSPACE_SERVICE_GET_PR_STATUS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SearchWorkspaceFiles RPC. Sends a request to /soramux.v1.WorkspaceService/SearchWorkspaceFiles.
+    pub async fn search_workspace_files(
+        &self,
+        request: crate::proto::soramux::v1::SearchWorkspaceFilesRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.search_workspace_files_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SearchWorkspaceFiles RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn search_workspace_files_with_options(
+        &self,
+        request: crate::proto::soramux::v1::SearchWorkspaceFilesRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SearchWorkspaceFilesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                WORKSPACE_SERVICE_SEARCH_WORKSPACE_FILES_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

@@ -7,6 +7,7 @@
 use std::future::Future;
 
 use crate::agent::{CustomAgentConfig, InstalledAdapterRecord};
+use crate::attachment::AttachmentRecord;
 use crate::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AskRequest, AskResolution, ClusterRef,
     PeerNode, Project, Session, SessionStatus, TaskReport, UsageSummaryResponse, WorktreeInfo,
@@ -315,6 +316,30 @@ pub trait AccountStore: Send + Sync {
         &self,
         profile_id: &str,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
+
+/// Relational store for uploaded prompt-attachment metadata.
+pub trait AttachmentStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts an immutable attachment record.
+    fn insert_attachment(
+        &self,
+        record: &AttachmentRecord,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches an attachment record by id.
+    fn get_attachment(
+        &self,
+        attachment_id: &str,
+    ) -> impl Future<Output = Result<Option<AttachmentRecord>, Self::Error>> + Send;
+
+    /// Fetches attachment records by id, preserving input order and omitting missing ids.
+    fn get_attachments(
+        &self,
+        attachment_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<AttachmentRecord>, Self::Error>> + Send;
 }
 
 /// Relational store for agent sessions.

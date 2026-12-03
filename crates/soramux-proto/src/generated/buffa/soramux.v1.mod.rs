@@ -120,6 +120,10 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_TRANSCRIPT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_TRANSCRIPT_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SWITCH_SESSION_ACCOUNT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ATTACHMENT_JSON_ANY);
+        reg.register_json_any(super::__UPLOAD_ATTACHMENT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_ATTACHMENT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_ATTACHMENT_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__WATCH_EVENTS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__DAEMON_EVENT_JSON_ANY);
         reg.register_json_any(super::__PROJECT_JSON_ANY);
@@ -144,6 +148,9 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_GIT_STATUS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__GET_PR_STATUS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_PR_STATUS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SEARCH_WORKSPACE_FILES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__WORKSPACE_FILE_MATCH_JSON_ANY);
+        reg.register_json_any(super::__SEARCH_WORKSPACE_FILES_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__BROWSE_HOST_DIRECTORY_REQUEST_JSON_ANY);
         reg.register_json_any(super::__HOST_DIR_ENTRY_JSON_ANY);
         reg.register_json_any(super::__BROWSE_HOST_DIRECTORY_RESPONSE_JSON_ANY);
@@ -438,6 +445,22 @@ pub use self::__buffa::view::SwitchSessionAccountRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::SwitchSessionAccountRequestOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::AttachmentView;
+#[doc(inline)]
+pub use self::__buffa::view::AttachmentOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UploadAttachmentRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UploadAttachmentRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentResponseOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::WatchEventsRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::WatchEventsRequestOwnedView;
@@ -533,6 +556,18 @@ pub use self::__buffa::view::GetPrStatusRequestOwnedView;
 pub use self::__buffa::view::GetPrStatusResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::GetPrStatusResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SearchWorkspaceFilesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SearchWorkspaceFilesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceFileMatchView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceFileMatchOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SearchWorkspaceFilesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SearchWorkspaceFilesResponseOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::BrowseHostDirectoryRequestView;
 #[doc(inline)]

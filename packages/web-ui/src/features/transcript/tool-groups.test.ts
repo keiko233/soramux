@@ -33,7 +33,13 @@ describe("groupToolCalls", () => {
       tool("read-1", "read"),
       tool("read-2", "search"),
       tool("run-1", "execute"),
-      { kind: "message", id: "m1", messageId: "m1", text: "done" } satisfies TranscriptItem,
+      {
+        kind: "message",
+        id: "m1",
+        messageId: "m1",
+        text: "done",
+        attachments: [],
+      } satisfies TranscriptItem,
       tool("edit-1", "edit"),
     ]);
 
@@ -48,7 +54,13 @@ describe("groupToolCalls", () => {
   it("does not merge calls across an agent message", () => {
     const rows = groupToolCalls([
       tool("read-1", "read"),
-      { kind: "thought", id: "t1", messageId: undefined, text: "hmm" } satisfies TranscriptItem,
+      {
+        kind: "thought",
+        id: "t1",
+        messageId: undefined,
+        text: "hmm",
+        attachments: [],
+      } satisfies TranscriptItem,
       tool("read-2", "read"),
     ]);
     expect(rows.map((row) => row.kind)).toEqual(["tool-group", "item", "tool-group"]);

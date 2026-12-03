@@ -341,6 +341,8 @@ describe("buildCreateSessionInput", () => {
       reasoningEffort: "high",
       createWorktree: true,
       initialPrompt: "Add inspector pane\nWith tests and docs",
+      initialAttachmentIds: [],
+      initialResourcePaths: [],
       runtimeKind: RuntimeKind.PODMAN,
       customCommand: "",
     });
@@ -424,6 +426,8 @@ describe("buildCreateSessionInput", () => {
       reasoningEffort: "",
       createWorktree: false,
       initialPrompt: "",
+      initialAttachmentIds: [],
+      initialResourcePaths: [],
       runtimeKind: RuntimeKind.HOST,
       customCommand: "",
     });

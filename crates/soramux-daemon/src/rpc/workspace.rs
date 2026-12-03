@@ -11,7 +11,8 @@ use soramux_core::proto::{
     GetGitStatusResponse, GetPrStatusRequest, GetPrStatusResponse, ListDirectoryRequest,
     ListDirectoryResponse, ListProjectsResponse, LockWorktreeRequest, Project,
     PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest, ReadFileResponse,
-    RegisterProjectRequest, Session, UnlockWorktreeRequest, WorktreeInfo,
+    RegisterProjectRequest, SearchWorkspaceFilesRequest, SearchWorkspaceFilesResponse, Session,
+    UnlockWorktreeRequest, WorktreeInfo,
 };
 use soramux_core::storage::{ProjectStore as _, SessionStore as _};
 use soramux_proto::connect::soramux::v1::WorkspaceService;
@@ -275,6 +276,50 @@ impl WorkspaceService for WorkspaceRpc {
                 .session_dir(&Caller::of(&ctx), &request.session_id)
                 .await?;
             Ok(workspace::get_pr_status(&dir).await?)
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn search_workspace_files(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SearchWorkspaceFilesRequest>,
+    ) -> ServiceResult<SearchWorkspaceFilesResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            let caller = Caller::of(&ctx);
+            // Agent tokens always search their own session worktree, even when the request
+            // omits `session_id` and only names the project.
+            let session_id = caller.scope_session(&request.session_id)?;
+            let root = if session_id.is_empty() {
+                Self::require_project(&caller, &request.project_id)?;
+                let project = self
+                    .ctx
+                    .sqlite
+                    .get_project(&request.project_id)
+                    .await?
+                    .ok_or_else(|| {
+                        DaemonError::not_found(format!(
+                            "project `{}` not found",
+                            request.project_id
+                        ))
+                    })?;
+                PathBuf::from(project.repo_root)
+            } else {
+                // A session-scoped agent may also name its project; reject any other project
+                // even though the searched root is the (already scoped) session worktree.
+                if !request.project_id.is_empty() {
+                    Self::require_project(&caller, &request.project_id)?;
+                }
+                self.session_dir(&caller, &session_id).await?
+            };
+            Ok(workspace::search_workspace_files(
+                &root,
+                &request.query,
+                usize::try_from(request.limit).unwrap_or(usize::MAX),
+            )
+            .await?)
         }
         .await;
         rpc(result)

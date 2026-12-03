@@ -2901,6 +2901,7 @@ name = "soramux-runtime"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
+ "base64 0.22.1",
  "bollard",
  "conpty",
  "flate2",

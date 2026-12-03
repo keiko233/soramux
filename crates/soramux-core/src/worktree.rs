@@ -13,6 +13,12 @@ pub const WORKTREE_DIR: &str = ".worktree";
 /// Line appended to `<repo_root>/.git/info/exclude` (never to the tracked `.gitignore`).
 pub const EXCLUDE_LINE: &str = "/.worktree/";
 
+/// Directory (relative to a session working dir) holding container-runtime attachment copies.
+pub const ATTACHMENTS_DIR: &str = ".soramux-attachments";
+
+/// Line appended to `<repo_root>/.git/info/exclude` for staged prompt attachments.
+pub const ATTACHMENTS_EXCLUDE_LINE: &str = "/.soramux-attachments/";
+
 /// Maximum slug length in bytes.
 pub const MAX_SLUG_LEN: usize = 48;
 
@@ -150,6 +156,37 @@ pub fn ensure_exclude_content(existing: &str) -> Option<String> {
     Some(out)
 }
 
+/// Checks whether `existing` `.git/info/exclude` content already excludes
+/// `.soramux-attachments/`. Returns `Some(updated_content)` if an append is needed.
+#[must_use]
+pub fn ensure_attachments_exclude_content(existing: &str) -> Option<String> {
+    let already_present = existing.lines().any(|line| {
+        matches!(
+            line.trim(),
+            ".soramux-attachments"
+                | ".soramux-attachments/"
+                | "/.soramux-attachments"
+                | "/.soramux-attachments/"
+        )
+    });
+    if already_present {
+        return None;
+    }
+    let line_ending = if existing.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut out = String::with_capacity(existing.len() + ATTACHMENTS_EXCLUDE_LINE.len() + 4);
+    out.push_str(existing);
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push_str(line_ending);
+    }
+    out.push_str(ATTACHMENTS_EXCLUDE_LINE);
+    out.push_str(line_ending);
+    Some(out)
+}
+
 /// Pure check that `canonical_candidate` lies inside `canonical_root` with no `..` components.
 ///
 /// Callers MUST canonicalize both paths (resolving symlinks) before calling this helper
@@ -217,6 +254,14 @@ mod tests {
         );
         assert_eq!(ensure_exclude_content("# header\n/.worktree/\n"), None);
         assert_eq!(ensure_exclude_content(".worktree/\n"), None);
+        assert_eq!(
+            ensure_attachments_exclude_content("# header\n"),
+            Some("# header\n/.soramux-attachments/\n".to_owned())
+        );
+        assert_eq!(
+            ensure_attachments_exclude_content("/.soramux-attachments/\n"),
+            None
+        );
     }
 
     #[test]

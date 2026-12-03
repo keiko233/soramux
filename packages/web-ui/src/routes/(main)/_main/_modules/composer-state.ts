@@ -51,6 +51,8 @@ export interface CreateSessionInput {
   readonly reasoningEffort: string;
   readonly createWorktree: boolean;
   readonly initialPrompt: string;
+  readonly initialAttachmentIds: string[];
+  readonly initialResourcePaths: string[];
   readonly runtimeKind: RuntimeKind;
   readonly customCommand: string;
 }
@@ -467,6 +469,8 @@ export function buildCreateSessionInput(args: {
   readonly createWorktree: boolean;
   readonly runtimeKind: RuntimeKind;
   readonly customCommand?: string;
+  readonly initialAttachmentIds?: readonly string[];
+  readonly initialResourcePaths?: readonly string[];
 }): CreateSessionInput {
   const trimmedPrompt = args.prompt.trim();
   const isCustom = args.provider === AgentProvider.CUSTOM;
@@ -482,6 +486,8 @@ export function buildCreateSessionInput(args: {
     // Worktrees need git: plain-folder projects always run in the folder itself.
     createWorktree: args.project?.isGitRepo === true && args.createWorktree,
     initialPrompt: trimmedPrompt,
+    initialAttachmentIds: [...(args.initialAttachmentIds ?? [])],
+    initialResourcePaths: [...(args.initialResourcePaths ?? [])],
     runtimeKind: args.runtimeKind,
     customCommand: isCustom ? (args.customCommand ?? "").trim() : "",
   };
@@ -510,6 +516,8 @@ export function buildTerminalSessionInput(args: {
     reasoningEffort: "",
     createWorktree: args.project?.isGitRepo === true && args.createWorktree,
     initialPrompt: "",
+    initialAttachmentIds: [],
+    initialResourcePaths: [],
     runtimeKind: args.runtimeKind,
     customCommand: "",
   };

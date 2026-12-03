@@ -22,8 +22,9 @@ mod common;
 
 use std::process::ExitCode;
 
-const TESTS: [&str; 2] = [
+const TESTS: [&str; 3] = [
     "acp_prompt_permission_ask_resolve_and_fs_sandbox",
+    "acp_prompt_attachments_and_inline_references",
     "operator_terminal_lifecycle_and_ws_pty_auth_matrix",
 ];
 
@@ -69,6 +70,9 @@ fn main() -> ExitCode {
                         "operator_terminal_lifecycle_and_ws_pty_auth_matrix" => {
                             e2e::operator_terminal_lifecycle_and_ws_pty_auth_matrix().await;
                         }
+                        "acp_prompt_attachments_and_inline_references" => {
+                            e2e::acp_prompt_attachments_and_inline_references().await;
+                        }
                         _ => e2e::acp_prompt_permission_ask_resolve_and_fs_sandbox().await,
                     }
                 });
@@ -101,12 +105,12 @@ mod mock_agent {
     use agent_client_protocol::v1::schema::{
         AgentCapabilities, ContentBlock, ContentChunk, Implementation, InitializeRequest,
         InitializeResponse, McpServer, NewSessionRequest, NewSessionResponse, PermissionOption,
-        PermissionOptionKind, PromptRequest, PromptResponse, RequestPermissionOutcome,
-        RequestPermissionRequest, SessionConfigOption, SessionConfigOptionCategory,
-        SessionConfigSelectOption, SessionMode, SessionModeState, SessionNotification,
-        SessionUpdate, SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
-        SetSessionModeRequest, SetSessionModeResponse, StopReason, TextContent, ToolCallUpdate,
-        ToolCallUpdateFields, WriteTextFileRequest,
+        PermissionOptionKind, PromptCapabilities, PromptRequest, PromptResponse,
+        RequestPermissionOutcome, RequestPermissionRequest, SessionConfigOption,
+        SessionConfigOptionCategory, SessionConfigSelectOption, SessionMode, SessionModeState,
+        SessionNotification, SessionUpdate, SetSessionConfigOptionRequest,
+        SetSessionConfigOptionResponse, SetSessionModeRequest, SetSessionModeResponse, StopReason,
+        TextContent, ToolCallUpdate, ToolCallUpdateFields, WriteTextFileRequest,
     };
     use agent_client_protocol::{Agent, ByteStreams, ErrorCode};
     use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
@@ -120,6 +124,7 @@ mod mock_agent {
         mcp_has_token: bool,
         model: String,
         effort: String,
+        prompt_report: String,
     }
 
     impl Default for Observed {
@@ -130,8 +135,63 @@ mod mock_agent {
                 mcp_has_token: false,
                 model: "sonnet".to_owned(),
                 effort: "high".to_owned(),
+                prompt_report: String::new(),
             }
         }
+    }
+
+    /// A compact, assertion-friendly description of one `session/prompt` payload.
+    fn prompt_report(blocks: &[ContentBlock]) -> String {
+        use std::fmt::Write as _;
+
+        let mut text_blocks = 0usize;
+        let mut image_blocks = 0usize;
+        let mut resource_links = 0usize;
+        let mut report = String::new();
+        for block in blocks {
+            match block {
+                ContentBlock::Text(text) => {
+                    text_blocks += 1;
+                    let has_context = text.text.contains("<soramux_context version=\"1\">");
+                    let has_image_meta = text.text.contains("kind=\"image\"");
+                    let has_file_meta = text.text.contains("kind=\"file\"");
+                    let has_attached_image = text.text.contains("[Attached image ");
+                    let has_attached_file = text.text.contains("[Attached file ");
+                    let has_inline_token = text.text.contains("[Image: photo.png; ref=att_");
+                    let _ = write!(
+                        report,
+                        "text[context={has_context} imageMeta={has_image_meta} fileMeta={has_file_meta} attachedImage={has_attached_image} attachedFile={has_attached_file} inlineToken={has_inline_token}] "
+                    );
+                }
+                ContentBlock::Image(image) => {
+                    image_blocks += 1;
+                    let _ = write!(
+                        report,
+                        "image[mime={} uri={} dataLen={}] ",
+                        image.mime_type,
+                        image.uri.clone().unwrap_or_default(),
+                        image.data.len()
+                    );
+                }
+                ContentBlock::ResourceLink(link) => {
+                    resource_links += 1;
+                    let _ = write!(
+                        report,
+                        "link[name={} uri={} mime={}] ",
+                        link.name,
+                        link.uri,
+                        link.mime_type.clone().unwrap_or_default()
+                    );
+                }
+                other => {
+                    let _ = write!(report, "other[{other:?}] ");
+                }
+            }
+        }
+        let summary = format!(
+            "textBlocks={text_blocks} imageBlocks={image_blocks} resourceLinks={resource_links} "
+        );
+        format!("{summary}{report}")
     }
 
     fn config_options(model: &str, effort: &str) -> Vec<SessionConfigOption> {
@@ -210,7 +270,14 @@ mod mock_agent {
                 async |req: InitializeRequest, responder, _cx| {
                     responder.respond(
                         InitializeResponse::new(req.protocol_version)
-                            .agent_capabilities(AgentCapabilities::new())
+                            .agent_capabilities(
+                                AgentCapabilities::new().prompt_capabilities(
+                                    PromptCapabilities::new()
+                                        .image(true)
+                                        .audio(false)
+                                        .embedded_context(true),
+                                ),
+                            )
                             .agent_info(Implementation::new("mock-agent", "0.1.0")),
                     )
                 },
@@ -279,10 +346,13 @@ mod mock_agent {
                 agent_client_protocol::on_receive_request!(),
             )
             .on_receive_request(
-                async move |_req: PromptRequest, responder, cx| {
+                async move |req: PromptRequest, responder, cx| {
                     if std::env::args().any(|a| a == "--crash-on-prompt") {
                         // Simulates an agent crash mid-turn (failure isolation gate).
                         std::process::exit(3);
+                    }
+                    if let Ok(mut seen) = o2.lock() {
+                        seen.prompt_report = prompt_report(&req.prompt);
                     }
                     let observed = Arc::clone(&o2);
                     let cx2 = cx.clone();
@@ -321,7 +391,7 @@ mod mock_agent {
                             return responder.respond(PromptResponse::new(StopReason::Cancelled));
                         }
 
-                        let (cwd, mcp, mcp_has_token, model, effort) = {
+                        let (cwd, mcp, mcp_has_token, model, effort, prompt) = {
                             let seen = observed.lock().unwrap();
                             (
                                 seen.cwd.clone().unwrap(),
@@ -329,6 +399,7 @@ mod mock_agent {
                                 seen.mcp_has_token,
                                 seen.model.clone(),
                                 seen.effort.clone(),
+                                seen.prompt_report.clone(),
                             )
                         };
                         let inside = cx
@@ -350,7 +421,7 @@ mod mock_agent {
                             .await;
                         let escape_code = escape.err().map_or(0, |e| i32::from(e.code));
                         cx.send_notification(chunk(&format!(
-                            "RESULT outcome={outcome} inside={inside} escape_code={escape_code} mcp={mcp} mcp_token={mcp_has_token} model={model} effort={effort} {}",
+                            "RESULT outcome={outcome} inside={inside} escape_code={escape_code} mcp={mcp} mcp_token={mcp_has_token} model={model} effort={effort} prompt[{prompt}] {}",
                             env_report()
                         )))?;
                         responder.respond(PromptResponse::new(StopReason::EndTurn))
@@ -390,7 +461,7 @@ mod e2e {
         GetTranscriptRequest, PermissionOptionKind, PromptStopReason, PtyKind,
         RegisterProjectRequest, ResolveAskRequest, RuntimeKind, SendPromptRequest, Session,
         SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-        WatchEventsRequest, WsClientFrame, WsServerFrame,
+        UploadAttachmentRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
     };
     use soramux_storage::{HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
     use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -600,7 +671,11 @@ mod e2e {
                 .any(|e| is_status(e, &sid, SessionStatus::SESSION_STATUS_RUNNING))
         );
         let texts: Vec<String> = before.iter().filter_map(update_text).collect();
-        assert_eq!(texts, ["Hello ", "world"], "updates stream before the ask");
+        assert_eq!(
+            texts,
+            ["do it", "Hello ", "world"],
+            "the daemon echoes the user prompt before streaming agent updates"
+        );
         let Some(Payload::AskCreated(ask)) = ask_event.payload else {
             unreachable!()
         };
@@ -709,7 +784,8 @@ mod e2e {
         );
         assert!(!repo.join("outside.txt").exists(), "fs escape was rejected");
 
-        // The transcript is persisted verbatim with monotonic indices from 1.
+        // The transcript is persisted verbatim with monotonic indices from 1. The daemon's
+        // user_message_chunk shares the same counter as agent updates, so they never collide.
         let transcript = daemon
             .session(None)
             .get_transcript(GetTranscriptRequest {
@@ -720,14 +796,17 @@ mod e2e {
             .expect("GetTranscript")
             .into_owned();
         let indices: Vec<u64> = transcript.updates.iter().map(|u| u.index).collect();
-        assert_eq!(indices, [1, 2, 3]);
+        assert_eq!(indices, [1, 2, 3, 4]);
+        assert_eq!(transcript.updates[0].kind, "user_message_chunk");
+        assert!(transcript.updates[0].update_json.contains("do it"));
         assert!(
             transcript
                 .updates
                 .iter()
+                .skip(1)
                 .all(|u| u.kind == "agent_message_chunk")
         );
-        assert!(transcript.updates[2].update_json.contains("outcome=allow"));
+        assert!(transcript.updates[3].update_json.contains("outcome=allow"));
         assert!(!transcript.has_more);
 
         // Turn 2: cancelling while the permission is pending answers it `cancelled`.
@@ -853,6 +932,317 @@ mod e2e {
                 .await,
             ErrorCode::FailedPrecondition,
         );
+        daemon.stop().await;
+    }
+
+    /// Attachments delivered over ACP: image inlining, resource links, enriched text, the
+    /// daemon's own `user_message_chunk` rows, and `.soramux-attachments` git exclusion.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one end-to-end scenario, asserted step by step"
+    )]
+    pub async fn acp_prompt_attachments_and_inline_references() {
+        let daemon = TestDaemon::start_with(|config| {
+            config.mcp_command = Some("/usr/local/bin/soramux".into());
+        })
+        .await;
+        let repo = git_repo(daemon.dir.path(), "repo");
+        std::fs::write(repo.join("README.md"), "# attach\n").unwrap();
+        std::fs::write(repo.join("spec.txt"), "workspace context\n").unwrap();
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "attach-mock".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+
+        let png: &[u8] = b"\x89PNG\r\n\x1a\nattach-body";
+        let image = daemon
+            .session(None)
+            .upload_attachment(UploadAttachmentRequest {
+                name: "photo.png".to_owned(),
+                mime_type: "image/png".to_owned(),
+                data: png.to_vec(),
+                ..Default::default()
+            })
+            .await
+            .expect("upload image")
+            .into_owned();
+        let pdf: &[u8] = b"%PDF-1.7 attach";
+        let document = daemon
+            .session(None)
+            .upload_attachment(UploadAttachmentRequest {
+                name: "spec.pdf".to_owned(),
+                mime_type: "application/pdf".to_owned(),
+                data: pdf.to_vec(),
+                ..Default::default()
+            })
+            .await
+            .expect("upload document")
+            .into_owned();
+        assert!(image.is_image);
+        assert!(!document.is_image);
+
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+        let exe = std::env::current_exe().unwrap();
+        let session = daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "attachments".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                profile_id: profile.profile_id.clone(),
+                project_id: project.project_id.clone(),
+                custom_command: format!("{} --mock-acp-agent", exe.display()),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("CreateSession (ACP)")
+            .into_owned();
+        let sid = session.session_id.clone();
+        let init: serde_json::Value = serde_json::from_str(&session.acp_init_json).unwrap();
+        assert_eq!(init["promptCapabilities"]["image"], true);
+        assert_eq!(init["promptCapabilities"]["audio"], false);
+        assert_eq!(init["promptCapabilities"]["embeddedContext"], true);
+        wait_for(&mut events, |e| {
+            is_status(e, &sid, SessionStatus::SESSION_STATUS_IDLE)
+        })
+        .await;
+
+        let prompt = format!(
+            "describe [Image: photo.png; ref={}] and [File: spec.pdf; ref={}] with @spec.txt",
+            image.attachment_id, document.attachment_id
+        );
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: sid.clone(),
+                text: prompt.clone(),
+                attachment_ids: vec![image.attachment_id.clone(), document.attachment_id.clone()],
+                resource_paths: vec!["spec.txt".to_owned()],
+                ..Default::default()
+            })
+            .await
+            .expect("SendPrompt with attachments");
+
+        // The mock agent requests permission before reporting its prompt blocks.
+        let (ask_event, _before) = wait_for(
+            &mut events,
+            |e| matches!(&e.payload, Some(Payload::AskCreated(a)) if a.session_id == sid),
+        )
+        .await;
+        let Some(Payload::AskCreated(ask)) = ask_event.payload else {
+            unreachable!()
+        };
+        daemon
+            .coordination(None)
+            .resolve_ask(ResolveAskRequest {
+                ask_id: ask.ask_id.clone(),
+                selected_option_id: "allow".to_owned(),
+                resolved_by_client: "e2e".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("ResolveAsk");
+
+        let (ended, during) = wait_turn_end(&mut events, &sid).await;
+        let Some(Payload::TurnEnded(turn)) = ended.payload else {
+            unreachable!()
+        };
+        assert_eq!(
+            turn.stop_reason,
+            PromptStopReason::PROMPT_STOP_REASON_END_TURN
+        );
+
+        let result = during
+            .iter()
+            .filter_map(update_text)
+            .find(|text| text.starts_with("RESULT"))
+            .expect("agent reports its prompt blocks");
+        for expected in [
+            "textBlocks=1",
+            "imageBlocks=1",
+            "resourceLinks=2",
+            "context=true",
+            "imageMeta=true",
+            "fileMeta=true",
+            "attachedImage=true",
+            "attachedFile=true",
+            "inlineToken=true",
+            "image[mime=image/png",
+            "dataLen=",
+            "link[name=spec.pdf",
+            "mime=application/pdf",
+            "link[name=spec.txt",
+        ] {
+            assert!(
+                result.contains(expected),
+                "missing `{expected}` in {result}"
+            );
+        }
+        assert!(
+            result.contains("context=true"),
+            "context block is XML-like and versioned: {result}"
+        );
+
+        // Daemon-emitted user updates precede agent output and share one messageId.
+        let transcript = daemon
+            .session(None)
+            .get_transcript(GetTranscriptRequest {
+                session_id: sid.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("GetTranscript")
+            .into_owned();
+        let indices: Vec<u64> = transcript.updates.iter().map(|u| u.index).collect();
+        let mut sorted = indices.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(
+            sorted, indices,
+            "transcript indices stay strictly monotonic"
+        );
+        let user_updates: Vec<_> = transcript
+            .updates
+            .iter()
+            .filter(|update| update.kind == "user_message_chunk")
+            .collect();
+        assert_eq!(
+            user_updates.len(),
+            4,
+            "text + 2 attachments + 1 resource path"
+        );
+        let user_indices: Vec<u64> = user_updates.iter().map(|update| update.index).collect();
+        assert_eq!(
+            user_indices,
+            (1..=4).collect::<Vec<u64>>(),
+            "user rows are reserved before the agent's updates"
+        );
+        let mut message_ids = std::collections::HashSet::new();
+        for update in &user_updates {
+            let json: serde_json::Value = serde_json::from_str(&update.update_json).unwrap();
+            assert_eq!(json["sessionUpdate"], "user_message_chunk");
+            let message_id = json["messageId"].as_str().expect("messageId");
+            assert!(message_id.starts_with("usr_"), "{message_id}");
+            message_ids.insert(message_id.to_owned());
+        }
+        assert_eq!(message_ids.len(), 1, "all user chunks share one messageId");
+        let first: serde_json::Value =
+            serde_json::from_str(&transcript.updates[0].update_json).unwrap();
+        assert_eq!(first["content"]["type"], "text");
+        assert_eq!(first["content"]["text"], prompt);
+        let attachment_links: Vec<serde_json::Value> = user_updates
+            .iter()
+            .map(|update| serde_json::from_str(&update.update_json).unwrap())
+            .filter(|json: &serde_json::Value| {
+                json["content"]["uri"]
+                    .as_str()
+                    .is_some_and(|uri| uri.starts_with("soramux-attachment://"))
+            })
+            .collect();
+        assert_eq!(attachment_links.len(), 2);
+        assert!(attachment_links.iter().any(|json| json["content"]["uri"]
+            == format!("soramux-attachment://{}", image.attachment_id)));
+        assert!(attachment_links.iter().any(|json| json["content"]["uri"]
+            == format!("soramux-attachment://{}", document.attachment_id)));
+        assert!(
+            user_updates
+                .iter()
+                .any(|update| { update.update_json.contains("soramux-workspace://spec.txt") })
+        );
+
+        // The session working tree excludes staged attachments from git status.
+        let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+        assert!(
+            exclude
+                .lines()
+                .any(|line| line.trim() == "/.soramux-attachments/"),
+            "{exclude}"
+        );
+
+        // Missing attachments fail with NOT_FOUND before any turn starts.
+        assert_code(
+            daemon
+                .session(None)
+                .send_prompt(SendPromptRequest {
+                    session_id: sid.clone(),
+                    text: "dangling".to_owned(),
+                    attachment_ids: vec!["att_00000000-0000-7000-8000-000000000000".to_owned()],
+                    ..Default::default()
+                })
+                .await,
+            ErrorCode::NotFound,
+        );
+        // Bare attachment-only prompts are valid ACP turns.
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: sid.clone(),
+                attachment_ids: vec![image.attachment_id.clone()],
+                ..Default::default()
+            })
+            .await
+            .expect("attachment-only prompt");
+        let (ask_event, _before) = wait_for(
+            &mut events,
+            |e| matches!(&e.payload, Some(Payload::AskCreated(a)) if a.session_id == sid),
+        )
+        .await;
+        let Some(Payload::AskCreated(ask)) = ask_event.payload else {
+            unreachable!()
+        };
+        daemon
+            .coordination(None)
+            .resolve_ask(ResolveAskRequest {
+                ask_id: ask.ask_id.clone(),
+                selected_option_id: "allow".to_owned(),
+                resolved_by_client: "e2e".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("ResolveAsk");
+        let (ended, during) = wait_turn_end(&mut events, &sid).await;
+        let Some(Payload::TurnEnded(turn)) = ended.payload else {
+            unreachable!()
+        };
+        assert_eq!(
+            turn.stop_reason,
+            PromptStopReason::PROMPT_STOP_REASON_END_TURN
+        );
+        let result = during
+            .iter()
+            .filter_map(update_text)
+            .find(|text| text.starts_with("RESULT"))
+            .expect("second agent report");
+        assert!(result.contains("imageBlocks=1"), "{result}");
+        assert!(result.contains("textBlocks=1"), "{result}");
+
+        daemon
+            .session(None)
+            .stop_session(StopSessionRequest {
+                session_id: sid,
+                ..Default::default()
+            })
+            .await
+            .expect("StopSession");
         daemon.stop().await;
     }
 

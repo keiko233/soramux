@@ -612,6 +612,18 @@ impl SoramuxClient {
         GetTranscriptResponse
     );
     unary_rpc!(
+        upload_attachment,
+        session,
+        UploadAttachmentRequest,
+        Attachment
+    );
+    unary_rpc!(
+        get_attachment,
+        session,
+        GetAttachmentRequest,
+        GetAttachmentResponse
+    );
+    unary_rpc!(
         list_accounts,
         account,
         ListAccountsRequest,
@@ -668,6 +680,12 @@ impl SoramuxClient {
         workspace,
         BrowseHostDirectoryRequest,
         BrowseHostDirectoryResponse
+    );
+    unary_rpc!(
+        search_workspace_files,
+        workspace,
+        SearchWorkspaceFilesRequest,
+        SearchWorkspaceFilesResponse
     );
 
     /// Deletes an account profile.

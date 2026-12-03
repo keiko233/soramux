@@ -585,10 +585,13 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
     let target = resolve_provider_target(&catalog, &request, requested_transport, &custom)?;
     let is_terminal = is_terminal_target(&target, requested_transport);
     if is_terminal
-        && (!request.initial_prompt.trim().is_empty() || request.inject_orchestrator_prompt)
+        && (!request.initial_prompt.trim().is_empty()
+            || request.inject_orchestrator_prompt
+            || !request.initial_attachment_ids.is_empty()
+            || !request.initial_resource_paths.is_empty())
     {
         return Err(DaemonError::invalid(
-            "initial_prompt and inject_orchestrator_prompt are not allowed for Terminal sessions",
+            "initial_prompt, inject_orchestrator_prompt, and initial attachments are not allowed for Terminal sessions",
         ));
     }
 
@@ -882,6 +885,8 @@ async fn prepare(ctx: &SharedCtx, request: CreateSessionRequest) -> DaemonResult
         mode_id: request.mode_id,
         model_id,
         reasoning_effort,
+        initial_attachment_ids: request.initial_attachment_ids,
+        initial_resource_paths: request.initial_resource_paths,
         launch,
     })
 }
