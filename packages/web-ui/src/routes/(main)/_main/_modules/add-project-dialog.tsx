@@ -4,15 +4,14 @@ import { SessionStatus } from "@soramux/proto-ts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import ArrowLeft from "~icons/solar/arrow-left-linear";
-import BookOpen from "~icons/solar/book-2-linear";
-import Check from "~icons/solar/check-linear";
+import ChatRound from "~icons/solar/chat-round-linear";
 import ChevronDown from "~icons/solar/alt-arrow-down-linear";
 import ChevronRight from "~icons/solar/alt-arrow-right-linear";
-import Eye from "~icons/solar/eye-linear";
-import EyeOff from "~icons/solar/eye-closed-linear";
 import Folder from "~icons/solar/folder-2-linear";
 import FolderOpen from "~icons/solar/folder-open-linear";
+import FolderPlus from "~icons/solar/folder-plus-linear";
 import GitBranch from "~icons/solar/git-branch-linear";
+import Home from "~icons/solar/home-linear";
 import Loader2 from "~icons/solar/refresh-circle-linear";
 import Search from "~icons/solar/magnifer-linear";
 import X from "~icons/solar/close-linear";
@@ -40,6 +39,7 @@ import {
 } from "../../../../components/ui/dialog";
 import { Kbd } from "../../../../components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../components/ui/popover";
+import { Switch } from "../../../../components/ui/switch";
 import {
   invalidateAcrossWindows,
   switchClusterAcrossWindows,
@@ -73,7 +73,7 @@ export function AddProjectDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="max-w-[620px] gap-0 overflow-hidden p-0 sm:max-w-[620px]"
+        className="max-w-[720px] gap-0 overflow-hidden p-0 sm:max-w-[720px]"
       >
         <DialogTitle className="sr-only">{m.project_picker_title()}</DialogTitle>
         <DialogDescription className="sr-only">{m.project_picker_description()}</DialogDescription>
@@ -82,6 +82,12 @@ export function AddProjectDialog({
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function MachineStatusDot({ online }: { readonly online: boolean }) {
+  return (
+    <span className={cn("size-1.5 shrink-0", online ? "bg-ok" : "bg-idle")} aria-hidden="true" />
   );
 }
 
@@ -256,30 +262,33 @@ function ProjectPickerBody({
     }
   };
 
-  const machineSwitcher = (
-    <Popover open={machinesOpen} onOpenChange={setMachinesOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={m.project_picker_machine_aria({ name: machineName })}
-          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs text-foreground transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
-        >
-          <span
-            className={cn(
-              "size-1.5 rounded-full",
-              activeMachine?.online !== false ? "bg-success" : "bg-status-idle",
-            )}
-            aria-hidden="true"
-          />
-          <span className="max-w-36 truncate">{machineName}</span>
-          <ChevronDown className="size-3.5 text-muted-foreground" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-72 p-1">
+  return mode === "list" ? (
+    <Command shouldFilter={false} className="bg-s1 p-0">
+      <div className="flex flex-col gap-4 px-6 pt-6 pb-4">
+        <div className="flex items-center gap-2">
+          <h2 className="flex-1 text-base leading-6 font-semibold text-foreground">
+            {m.project_picker_title()}
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={m.ui_close()}
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+        <p className="text-[13px] leading-5 text-tx3 text-pretty">
+          {m.project_picker_description()}
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-3 px-6 pb-4">
         <div
-          role="listbox"
+          role="group"
           aria-label={m.project_picker_machines_aria()}
-          className="flex flex-col gap-0.5"
+          className="flex flex-wrap self-start"
         >
           {machines.map((machine) => {
             const selected = machine.clusterId === pickerClusterId;
@@ -287,85 +296,79 @@ function ProjectPickerBody({
               <button
                 key={machine.clusterId}
                 type="button"
-                role="option"
-                aria-selected={selected}
                 disabled={!machine.online}
+                aria-pressed={selected}
                 onClick={() => handleSelectMachine(machine.clusterId)}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                  selected && "bg-muted/70",
-                  !machine.online && "cursor-not-allowed opacity-50 hover:bg-transparent",
+                  "inline-flex h-6 items-center gap-2 px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45",
+                  selected
+                    ? "bg-ac text-ac-ink"
+                    : "bg-s2 text-tx2 hover:bg-s3 hover:text-foreground",
                 )}
               >
+                <MachineStatusDot online={machine.online} />
+                <span className="max-w-40 truncate">{machine.displayName}</span>
                 <span
                   className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    machine.online ? "bg-success" : "bg-status-idle",
+                    "max-w-28 truncate text-[11px] tabular-nums",
+                    selected ? "text-ac-ink/65" : "text-tx3",
                   )}
-                  aria-hidden="true"
-                />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[13px] font-medium text-foreground">
-                    {machine.displayName}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {machine.description}
-                  </span>
+                >
+                  {machine.isLocal
+                    ? m.common_this_machine()
+                    : machine.online
+                      ? (machine.description.split(" · ").at(-1) ?? m.common_peer())
+                      : m.common_offline()}
                 </span>
-                {selected ? <Check className="size-4 shrink-0 text-foreground" /> : null}
               </button>
             );
           })}
         </div>
-      </PopoverContent>
-    </Popover>
-  );
 
-  return mode === "list" ? (
-    <Command shouldFilter={false} className="bg-transparent">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2.5 [&_[data-slot=command-input-wrapper]]:h-8 [&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:border-b-0 [&_[data-slot=command-input-wrapper]]:px-0">
-        {machineSwitcher}
-        <label htmlFor="picker-search" className="sr-only">
-          {m.project_picker_filter_projects_sr()}
+        <label
+          htmlFor="picker-search"
+          className="flex h-9 items-center gap-2.5 bg-s1 px-3 shadow-[inset_0_-2px_0_var(--ac)] [&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=input-group]]:!h-full [&_[data-slot=input-group]]:!bg-transparent [&_[data-slot=input-group-addon]]:pr-1 [&_[data-slot=input-group-addon]]:pl-0"
+        >
+          <span className="sr-only">{m.project_picker_filter_projects_sr()}</span>
+          <CommandInput
+            id="picker-search"
+            value={search}
+            onValueChange={setSearch}
+            placeholder={m.project_picker_filter_projects_placeholder()}
+            className="h-full text-sm text-foreground placeholder:text-tx3"
+          />
+          <Kbd>esc</Kbd>
         </label>
-        <CommandInput
-          id="picker-search"
-          value={search}
-          onValueChange={setSearch}
-          placeholder={m.project_picker_filter_projects_placeholder()}
-          className="h-8 py-0"
-        />
-        <Kbd>esc</Kbd>
       </div>
 
-      <CommandList className="max-h-[440px] p-1.5">
-        <CommandEmpty>
+      <CommandList className="max-h-[440px] p-0">
+        <CommandEmpty className="px-6 py-6 text-left text-xs text-tx3">
           {projectsQuery.isPending
             ? m.project_picker_loading()
             : m.project_picker_no_matching({ machine: machineName })}
         </CommandEmpty>
 
         {isDirectPathQuery(search) ? (
-          <CommandGroup heading={m.project_picker_folders_heading()}>
+          <CommandGroup heading={m.project_picker_folders_heading()} className="p-0 px-2">
             <CommandItem
               value={`browse-path:${search}`}
               onSelect={() => enterBrowseAt(search.trim())}
-              className="h-8 rounded-md px-2 text-xs"
+              className="min-h-10 gap-2.5 px-3 text-xs data-[selected=true]:bg-s3"
             >
-              <FolderOpen className="size-4 text-muted-foreground" />
+              <FolderOpen className="size-4 text-tx2" />
               <span className="min-w-0 flex-1 truncate">
-                {m.project_picker_browse_on({
-                  path: search.trim(),
-                  machine: machineName,
-                })}
+                {m.project_picker_browse_on({ path: search.trim(), machine: machineName })}
               </span>
             </CommandItem>
           </CommandGroup>
         ) : null}
 
-        <CommandGroup heading={m.project_picker_recent_on({ machine: machineName })}>
+        <CommandGroup
+          heading={m.project_picker_recent_on({ machine: machineName })}
+          className="p-0 px-2"
+        >
           {projectsQuery.isError ? (
-            <p className="px-2 py-2 text-xs text-destructive">
+            <p className="px-3 py-2 text-xs text-err">
               {describeConnectError(projectsQuery.error)}
             </p>
           ) : null}
@@ -382,153 +385,216 @@ function ProjectPickerBody({
                 key={project.projectId}
                 value={`${project.projectId}:${project.name}`}
                 onSelect={() => commitSelection(project.projectId, pickerClusterId)}
-                className="gap-2.5 rounded-lg px-2 py-2"
+                className="min-h-[52px] gap-3 px-3 data-[selected=true]:bg-s3"
               >
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] border border-border bg-card">
-                  <Folder className="size-3.5 text-muted-foreground" />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[13px] font-medium text-foreground">
+                <Folder className="size-[18px] shrink-0 text-tx2" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-[13px] leading-5 font-medium text-foreground">
                     {project.name}
                   </span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {project.repoRoot}
-                  </span>
+                  <span className="truncate font-mono text-xs text-tx3">{project.repoRoot}</span>
                 </span>
-                {meta.length > 0 ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">{meta}</span>
-                ) : null}
+                {running > 0 ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ok">
+                    <span className="size-1.5 bg-ok pulse-dot" aria-hidden="true" />
+                    {meta}
+                  </span>
+                ) : (
+                  <span className="w-14 shrink-0 text-right text-xs tabular-nums text-tx3">
+                    {meta}
+                  </span>
+                )}
+                <Kbd className="opacity-0 group-data-[selected=true]/command-item:opacity-100">
+                  ⏎
+                </Kbd>
               </CommandItem>
             );
           })}
           {!projectsQuery.isPending && !projectsQuery.isError && filteredProjects.length === 0 ? (
-            <p className="px-2 py-3 text-xs text-muted-foreground">
+            <p className="px-3 py-3 text-xs text-tx3">
               {m.project_picker_no_recent({ machine: machineName })}
             </p>
           ) : null}
         </CommandGroup>
 
-        <CommandSeparator className="my-1.5" />
+        <CommandSeparator className="mx-6 my-2 h-px bg-bg" />
 
-        <CommandGroup heading={m.project_picker_actions()}>
+        <CommandGroup heading={m.project_picker_actions()} className="p-0 px-2">
           <CommandItem
             value="action:open-folder"
             onSelect={() => enterBrowseAt("")}
-            className="h-8 gap-2 rounded-md px-2 text-xs"
+            className="min-h-10 gap-3 px-3 data-[selected=true]:bg-s3"
           >
-            <FolderOpen className="size-3.5 text-muted-foreground" />
-            <span className="flex-1">{m.project_picker_open_folder({ machine: machineName })}</span>
+            <FolderPlus className="size-[18px] text-tx2" />
+            <span className="flex-1 text-[13px]">
+              {m.project_picker_open_folder({ machine: machineName })}
+            </span>
             <Kbd>⌘O</Kbd>
           </CommandItem>
           <CommandItem
             value="action:no-project"
             onSelect={() => commitSelection(NO_PROJECT_SENTINEL, pickerClusterId)}
-            className="h-8 gap-2 rounded-md px-2 text-xs"
+            className="min-h-10 gap-3 px-3 data-[selected=true]:bg-s3"
           >
-            <BookOpen className="size-3.5 text-muted-foreground" />
-            <span className="flex-1">
+            <ChatRound className="size-[18px] text-tx2" />
+            <span className="flex-1 text-[13px]">
               {m.project_picker_no_project_chat({ machine: machineName })}
             </span>
           </CommandItem>
         </CommandGroup>
       </CommandList>
 
-      <div className="flex items-center gap-3.5 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <Kbd>↑↓</Kbd> {m.project_picker_navigate()}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Kbd>⏎</Kbd> {m.project_picker_select()}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Kbd>⌘O</Kbd> {m.project_picker_browse_shortcut()}
-        </span>
+      <div className="flex items-center justify-between gap-3 bg-s2 px-6 py-4">
+        <div className="flex items-center gap-4 text-xs text-tx3">
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>↑↓</Kbd> {m.project_picker_navigate()}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>⏎</Kbd> {m.project_picker_select()}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>⌘O</Kbd> {m.project_picker_browse_shortcut()}
+          </span>
+        </div>
+        <Button type="button" onClick={onClose}>
+          {m.project_picker_cancel()}
+        </Button>
       </div>
     </Command>
   ) : (
-    <div className="flex flex-col">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
-        {machineSwitcher}
-        <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <label htmlFor="picker-browse-filter" className="sr-only">
-          {m.project_picker_filter_folders_sr()}
-        </label>
-        <input
-          id="picker-browse-filter"
-          type="text"
-          autoFocus
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          onKeyDown={handleBrowseSearchKeyDown}
-          placeholder={m.project_picker_filter_folders_placeholder()}
-          className="h-8 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-        />
-        <Kbd>esc</Kbd>
+    <div className="flex flex-col bg-s1">
+      <div className="flex flex-col gap-1 px-6 pt-6 pb-4">
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setMode("list");
+              setSearch("");
+              setActionError(undefined);
+            }}
+            className="-ml-2 text-tx2"
+          >
+            <ArrowLeft className="size-3.5" />
+            {m.project_picker_back_to_projects()}
+          </Button>
+          <span className="flex-1" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={m.ui_close()}
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+        <h2 className="text-base leading-6 font-semibold text-foreground">
+          {m.project_picker_select_folder()}
+        </h2>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-border px-2.5 py-2 text-xs">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={m.project_picker_back_to_projects()}
-          onClick={() => {
-            setMode("list");
-            setSearch("");
-            setActionError(undefined);
-          }}
-          className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-        </Button>
-
-        <nav
+      <div className="flex flex-col gap-3 px-6 pb-3">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
           aria-label={m.project_picker_path_aria()}
-          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto font-mono text-xs text-muted-foreground"
         >
-          {breadcrumbs.map((crumb, index) => {
-            const isLast = index === breadcrumbs.length - 1;
-            return (
-              <span key={crumb.path} className="inline-flex shrink-0 items-center gap-0.5">
-                {index > 0 ? <span className="text-muted-foreground/60">/</span> : null}
-                <button
-                  type="button"
-                  disabled={!crumb.clickable || isLast}
-                  onClick={() => {
-                    setBrowsePath(crumb.path);
-                    setSelectedFolderPath(undefined);
-                    setActionError(undefined);
-                  }}
-                  className={cn(
-                    "h-6 rounded-md px-1.5 transition-colors",
-                    isLast
-                      ? "text-foreground"
-                      : crumb.clickable
-                        ? "hover:bg-muted hover:text-foreground"
-                        : "cursor-default opacity-50",
-                  )}
-                >
-                  {crumb.label}
-                </button>
-              </span>
-            );
-          })}
-        </nav>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={m.project_picker_return_home()}
+            onClick={() => {
+              setBrowsePath("");
+              setSelectedFolderPath(undefined);
+              setActionError(undefined);
+            }}
+          >
+            <Home className="size-3.5" />
+          </Button>
+          {breadcrumbs
+            .filter((crumb) => crumb.label !== "~")
+            .map((crumb, index, visible) => {
+              const isLast = index === visible.length - 1;
+              return (
+                <span key={crumb.path} className="inline-flex shrink-0 items-center gap-1.5">
+                  {index > 0 ? <span className="text-xs text-tx3">/</span> : null}
+                  <button
+                    type="button"
+                    disabled={!crumb.clickable || isLast}
+                    onClick={() => {
+                      setBrowsePath(crumb.path);
+                      setSelectedFolderPath(undefined);
+                      setActionError(undefined);
+                    }}
+                    className={cn(
+                      "inline-flex h-6 items-center px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      isLast
+                        ? "bg-s3 text-foreground"
+                        : crumb.clickable
+                          ? "bg-s2 text-tx2 hover:bg-s3 hover:text-foreground"
+                          : "cursor-default bg-s2 text-tx3 opacity-60",
+                    )}
+                  >
+                    {crumb.label}
+                  </button>
+                </span>
+              );
+            })}
+          <span className="flex-1" />
+          <Popover open={machinesOpen} onOpenChange={setMachinesOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-6 items-center gap-1.5 px-2 text-xs text-tx3 transition-colors hover:bg-s2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {m.project_picker_on_machine({ machine: machineName })}
+                <ChevronDown className="size-3" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" sideOffset={6} className="w-72 p-1">
+              <div role="listbox" aria-label={m.project_picker_machines_aria()}>
+                {machines.map((machine) => {
+                  const selected = machine.clusterId === pickerClusterId;
+                  return (
+                    <button
+                      key={machine.clusterId}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      disabled={!machine.online}
+                      onClick={() => handleSelectMachine(machine.clusterId)}
+                      className={cn(
+                        "flex min-h-7 w-full items-center gap-2.5 px-2 text-left text-[13px] transition-colors hover:bg-s4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                        selected && "bg-s4",
+                        !machine.online && "cursor-not-allowed opacity-50 hover:bg-transparent",
+                      )}
+                    >
+                      <MachineStatusDot online={machine.online} />
+                      <span className="min-w-0 flex-1 truncate">{machine.displayName}</span>
+                      <span className="truncate text-[11px] text-tx3">{machine.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label={
-            includeHidden ? m.project_picker_hide_hidden() : m.project_picker_show_hidden()
-          }
-          aria-pressed={includeHidden}
-          onClick={() => setIncludeHidden((current) => !current)}
-          className="h-7 shrink-0 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-        >
-          {includeHidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-          <span>{m.project_picker_hidden()}</span>
-        </Button>
+        <label className="flex h-8 items-center gap-2.5 bg-s1 px-2.5">
+          <Search className="size-3.5 shrink-0 text-tx3" aria-hidden="true" />
+          <span className="sr-only">{m.project_picker_filter_folders_sr()}</span>
+          <input
+            type="text"
+            autoFocus
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={handleBrowseSearchKeyDown}
+            placeholder={m.project_picker_filter_folders_placeholder()}
+            className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-tx3"
+          />
+        </label>
       </div>
 
       <div
@@ -536,10 +602,10 @@ function ProjectPickerBody({
         aria-label={m.project_picker_folder_aria({
           path: browseQuery.data?.currentPath || machineName,
         })}
-        className="max-h-[380px] min-h-[220px] overflow-y-auto p-1.5"
+        className="h-80 overflow-y-auto px-4 pb-2"
       >
         {browseQuery.isPending ? (
-          <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
+          <div className="flex items-center justify-center gap-2 py-12 text-xs text-tx3">
             <Loader2 className="size-4 animate-spin" />
             <span>{m.project_picker_loading_folders()}</span>
           </div>
@@ -547,10 +613,10 @@ function ProjectPickerBody({
 
         {browseQuery.isError ? (
           <div className="flex flex-col items-center gap-2.5 px-4 py-10 text-center">
-            <p className="text-xs text-destructive">{describeConnectError(browseQuery.error)}</p>
+            <p className="text-xs text-err">{describeConnectError(browseQuery.error)}</p>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 setBrowsePath("");
@@ -563,7 +629,7 @@ function ProjectPickerBody({
         ) : null}
 
         {!browseQuery.isPending && !browseQuery.isError && filteredFolders.length === 0 ? (
-          <p className="px-3 py-10 text-center text-xs text-muted-foreground">
+          <p className="px-3 py-10 text-center text-xs text-tx3">
             {search.trim().length > 0
               ? m.project_picker_no_subfolders_matching({ query: search.trim() })
               : m.project_picker_no_subfolders()}
@@ -571,7 +637,7 @@ function ProjectPickerBody({
         ) : null}
 
         {!browseQuery.isPending && !browseQuery.isError ? (
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-px">
             {browseQuery.data?.parentPath ? (
               <button
                 type="button"
@@ -580,9 +646,9 @@ function ProjectPickerBody({
                   setSelectedFolderPath(undefined);
                   setActionError(undefined);
                 }}
-                className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="flex h-[38px] w-full items-center gap-2.5 px-3 text-left text-xs text-tx3 transition-colors hover:bg-s2 hover:text-foreground"
               >
-                <Folder className="size-3.5 shrink-0" />
+                <Folder className="size-4 shrink-0" />
                 <span className="font-mono">..</span>
               </button>
             ) : null}
@@ -595,8 +661,8 @@ function ProjectPickerBody({
                   role="option"
                   aria-selected={selected}
                   className={cn(
-                    "flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs transition-colors hover:bg-muted",
-                    selected && "bg-secondary text-foreground",
+                    "flex h-[38px] w-full items-center gap-2.5 px-3 transition-colors hover:bg-s2",
+                    selected && "bg-s3",
                   )}
                 >
                   <button
@@ -610,12 +676,19 @@ function ProjectPickerBody({
                     }}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none"
                   >
-                    <Folder className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                    <Folder className="size-4 shrink-0 text-tx2" />
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
+                      {entry.name}
+                    </span>
+                    {entry.name.startsWith(".") ? (
+                      <span className="inline-flex h-4 items-center bg-s3 px-1 text-[11px] text-tx3">
+                        {m.project_picker_hidden()}
+                      </span>
+                    ) : null}
                     {entry.isGitRepo ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-border px-1.5 py-0.5 text-[11px] text-foreground/85">
-                        <GitBranch className="size-3.5 text-muted-foreground" />
-                        <span>git{entry.gitBranch ? ` · ${entry.gitBranch}` : ""}</span>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ok">
+                        <GitBranch className="size-3" />
+                        {entry.gitBranch}
                       </span>
                     ) : null}
                   </button>
@@ -629,7 +702,7 @@ function ProjectPickerBody({
                       setSelectedFolderPath(undefined);
                       setActionError(undefined);
                     }}
-                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground"
+                    className="flex size-7 shrink-0 items-center justify-center text-tx3 transition-colors hover:bg-s4 hover:text-foreground"
                   >
                     <ChevronRight className="size-3.5" />
                   </button>
@@ -640,58 +713,72 @@ function ProjectPickerBody({
         ) : null}
       </div>
 
+      <div className="flex items-center gap-2.5 px-6 py-2.5">
+        <Switch
+          checked={includeHidden}
+          onCheckedChange={setIncludeHidden}
+          aria-label={m.project_picker_show_hidden()}
+        />
+        <span className="text-[13px] text-tx2">{m.project_picker_show_hidden()}</span>
+        <span className="flex-1" />
+        {activeFolderEntry?.isGitRepo === true ? (
+          <span className="inline-flex items-center gap-1 text-[11px] text-ok">
+            <GitBranch className="size-3" />
+            {m.project_picker_git_repo()}
+          </span>
+        ) : null}
+      </div>
+
       {actionError !== undefined ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 border-t border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
+        <div role="alert" className="flex items-start gap-2 bg-err-soft px-6 py-2 text-xs text-err">
           <span className="min-w-0 flex-1">{actionError}</span>
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             aria-label={m.common_dismiss_error()}
             onClick={() => setActionError(undefined)}
-            className="size-5 shrink-0 text-destructive hover:text-destructive"
+            className="size-5 shrink-0 text-err hover:text-err"
           >
             <X className="size-3.5" />
           </Button>
         </div>
       ) : null}
 
-      <div className="flex items-center gap-2 border-t border-border px-3 py-2.5">
-        <span
-          className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
-          title={openTargetPath}
-        >
-          {openTargetPath || m.project_picker_select_folder()}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setMode("list");
-            setActionError(undefined);
-          }}
-        >
-          {m.project_picker_cancel()}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          disabled={openTargetPath.length === 0 || registerProject.isPending}
-          onClick={() => void handleOpenFolder()}
-        >
-          {registerProject.isPending ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              {m.project_picker_opening()}
-            </>
-          ) : (
-            m.project_picker_open_target({ name: openTargetName })
-          )}
-        </Button>
+      <div className="flex items-center justify-between gap-3 bg-s2 px-6 py-4">
+        <div className="flex min-w-0 flex-col">
+          <span className="text-[11px] leading-4 text-tx3">{m.project_picker_open_label()}</span>
+          <span className="truncate font-mono text-xs text-foreground" title={openTargetPath}>
+            {openTargetPath || m.project_picker_select_folder()}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="default"
+            onClick={() => {
+              setMode("list");
+              setActionError(undefined);
+            }}
+          >
+            {m.project_picker_cancel()}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={openTargetPath.length === 0 || registerProject.isPending}
+            onClick={() => void handleOpenFolder()}
+          >
+            {registerProject.isPending ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                {m.project_picker_opening()}
+              </>
+            ) : (
+              m.project_picker_open_target({ name: openTargetName })
+            )}
+          </Button>
+        </div>
       </div>
     </div>
   );
