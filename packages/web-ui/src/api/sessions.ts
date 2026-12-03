@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createQueryOptions, skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { SessionService } from "@soramux/proto-ts";
 import { getActiveClusterId } from "./cluster-selection";
 import { queryClient } from "./query-client";
@@ -24,6 +26,26 @@ export function transcriptQueryOptions(sessionId: string, clusterId = getActiveC
     { sessionId, limit: 1000 },
     { transport: getClusterTransport(clusterId) },
   );
+}
+
+interface SessionMethodMeta {
+  readonly serviceName?: string;
+  readonly methodName?: string;
+}
+
+/** Marks every cached `ListSessions` result stale; used after records are renamed, archived or deleted. */
+function invalidateSessionLists(client: QueryClient): void {
+  void client.invalidateQueries({
+    predicate: (query) => {
+      const meta: unknown = query.queryKey[1];
+      return (
+        typeof meta === "object" &&
+        meta !== null &&
+        (meta as SessionMethodMeta).serviceName === "soramux.v1.SessionService" &&
+        (meta as SessionMethodMeta).methodName === "ListSessions"
+      );
+    },
+  });
 }
 
 export function useSessions(includeStopped = true, clusterId?: string) {
@@ -94,4 +116,56 @@ export function useTranscript(sessionId: string | undefined) {
     sessionId === undefined || sessionId.length === 0 ? skipToken : { sessionId, limit: 1000 },
     { transport },
   );
+}
+
+/** Archived sessions, fetched only while the sidebar's archive section is open. */
+export function useArchivedSessions(enabled: boolean) {
+  const transport = useClusterTransport();
+  return useQuery(
+    SessionService.method.listSessions,
+    enabled ? { includeStopped: true, includeArchived: true } : skipToken,
+    { transport },
+  );
+}
+
+export function useRenameSession() {
+  const transport = useClusterTransport();
+  const client = useQueryClient();
+  return useMutation(SessionService.method.renameSession, {
+    transport,
+    onSuccess: (session) => {
+      client.setQueryData(sessionQueryOptions(session.sessionId).queryKey, session);
+      invalidateSessionLists(client);
+    },
+  });
+}
+
+export function useArchiveSession() {
+  const transport = useClusterTransport();
+  const client = useQueryClient();
+  return useMutation(SessionService.method.archiveSession, {
+    transport,
+    onSuccess: (session) => {
+      client.setQueryData(sessionQueryOptions(session.sessionId).queryKey, session);
+      invalidateSessionLists(client);
+    },
+  });
+}
+
+/** Hard delete: drops the session's cached detail and refreshes every session list. */
+export function useDeleteSession() {
+  const transport = useClusterTransport();
+  const client = useQueryClient();
+  return useMutation(SessionService.method.deleteSession, {
+    transport,
+    onSuccess: (_empty, variables) => {
+      if (variables.sessionId !== undefined) {
+        client.removeQueries({
+          queryKey: sessionQueryOptions(variables.sessionId).queryKey,
+          exact: true,
+        });
+      }
+      invalidateSessionLists(client);
+    },
+  });
 }
