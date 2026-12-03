@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { PeerNode } from "@soramux/proto-ts";
+import Home from "~icons/solar/home-linear";
+import Layers from "~icons/solar/layers-linear";
 import { useClusterInfo, useListPeers } from "../../api/cluster";
 import {
   LOCAL_CLUSTER_ID,
@@ -8,68 +10,29 @@ import {
   useActiveClusterId,
 } from "../../api/cluster-selection";
 import { describeConnectError } from "../../api/errors";
-import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
-import { NativeSelect } from "../../components/ui/form";
-import { StatusDot } from "../../components/ui/status-dot";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/ui/select";
 import { m } from "../../paraglide/messages.js";
 import { switchClusterAcrossWindows } from "../../platform/use-window-lifecycle";
+import {
+  SettingsCard,
+  SettingsCardHeader,
+  SettingsSectionLabel,
+  SettingsTableHead,
+  SettingsTableRow,
+  StatusPill,
+} from "./settings-panel";
 
 function peerLabel(peer: PeerNode): string {
   return (
     peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl || m.settings_peer_unnamed()
-  );
-}
-
-function PeerRow({
-  peer,
-  active,
-  onSelect,
-}: {
-  readonly peer: PeerNode;
-  readonly active: boolean;
-  readonly onSelect: () => void;
-}) {
-  const clusterId = normalizeClusterId(peer.ref?.clusterId);
-  return (
-    <li className="px-5 py-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <StatusDot
-            tone={peer.online ? "running" : "failed"}
-            label={peer.online ? m.settings_peer_online() : m.settings_peer_offline()}
-          />
-          <span className="truncate text-sm font-medium text-foreground">{peerLabel(peer)}</span>
-          {active ? <Badge variant="secondary">{m.common_active()}</Badge> : null}
-        </div>
-        <Button
-          variant={active ? "ghost" : "secondary"}
-          size="sm"
-          disabled={active || !peer.online}
-          onClick={onSelect}
-        >
-          {active ? m.common_selected() : m.common_switch()}
-        </Button>
-      </div>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <dt>{m.settings_peer_cluster()}</dt>
-        <dd className="truncate font-mono text-foreground/80">{clusterId}</dd>
-        <dt>{m.settings_peer_endpoint()}</dt>
-        <dd className="truncate font-mono text-foreground/80">{peer.endpointUrl || "—"}</dd>
-        <dt>{m.settings_peer_rtt()}</dt>
-        <dd className="text-foreground/80">
-          {peer.online ? `${peer.rttMs} ms` : m.settings_peer_unreachable()}
-        </dd>
-      </dl>
-    </li>
   );
 }
 
@@ -81,81 +44,149 @@ export function PeersSettingsSection() {
   const activePeerVisible = remotePeers.some(
     (peer) => normalizeClusterId(peer.ref?.clusterId) === activeClusterId,
   );
+  const activeName =
+    activeClusterId === LOCAL_CLUSTER_ID
+      ? activeCluster.data?.self?.displayName || m.settings_cluster_badge_local()
+      : activeCluster.data?.self?.displayName || activeClusterId;
 
   const selectCluster = (clusterId: string) => {
     switchClusterAcrossWindows(clusterId);
   };
 
   return (
-    <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs text-muted-foreground">{m.settings_peer_switch_note()}</span>
-        <NativeSelect
-          aria-label={m.settings_peer_active_cluster_aria()}
-          className="w-auto"
-          value={activeClusterId}
-          onChange={(event) => selectCluster(event.target.value)}
-        >
-          <option value={LOCAL_CLUSTER_ID}>{m.settings_cluster_badge_local()}</option>
-          {!activePeerVisible && activeClusterId !== LOCAL_CLUSTER_ID ? (
-            <option value={activeClusterId}>
-              {activeCluster.data?.self?.displayName || activeClusterId}
-            </option>
-          ) : null}
-          {remotePeers.map((peer) => {
-            const clusterId = normalizeClusterId(peer.ref?.clusterId);
-            return (
-              <option key={clusterId} value={clusterId} disabled={!peer.online}>
-                {peerLabel(peer)}
-                {peer.online ? "" : m.settings_peer_offline_option()}
-              </option>
-            );
-          })}
-        </NativeSelect>
-      </header>
-
-      {peers.isPending ? (
-        <p className="text-xs text-muted-foreground">{m.settings_peer_loading()}</p>
-      ) : null}
-      {peers.isError ? (
-        <p className="text-xs text-destructive">{describeConnectError(peers.error)}</p>
-      ) : null}
-      <Card className="gap-0 py-0">
-        <CardHeader className="border-b border-border px-5 py-4">
-          <CardTitle className="text-sm">{m.settings_peer_federated_title()}</CardTitle>
-          <CardDescription>{m.settings_peer_federated_description()}</CardDescription>
-        </CardHeader>
-        <CardContent className="px-0 py-0">
-          {!peers.isPending && !peers.isError && remotePeers.length === 0 ? (
-            <EmptyState
-              className="m-5"
-              title={m.settings_peer_empty_title()}
-              description={m.settings_peer_empty_description()}
-            />
-          ) : null}
-          {remotePeers.length > 0 ? (
-            <ul className="divide-y divide-border">
+    <section className="flex flex-col gap-6">
+      <SettingsCard className="flex flex-row flex-wrap items-center gap-4 p-4">
+        <div className="flex min-w-[220px] flex-1 flex-col gap-0.5">
+          <span className="text-[14px] leading-5 font-semibold text-foreground">
+            {m.settings_peer_active_cluster_aria()}
+          </span>
+          <span className="text-[12px] leading-4 text-tx3">{m.settings_peer_switch_note()}</span>
+        </div>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <span
+            className={cnDot(
+              activeClusterId === LOCAL_CLUSTER_ID ||
+                remotePeers.some(
+                  (peer) =>
+                    peer.online && normalizeClusterId(peer.ref?.clusterId) === activeClusterId,
+                ),
+            )}
+            aria-hidden="true"
+          />
+          <Select value={activeClusterId} onValueChange={selectCluster}>
+            <SelectTrigger
+              aria-label={m.settings_peer_active_cluster_aria()}
+              className="h-7 w-[240px]"
+            >
+              <SelectValue placeholder={activeName} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={LOCAL_CLUSTER_ID}>
+                {activeCluster.data?.self?.displayName || m.settings_cluster_badge_local()}
+              </SelectItem>
+              {!activePeerVisible && activeClusterId !== LOCAL_CLUSTER_ID ? (
+                <SelectItem value={activeClusterId}>{activeName}</SelectItem>
+              ) : null}
               {remotePeers.map((peer) => {
                 const clusterId = normalizeClusterId(peer.ref?.clusterId);
                 return (
-                  <PeerRow
-                    key={`${clusterId}-${peer.endpointUrl}`}
-                    peer={peer}
-                    active={clusterId === activeClusterId}
-                    onSelect={() => selectCluster(clusterId)}
-                  />
+                  <SelectItem key={clusterId} value={clusterId} disabled={!peer.online}>
+                    {peerLabel(peer)}
+                    {peer.online ? "" : m.settings_peer_offline_option()}
+                  </SelectItem>
                 );
               })}
-            </ul>
-          ) : null}
-        </CardContent>
-      </Card>
+            </SelectContent>
+          </Select>
+        </div>
+      </SettingsCard>
+
+      {peers.isPending ? <p className="text-xs text-tx3">{m.settings_peer_loading()}</p> : null}
+      {peers.isError ? (
+        <p className="text-xs text-err">{describeConnectError(peers.error)}</p>
+      ) : null}
+
+      <SettingsCard>
+        <SettingsCardHeader
+          title={m.settings_peer_federated_title()}
+          description={m.settings_peer_federated_description()}
+        />
+        {!peers.isPending && !peers.isError && remotePeers.length === 0 ? (
+          <EmptyState
+            className="m-4"
+            icon={<Layers className="size-5" />}
+            title={m.settings_peer_empty_title()}
+            description={m.settings_peer_empty_description()}
+          />
+        ) : null}
+        {remotePeers.length > 0 ? (
+          <>
+            <SettingsTableHead className="grid-cols-[1.2fr_1.8fr_100px_70px_100px]">
+              <span>{m.settings_peer_cluster()}</span>
+              <span>{m.settings_peer_endpoint()}</span>
+              <span>{m.settings_peer_status()}</span>
+              <span>{m.settings_peer_rtt()}</span>
+              <span />
+            </SettingsTableHead>
+            {remotePeers.map((peer) => {
+              const clusterId = normalizeClusterId(peer.ref?.clusterId);
+              const active = clusterId === activeClusterId;
+              return (
+                <SettingsTableRow
+                  key={`${clusterId}-${peer.endpointUrl}`}
+                  className="grid-cols-[1.2fr_1.8fr_100px_70px_100px]"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium text-foreground">{peerLabel(peer)}</span>
+                    {active ? (
+                      <span className="inline-flex h-5 shrink-0 items-center bg-ac px-1 text-[11px] leading-none font-medium text-ac-ink">
+                        {m.common_active()}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="truncate font-mono text-xs text-tx2">
+                    {peer.endpointUrl || "—"}
+                  </span>
+                  {peer.online ? (
+                    <StatusPill tone="ok">{m.settings_peer_online()}</StatusPill>
+                  ) : (
+                    <StatusPill tone="idle">{m.settings_peer_offline()}</StatusPill>
+                  )}
+                  <span
+                    className={peer.online ? "text-xs tabular-nums text-tx2" : "text-xs text-tx3"}
+                  >
+                    {peer.online ? `${peer.rttMs} ms` : m.settings_peer_unreachable()}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={active || !peer.online}
+                    onClick={() => selectCluster(clusterId)}
+                  >
+                    {active ? m.common_selected() : m.common_switch()}
+                  </Button>
+                </SettingsTableRow>
+              );
+            })}
+          </>
+        ) : null}
+      </SettingsCard>
 
       {activeClusterId !== LOCAL_CLUSTER_ID ? (
-        <Button variant="ghost" size="sm" onClick={() => selectCluster(LOCAL_CLUSTER_ID)}>
-          {m.settings_peer_return_local()}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" size="sm" onClick={() => selectCluster(LOCAL_CLUSTER_ID)}>
+            <Home className="size-3.5" />
+            {m.settings_peer_return_local()}
+          </Button>
+          <SettingsSectionLabel className="normal-case">
+            {m.settings_peer_empty_description()}
+          </SettingsSectionLabel>
+        </div>
       ) : null}
     </section>
   );
+}
+
+function cnDot(online: boolean): string {
+  return online ? "size-1.5 shrink-0 bg-ok" : "size-1.5 shrink-0 bg-idle";
 }

@@ -99,6 +99,11 @@ export function useAnalyzeWorktrees() {
   return useMutation(WorkspaceService.method.analyzeWorktrees, { transport });
 }
 
+export function usePruneWorktrees() {
+  const transport = useClusterTransport();
+  return useMutation(WorkspaceService.method.pruneWorktrees, { transport });
+}
+
 export function useBrowseHostDirectory(
   path: string,
   options?: {

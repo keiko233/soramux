@@ -105,6 +105,47 @@ export function SettingsToggleRow({
     </div>
   );
 }
+
+export function SettingsTableHead({
+  className,
+  children,
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      role="row"
+      className={cn(
+        "grid min-h-8 items-center gap-3 bg-s2 px-4 text-[11px] leading-4 font-semibold tracking-[0.06em] text-tx3 uppercase",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function SettingsTableRow({
+  className,
+  children,
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      role="row"
+      className={cn(
+        "grid min-h-12 items-center gap-3 border-t border-background px-4 py-2 text-[13px] leading-5",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 type StatusTone = "ok" | "warn" | "err" | "idle" | "info";
 
 const STATUS_TEXT_CLASS: Record<StatusTone, string> = {
