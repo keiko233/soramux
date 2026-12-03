@@ -2,11 +2,13 @@
 
 import type { Attachment } from "@soramux/proto-ts";
 import AtSign from "~icons/solar/mention-circle-linear";
+import Download from "~icons/solar/download-minimalistic-linear";
 import FileText from "~icons/solar/document-text-linear";
 import ImageIcon from "~icons/solar/gallery-linear";
 import Loader2 from "~icons/solar/refresh-circle-linear";
-import Plus from "~icons/solar/add-linear";
+import Paperclip from "~icons/solar/paperclip-linear";
 import {
+  Fragment,
   forwardRef,
   useCallback,
   useEffect,
@@ -27,6 +29,7 @@ import { describeConnectError } from "../../api/errors";
 import { useSearchWorkspaceFiles } from "../../api/workspace";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../components/ui/cn";
+import { Kbd } from "../../components/ui/kbd";
 import { Popover, PopoverAnchor, PopoverContent } from "../../components/ui/popover";
 import { m } from "../../paraglide/messages.js";
 import { formatFileSize, parsePromptSegments, type PromptReference } from "./attachment-ref";
@@ -78,31 +81,32 @@ function createPill(reference: PromptReference, thumbnailUrl?: string): HTMLSpan
   }
   pill.dataset.name = reference.name;
   pill.className =
-    "mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 rounded border border-border bg-muted px-1.5 align-middle font-mono text-[11px] text-foreground";
+    reference.kind === "workspace"
+      ? "mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 bg-ac-soft px-1.5 align-middle font-mono text-[11px] text-ac"
+      : "mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 bg-s3 px-1.5 align-middle font-mono text-[11px] text-foreground";
   pill.setAttribute("tabindex", "-1");
   if (reference.kind === "image") {
     if (thumbnailUrl === undefined) {
       const thumb = document.createElement("span");
-      thumb.className =
-        "flex size-4 shrink-0 items-center justify-center rounded-[3px] bg-card text-[9px]";
+      thumb.className = "flex size-4 shrink-0 items-center justify-center bg-s4 text-[9px]";
       thumb.textContent = "▧";
       pill.append(thumb);
     } else {
       const thumb = document.createElement("img");
       thumb.src = thumbnailUrl;
       thumb.alt = "";
-      thumb.className = "size-4 shrink-0 rounded-[3px] object-cover";
+      thumb.className = "size-4 shrink-0 object-cover";
       pill.append(thumb);
     }
   } else if (reference.kind === "workspace") {
     const icon = document.createElement("span");
     icon.textContent = "@";
-    icon.className = "text-muted-foreground";
+    icon.className = "text-ac";
     pill.append(icon);
   } else {
     const icon = document.createElement("span");
     icon.textContent = "▤";
-    icon.className = "text-muted-foreground";
+    icon.className = "text-tx3";
     pill.append(icon);
   }
   const label = document.createElement("span");
@@ -160,9 +164,6 @@ function renderEditor(root: HTMLElement, text: string): void {
     } else {
       fragment.append(createPill(segment));
     }
-  }
-  if (fragment.childNodes.length === 0) {
-    fragment.append(document.createElement("br"));
   }
   root.replaceChildren(fragment);
 }
@@ -263,6 +264,7 @@ export interface PromptEditorProps {
   readonly sessionId?: string;
   readonly projectId?: string;
   readonly className?: string;
+  readonly minHeightClassName?: string;
   readonly footer?: ReactNode;
   readonly autoFocus?: boolean;
 }
@@ -292,6 +294,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
     sessionId,
     projectId,
     className,
+    minHeightClassName = "min-h-12",
     footer,
     autoFocus = false,
   },
@@ -648,25 +651,26 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
             }}
             onBlur={() => setMention(undefined)}
             className={cn(
-              "max-h-60 min-h-20 w-full overflow-y-auto px-3.5 pt-3 pb-1 text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]",
+              "max-h-60 w-full overflow-y-auto px-4 pt-3 pb-2 text-sm leading-[22px] break-words whitespace-pre-wrap text-foreground outline-none empty:before:pointer-events-none empty:before:text-tx3 empty:before:content-[attr(data-placeholder)]",
+              minHeightClassName,
               disabled && "opacity-60",
             )}
           />
-          <div className="flex items-center gap-1 px-2.5 pt-2 pb-2.5">
+          <div className="flex flex-wrap items-center gap-2 px-3 pt-2 pb-3">
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label={m.composer_attach_files()}
               title={m.composer_attach_files()}
               disabled={disabled}
-              className="text-muted-foreground"
+              className="text-tx2"
               onClick={() => fileInputRef.current?.click()}
             >
               {upload.isPending ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
-                <Plus className="size-4" />
+                <Paperclip className="size-4" />
               )}
             </Button>
             <input
@@ -684,11 +688,11 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label={m.composer_mention_files()}
               title={m.composer_mention_files()}
               disabled={disabled}
-              className="text-muted-foreground"
+              className="text-tx2"
               onClick={() => {
                 const root = editorRef.current;
                 if (root === null) {
@@ -722,11 +726,13 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
             >
               <AtSign className="size-4" />
             </Button>
+            <span className="mx-1 h-4 w-px bg-bg" aria-hidden="true" />
             {footer}
           </div>
           {dragging ? (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-background/70 text-xs font-medium text-foreground">
-              {m.composer_drop_files()}
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1.5 border border-dashed border-ac bg-ac-soft text-[13px] font-medium text-foreground">
+              <Download className="size-5 text-ac" aria-hidden="true" />
+              <span>{m.composer_drop_files()}</span>
             </div>
           ) : null}
         </div>
@@ -734,73 +740,92 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
       <PopoverContent
         side="top"
         align="start"
-        className="w-80 p-1"
+        className="w-96 border-0 bg-popover p-1 shadow-soft"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground">
-          <AtSign className="size-3.5" />
-          <span className="min-w-0 flex-1 truncate">{m.composer_mention_files()}</span>
-          {search.isFetching ? <Loader2 className="size-3.5 animate-spin" /> : null}
-        </div>
         {candidates.length === 0 ? (
-          <p className="px-2 py-2 text-xs text-muted-foreground">
+          <p className="px-3 py-2 text-xs text-tx3">
             {mention?.query.length === 0
               ? m.composer_mention_no_attachments()
               : m.composer_mention_no_matches()}
           </p>
         ) : (
           <div role="listbox" className="max-h-64 overflow-y-auto">
+            {candidates.some((candidate) => candidate.kind === "attachment") ? (
+              <div className="px-2 pt-2 pb-1 text-[11px] leading-4 font-semibold tracking-[0.06em] text-tx3 uppercase">
+                {m.composer_mention_attachments()}
+              </div>
+            ) : null}
             {candidates.map((candidate, index) => (
-              <button
-                key={candidate.id}
-                type="button"
-                role="option"
-                aria-selected={index === mentionIndex}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setMentionIndex(index)}
-                onClick={() => {
-                  if (candidate.kind === "workspace") {
-                    insertReference(
-                      {
-                        kind: "workspace",
-                        path: candidate.token.slice(1),
-                        name: candidate.name,
-                      },
-                      true,
-                    );
-                  } else {
-                    const attachment = attachments.find(
-                      (item) => `attachment:${item.attachmentId}` === candidate.id,
-                    );
-                    if (attachment !== undefined) {
+              <Fragment key={candidate.id}>
+                {candidate.kind === "workspace" &&
+                (index === 0 || candidates[index - 1]?.kind === "attachment") ? (
+                  <div className="px-2 pt-2 pb-1 text-[11px] leading-4 font-semibold tracking-[0.06em] text-tx3 uppercase">
+                    {m.composer_mention_workspace()}
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === mentionIndex}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setMentionIndex(index)}
+                  onClick={() => {
+                    if (candidate.kind === "workspace") {
                       insertReference(
                         {
-                          kind: attachment.isImage ? "image" : "file",
-                          refId: attachment.attachmentId,
-                          name: attachment.name,
+                          kind: "workspace",
+                          path: candidate.token.slice(1),
+                          name: candidate.name,
                         },
                         true,
                       );
+                    } else {
+                      const attachment = attachments.find(
+                        (item) => `attachment:${item.attachmentId}` === candidate.id,
+                      );
+                      if (attachment !== undefined) {
+                        insertReference(
+                          {
+                            kind: attachment.isImage ? "image" : "file",
+                            refId: attachment.attachmentId,
+                            name: attachment.name,
+                          },
+                          true,
+                        );
+                      }
                     }
-                  }
-                }}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left",
-                  index === mentionIndex && "bg-muted",
-                )}
-              >
-                {candidate.isImage ? (
-                  <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                ) : (
-                  <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs text-foreground">{candidate.name}</span>
-                  <span className="block truncate text-[10px] text-muted-foreground">
-                    {candidate.detail}
-                  </span>
-                </span>
-              </button>
+                  }}
+                  className={cn(
+                    "flex min-h-7 w-full items-center gap-2 px-2 text-left text-[13px] transition-colors hover:bg-s4",
+                    index === mentionIndex && "bg-s4",
+                  )}
+                >
+                  {candidate.isImage ? (
+                    <ImageIcon className="size-4 shrink-0 text-tx2" />
+                  ) : (
+                    <FileText className="size-4 shrink-0 text-tx2" />
+                  )}
+                  {candidate.kind === "workspace" ? (
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                      <span className="text-tx3">
+                        {candidate.detail.slice(0, candidate.detail.lastIndexOf("/") + 1)}
+                      </span>
+                      <span className="text-foreground">{candidate.name}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 truncate text-foreground">
+                        {candidate.name}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-tx3">
+                        {m.composer_mention_attached()}
+                      </span>
+                    </>
+                  )}
+                  {index === mentionIndex ? <Kbd>⏎</Kbd> : null}
+                </button>
+              </Fragment>
             ))}
           </div>
         )}

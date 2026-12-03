@@ -87,6 +87,7 @@ export function SessionModelPicker({
     <span className="flex min-w-0 items-center gap-1">
       <ModelEffortPicker
         mode="session"
+        triggerVariant="model"
         instances={data.instances}
         selected={data.selected}
         triggerProviderName={providerName}
@@ -115,17 +116,17 @@ export function SessionModelPicker({
         pending={setRuntimeMode.isPending}
       />
       {setModel.error ? (
-        <span role="alert" className="px-1 text-[10px] text-destructive">
+        <span role="alert" className="px-1 text-[10px] text-err">
           {describeConnectError(setModel.error)}
         </span>
       ) : null}
       {setMode.error ? (
-        <span role="alert" className="px-1 text-[10px] text-destructive">
+        <span role="alert" className="px-1 text-[10px] text-err">
           {describeConnectError(setMode.error)}
         </span>
       ) : null}
       {setRuntimeMode.error ? (
-        <span role="alert" className="px-1 text-[10px] text-destructive">
+        <span role="alert" className="px-1 text-[10px] text-err">
           {describeConnectError(setRuntimeMode.error)}
         </span>
       ) : null}
