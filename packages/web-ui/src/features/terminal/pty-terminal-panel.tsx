@@ -3,7 +3,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
-import type { Session } from "@soramux/proto-ts";
+import { PtyKind, type Session } from "@soramux/proto-ts";
 import { getActiveClusterId, subscribeActiveCluster } from "../../api/cluster-selection";
 import { PtyClient, sessionClusterId } from "../../api/pty-client";
 import { StatusDot } from "../../components/ui/status-dot";
@@ -31,7 +31,18 @@ function statusLabel(status: PtyStatus): string {
   }
 }
 
-export function PtyTerminalPanel({ session }: { readonly session: Session }) {
+/**
+ * xterm panel for a session's operator shell PTY. `ptyKind` defaults to
+ * `PTY_KIND_TERMINAL`; only legacy `AGENT_TRANSPORT_PTY` sessions render their
+ * agent TUI with `PTY_KIND_AGENT`.
+ */
+export function PtyTerminalPanel({
+  session,
+  ptyKind = PtyKind.TERMINAL,
+}: {
+  readonly session: Session;
+  readonly ptyKind?: PtyKind;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<PtyStatus>("connecting");
   const [exitCode, setExitCode] = useState<number | undefined>(undefined);
@@ -63,6 +74,7 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
     const client = new PtyClient({
       sessionId: session.sessionId,
       clusterId: () => sessionClusterId(session.clusterId, getActiveClusterId()),
+      ptyKind,
       onOutput: (data) => terminal.write(data),
       onExit: (code) => setExitCode(code),
       onError: (message) => setError(message),
@@ -100,7 +112,7 @@ export function PtyTerminalPanel({ session }: { readonly session: Session }) {
       client.stop();
       terminal.dispose();
     };
-  }, [session.sessionId, session.clusterId]);
+  }, [session.sessionId, session.clusterId, ptyKind]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">

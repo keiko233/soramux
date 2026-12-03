@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AgentTransport, type Session } from "@soramux/proto-ts";
+import { AgentTransport, PtyKind, type Session } from "@soramux/proto-ts";
 import { describeConnectError } from "../../../../api/errors";
 import { useProjects } from "../../../../api/workspace";
 import { EmptyState } from "../../../../components/ui/empty-state";
@@ -39,7 +39,9 @@ export function SessionView({
         />
         <div className="min-h-0 flex-1 overflow-hidden">
           {session.transport === AgentTransport.PTY ? (
-            <PtyTerminalPanel session={session} />
+            <PtyTerminalPanel session={session} ptyKind={PtyKind.AGENT} />
+          ) : session.transport === AgentTransport.TERMINAL ? (
+            <PtyTerminalPanel session={session} ptyKind={PtyKind.TERMINAL} />
           ) : (
             <AcpTranscriptPanel session={session} />
           )}

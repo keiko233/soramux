@@ -4,6 +4,7 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
   AuthHandshakeSchema,
   PtyResizeSchema,
+  PtyKind,
   WsClientFrameSchema,
   WsServerFrameSchema,
   type WsClientFrame,
@@ -16,6 +17,8 @@ import { readBearerToken } from "./transport";
 export interface PtyClientOptions {
   readonly sessionId: string;
   readonly clusterId: () => string;
+  /** Defaults to `PTY_KIND_TERMINAL` (operator shell), including on ACP sessions. */
+  readonly ptyKind?: PtyKind;
   readonly onOutput: (data: Uint8Array) => void;
   readonly onExit: (exitCode: number) => void;
   readonly onError: (message: string) => void;
@@ -30,11 +33,14 @@ export function decodeServerFrame(data: ArrayBuffer | Uint8Array): WsServerFrame
   return fromBinary(WsServerFrameSchema, data instanceof Uint8Array ? data : new Uint8Array(data));
 }
 
-export function authHandshakeFrame(bearerToken: string): WsClientFrame {
+export function authHandshakeFrame(
+  bearerToken: string,
+  kind: PtyKind = PtyKind.TERMINAL,
+): WsClientFrame {
   return create(WsClientFrameSchema, {
     payload: {
       case: "auth",
-      value: create(AuthHandshakeSchema, { bearerToken, replayScrollback: true }),
+      value: create(AuthHandshakeSchema, { bearerToken, replayScrollback: true, kind }),
     },
   });
 }
@@ -164,7 +170,13 @@ export class PtyClient {
       if (socket !== this.#socket) {
         return;
       }
-      socket.send(toArrayBuffer(encodeClientFrame(authHandshakeFrame(readBearerToken() ?? ""))));
+      socket.send(
+        toArrayBuffer(
+          encodeClientFrame(
+            authHandshakeFrame(readBearerToken() ?? "", this.#options.ptyKind ?? PtyKind.TERMINAL),
+          ),
+        ),
+      );
     };
 
     socket.onmessage = (message) => {

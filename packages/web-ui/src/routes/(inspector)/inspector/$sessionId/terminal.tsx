@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createFileRoute } from "@tanstack/react-router";
+import { PtyKind } from "@soramux/proto-ts";
 import { describeConnectError } from "../../../../api/errors";
 import { sessionQueryOptions, useSession } from "../../../../api/sessions";
 import { EmptyState } from "../../../../components/ui/empty-state";
@@ -41,5 +42,5 @@ function InspectorTerminalRoute() {
     );
   }
 
-  return <PtyTerminalPanel session={session.data} />;
+  return <PtyTerminalPanel session={session.data} ptyKind={PtyKind.TERMINAL} />;
 }

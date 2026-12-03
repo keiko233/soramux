@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import { PtyExitSchema, WsClientFrameSchema, WsServerFrameSchema } from "@soramux/proto-ts";
+import {
+  PtyExitSchema,
+  PtyKind,
+  WsClientFrameSchema,
+  WsServerFrameSchema,
+} from "@soramux/proto-ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PtyClient,
@@ -50,8 +55,57 @@ describe("PTY frame codecs", () => {
     const decoded = fromBinary(WsClientFrameSchema, frame);
     expect(decoded.payload).toMatchObject({
       case: "auth",
-      value: { bearerToken: "secret-token", replayScrollback: true },
+      value: { bearerToken: "secret-token", replayScrollback: true, kind: PtyKind.TERMINAL },
     });
+  });
+
+  it("selects the requested PTY kind for agent TUIs and operator shells", () => {
+    const agent = fromBinary(
+      WsClientFrameSchema,
+      encodeClientFrame(authHandshakeFrame("token", PtyKind.AGENT)),
+    );
+    const terminal = fromBinary(
+      WsClientFrameSchema,
+      encodeClientFrame(authHandshakeFrame("token", PtyKind.TERMINAL)),
+    );
+    expect(agent.payload).toMatchObject({
+      case: "auth",
+      value: { kind: PtyKind.AGENT },
+    });
+    expect(terminal.payload).toMatchObject({
+      case: "auth",
+      value: { kind: PtyKind.TERMINAL },
+    });
+  });
+
+  it("sends the configured kind in the live auth handshake", () => {
+    const sockets: FakeSocket[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        static readonly OPEN = 1;
+        constructor() {
+          const socket = new FakeSocket();
+          sockets.push(socket);
+          return socket;
+        }
+      },
+    );
+    const client = new PtyClient({
+      sessionId: "session-1",
+      clusterId: () => "local",
+      ptyKind: PtyKind.AGENT,
+      onOutput: () => undefined,
+      onExit: () => undefined,
+      onError: () => undefined,
+    });
+    client.start();
+    const socket = sockets[0];
+    socket?.open();
+    socket?.onopen?.();
+    const frame = fromBinary(WsClientFrameSchema, new Uint8Array(socket?.sent[0] ?? []));
+    expect(frame.payload).toMatchObject({ case: "auth", value: { kind: PtyKind.AGENT } });
+    client.stop();
   });
 
   it("encodes stdin, resize, and ping frames", () => {
