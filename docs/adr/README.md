@@ -84,6 +84,7 @@ made by the ADR owner in the merging PR, with the required reviewer approvals.
 | [0008](./0008-model-effort-selection-and-host-browsing.md)  | Model/effort selection, host directory browsing, and git status | Accepted | —                                                                                                                     |
 | [0009](./0009-dynamic-agent-capability-discovery.md)        | Dynamic agent capability discovery and profile-scoped caching   | Accepted | [0008](./0008-model-effort-selection-and-host-browsing.md) (partial)                                                  |
 | [0010](./0010-acp-provider-resolution-and-terminal-mode.md) | Configurable ACP provider resolution and operator Terminal mode | Accepted | [0006](./0006-acp-native-agent-integration.md) (amends); extends [0009](./0009-dynamic-agent-capability-discovery.md) |
+| [0011](./0011-t3code-ux-quota-and-orchestration.md)         | T3 Code UX alignment, real quota probing, and single-machine multi-agent orchestration | Proposed | Extends [0009](./0009-dynamic-agent-capability-discovery.md), [0010](./0010-acp-provider-resolution-and-terminal-mode.md) |
 
 ## Open Questions
 
