@@ -11,47 +11,45 @@ import { PtyTerminalPanel } from "../../../../features/terminal/pty-terminal-pan
 import { AcpTranscriptPanel } from "../../../../features/transcript/acp-transcript-panel";
 import { m } from "../../../../paraglide/messages.js";
 import { useMainShell } from "./main-shell";
-import { SessionInspectorSlot } from "./session-inspector-slot";
 import { SessionStrip } from "./session-strip";
-import { useSessionInspector } from "./use-session-inspector";
 
 export function SessionView({
   session,
+  inspectorOpen,
+  onToggleInspector,
   onNewSession,
 }: {
   readonly session: Session;
+  readonly inspectorOpen: boolean;
+  readonly onToggleInspector: () => void;
   readonly onNewSession: (projectId?: string) => void;
 }) {
   const shell = useMainShell();
   const projects = useProjects();
-  const inspector = useSessionInspector();
   const projectName = projects.data?.projects.find(
     (project) => project.projectId === session.projectId,
   )?.name;
 
   return (
-    <div className="flex min-h-0 flex-1 bg-background">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <SessionStrip
-          session={session}
-          {...(projectName === undefined ? {} : { projectName })}
-          sidebarCollapsed={shell.sidebarCollapsed}
-          inspectorOpen={inspector.inspectorOpen}
-          onToggleSidebar={shell.toggleSidebar}
-          onToggleInspector={inspector.toggleInspector}
-          onNewSession={onNewSession}
-        />
-        <div className="min-h-0 flex-1 overflow-hidden">
-          {session.transport === AgentTransport.PTY ? (
-            <PtyTerminalPanel session={session} ptyKind={PtyKind.AGENT} />
-          ) : session.transport === AgentTransport.TERMINAL ? (
-            <PtyTerminalPanel session={session} ptyKind={PtyKind.TERMINAL} />
-          ) : (
-            <AcpTranscriptPanel session={session} />
-          )}
-        </div>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <SessionStrip
+        session={session}
+        {...(projectName === undefined ? {} : { projectName })}
+        sidebarCollapsed={shell.sidebarCollapsed}
+        inspectorOpen={inspectorOpen}
+        onToggleSidebar={shell.toggleSidebar}
+        onToggleInspector={onToggleInspector}
+        onNewSession={onNewSession}
+      />
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {session.transport === AgentTransport.PTY ? (
+          <PtyTerminalPanel session={session} ptyKind={PtyKind.AGENT} />
+        ) : session.transport === AgentTransport.TERMINAL ? (
+          <PtyTerminalPanel session={session} ptyKind={PtyKind.TERMINAL} />
+        ) : (
+          <AcpTranscriptPanel session={session} />
+        )}
       </div>
-      {inspector.inspectorOpen ? <SessionInspectorSlot sessionId={session.sessionId} /> : null}
     </div>
   );
 }

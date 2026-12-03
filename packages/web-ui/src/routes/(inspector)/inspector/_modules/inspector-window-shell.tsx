@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Link, Outlet, useParams } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 import { invalidateSessionWorkspace, useGitStatus } from "../../../../api/workspace";
 import { cn } from "../../../../components/ui/cn";
@@ -13,12 +13,51 @@ import {
 } from "../../../../features/inspector/tabs";
 import { useWindowEvents } from "../../../../platform/use-window-lifecycle";
 import { WindowHostProvider } from "../../../../platform/window-host-provider";
+import {
+  getWindowBus,
+  isWindowBusEnvelope,
+  postToParentWindow,
+} from "../../../../platform/window-bus";
 
 const EVENT_REFRESH_DEBOUNCE_MS = 500;
 
 export function InspectorWindowShell() {
   const params = useParams({ strict: false });
   const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
+  const navigate = useNavigate();
+  const sessionIdRef = useRef(sessionId);
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
+
+  // The host keeps this window loaded and retargets it with a directed
+  // `inspector:navigate` message instead of reloading the iframe.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent<unknown>) => {
+      if (
+        event.origin !== globalThis.location.origin ||
+        event.source !== globalThis.window.parent ||
+        !isWindowBusEnvelope(event.data)
+      ) {
+        return;
+      }
+      const message = event.data.message;
+      if (message.type !== "inspector:navigate" || message.sessionId === sessionIdRef.current) {
+        return;
+      }
+      void navigate({
+        to: "/inspector/$sessionId/changes",
+        params: { sessionId: message.sessionId },
+      });
+    };
+    globalThis.window.addEventListener("message", onMessage);
+    postToParentWindow({ type: "inspector:ready", sourceId: getWindowBus().sourceId });
+    return () => {
+      globalThis.window.removeEventListener("message", onMessage);
+    };
+  }, [navigate]);
+
   const gitStatus = useGitStatus(sessionId.length > 0 ? sessionId : undefined);
   const changedFileCount = gitStatus.data?.isGitRepo ? gitStatus.data.files.length : 0;
 

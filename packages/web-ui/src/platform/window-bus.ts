@@ -31,6 +31,15 @@ export type WindowBusMessage =
       readonly sourceId: string;
     }
   | {
+      readonly type: "inspector:ready";
+      readonly sourceId: string;
+    }
+  | {
+      readonly type: "inspector:navigate";
+      readonly sessionId: string;
+      readonly sourceId: string;
+    }
+  | {
       readonly type: "session:open";
       readonly sessionId: string;
       readonly clusterId: string;
@@ -91,6 +100,10 @@ function isWindowBusMessage(value: unknown): value is WindowBusMessage {
         value.text.length > 0 &&
         typeof value.clusterId === "string"
       );
+    case "inspector:ready":
+      return true;
+    case "inspector:navigate":
+      return typeof value.sessionId === "string" && value.sessionId.length > 0;
     case "session:open":
       return (
         typeof value.sessionId === "string" &&
@@ -191,17 +204,33 @@ export class WindowBus {
 }
 
 /**
- * Messages that are commands for exactly one host window (the embedding parent
- * of an iframe pane) rather than broadcast state. They must never travel over
+ * Messages that are point-to-point commands between an iframe pane and its
+ * embedding host rather than broadcast state. They must never travel over
  * `BroadcastChannel`: with the same session open in two tabs, both hosts would
  * act on the command (e.g. sending a commit prompt twice).
+ *
+ * - Child → host: `inspector:send-prompt`, `inspector:ready`.
+ * - Host → child: `inspector:navigate`.
  */
-export type DirectedWindowMessage = Extract<WindowBusMessage, { type: "inspector:send-prompt" }>;
+export type DirectedWindowMessage = Extract<
+  WindowBusMessage,
+  { type: "inspector:send-prompt" | "inspector:ready" | "inspector:navigate" }
+>;
+
+type ParentBoundMessage = Extract<
+  DirectedWindowMessage,
+  { type: "inspector:send-prompt" | "inspector:ready" }
+>;
+type ChildBoundMessage = Extract<DirectedWindowMessage, { type: "inspector:navigate" }>;
 
 export function isDirectedWindowMessage(
   message: WindowBusMessage,
 ): message is DirectedWindowMessage {
-  return message.type === "inspector:send-prompt";
+  return (
+    message.type === "inspector:send-prompt" ||
+    message.type === "inspector:ready" ||
+    message.type === "inspector:navigate"
+  );
 }
 
 /**
@@ -209,7 +238,7 @@ export function isDirectedWindowMessage(
  * (same origin only). Returns false when the window is not embedded, so the
  * caller can surface that the action has no host to act on it.
  */
-export function postToParentWindow(message: DirectedWindowMessage): boolean {
+export function postToParentWindow(message: ParentBoundMessage): boolean {
   if (
     typeof globalThis.window === "undefined" ||
     typeof globalThis.location === "undefined" ||
@@ -219,6 +248,22 @@ export function postToParentWindow(message: DirectedWindowMessage): boolean {
   }
   const envelope: PostMessageEnvelope = { tag: POST_MESSAGE_ENVELOPE_TAG, message };
   globalThis.window.parent.postMessage(envelope, globalThis.location.origin);
+  return true;
+}
+
+/**
+ * Posts a directed command point-to-point to one embedded child frame (same
+ * origin only). Returns false when the frame has no window yet.
+ */
+export function postToChildWindow(
+  frame: Window | null | undefined,
+  message: ChildBoundMessage,
+): boolean {
+  if (!frame || typeof globalThis.location === "undefined") {
+    return false;
+  }
+  const envelope: PostMessageEnvelope = { tag: POST_MESSAGE_ENVELOPE_TAG, message };
+  frame.postMessage(envelope, globalThis.location.origin);
   return true;
 }
 

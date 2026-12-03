@@ -8,6 +8,7 @@ import {
   getWindowBus,
   isDirectedWindowMessage,
   isWindowBusEnvelope,
+  postToChildWindow,
   type WindowBusMessage,
 } from "./window-bus";
 import {
@@ -56,8 +57,11 @@ export interface WindowPaneProps {
  * renders a same-origin iframe filling its container so the child window owns
  * its own TanStack Router, QueryClient, and EventStreamManager lifecycle.
  *
- * The iframe stays mounted across internal tab navigations and updates its
- * `src` only when `sessionId` changes. Cross-window messages flow through
+ * The iframe is loaded once: its `src` is frozen to the first `sessionId`.
+ * When `sessionId` changes later the host sends a directed
+ * `inspector:navigate` message and the child router navigates in place, so the
+ * bundle, router, QueryClient and event stream are never re-booted. Cross-window
+ * messages flow through
  * `WindowBus` (including a same-origin `postMessage` fallback when
  * `BroadcastChannel` is unavailable).
  */
@@ -77,16 +81,27 @@ export function WindowPane({
     onMessageRef.current = onMessage;
   }, [onMessage]);
 
-  // Deliberately refresh the resolved iframe target only when `sessionId`
-  // changes so tab transitions never reload or unmount the iframe.
-  const [paneState, setPaneState] = useState<WindowPaneState>(() =>
+  // The iframe `src` is frozen to the session it was first mounted with;
+  // later session changes are delivered as `inspector:navigate` messages.
+  const [paneState] = useState<WindowPaneState>(() =>
     nextPaneState(undefined, sessionId, initialTab),
   );
-  if (paneState.sessionId !== sessionId) {
-    setPaneState(nextPaneState(paneState, sessionId, initialTab));
-  }
   const { target } = paneState;
   const frameSrc = useMemo(() => buildWebWindowUrl(target.path), [target.path]);
+  const sessionIdRef = useRef(sessionId);
+  const childReadyRef = useRef(false);
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+    if (childReadyRef.current) {
+      postToChildWindow(iframeRef.current?.contentWindow, {
+        type: "inspector:navigate",
+        sessionId,
+        sourceId: getWindowBus().sourceId,
+      });
+    }
+  }, [sessionId]);
+
   const [loadedSrc, setLoadedSrc] = useState<string | undefined>(undefined);
   const loaded = loadedSrc === frameSrc;
 
@@ -113,6 +128,17 @@ export function WindowPane({
         return;
       }
       const message = event.data.message;
+      if (message.type === "inspector:ready") {
+        // The child router is listening: sync it to the latest session in case
+        // the host switched sessions while the frame was still booting.
+        childReadyRef.current = true;
+        postToChildWindow(iframeRef.current?.contentWindow, {
+          type: "inspector:navigate",
+          sessionId: sessionIdRef.current,
+          sourceId: bus.sourceId,
+        });
+        return;
+      }
       if (isDirectedWindowMessage(message)) {
         onMessageRef.current?.(message);
         return;
