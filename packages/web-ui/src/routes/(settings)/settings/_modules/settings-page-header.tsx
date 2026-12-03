@@ -53,9 +53,11 @@ export function SettingsPageHeader() {
   }
   const meta = settingsPageMeta(pathname);
   return (
-    <header className="mb-5">
-      <h2 className="text-base font-medium tracking-tight text-foreground">{meta.title}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{meta.description}</p>
+    <header className="mb-6 flex flex-col gap-1">
+      <h1 className="text-[20px] leading-7 font-semibold tracking-tight text-foreground">
+        {meta.title}
+      </h1>
+      <p className="text-[13px] leading-5 text-tx3">{meta.description}</p>
     </header>
   );
 }

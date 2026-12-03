@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { ReactNode } from "react";
+import { RuntimeKind } from "@soramux/proto-ts";
 import { useClusterInfo } from "../../api/cluster";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../api/cluster-selection";
 import { describeConnectError } from "../../api/errors";
-import { Badge } from "../../components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../../components/ui/card";
 import {
   Select,
   SelectContent,
@@ -28,6 +20,7 @@ import {
   useLocale,
   type AppLocale,
 } from "../../platform/locale";
+import { SettingsCard, SettingsCardHeader, SettingsRow, SettingsToggleRow } from "./settings-panel";
 
 function localeDisplayName(locale: AppLocale): string {
   switch (locale) {
@@ -38,81 +31,111 @@ function localeDisplayName(locale: AppLocale): string {
   }
 }
 
+function runtimeName(runtime: RuntimeKind): string {
+  switch (runtime) {
+    case RuntimeKind.HOST:
+      return m.composer_runtime_host();
+    case RuntimeKind.PODMAN:
+      return "Podman";
+    case RuntimeKind.DOCKER:
+      return "Docker";
+    case RuntimeKind.APPLE_CONTAINER:
+      return "Apple Container";
+    case RuntimeKind.WSL:
+      return "WSL";
+    case RuntimeKind.WIN_SANDBOX:
+      return "Windows Sandbox";
+    case RuntimeKind.KUBERNETES:
+      return "Kubernetes";
+    default:
+      return m.common_unknown();
+  }
+}
+
 export function ClusterOverviewSection() {
   const cluster = useClusterInfo();
   const activeClusterId = useActiveClusterId();
   const locale = useLocale();
   const info = cluster.data;
+  const local = activeClusterId === LOCAL_CLUSTER_ID;
 
   return (
-    <section className="space-y-4">
+    <section className="flex flex-col gap-6">
       {cluster.isPending ? (
-        <p className="text-xs text-muted-foreground">{m.settings_cluster_loading()}</p>
+        <p className="text-xs text-tx3">{m.settings_cluster_loading()}</p>
       ) : null}
       {cluster.isError ? (
-        <p className="text-xs text-destructive">{describeConnectError(cluster.error)}</p>
+        <p className="text-xs text-err">{describeConnectError(cluster.error)}</p>
       ) : null}
 
-      <Card className="gap-0 py-0">
-        <CardHeader className="border-b border-border px-5 py-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <CardTitle className="text-sm">{m.settings_cluster_identity_title()}</CardTitle>
-              <CardDescription className="mt-1">
-                {m.settings_cluster_identity_description()}
-              </CardDescription>
-            </div>
-            <Badge variant={activeClusterId === LOCAL_CLUSTER_ID ? "muted" : "secondary"}>
-              {activeClusterId === LOCAL_CLUSTER_ID
-                ? m.settings_cluster_badge_local()
-                : m.settings_cluster_badge_remote()}
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-x-6 gap-y-3 px-5 py-4 text-xs sm:grid-cols-2">
-          <Detail
-            label={m.settings_cluster_label()}
-            value={info?.self?.displayName || info?.self?.clusterId || "local"}
-          />
-          <Detail
-            label={m.settings_cluster_daemon_label()}
-            value={info?.daemonVersion || m.common_unknown()}
-            mono
-          />
-          <Detail
-            label={m.settings_cluster_platform_label()}
-            value={`${info?.self?.os || "?"}/${info?.self?.arch || "?"}`}
-            mono
-          />
-          <Detail
-            label={m.settings_cluster_event_cursor()}
-            value={info?.latestEventSeq.toString() ?? "?"}
-            mono
-          />
-          <Detail
-            label={m.settings_cluster_active_sessions()}
-            value={String(info?.activeSessions ?? "?")}
-          />
-          <Detail
-            label={m.settings_cluster_runtimes()}
-            value={String(info?.availableRuntimes.length ?? "?")}
-          />
-        </CardContent>
-      </Card>
+      <SettingsCard>
+        <SettingsCardHeader
+          title={m.settings_cluster_identity_title()}
+          description={m.settings_cluster_identity_description()}
+        />
+        <div>
+          <SettingsRow label={m.settings_cluster_label()}>
+            <span className="flex items-center gap-2">
+              <span className="font-medium text-foreground">
+                {info?.self?.displayName || info?.self?.clusterId || activeClusterId}
+              </span>
+              <span
+                className={
+                  local
+                    ? "inline-flex h-5 items-center bg-ac px-1 text-[11px] leading-none font-medium text-ac-ink"
+                    : "inline-flex h-5 items-center bg-s3 px-1 text-[11px] leading-none font-medium text-tx2"
+                }
+              >
+                {local ? m.settings_cluster_badge_local() : m.settings_cluster_badge_remote()}
+              </span>
+            </span>
+          </SettingsRow>
+          <SettingsRow label={m.settings_cluster_daemon_label()}>
+            <span className="font-mono text-xs text-tx2">
+              {info?.daemonVersion ? `soramuxd ${info.daemonVersion}` : m.common_unknown()}
+            </span>
+          </SettingsRow>
+          <SettingsRow label={m.settings_cluster_platform_label()}>
+            <span className="font-mono text-xs text-tx2">
+              {info?.self?.os || "?"} · {info?.self?.arch || "?"}
+            </span>
+          </SettingsRow>
+          <SettingsRow label={m.settings_cluster_active_sessions()}>
+            <span className="text-[13px] font-medium tabular-nums text-foreground">
+              {info?.activeSessions ?? "?"}
+            </span>
+          </SettingsRow>
+          <SettingsRow label={m.settings_cluster_event_cursor()}>
+            <span className="font-mono text-xs tabular-nums text-tx2">
+              {info?.latestEventSeq.toString() ?? "?"}
+            </span>
+          </SettingsRow>
+        </div>
+      </SettingsCard>
 
-      <Card className="gap-0 py-0">
-        <CardHeader className="border-b border-border px-5 py-4">
-          <CardTitle className="text-sm">{m.settings_cluster_daemon_runtime_title()}</CardTitle>
-          <CardDescription>{m.settings_cluster_daemon_runtime_description()}</CardDescription>
-        </CardHeader>
-        <CardContent className="divide-y divide-border px-5 py-0">
-          <SettingRow
-            title={m.settings_cluster_event_stream_title()}
-            description={m.settings_cluster_event_stream_description()}
-          >
-            <Switch checked disabled aria-label={m.settings_cluster_event_stream_aria()} />
-          </SettingRow>
-          <SettingRow
+      <SettingsCard>
+        <SettingsCardHeader
+          title={m.settings_cluster_daemon_runtime_title()}
+          description={m.settings_cluster_daemon_runtime_description()}
+        />
+        <div>
+          <SettingsRow label={m.settings_cluster_runtimes()}>
+            <span className="flex flex-wrap items-center gap-1.5">
+              {info !== undefined && info.availableRuntimes.length > 0 ? (
+                info.availableRuntimes.map((runtime) => (
+                  <span
+                    key={runtime}
+                    className="inline-flex h-5 items-center bg-s3 px-1 text-[11px] leading-none font-medium text-ok"
+                  >
+                    {runtimeName(runtime)}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-tx3">{m.common_unknown()}</span>
+              )}
+            </span>
+          </SettingsRow>
+          <SettingsToggleRow
             title={m.settings_cluster_isolated_title()}
             description={m.settings_cluster_isolated_description()}
           >
@@ -121,85 +144,53 @@ export function ClusterOverviewSection() {
               disabled
               aria-label={m.settings_cluster_isolated_aria()}
             />
-          </SettingRow>
-        </CardContent>
-      </Card>
+          </SettingsToggleRow>
+        </div>
+      </SettingsCard>
 
-      <Card className="gap-0 py-0">
-        <CardHeader className="border-b border-border px-5 py-4">
-          <CardTitle className="text-sm">{m.settings_general_interface_title()}</CardTitle>
-          <CardDescription>{m.settings_general_interface_description()}</CardDescription>
-        </CardHeader>
-        <CardContent className="divide-y divide-border px-5 py-0">
-          <SettingRow
-            title={m.settings_general_language_label()}
-            description={m.settings_general_language_description()}
+      <SettingsCard>
+        <SettingsToggleRow
+          className="border-t-0"
+          title={m.settings_cluster_event_stream_title()}
+          description={m.settings_cluster_event_stream_description()}
+        >
+          <Switch checked disabled aria-label={m.settings_cluster_event_stream_aria()} />
+        </SettingsToggleRow>
+      </SettingsCard>
+
+      <SettingsCard>
+        <SettingsCardHeader
+          title={m.settings_general_interface_title()}
+          description={m.settings_general_interface_description()}
+        />
+        <SettingsToggleRow
+          title={m.settings_general_language_label()}
+          description={m.settings_general_language_description()}
+        >
+          <Select
+            value={locale}
+            onValueChange={(value) => {
+              if (isSupportedLocale(value)) {
+                switchLocaleAcrossWindows(value);
+              }
+            }}
           >
-            <Select
-              value={locale}
-              onValueChange={(value) => {
-                if (isSupportedLocale(value)) {
-                  switchLocaleAcrossWindows(value);
-                }
-              }}
+            <SelectTrigger
+              aria-label={m.settings_general_language_label()}
+              className="h-7 w-[200px]"
             >
-              <SelectTrigger aria-label={m.settings_general_language_label()} className="w-36">
-                <SelectValue placeholder={m.settings_general_language_placeholder()} />
-              </SelectTrigger>
-              <SelectContent>
-                {SUPPORTED_LOCALES.map((entry) => (
-                  <SelectItem key={entry} value={entry}>
-                    {localeDisplayName(entry)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </SettingRow>
-        </CardContent>
-      </Card>
+              <SelectValue placeholder={m.settings_general_language_placeholder()} />
+            </SelectTrigger>
+            <SelectContent>
+              {SUPPORTED_LOCALES.map((entry) => (
+                <SelectItem key={entry} value={entry}>
+                  {localeDisplayName(entry)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsToggleRow>
+      </SettingsCard>
     </section>
-  );
-}
-
-function Detail({
-  label,
-  value,
-  mono = false,
-}: {
-  readonly label: string;
-  readonly value: string;
-  readonly mono?: boolean;
-}) {
-  return (
-    <div className="min-w-0">
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p
-        className={["mt-0.5 truncate text-foreground", mono ? "font-mono text-[11px]" : ""].join(
-          " ",
-        )}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}
-
-function SettingRow({
-  title,
-  description,
-  children,
-}: {
-  readonly title: string;
-  readonly description: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-4 py-3">
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-[13px] font-medium text-foreground">{title}</p>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </div>
-      {children}
-    </div>
   );
 }

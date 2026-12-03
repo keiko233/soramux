@@ -28,7 +28,7 @@ function WindowFrame({
   return (
     <div className="relative min-h-0 flex-1 bg-background">
       {!loaded ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background text-xs text-muted-foreground">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background text-xs text-tx3">
           {loadingLabel}
         </div>
       ) : null}
@@ -82,10 +82,13 @@ export function WindowDialog({ target, onClose }: WindowDialogProps) {
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px]" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 flex h-[min(92vh,40rem)] w-[min(96vw,60rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl focus-visible:outline-none">
-          <header className="flex h-10 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/60 px-3.5">
-            <div className="min-w-0">
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-background/80" />
+        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 flex h-[min(92vh,50rem)] w-[min(96vw,73.75rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden border-0 bg-background shadow-dialog focus-visible:outline-none">
+          <header className="flex h-10 shrink-0 items-center justify-between gap-4 bg-side px-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex size-6 shrink-0 items-center justify-center bg-ac text-[11px] font-bold text-ac-ink">
+                s
+              </span>
               <DialogPrimitive.Title className="truncate text-[13px] font-semibold text-foreground">
                 {title}
               </DialogPrimitive.Title>

@@ -6,8 +6,8 @@ import Boxes from "~icons/solar/layers-linear";
 import GitBranch from "~icons/solar/git-branch-linear";
 import Server from "~icons/solar/server-square-linear";
 import Bot from "~icons/solar/bot-linear";
+import { useClusterInfo } from "../../../../api/cluster";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
-import { Badge } from "../../../../components/ui/badge";
 import { cn } from "../../../../components/ui/cn";
 import { m } from "../../../../paraglide/messages.js";
 import { WindowHostProvider, useWindowHost } from "../../../../platform/window-host-provider";
@@ -53,6 +53,18 @@ const NAV_ITEMS: readonly NavItem[] = [
   },
 ];
 
+const PROVIDER_PATHS = new Set([
+  "/settings/accounts",
+  "/settings/accounts/",
+  "/settings/accounts/new",
+  "/settings/agents",
+]);
+
+const PAGE_MAX_WIDTH: Record<string, string> = {
+  "/settings/peers": "max-w-[800px]",
+  "/settings/worktrees": "max-w-[860px]",
+};
+
 /**
  * Settings window layout. The provider must wrap the frame: `useWindowHost()`
  * is only valid below `WindowHostProvider`.
@@ -67,30 +79,36 @@ export function SettingsWindowShell() {
 
 function SettingsWindowFrame() {
   const activeClusterId = useActiveClusterId();
+  const cluster = useClusterInfo();
   const { isEmbedded } = useWindowHost();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const wide =
-    pathname === "/settings/accounts" ||
-    pathname === "/settings/accounts/new" ||
-    pathname === "/settings/agents";
+  const providers = PROVIDER_PATHS.has(pathname);
+  const clusterName =
+    cluster.data?.self?.displayName ||
+    (activeClusterId === LOCAL_CLUSTER_ID ? m.settings_cluster_badge_local() : activeClusterId);
+  const clusterBadge =
+    activeClusterId === LOCAL_CLUSTER_ID
+      ? m.settings_cluster_badge_local()
+      : m.settings_cluster_badge_remote();
+
   return (
     <div className="flex h-screen min-h-0 flex-col bg-background text-foreground">
       {/* Embedded in the main window's dialog, the dialog chrome provides the
           title bar and close button; only a standalone window draws its own. */}
       {isEmbedded ? null : (
-        <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border px-3.5">
-          <span className="flex size-6 items-center justify-center rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
-            S
+        <header className="flex h-10 shrink-0 items-center gap-3 bg-side px-4">
+          <span className="flex size-6 items-center justify-center bg-ac text-[11px] font-bold text-ac-ink">
+            s
           </span>
           <h1 className="text-[13px] font-semibold tracking-tight">{m.settings_title()}</h1>
         </header>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
-        <aside className="shrink-0 border-b border-border bg-sidebar md:w-[220px] md:border-r md:border-b-0">
+        <aside className="shrink-0 bg-side md:flex md:w-[232px] md:flex-col md:border-r md:border-background">
           <nav
             aria-label={m.settings_sections_aria()}
-            className="flex gap-1 overflow-x-auto p-2 md:flex-col md:gap-0.5 md:p-3"
+            className="flex gap-0.5 overflow-x-auto p-3 md:flex-col"
           >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -99,12 +117,9 @@ function SettingsWindowFrame() {
                   key={item.to}
                   to={item.to}
                   activeOptions={item.exact ? { exact: true } : { exact: false }}
-                  className={cn(
-                    "flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground md:h-8",
-                    "focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                  )}
+                  className="flex h-[34px] min-h-[34px] shrink-0 items-center gap-2 px-2 text-[13px] whitespace-nowrap text-tx2 transition-colors hover:bg-s2 hover:text-foreground"
                   activeProps={{
-                    className: "bg-sidebar-accent font-medium text-foreground",
+                    className: "bg-s3 text-foreground",
                   }}
                 >
                   <Icon className="size-4 shrink-0" />
@@ -113,21 +128,35 @@ function SettingsWindowFrame() {
               );
             })}
           </nav>
-          <div className="hidden flex-col items-start gap-2 px-4 pt-3 md:flex">
-            <Badge variant={activeClusterId === LOCAL_CLUSTER_ID ? "muted" : "outline"}>
-              {activeClusterId}
-            </Badge>
-            <p className="text-[10px] leading-relaxed text-muted-foreground/70">
-              {m.settings_sidebar_note()}
-            </p>
+          <div className="hidden flex-1 md:block" />
+          <div className="hidden flex-col gap-2 border-t border-background px-4 pt-3.5 pb-4 md:flex">
+            <span className="inline-flex h-5 items-center gap-1.5 self-start bg-s3 px-1 text-[11px] leading-none font-medium text-tx2">
+              <span className="size-1.5 shrink-0 bg-ok" aria-hidden="true" />
+              {clusterBadge} · {clusterName}
+            </span>
+            <p className="text-[11px] leading-4 text-tx3">{m.settings_sidebar_note()}</p>
           </div>
         </aside>
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className={cn("mx-auto w-full px-5 py-5 sm:px-8", wide ? "max-w-5xl" : "max-w-3xl")}>
-            <SettingsPageHeader />
+        <main
+          className={cn(
+            "min-h-0 min-w-0 flex-1",
+            providers ? "flex flex-col overflow-hidden" : "overflow-y-auto",
+          )}
+        >
+          {providers ? (
             <Outlet />
-          </div>
+          ) : (
+            <div
+              className={cn(
+                "mx-auto flex w-full flex-col px-8 pt-7 pb-10",
+                PAGE_MAX_WIDTH[pathname] ?? "max-w-[720px]",
+              )}
+            >
+              <SettingsPageHeader />
+              <Outlet />
+            </div>
+          )}
         </main>
       </div>
     </div>
