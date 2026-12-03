@@ -9,7 +9,7 @@ This specification defines:
 1. A **configurable, ACP-Registry-aware provider resolution chain** that drives `claude`, `codex`, `agy`, `opencode`, `cursor`, and arbitrary custom/registry ACP agents over ACP deterministically without polluting global `PATH`.
 2. **Retiring silent Agent-PTY fallback** in favor of an explicit, operator-only **Terminal mode** (interactive workspace/sandbox shell PTY available across all sessions, including active and failed ACP sessions, plus standalone Terminal sessions).
 
-> **Governance note:** Changing `AGENT_TRANSPORT_UNSPECIFIED` semantics (retiring silent PTY fallback) and allowing an ACP session to own an optional operator shell PTY amends [ADR 0006](../adr/0006-acp-native-agent-integration.md) and [SPEC.md](../SPEC.md) §2.1 / §2.5. Keying non-built-in agents' capability cache entries by `provider_id` and driving capability probes from the resolved launch plan extends (does not reverse) the **Accepted** [ADR 0009](../adr/0009-dynamic-agent-capability-discovery.md). [ADR 0010](../adr/0010-acp-provider-resolution-and-terminal-mode.md) records both decisions; it **must be Accepted before Milestone 1 modifies `proto/soramux/v1/` and before Milestone 2 flips `allow_pty_fallback = false`**, and all referencing docs/proto comments listed in §8.1 must be updated in the same change.
+> **Governance note:** Changing `AGENT_TRANSPORT_UNSPECIFIED` semantics (retiring silent PTY fallback) and allowing an ACP session to own an optional operator shell PTY amends [ADR 0006](../adr/0006-acp-native-agent-integration.md) and [SPEC.md](../SPEC.md) §2.1 / §2.5. Keying non-built-in agents' capability cache entries by `provider_id` and driving capability probes from the resolved launch plan extends (does not reverse) the **Accepted** [ADR 0009](../adr/0009-dynamic-agent-capability-discovery.md). [ADR 0010](../adr/0010-acp-provider-resolution-and-terminal-mode.md) records both decisions and was Accepted before Milestone 1 modified `proto/soramux/v1/` and before Milestone 2 flipped `allow_pty_fallback = false`; all referencing docs/proto comments listed in §8.1 were updated in the same changes.
 >
 > **Baseline:** This revision is written against `main` after ADR 0009 landed (`CapabilityRegistryActor`, redb `capabilities_cache_v1`, `HostCapabilityProbe`, static model/effort tables removed). Every proposed protobuf tag below was re-derived from `proto/soramux/v1/*.proto` on that baseline (§6).
 
@@ -37,7 +37,7 @@ This specification defines:
 Drawing from **T3 Code** (`pingdotgg/t3code`: native drivers + `acpRegistry` tool cache + Local ACP command + separate shell terminal), **Zed** (`external_agents/` cache + `agent_servers` overrides), and **JetBrains** (`~/.jetbrains/acp.json` + Registry):
 
 1. **ACP-first, no silent PTY downgrade:**
-   An AI agent session must use ACP (or a native structured protocol adapted behind soramux's ACP/transcript interface). Once Terminal mode and UI remediation land in Milestone 2, if no ACP entrypoint can be resolved, `AGENT_TRANSPORT_UNSPECIFIED` **fails with `FAILED_PRECONDITION` and structured remediation hints** rather than silently spawning a degraded PTY agent session.
+   An AI agent session must use ACP (or a native structured protocol adapted behind soramux's ACP/transcript interface). With Terminal mode and the UI remediation landed, if no ACP entrypoint can be resolved, `AGENT_TRANSPORT_UNSPECIFIED` **fails with `FAILED_PRECONDITION` and structured remediation hints** rather than silently spawning a degraded PTY agent session.
 2. **Exact-pinned, lockfile-deterministic adapter resolution:**
    `claude` and `codex` adapters (`@agentclientprotocol/claude-agent-acp`, `@agentclientprotocol/codex-acp`) resolve via exact pinned versions and bundled lockfiles shipped with soramux (or explicitly overridden by the operator), preferring pre-installed Tier 3 tool caches over on-the-fly `npx` execution. **Never pull unpinned `@latest` automatically.**
 3. **Registry-standard distribution without polluting global `PATH`:**
@@ -184,13 +184,13 @@ To prevent overwriting user comments or racing reloads when RPCs add/edit agents
 - `UpsertCustomAgent` / `RemoveCustomAgent` return `FAILED_PRECONDITION` for a `slug` defined in `agents.toml` (the file wins and is read-only to the daemon).
 - **RPC-managed custom agents (`UpsertCustomAgent`, `RemoveCustomAgent`) and installed Registry tool metadata live in SQLite** (`custom_agents` and `installed_adapters` tables in migration `0004`), layered underneath `agents.toml` overrides.
 
-Example `<data_dir>/agents.toml` (Milestone 1 defaults shown):
+Example `<data_dir>/agents.toml` (current defaults shown):
 
 ```toml
 [acp]
 registry_url = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
 auto_runner_fallback = true
-allow_pty_fallback = true    # Milestone 1 default; flips to false in Milestone 2
+allow_pty_fallback = false   # Agent sessions fail closed instead of silently downgrading to PTY
 # node_bin_dir = "/home/user/.nvm/versions/node/v22.14.0/bin"
 # npm_registry = "https://registry.npmmirror.com"
 
@@ -263,11 +263,11 @@ Because `sqlx` (`0.9.1`) runs migrations inside transactions by default (where `
 
 ### 5.1 Three Explicit Roles & Standalone Terminal Persistence
 
-| Mode / `AgentTransport`                      | Purpose                                                                                                                   | SQLite `sessions` Encoding                                                                                                                                                                                               | `SessionView` Rendering                                         | Backing Channel                                               |
-| :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------- | :------------------------------------------------------------ |
-| **`AGENT_TRANSPORT_ACP = 1`**                | Primary AI coding session (transcript, tool calls, diffs, permission asks, live model/effort, MCP)                        | `transport = 'AGENT_TRANSPORT_ACP'`, `provider_id` set, `profile_id` NOT NULL                                                                                                                                            | `AcpTranscriptPanel` + toggleable Terminal drawer/Inspector tab | `AcpClientActor` + optional `OperatorTerminalActor` (§5.3)    |
-| **`AGENT_TRANSPORT_TERMINAL = 3`**           | Standalone operator shell session in a project/worktree/scratch dir (no AI agent process)                                 | `transport = 'AGENT_TRANSPORT_TERMINAL'`, `provider_id = 'terminal' \| 'custom:<slug>'`; with a `profile_id`: `provider = <that profile's provider>`; without: `provider = 'AGENT_PROVIDER_CUSTOM'`, `profile_id = NULL` | `PtyTerminalPanel` (`kind = PTY_KIND_TERMINAL`)                 | `SessionActor` `Channel::Pty` with `PtyKind::TERMINAL`        |
-| **`AGENT_TRANSPORT_PTY = 2`** _(Deprecated)_ | Legacy explicit raw-TUI escape hatch (only when explicitly requested or while `allow_pty_fallback = true` in Milestone 1) | `transport = 'AGENT_TRANSPORT_PTY'`                                                                                                                                                                                      | `PtyTerminalPanel` (`kind = PTY_KIND_AGENT`)                    | `PtyIoActor` (TUI process) + optional `OperatorTerminalActor` |
+| Mode / `AgentTransport`                      | Purpose                                                                                            | SQLite `sessions` Encoding                                                                                                                                                                                               | `SessionView` Rendering                                         | Backing Channel                                               |
+| :------------------------------------------- | :------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------- | :------------------------------------------------------------ |
+| **`AGENT_TRANSPORT_ACP = 1`**                | Primary AI coding session (transcript, tool calls, diffs, permission asks, live model/effort, MCP) | `transport = 'AGENT_TRANSPORT_ACP'`, `provider_id` set, `profile_id` NOT NULL                                                                                                                                            | `AcpTranscriptPanel` + toggleable Terminal drawer/Inspector tab | `AcpClientActor` + optional `OperatorTerminalActor` (§5.3)    |
+| **`AGENT_TRANSPORT_TERMINAL = 3`**           | Standalone operator shell session in a project/worktree/scratch dir (no AI agent process)          | `transport = 'AGENT_TRANSPORT_TERMINAL'`, `provider_id = 'terminal' \| 'custom:<slug>'`; with a `profile_id`: `provider = <that profile's provider>`; without: `provider = 'AGENT_PROVIDER_CUSTOM'`, `profile_id = NULL` | `PtyTerminalPanel` (`kind = PTY_KIND_TERMINAL`)                 | `SessionActor` `Channel::Pty` with `PtyKind::TERMINAL`        |
+| **`AGENT_TRANSPORT_PTY = 2`** _(Deprecated)_ | Legacy explicit raw-TUI escape hatch (opt-in only; never selected silently)                        | `transport = 'AGENT_TRANSPORT_PTY'`                                                                                                                                                                                      | `PtyTerminalPanel` (`kind = PTY_KIND_AGENT`)                    | `PtyIoActor` (TUI process) + optional `OperatorTerminalActor` |
 
 **Standalone Terminal sessions and profiles.**
 
@@ -277,28 +277,27 @@ Because `sqlx` (`0.9.1`) runs migrations inside transactions by default (where `
 - `SwitchSessionAccount` and `SessionService.SendPrompt` are rejected (`FAILED_PRECONDITION`) on `AGENT_TRANSPORT_TERMINAL` sessions; shell input flows only over operator-authenticated `/ws/pty`.
 - `AccountEnvSpec.isolated_config_dir` becomes `Option<&Path>` (layer 3 is skipped when `None`), and `SessionArgs` carries the resolved launch env/isolation fields (`runner_env`, `override_env`, `node_bin_dir`, `provider_slug`, `config_dir_env`) so profile-less Terminal sessions (including terminal-transport `custom:<slug>` with its own `env`) get `BASE_ENV_ALLOWLIST` + override env only.
 - A standalone Terminal session's shell exit transitions the session to `SESSION_STATUS_STOPPED` (not `FAILED`).
-- `Session.provider_id` is `"terminal"` for plain shells and `"custom:<slug>"` for terminal-transport custom agents. In Milestone 2, `AGENT_TRANSPORT_UNSPECIFIED` with a `custom:<slug>` whose catalog `transport = "terminal"` resolves to `AGENT_TRANSPORT_TERMINAL`.
+- `Session.provider_id` is `"terminal"` for plain shells and `"custom:<slug>"` for terminal-transport custom agents. `AGENT_TRANSPORT_UNSPECIFIED` with a `custom:<slug>` whose catalog `transport = "terminal"` resolves to `AGENT_TRANSPORT_TERMINAL`.
 - Terminal sessions are created with `soramux_env: None` (no `SORAMUX_SESSION_TOKEN` is minted), and `CreateSession` rejects `initial_prompt` / `inject_orchestrator_prompt` on them (`INVALID_ARGUMENT`) instead of typing text into the shell.
-- Catalog rows advertise how they launch via a new `AgentTransport default_transport` (`DetectedAgent = 13`, `AgentCapability = 25`): the transport `UNSPECIFIED` would resolve to (`ACP`, `TERMINAL` for terminal-transport custom entries, `PTY` only while `allow_pty_fallback = true`, `UNSPECIFIED` when not launchable).
+- Catalog rows advertise how they launch via a new `AgentTransport default_transport` (`DetectedAgent = 13`, `AgentCapability = 25`): the transport `UNSPECIFIED` resolves to (`ACP`, `TERMINAL` for terminal-transport custom entries, `PTY` only if an operator explicitly sets `allow_pty_fallback = true`, `UNSPECIFIED` when not launchable).
 
 ### 5.2 Transport Resolution & Validation Matrix
 
-| `CreateSessionRequest.transport`                           | Milestone 1 (`allow_pty_fallback = true`)                                                                                                                               | Milestone 2 (`allow_pty_fallback = false`)                                                                                                                                                                                                                                                                                                          |
-| :--------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_TRANSPORT_UNSPECIFIED` (built-in / `provider_id`)   | Agent entries: ACP if resolvable (Tiers 1–4); else PTY if `tui_command` exists. `"terminal"` / terminal-transport `custom:<slug>`: rejected (Terminal mode ships in M2) | Resolves to the catalog entry's `default_transport`: agent entries → **ACP only** (if unresolvable, `FAILED_PRECONDITION` + remediation `install_hint`, `runner_available`); `"terminal"` / terminal-transport `custom:<slug>` → `AGENT_TRANSPORT_TERMINAL`                                                                                         |
-| `AGENT_TRANSPORT_UNSPECIFIED` (`custom_command` non-empty) | Legacy PTY (unless `custom_agents` entry sets `transport = "acp"`)                                                                                                      | If matching `custom_agents` entry sets `"acp"` → ACP; otherwise fail with `FAILED_PRECONDITION` (_"specify `AGENT_TRANSPORT_ACP` or `AGENT_TRANSPORT_TERMINAL` for custom commands"_)                                                                                                                                                               |
-| `AGENT_TRANSPORT_ACP`                                      | ACP if resolvable (or `custom_command` non-empty); else `FAILED_PRECONDITION`                                                                                           | Same                                                                                                                                                                                                                                                                                                                                                |
-| `AGENT_TRANSPORT_TERMINAL`                                 | **Rejected** (`UNIMPLEMENTED` / `FAILED_PRECONDITION`: _"Terminal mode ships in Milestone 2"_)                                                                          | Allowed with empty `custom_command` (`$SHELL`) or non-empty `custom_command`; `profile_id` optional (§5.1: any provider's profile applies its isolated env; none → workspace-only env). Accepts `provider_id` `""`, `"terminal"`, or a `custom:<slug>` whose catalog `transport = "terminal"` (its `command` replaces `$SHELL`); rejects other ids. |
-| `AGENT_TRANSPORT_PTY`                                      | Legacy PTY (explicit opt-in)                                                                                                                                            | Legacy PTY (explicit opt-in only; deprecated)                                                                                                                                                                                                                                                                                                       |
+| `CreateSessionRequest.transport`                           | Resolved behavior (current)                                                                                                                                                                                                                                                                                                                         |
+| :--------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_TRANSPORT_UNSPECIFIED` (built-in / `provider_id`)   | Resolves to the catalog entry's `default_transport`: agent entries → **ACP only** (if unresolvable, `FAILED_PRECONDITION` + remediation `install_hint`, `runner_available`); `"terminal"` / terminal-transport `custom:<slug>` → `AGENT_TRANSPORT_TERMINAL`                                                                                         |
+| `AGENT_TRANSPORT_UNSPECIFIED` (`custom_command` non-empty) | If a matching `custom_agents` entry sets `"acp"` → ACP; otherwise fail with `FAILED_PRECONDITION` (_"specify `AGENT_TRANSPORT_ACP` or `AGENT_TRANSPORT_TERMINAL` for custom commands"_)                                                                                                                                                             |
+| `AGENT_TRANSPORT_ACP`                                      | ACP if resolvable (or `custom_command` non-empty); else `FAILED_PRECONDITION`                                                                                                                                                                                                                                                                       |
+| `AGENT_TRANSPORT_TERMINAL`                                 | Allowed with empty `custom_command` (`$SHELL`) or non-empty `custom_command`; `profile_id` optional (§5.1: any provider's profile applies its isolated env; none → workspace-only env). Accepts `provider_id` `""`, `"terminal"`, or a `custom:<slug>` whose catalog `transport = "terminal"` (its `command` replaces `$SHELL`); rejects other ids. |
+| `AGENT_TRANSPORT_PTY`                                      | Legacy PTY (explicit opt-in only; deprecated)                                                                                                                                                                                                                                                                                                       |
 
-**UI & Code Cleanup in Milestone 2:**
+**UI & Code Cleanup (landed):**
 
-- Remove PTY as a co-equal transport badge in `packages/web-ui/src/routes/(main)/_main/_modules/agent-model-picker.tsx` and `packages/web-ui/src/features/settings/agents-settings-section.tsx`.
-- When an agent lacks ACP, present two explicit actions:
+- `packages/web-ui/src/routes/(main)/_main/_modules/agent-model-picker.tsx` and `packages/web-ui/src/features/settings/agents-settings-section.tsx` no longer show PTY as a co-equal transport badge; they select catalog rows by `providerId`.
+- When an agent lacks ACP, the Home composer presents two explicit actions:
   1. **"Install / Prepare ACP adapter"** (triggers async `InstallAgentAdapter` or opens Settings → Agents);
   2. **"Switch to Terminal mode"** (creates a standalone `AGENT_TRANSPORT_TERMINAL` session in the chosen project/worktree, passing `profile_id` if the user wants to run `claude auth login` / `codex login` for a profile).
-- Remove/unify `AgentLaunchSpec::resolve_transport` in `crates/soramux-core/src/agent.rs` (exercised only by its own unit tests; the daemon uses `SessionSupervisor::resolve_launch`) and update `falls_back_to_pty_without_acp` / `every_builtin_provider_is_launchable` tests in Milestone 2.
-- Update `crates/soramux-daemon/tests/federation_e2e.rs` (delegates to `AGENT_PROVIDER_CURSOR` with `UNSPECIFIED` and asserts `AGENT_TRANSPORT_PTY`) to request `AGENT_TRANSPORT_PTY` explicitly or assert the new `FAILED_PRECONDITION`.
+- `AgentLaunchSpec::resolve_transport` is removed; the daemon resolves transports solely through `SessionSupervisor::resolve_launch`.
 
 ### 5.3 Per-Session Operator Terminal & `/ws/pty` Protocol Details
 
@@ -353,18 +352,18 @@ All updates to `proto/soramux/v1/` are strictly additive (`buf breaking` clean).
 | `AuthHandshake` (`pty.proto`)                       | `1..=2`                                                                                                  | `3` (`kind`)                                                                                                               |
 | `PtyKind` (`pty.proto`)                             | — (new)                                                                                                  | `0..=2`                                                                                                                    |
 
-The implementer must re-run this derivation against `proto/soramux/v1/` immediately before landing Milestone 1; if any tag listed as free has been taken, allocate the next free tag and update this table and ADR 0010 in the same change.
+This derivation was re-checked against `proto/soramux/v1/` when Milestone 1 landed; tags `17`/`22` (session), `19`/`20` (capability/install events), `9` (coordination), and `3` (`PtyKind`) are in use as listed.
 
 ### `proto/soramux/v1/common.proto`
 
-_(Update `AGENT_TRANSPORT_UNSPECIFIED` comment in Milestone 2 when `allow_pty_fallback` flips to `false`; keep Milestone 1 comment accurate during Milestone 1.)_
+_(Updated when Milestone 2 flipped `allow_pty_fallback` to `false`; the proto comment is the current source of truth.)_
 
 ```protobuf
 enum AgentTransport {
-  AGENT_TRANSPORT_UNSPECIFIED = 0; // Milestone 2+: the catalog entry's default_transport (ACP for agents, FAILED_PRECONDITION if unavailable; TERMINAL for terminal entries)
+  AGENT_TRANSPORT_UNSPECIFIED = 0; // The catalog entry's default_transport (ACP for agents, FAILED_PRECONDITION if unavailable; TERMINAL for terminal entries)
   AGENT_TRANSPORT_ACP = 1;         // Agent Client Protocol over stdio
   AGENT_TRANSPORT_PTY = 2;         // Deprecated raw TUI PTY escape hatch
-  AGENT_TRANSPORT_TERMINAL = 3;    // Standalone operator interactive shell PTY (rejected in Milestone 1)
+  AGENT_TRANSPORT_TERMINAL = 3;    // Standalone operator interactive shell PTY
 }
 
 enum ResolutionSource {
@@ -521,20 +520,20 @@ Any implementation PR altering `AGENT_TRANSPORT_UNSPECIFIED` semantics or Termin
 - [docs/architecture/agent-capability-discovery.md](./agent-capability-discovery.md): §3.2 (ACP steps launch the resolved entrypoint, not a `PATH` lookup; Tier 4 runners not probed), §4.1 (`provider_id`-qualified key for `registry:*` / `custom:*` and envelope `provider_id`), §4.2 (binary fingerprint composition from §3.6.4), §6 (`provider_id` on `GetProfileCapabilitiesRequest` / `RefreshAgentCapabilitiesRequest`). [ADR 0009](../adr/0009-dynamic-agent-capability-discovery.md)'s Decision body is not edited (Accepted ADRs are immutable); only its status line is annotated `Extended by: 0010`, and ADR 0010 records the extension.
 - [docs/architecture/storage-hybrid.md](./storage-hybrid.md) (`capabilities_cache_v1` key format; SQLite `0004` tables) and [docs/architecture/actor-supervision.md](./actor-supervision.md) (`AgentCatalogActor` + `watch` snapshot, `OperatorTerminalActor`, `PtyOwner` on `PtyIoActor`, `CapabilityRegistryMsg::CatalogChanged`, adapter install job task, `CHILDREN` / `STOP_ORDER`).
 - [docs/standards/agent-prompt-template.md](../standards/agent-prompt-template.md) (delegation by `provider_id`).
-- `proto/soramux/v1/common.proto` and `proto/soramux/v1/session.proto` inline comments (updating `AGENT_TRANSPORT_UNSPECIFIED` comment in Milestone 2 when behavior flips).
+- `proto/soramux/v1/common.proto` and `proto/soramux/v1/session.proto` inline comments (`AGENT_TRANSPORT_UNSPECIFIED` now documents the flipped behavior).
 
 ### 8.2 Phased Rollout (Zero-Regression Sequencing)
 
-1. **Milestone 1 (ADR 0010 + Config + Pinned Adapter Resolution + Async `InstallAgentAdapter`; `allow_pty_fallback = true` temporarily):**
-   - Accept **ADR 0010** and land additive proto (`AGENT_TRANSPORT_TERMINAL` present on enum, rejected on `CreateSession` with `UNIMPLEMENTED` until Milestone 2) + SQLite `0004` migration (`-- no-transaction` on line 1 before SPDX header).
-   - `UpsertCustomAgent` and `agents.toml` (`ReloadAgentConfig`) accept and persist `transport = "terminal"` definitions in Milestone 1, while `CreateSession` rejects `AGENT_TRANSPORT_TERMINAL` (and `detect_agents` reports those custom entries as unavailable for launch) until Milestone 2 enables Terminal mode.
+1. **Milestone 1 (landed: ADR 0010 + Config + Pinned Adapter Resolution + Async `InstallAgentAdapter`; `allow_pty_fallback` stayed `true` only while this phase was in flight):**
+   - Accepted **ADR 0010**, landed additive proto (`AGENT_TRANSPORT_TERMINAL` on the enum) + SQLite `0004` migration (`-- no-transaction` on line 1 before SPDX header).
+   - `UpsertCustomAgent` and `agents.toml` (`ReloadAgentConfig`) accept and persist `transport = "terminal"` definitions.
    - Introduce the `AgentCatalog` snapshot + shared `resolve_acp_entrypoint`, and switch `HostCapabilityProbe` / `CapabilityRegistryActor` detection and fingerprints onto it (§3.6) **in the same milestone** that adds Tier 1/3/4, so probes and sessions never disagree.
    - Implement `agents.toml` + `soramux-daemon` Registry sync/async install (`Tier 3`) + exact-pinned `Tier 4` (`npx --yes --prefer-offline` / `NO_BROWSER=1` / `npm_config_cache` / proxy allowlist) so `claude` and `codex` immediately run over ACP on machines with `node`/`npx` or after `InstallAgentAdapter`.
-   - Keep `allow_pty_fallback = true` temporarily in Milestone 1 so Cursor (while `acp_command` is unverified) and existing PTY tests/UI do not regress mid-flight.
-   - **Web UI / tests required in Milestone 1** (because M1 already switches `codex` / `claude_code` to Tier 4 on cold machines and returns per-catalog `CUSTOM` rows): key and select agents by `providerId` (not `provider`) in `agent-model-picker.tsx` / `agents-settings-section.tsx`, keep the "Custom command" entry (rendered as a UI-local option, since the daemon no longer returns a synthetic `custom_capability` row), and run an **`InstallAgentAdapter` preflight with progress** before `CreateSession` whenever the selected agent's `resolution_source == RUNNER`; update `daemon_e2e.rs`'s `ListAgentCapabilities` assertions for the catalog rows.
-2. **Milestone 2 (Operator Terminal Mode + Retire Silent Agent-PTY Fallback):**
-   - Ship `OperatorTerminalActor` + `pty::spawn_interactive` + `Session.container_id` persistence, optional `SessionArgs.profile`, `PTY_KIND_TERMINAL` operator-only enforcement + `upstream_auth` `kind` copy in `ws_pty.rs`, Web UI `SessionView` / Inspector Terminal tab / "Switch to Terminal mode" flow, PTY-badge retirement, and `AGENT_TRANSPORT_TERMINAL` standalone sessions.
-   - Flip `allow_pty_fallback` default to **`false`**, remove/unify duplicate `AgentLaunchSpec::resolve_transport`, and update doc/proto comments (§8.1) in the same PR.
+   - `allow_pty_fallback` stayed `true` during this phase so Cursor (while `acp_command` was unverified) and the then-existing PTY tests/UI did not regress; Milestone 2 then flipped it.
+   - **Web UI / tests landed:** agents are keyed and selected by `providerId` (not `provider`) in `agent-model-picker.tsx` / `agents-settings-section.tsx`; the "Custom command" entry is a UI-local option (the daemon returns only per-catalog `CUSTOM` rows); the composer runs an **`InstallAgentAdapter` preflight with progress** before `CreateSession` whenever the selected agent's `resolution_source == RUNNER`; `daemon_e2e.rs` asserts the catalog rows.
+2. **Milestone 2 (landed: Operator Terminal Mode + Retired Silent Agent-PTY Fallback):**
+   - Shipped `OperatorTerminalActor` + `pty::spawn_interactive` + `Session.container_id` persistence, optional `SessionArgs.profile`, `PTY_KIND_TERMINAL` operator-only enforcement + `upstream_auth` `kind` copy in `ws_pty.rs`, Web UI `SessionView` / Inspector Terminal tab / "Switch to Terminal mode" flow, PTY-badge retirement, and `AGENT_TRANSPORT_TERMINAL` standalone sessions.
+   - Flipped `allow_pty_fallback` default to **`false`**, removed the duplicate `AgentLaunchSpec::resolve_transport`, and updated doc/proto comments (§8.1) in the same PR.
 
 ### 8.3 Verification Gates
 
@@ -544,7 +543,7 @@ Any implementation PR altering `AGENT_TRANSPORT_UNSPECIFIED` semantics or Termin
   - **Capability-discovery integration (§3.6):** `HostCapabilityProbe` launches `acp_entrypoint.argv` (mock ACP agent fixture) instead of a `PATH` lookup; `acp_entrypoint = None` skips ACP steps; a `RUNNER`-resolved entrypoint is never probed by warm-up or forced refresh; `binary_fingerprint` changes when the resolution tier, adapter version, or override hash changes (and also when only an override env value changes, without storing the value); two `custom:*` agents on one `AGENT_PROVIDER_CUSTOM` profile get independent `capabilities_cache_v1` entries; legacy two-part keys and envelopes without `provider_id` still read back; `delete_capabilities_cache_for_profile` removes three-part keys; `InstallAgentAdapter` completion triggers `CatalogChanged` → stale → re-probe.
   - SQLite `0004` migration test against a seeded v1–v3 database with rows in all 5 FK-referencing tables (`sessions.parent_session_id`, `worktrees`, `transcript_items`, `asks`, `task_reports`), verifying nullable `profile_id` read/write and `provider_id` backfill.
 - **Daemon & Security E2E Tests:**
-  - `CreateSession` matrix covering `UNSPECIFIED`/`ACP`/`TERMINAL`/`PTY` across built-ins, `provider_id`, and `custom_command` in Milestone 1 and Milestone 2;
+  - `CreateSession` matrix covering `UNSPECIFIED`/`ACP`/`TERMINAL`/`PTY` across built-ins, `provider_id`, and `custom_command`;
   - Async `InstallAgentAdapter` emits `DaemonEvent.adapter_install_updated` progress and completion without hitting `CALL_TIMEOUT = 60 s`;
   - Pinned `npx` / Tier 3 shim resolves `claude_code` and `codex` to `AGENT_TRANSPORT_ACP` and completes handshake;
   - **B2 + N2 security & federation gates:** `/ws/pty` with `PTY_KIND_TERMINAL` **rejects** a valid `SORAMUX_SESSION_TOKEN` (`auth_ack{ok=false}`, close `1008`) while accepting local IPC / `web_token` / paired peer operator, including over federated peer relay with `web_token` (verifying `upstream_auth` preserves `PTY_KIND_TERMINAL`);
@@ -554,7 +553,7 @@ Any implementation PR altering `AGENT_TRANSPORT_UNSPECIFIED` semantics or Termin
   - Migration `0004` with an injected FK violation fails without recording version `4`, and the pool never sees `foreign_keys = 0`.
   - Env layering (§3.3.5): override env cannot replace `SORAMUX_*`; profile `extra_env` beats override env; `node_bin_dir` is on child `PATH`.
   - `/ws/pty` on a live standalone Terminal session attaches to its own PTY (no second shell); stopping a `FAILED` session with an open operator shell stops the shell; container operator shells run in `/workspace` with in-container env; `Session.container_id` is set on container start and cleared on release.
-  - Terminal sessions mint no session token and reject `initial_prompt`; `custom:<slug>` with `transport = "terminal"` launches via `TERMINAL` and via `UNSPECIFIED` (Milestone 2); `default_transport` is reported per catalog row.
+  - Terminal sessions mint no session token and reject `initial_prompt`; `custom:<slug>` with `transport = "terminal"` launches via `TERMINAL` and via `UNSPECIFIED`; `default_transport` is reported per catalog row.
   - Delegation: explicit `provider_id` beats `parent.provider`; profile inherited only for the same `provider_id`; remote delegation forwards `provider_id`.
   - Restart with a Tier 1/3 entrypoint does not invalidate `capabilities_cache_v1` entries; `cargo tree` shows no `aws-lc-rs` or `chrono`.
   - Identifier validation rejects `..`, `/`, `:` in registry ids, versions, targets, and slugs; redirects to `http://` and oversize bodies are rejected.
@@ -565,5 +564,8 @@ Any implementation PR altering `AGENT_TRANSPORT_UNSPECIFIED` semantics or Termin
 
 ## 9. Open Questions
 
-1. **Container Terminal Mode shell fallback:** For minimal distroless/scratch agent containers lacking `/bin/sh`, how should the UI display `"No interactive shell in container image"` cleanly?
-2. **Custom `node_bin_dir` auto-discovery:** Should soramux strictly require explicit `[acp].node_bin_dir` when `node`/`npx` live only inside `nvm`/`fnm`/`volta`, or also inspect standard `~/.nvm` / `~/.local/share/fnm` / `~/.volta` directories during `HostDriver` resolution?
+Both items below remain open after Milestones 1–2 and the Slice F client/UI/doc sync; the current
+implementation ships the conservative behavior described in each item.
+
+1. **Container Terminal Mode shell fallback (open):** For minimal distroless/scratch agent containers lacking `/bin/sh`, how should the UI display `"No interactive shell in container image"` cleanly? Today `/ws/pty` returns `FAILED_PRECONDITION` when no shell can be spawned; the surfaced error is the generic terminal-open failure from `PtyTerminalPanel`.
+2. **Custom `node_bin_dir` auto-discovery (open):** Should soramux strictly require explicit `[acp].node_bin_dir` when `node`/`npx` live only inside `nvm`/`fnm`/`volta`, or also inspect standard `~/.nvm` / `~/.local/share/fnm` / `~/.volta` directories during `HostDriver` resolution? Today discovery is explicit only; no home-directory manager scanning is performed.

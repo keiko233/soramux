@@ -28,8 +28,8 @@ pnpm format:check   # prettier
 Vite · React 19 · TypeScript · `@tanstack/react-router` (file-based routes) ·
 `@tanstack/react-query` v5 · `@connectrpc/connect-web` + `@connectrpc/connect-query` v2 (consuming
 the generated descriptors in `@soramux/proto-ts`) · Tailwind CSS v4 with `@soramux/tokens` ·
-Radix UI primitives · `@agentclientprotocol/sdk` types for ACP transcripts · `xterm.js` for PTY
-sessions · `react-hook-form` + `zod` for forms.
+Radix UI primitives · `@agentclientprotocol/sdk` types for ACP transcripts · `xterm.js` for
+Terminal sessions and operator shells · `react-hook-form` + `zod` for forms.
 
 Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (checked by
 `cargo xtask ledger`), 1-second JSON polling of any kind.
@@ -83,8 +83,9 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
   composer's Stop control available while a turn is in flight, including `WAITING_ASK`.
 - **Session inspector**: scoped to the session surface and toggled per window by
   `useSessionInspector` (`localStorage` with `try/catch`, ⌘I). It occupies a bordered right column;
-  the current placeholder is `SessionInspectorSlot({ sessionId })`, with the real
-  Changes/Context/Terminal/Files iframe mounted there later.
+  `SessionInspectorSlot({ sessionId })` hosts the embedded Inspector iframe with
+  Changes/Context/Terminal/Files. Its Terminal tab always connects `/ws/pty` with
+  `PTY_KIND_TERMINAL` (ADR 0010 §5.3), including on ACP and legacy PTY sessions.
 - **Transcript**: centred at `max-width: 760px`. User messages are right-aligned muted bubbles;
   agent text is rendered as plain markdown-ish prose without adding a markdown dependency. Fold
   consecutive tool calls into collapsible `Explored N files` / `Ran N commands` / `Edited N files`
@@ -98,8 +99,20 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
   ACP modes from `session.acpInitJson` via `SetSessionMode`, and swaps its round Send button for
   Stop (`CancelPrompt`) while the agent is running. The attachment control is a placeholder until
   the daemon exposes an upload/attachment RPC.
-- **PTY sessions** keep the existing xterm panel as the main body; the ACP transcript/composer is
-  only for ACP sessions.
+- **Session bodies**: ACP sessions render `AcpTranscriptPanel` plus the composer; standalone
+  `AGENT_TRANSPORT_TERMINAL` sessions render `PtyTerminalPanel` (`PTY_KIND_TERMINAL`); legacy
+  explicit `AGENT_TRANSPORT_PTY` sessions render `PtyTerminalPanel` (`PTY_KIND_AGENT`).
+- **Home composer agent picker**: select catalog rows by `providerId` (not the `AgentProvider`
+  enum; several `custom:*` rows share `AGENT_PROVIDER_CUSTOM`). Keep the "Custom command" option
+  UI-local, key saved model/effort/profile choices by `providerId`, and show `installHint` for
+  unavailable agents. When an agent lacks ACP, offer **Install / Prepare ACP adapter** and
+  **Switch to Terminal mode** (a standalone `AGENT_TRANSPORT_TERMINAL` session in the chosen
+  project/worktree, optionally with the selected profile). Before `CreateSession` for a
+  `resolutionSource === RUNNER` agent, run the async `InstallAgentAdapter` preflight and render
+  `adapter_install_updated` progress until `COMPLETED`/`FAILED`.
+- **Settings → Agents**: catalog rows keyed by `providerId` show resolution source, default
+  transport, `installHint`, and an Install adapter action with live progress; also expose
+  Reload config, simple custom-agent add/remove, and an optional minimal registry sync/list.
 
 ## Styling
 

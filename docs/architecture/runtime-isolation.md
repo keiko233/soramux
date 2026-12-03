@@ -2,7 +2,7 @@
 
 > Status: Draft (Phase 1 scaffolding) · Canonical source: docs/SPEC.md §2.3, §2.4, §2.5, §6.4, §6.5
 
-All agent execution goes through a `RuntimeDriver` abstraction. Host, OCI, Apple Container, WSL, Windows Sandbox, and Kubernetes topologies differ in process custody and isolation, but session actors see the same lifecycle: prepare, spawn, and tear down. How soramuxd talks to a spawned agent is decided by the transport: ACP sessions run the ACP connection over piped stdio, PTY sessions attach a pseudo-terminal.
+All agent execution goes through a `RuntimeDriver` abstraction. Host, OCI, Apple Container, WSL, Windows Sandbox, and Kubernetes topologies differ in process custody and isolation, but session actors see the same lifecycle: prepare, spawn, and tear down. How soramuxd talks to a spawned agent is decided by the transport: ACP sessions run the ACP connection over piped stdio, legacy `AGENT_TRANSPORT_PTY` sessions attach a pseudo-terminal, and standalone `AGENT_TRANSPORT_TERMINAL` sessions are an operator shell PTY with no agent channel. An ACP session may additionally open an on-demand operator shell inside its runtime without turning its agent channel into a PTY (ADR 0010).
 
 ## `RuntimeDriver` Trait
 
@@ -40,14 +40,15 @@ pub trait RuntimeDriver: Send + Sync {
 - `exec_helper` runs bounded, non-interactive commands such as `git`, `gh`, or file inspection in the same isolation boundary. It backs ACP `terminal/*` requests (via `AcpTerminalActor`) and the git helpers.
 - `teardown` is idempotent and must release processes, containers, mounts, and temporary sockets even after partial startup.
 
-### Transport Selection (ACP vs PTY)
+### Transport Selection (ACP, Terminal, or legacy PTY)
 
 `SpawnSpec.transport` is resolved once at session creation and never changes:
 
 - **`AGENT_TRANSPORT_ACP`** — the driver spawns the provider's ACP entrypoint with **piped stdio** inside the session's isolation (host env or container). `AcpClientActor` then speaks ACP over those pipes; soramuxd is the ACP client. In container mode this is the container's attached stdio, so no extra host socket is involved.
-- **`AGENT_TRANSPORT_PTY`** — the driver spawns the TUI command attached to a pseudo-terminal of `pty_size`; `PtyIoActor` owns it.
+- **`AGENT_TRANSPORT_TERMINAL`** — the driver spawns the configured command or synthesized `$SHELL` attached to a pseudo-terminal of `pty_size`; this is an operator shell session (`provider_id` `"terminal"` or a terminal-transport `custom:<slug>`), not an agent channel. `PtyIoActor` owns it and `PTY_KIND_TERMINAL` requires an operator caller.
+- **`AGENT_TRANSPORT_PTY`** — deprecated explicit opt-in: the driver spawns the TUI command attached to a pseudo-terminal of `pty_size`; `PtyIoActor` owns it. Under the default `[acp].allow_pty_fallback = false`, `AGENT_TRANSPORT_UNSPECIFIED` never selects this silently.
 
-The per-provider ACP entrypoint comes from the pure registry `soramux_core::agent::DEFAULT_AGENTS` (defaults table in SPEC §2.5), overlaid by daemon config and by detection results reported in `ClusterInfoResponse.detected_agents`. Cursor has no verified ACP entrypoint and therefore resolves to PTY unless configured explicitly.
+The per-provider ACP entrypoint comes from the `AgentCatalog` snapshot (built-in defaults overlaid by read-only `agents.toml`, SQLite `custom_agents` / `installed_adapters`, and Tier 2 verification state; SPEC §2.5) and is resolved by the pure four-tier `soramux_runtime::resolver::resolve_acp_entrypoint` (ADR 0010 §3.2). Under the default `allow_pty_fallback = false`, an agent with no ACP entrypoint fails with `FAILED_PRECONDITION` and remediation hints instead of resolving to PTY; Cursor only launches over ACP when its native `acp` subcommand is verified or an override/Tier 3 adapter exists.
 
 ### ACP Client Capabilities (Sandboxed)
 

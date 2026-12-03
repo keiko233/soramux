@@ -29,9 +29,9 @@ Today, model selection relies on static compile-time tables in `soramux-core::ag
    - ACP probes strictly use `soramux_runtime::acp::AcpSessionHandle` built on the official `agent-client-protocol` v1 SDK (`configOptions` only; no raw transport interception and no `session/set_model`).
    - Non-ACP discovery uses only zero-spawn local cache reads or single-shot CLI commands returning stdout (`HostDriver::run_helper_bounded`). Custom JSON-RPC clients (e.g., `codex app-server`) and undocumented internal CLI handshakes (e.g., Claude `stream-json` control frames) are prohibited here.
 3. **Non-blocking read path:** `ListAgentCapabilities` and `GetProfileCapabilities` never spawn subprocesses synchronously; they read cached `CapabilityRegistryActor` state (including cached binary-detection metadata so `detect_agents` does not re-scan `PATH` on every RPC). `RefreshAgentCapabilities` enqueues background probes and returns immediately with `in_flight = true`.
-4. **Profile-, runtime-, and baseline-scoped truth:** Capabilities are keyed by `(resolved_profile_id, runtime_kind)` (where `profile_id` uniquely implies `provider` via `account_profiles`). Pre-session caches represent the **profile baseline** (probed in an isolated scratch cwd), not project-specific overrides.
+4. **Profile-, runtime-, and baseline-scoped truth:** Capabilities are keyed by `(resolved_profile_id, runtime_kind)` for built-ins and `(resolved_profile_id, runtime_kind, provider_id)` for `registry:*` / `custom:*` entries (ADR 0010 §3.6.5), so several catalog entries sharing one `AGENT_PROVIDER_CUSTOM` profile do not collide. Pre-session caches represent the **profile baseline** (probed in an isolated scratch cwd), not project-specific overrides.
 5. **Field-level merge with per-model efforts:** Each `ModelOption` carries its own `supported_efforts` and `default_effort`. Higher-ranked sources merge field-by-field rather than discarding complementary fields (e.g., an ACP session observing effort levels for one model does not erase a CLI-probed model catalog).
-6. **Honest degradation + PTY custom escape hatch:** Unauthenticated or unprobed providers return `models = []` with structured `auth_required` / `error_message` metadata. Custom model ID entry is surfaced **only for PTY transport** (ACP requires selecting an option advertised in `configOptions`).
+6. **Honest degradation + PTY custom escape hatch:** Unauthenticated or unprobed providers return `models = []` with structured `auth_required` / `error_message` metadata. Custom model ID entry is surfaced **only for the UI-local custom command or a legacy explicit PTY transport** (ACP requires selecting an option advertised in `configOptions`).
 
 ---
 
@@ -96,9 +96,9 @@ Ordered probe chain per provider:
 
 Add `capabilities_cache_v1` in `soramux-storage` (see [storage-hybrid.md](./storage-hybrid.md)):
 
-| Table                   | Key                             | Value                                                          | Bound                                                 |
-| :---------------------- | :------------------------------ | :------------------------------------------------------------- | :---------------------------------------------------- |
-| `capabilities_cache_v1` | `"{profile_id}:{runtime_kind}"` | Versioned JSON/bincode envelope (`CachedCapabilityEnvelopeV1`) | One entry per `(resolved_profile_uuid, runtime_kind)` |
+| Table                   | Key                                                                                    | Value                                                          | Bound                                                                                                   |
+| :---------------------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
+| `capabilities_cache_v1` | `"{profile_id}:{runtime_kind}"`, plus `":{provider_id}"` for `registry:*` / `custom:*` | Versioned JSON/bincode envelope (`CachedCapabilityEnvelopeV1`) | One entry per `(resolved_profile_uuid, runtime_kind)` (built-ins) or `(…, provider_id)` (non-built-ins) |
 
 Note: `profile_id` is always the resolved `ProfileId` UUID (never the literal `"default"`), which uniquely determines `AgentProvider`. Including `runtime_kind` (`HOST`, `OCI`, `APPLE_CONTAINER`, `WSL`) prevents a container session's `acp_live` capabilities from polluting or being invalidated by the host binary's fingerprint.
 
@@ -136,7 +136,7 @@ pub struct CachedCapabilityEnvelopeV1 {
   - Probed entries (`acp_probe`, `cli_probe`, `local_cache`) have a soft TTL of **1 hour** (`3_600_000 ms`).
   - Per-key forced-refresh floor: **15 s**. Failure backoff: `30 s -> 60 s -> 120 s ...` capped at **30 min** (`1_800_000 ms`).
 - **Concurrency & CAS:**
-  - Single-flight per `(profile_id, runtime_kind)`: concurrent refresh triggers attach to the active probe instead of spawning duplicate processes.
+  - Single-flight per `(profile_id, runtime_kind, provider_id)` (the provider component is implicit for built-ins): concurrent refresh triggers attach to the active probe instead of spawning duplicate processes.
   - Before spawning a probe, `CapabilityRegistryActor` records `expected_generation = entry.generation`. When the probe finishes, it applies the result only if `entry.generation == expected_generation` and merges field-by-field (`models_source`, `efforts_source`), preventing an earlier slow probe from overwriting a newer `acp_live` observation.
 - **Startup warm-up:** On startup, `CapabilityRegistryActor` inspects installed agents and **existing** profiles (without creating missing default profiles!) and schedules bounded background probes (max 2 concurrent) for stale/missing entries that are not in failure backoff.
 - **Change-only event publishing:** Persist to `redb` and publish `DaemonEvent.capability_updated` **only** when `catalog_hash` (or `auth_required` / `error_message` / `in_flight` state) changes, preventing event-ring flooding from repeated `config_option_update` notifications.
@@ -154,7 +154,7 @@ To comply with [architecture-ledger.md](../standards/architecture-ledger.md) and
   - Pure output parsers per provider; never depends on `soramux-storage`.
 - **`soramux-daemon`**:
   - **New actor `CapabilityRegistryActor`** under `RootSupervisor` (`OneForOne`):
-    - **Owns:** `HashMap<(String, RuntimeKind), CachedCapabilityEnvelopeV1>`, cached `Vec<DetectedAgent>` + binary fingerprints (refreshed lazily or on demand, keeping read RPCs fast), in-flight probe set, `redb` `CapabilityCacheStore`, `Arc<dyn CapabilityProbe>`.
+    - **Owns:** `HashMap<(String, RuntimeKind, String), CachedCapabilityEnvelopeV1>` (provider component canonical for every entry; built-ins keep their legacy two-part storage key), cached `Vec<DetectedAgent>` + `provider_id`-keyed binary fingerprints (refreshed lazily or on demand, keeping read RPCs fast), in-flight probe set, `redb` `CapabilityCacheStore`, `Arc<dyn CapabilityProbe>`.
     - **Reads default profile without side effects:** Calls a new read-only `AccountQuotaMsg::FindDefaultProfile { provider, reply }` (returning `Option<AccountProfile>`, **never** creating directories/rows like `DefaultProfile` does). When no profile exists yet, `ListAgentCapabilities` reports `source = "none"` (`CAPABILITY_SOURCE_NONE`).
     - **Profile deletion:** `AccountQuotaActor::delete_profile` deletes `capabilities_cache_v1` directly via `ctx.hot` alongside `delete_quota_cache`, keeping the actor supervision graph acyclic (`CapabilityRegistryActor -> AccountQuotaActor` only).
     - **Replaces `SessionSupervisor` cache:** Remove `ObservedProviderCapabilities`, `RecordProviderCapabilities`, and `ObservedCapabilities` from `SessionSupervisor`. `SessionActor::apply_config_options` sends `CapabilityRegistryMsg::RecordLiveCapabilities { profile_id, provider, runtime_kind, is_scratch, initial_handshake, options }` directly to `CapabilityRegistryActor`.
@@ -178,12 +178,14 @@ All changes to `proto/soramux/v1/` are strictly additive (`buf breaking` clean):
    message GetProfileCapabilitiesRequest {
      AgentProvider provider = 1; // Optional; UNSPECIFIED = all providers
      string profile_id = 2;      // Optional; empty = existing default profile (no auto-create)
+     string provider_id = 3;     // Optional canonical id; takes precedence over provider
    }
 
    message RefreshAgentCapabilitiesRequest {
      AgentProvider provider = 1; // Optional; UNSPECIFIED = all installed providers
      string profile_id = 2;      // Optional; empty = existing default profile (no auto-create)
      bool force = 3;             // Bypass soft TTL (subject to 15 s floor)
+     string provider_id = 4;     // Optional canonical id; takes precedence over provider
    }
    ```
    `RefreshAgentCapabilities` **never waits for subprocess probes to complete** (preventing `CALL_TIMEOUT = 60 s` timeouts across 5 providers): it validates arguments, enqueues background probes, and immediately returns the current `ListAgentCapabilitiesResponse` with `in_flight = true` on queued entries. Completion arrives via `DaemonEvent.capability_updated`.
@@ -234,7 +236,7 @@ AgentCapability capability_updated = 19;
 2. **Per-probe isolated scratch cwd:** Each ACP or CLI probe creates a fresh `0700` directory `<data_dir>/probe/<uuidv7>` as its `cwd` and removes it immediately after teardown, preventing concurrent probes or profile runs from colliding on `.claude/` / `.opencode/` artifacts in a shared directory.
 3. **Probe capability restriction:** ACP probes advertise `fs = false`, `terminal = false`, and `mcp_servers = []`, and never call `session/prompt`.
 4. **Secret redaction before truncation:** Before truncating `error_message` to 512 bytes (or logging probe stderr), strip every exact `extra_env` value (for non-trivial values >= 4 chars) and match common token patterns (`sk-*`, `Bearer <token>`, `ghp_*`, `AIza*`, JWTs `eyJ...`), replacing them with `[REDACTED]`.
-5. **Federation:** `GetProfileCapabilities` and `RefreshAgentCapabilities` route through `ClusterRouterLayer` via `x-cluster-id`. Frontend query keys and `capability_updated` handlers must scope caches by `(cluster_id, provider, profile_id)`.
+5. **Federation:** `GetProfileCapabilities` and `RefreshAgentCapabilities` route through `ClusterRouterLayer` via `x-cluster-id`. Frontend query keys and `capability_updated` handlers scope caches by `(cluster_id, providerId, profile_id)` (ADR 0010 §3.6.8); `providerId` is required in the UI so sibling `custom:*` rows sharing `AGENT_PROVIDER_CUSTOM` do not collide. A `capability_updated` event carries `provider_id`, and `EventStreamManager` patches every cache whose request selects that id (or, for older callers without `provider_id`, the matching `provider` enum).
 
 ---
 
@@ -242,10 +244,10 @@ AgentCapability capability_updated = 19;
 
 1. **Unified default-profile semantics (`AgentModelPicker`):**
    - Resolve empty `profile_id` consistently across both quota snapshots and capabilities (preferring the profile named `"default"`, or clearly reflecting the selected profile).
-   - Query `GetProfileCapabilities` keyed by `(clusterId, selectedProvider, effectiveProfileId)` and subscribe to `DaemonEvent.capability_updated` matching `(clusterId, provider, profileId)`.
+   - Query `GetProfileCapabilities` keyed by `(clusterId, providerId, effectiveProfileId)` and subscribe to `DaemonEvent.capability_updated` matching `(clusterId, providerId, profileId)`.
    - Show a compact **Refresh** icon button (triggers `RefreshAgentCapabilities(force = true)` and displays spinner while `in_flight == true`) and an inline login hint when `auth_required == true`.
    - Derive available effort options from the **currently selected model's** `supported_efforts` (falling back to `activeAgent.efforts` only when no model is selected).
-   - Keep `"Agent default"` (`model_id = ""`). Surface the **"Custom model ID…"** input **only when the resolved transport for the selected provider is PTY** (or clearly gated as PTY-only), validated against `is_valid_option_value` rules (no leading `-`, no whitespace, no control characters).
+   - Keep `"Agent default"` (`model_id = ""`). Surface the **"Custom model ID…"** input **only for a legacy explicit PTY transport** (the UI-local custom-command option has no model picker), validated against `is_valid_option_value` rules (no leading `-`, no whitespace, no control characters).
 2. **Live Session Picker (`SessionModelPicker`):**
    - Stop reading global `useAgentCapabilities()`. Instead, parse the live session's own `session.acpInitJson` (`configOptions` for `Model` and `ThoughtLevel` categories) directly so live switching reflects the exact options negotiated by that session's running ACP agent in its project/container environment.
    - Omit the Refresh button and custom model ID input from `SessionModelPicker`.

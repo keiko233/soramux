@@ -195,7 +195,7 @@ For ACP sessions, `SessionStatus` is derived from protocol state only — never 
 | process exited cleanly after `StopSession`/`session/close`   | `SESSION_STATUS_STOPPED`      |
 | process crashed or protocol error                            | `SESSION_STATUS_FAILED`       |
 
-PTY sessions keep the legacy `STARTING`/`RUNNING`/`STOPPED`/`FAILED` transitions driven by `PtyIoActor`.
+Standalone `AGENT_TRANSPORT_TERMINAL` sessions use `STARTING` → `IDLE`/`RUNNING`-equivalent live shell state and transition to `STOPPED` (not `FAILED`) when the shell exits; legacy explicit `AGENT_TRANSPORT_PTY` sessions keep the `STARTING`/`RUNNING`/`STOPPED`/`FAILED` transitions driven by `PtyIoActor`.
 
 ## ACP Permission and Elicitation Flow
 
