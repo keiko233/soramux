@@ -5,23 +5,22 @@ import Square from "~icons/solar/stop-linear";
 import type { DelegatedTask } from "@soramux/proto-ts";
 import { useCancelTask, useTaskStatus } from "../../api/coordination";
 import { describeConnectError } from "../../api/errors";
-import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../components/ui/cn";
 import { m } from "../../paraglide/messages.js";
 import { subagentStateDisplay, type SubagentTone } from "./task-state";
 
-const TONE_CLASS: Record<SubagentTone, string> = {
-  running: "border-success/40 bg-success/10 text-success",
-  waiting: "border-warning/40 bg-warning/10 text-warning",
-  success: "border-status-completed/40 bg-status-completed/10 text-status-completed",
-  failed: "border-destructive/40 bg-destructive/10 text-destructive",
-  muted: "border-border bg-muted text-muted-foreground",
+const TONE_CLASS: Record<SubagentTone, { readonly dot: string; readonly text: string }> = {
+  running: { dot: "bg-ok pulse-dot", text: "text-ok" },
+  waiting: { dot: "bg-warn", text: "text-warn" },
+  success: { dot: "bg-ok", text: "text-ok" },
+  failed: { dot: "bg-err", text: "text-err" },
+  muted: { dot: "bg-status-idle", text: "text-tx3" },
 };
 
 function TaskMeta({ task }: { readonly task: DelegatedTask }) {
   return (
-    <p className="truncate font-mono text-[10px] text-muted-foreground">
+    <p className="truncate font-mono text-[10px] leading-4 text-tx3">
       {m.subagent_meta({
         provider: task.providerId || "—",
         model: task.modelId || "—",
@@ -42,25 +41,26 @@ export function SubagentTaskCard({ task }: { readonly task: DelegatedTask }) {
   const display = subagentStateDisplay(currentTask.workState);
   const title = currentTask.title.trim().length > 0 ? currentTask.title : m.subagent_untitled();
   const canOpen = currentTask.childSessionId.length > 0;
+  const tone = TONE_CLASS[display.tone];
   return (
-    <section
-      aria-label={title}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-3.5 py-3"
-    >
+    <section aria-label={title} className="flex flex-col gap-2 bg-s1 px-4 py-3">
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium text-foreground">{title}</p>
-          <p className="truncate text-[11px] text-muted-foreground">
+          <p className="truncate text-[11px] leading-4 text-tx2">
             {task.role.length > 0 ? task.role : m.subagent_section_title()}
           </p>
           <TaskMeta task={currentTask} />
         </div>
-        <Badge
-          variant="outline"
-          className={cn("h-5 shrink-0 px-1.5 text-[10px] font-normal", TONE_CLASS[display.tone])}
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 text-[12px] leading-4 font-medium",
+            tone.text,
+          )}
         >
+          <span className={cn("size-1.5", tone.dot)} aria-hidden="true" />
           {display.label}
-        </Badge>
+        </span>
         {display.terminal ? null : (
           <Button
             variant="ghost"
@@ -78,7 +78,7 @@ export function SubagentTaskCard({ task }: { readonly task: DelegatedTask }) {
                 })
                 .catch(() => undefined);
             }}
-            className="text-muted-foreground hover:text-destructive"
+            className="-my-1 text-tx3 hover:text-err"
           >
             <Square className="size-3.5" />
           </Button>
@@ -86,7 +86,7 @@ export function SubagentTaskCard({ task }: { readonly task: DelegatedTask }) {
       </div>
 
       {currentTask.summary.trim().length > 0 ? (
-        <p className="line-clamp-3 text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
+        <p className="line-clamp-3 text-[12px] leading-[18px] whitespace-pre-wrap text-tx2">
           {currentTask.summary}
         </p>
       ) : null}
@@ -96,13 +96,13 @@ export function SubagentTaskCard({ task }: { readonly task: DelegatedTask }) {
           <Link
             to="/session/$sessionId"
             params={{ sessionId: currentTask.childSessionId }}
-            className="text-[11px] font-medium text-status-completed underline-offset-3 hover:underline"
+            className="text-[11px] font-medium text-foreground underline-offset-4 hover:underline"
           >
             {m.subagent_open_child()}
           </Link>
         ) : null}
         {cancelTask.error ? (
-          <span className="truncate text-[10px] text-destructive">
+          <span className="truncate text-[10px] text-err">
             {describeConnectError(cancelTask.error)}
           </span>
         ) : null}
