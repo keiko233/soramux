@@ -170,7 +170,7 @@ Aligning with T3 Code's Orchestrator V2 dual-primitive design, scoped to single-
 
 ### 6.2 Reactive Parent Wakeup & Task Lifecycle (`delegated_tasks`)
 
-1. **SQLite persistence (`0005_orchestration_runtime_mode_and_badges.sql`):**
+1. **SQLite persistence (`0007_orchestration_runtime_mode.sql`):**
    - `delegated_tasks` table: `task_id` (PK), `parent_session_id`, `child_session_id`, `client_request_id` (unique per parent for idempotent retry), `role`, `title`, `isolation`, `work_state` (`working | waiting_ask | waiting_for_children | result_available | failed | cancelled`), `summary`, `artifact_paths_json`, `delivered` (bool), `created_unix_ms`, `updated_unix_ms`, `completed_unix_ms`.
    - `sessions` table: add `runtime_mode INTEGER NOT NULL DEFAULT 0`.
    - `account_profiles` table: add `short_badge TEXT NOT NULL DEFAULT ''`.
@@ -242,7 +242,7 @@ All changes are strictly additive (`pnpm proto:lint` and `buf breaking` clean), 
 
 - Update `proto/soramux/v1/{common,cluster,account,session,coordination}.proto`, run `pnpm proto:lint && pnpm proto:gen`.
 - Update `soramux-core` (pure types, `RuntimeMode` policy helper, `short_name` derivation, `AGENT_ALLOWED_PROCEDURES` updates, `full`/`worker` prompt templates, `DelegatedTaskRecord` + storage trait methods).
-- Add SQLite migration `crates/soramux-storage/migrations/0005_orchestration_runtime_mode_and_badges.sql` and implement `SqliteStore` methods.
+- Add SQLite migration `crates/soramux-storage/migrations/0007_orchestration_runtime_mode.sql` and implement `SqliteStore` methods.
 - Verify `cargo check --workspace && cargo xtask ledger && pnpm --filter @soramux/proto-ts build`.
 
 ### Wave 1 — Parallel Worktree Implementation (3 independent slices)

@@ -148,4 +148,3 @@ export function findModel(
       model.providerId === providerId && model.profileId === profileId && model.modelId === modelId,
   );
 }
-

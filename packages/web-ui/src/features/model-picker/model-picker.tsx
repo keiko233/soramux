@@ -158,11 +158,7 @@ function ProviderInstanceIcon({
 }) {
   return (
     <span className="relative flex size-6 items-center justify-center">
-      <AgentLogo
-        provider={instance.provider}
-        providerId={instance.providerId}
-        className="size-5"
-      />
+      <AgentLogo provider={instance.provider} providerId={instance.providerId} className="size-5" />
       {showBadge ? <Badge text={instance.badge} /> : null}
     </span>
   );

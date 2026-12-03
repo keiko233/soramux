@@ -41,7 +41,7 @@ We will evolve `AccountProfile` into a first-class **Provider Instance** model a
   - Users can manage multiple accounts per provider, toggle instances on/off, share base host configs while isolating auth credentials, and inspect real auth identities and CLI versions in one Master-Detail view.
   - Field numbers and migration numbering (`0006`) avoid wire collisions with ADR 0011 (`0005`).
 - **Negative / Obligations:**
-  - When merging ADR 0011 (`0005_orchestration_runtime_mode_and_badges.sql`) and ADR 0012 (`0006_provider_instances_and_account_config.sql`), remove the duplicate `ALTER TABLE account_profiles ADD COLUMN short_badge` line from `0006`.
+  - When merging ADR 0011 (`0007_orchestration_runtime_mode.sql`) and ADR 0012 (`0006_provider_instances_and_account_config.sql`), keep `short_badge` in `0006` and drop the duplicate `ALTER TABLE account_profiles ADD COLUMN short_badge` line from ADR 0011's migration.
   - Provider auth artifact formats (Codex `auth.json`, Claude `.credentials.json`, Antigravity `.gemini/google_accounts.json`) may evolve upstream; parsers must degrade gracefully to `authenticated` without identity/tier rather than failing.
 
 ## Status

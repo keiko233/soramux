@@ -58,7 +58,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../../../components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
 import {
   InteractionModePill,
   RuntimeModeSelect,
@@ -230,13 +229,7 @@ export function MainHome({
         selectedProviderId,
         selectedProfileId: activeChoice.profileId,
       }),
-    [
-      activeChoice.profileId,
-      agents,
-      enabledAccounts,
-      profileCapability,
-      selectedProviderId,
-    ],
+    [activeChoice.profileId, agents, enabledAccounts, profileCapability, selectedProviderId],
   );
   const selectedInstance = modelInstances.find(
     (instance) =>
@@ -567,9 +560,7 @@ export function MainHome({
                   }
                   loading={capabilities.isPending || profileCapabilities.isPending}
                   authHint={
-                    profileCapability?.authRequired === true
-                      ? m.composer_sign_in_hint()
-                      : undefined
+                    profileCapability?.authRequired === true ? m.composer_sign_in_hint() : undefined
                   }
                   emptyHint={
                     profileCapability?.errorMessage.length

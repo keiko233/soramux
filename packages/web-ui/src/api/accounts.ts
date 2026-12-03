@@ -13,12 +13,8 @@ import {
   type GetQuotaSnapshotsResponse,
   type QuotaSnapshot,
 } from "@soramux/proto-ts";
-import {
-  clusterTransportKey,
-  getActiveClusterId,
-  isClusterQueryKey,
-} from "./cluster-selection";
-import { queryClient } from "./query-client";
+import { clusterTransportKey, getActiveClusterId, isClusterQueryKey } from "./cluster-selection";
+import { queryClient as appQueryClient } from "./query-client";
 import { getClusterTransport, useClusterTransport } from "./transport";
 
 const USAGE_SUMMARY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -228,7 +224,7 @@ export function useRefreshQuota() {
   return useMutation(AccountService.method.refreshQuota, {
     transport,
     onSuccess: (snapshot) => {
-      patchQuotaSnapshotCaches(queryClient, snapshot);
+      patchQuotaSnapshotCaches(appQueryClient, snapshot);
     },
   });
 }
@@ -238,7 +234,7 @@ export function useRefreshAllQuotas() {
   return useMutation(AccountService.method.refreshAllQuotas, {
     transport,
     onSuccess: (response) => {
-      patchQuotaSnapshotsResponse(queryClient, response);
+      patchQuotaSnapshotsResponse(appQueryClient, response);
     },
   });
 }

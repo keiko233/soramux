@@ -1430,6 +1430,10 @@ async fn persist_snapshot(
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "quota probe outcomes share the cache/backoff state machine"
+)]
 async fn refresh(
     sqlite: &SqliteStore,
     hot: &HotStore,
@@ -1444,8 +1448,7 @@ async fn refresh(
         .await?
         .ok_or_else(|| DaemonError::not_found(format!("profile `{profile_id}` not found")))?;
     let previous = hot.get_quota_cache(profile_id).await?;
-    if trigger != QuotaRefreshTrigger::Manual
-        && (!profile.enabled || !profile.usage_access_enabled)
+    if trigger != QuotaRefreshTrigger::Manual && (!profile.enabled || !profile.usage_access_enabled)
     {
         return match previous.as_ref() {
             Some(entry) => decode_snapshot(entry),
@@ -2828,9 +2831,7 @@ mod tests {
         .unwrap();
 
         // Not signed in: the background ticker must leave this profile alone.
-        actor
-            .send_message(AccountQuotaMsg::BackgroundTick)
-            .unwrap();
+        actor.send_message(AccountQuotaMsg::BackgroundTick).unwrap();
         let snapshots = crate::context::call(
             &actor,
             |reply| AccountQuotaMsg::Snapshots {
@@ -2847,9 +2848,7 @@ mod tests {
         let mut profile = harness.profile.clone();
         profile.auth_ready = true;
         harness.sqlite.upsert_profile(&profile, 0).await.unwrap();
-        actor
-            .send_message(AccountQuotaMsg::BackgroundTick)
-            .unwrap();
+        actor.send_message(AccountQuotaMsg::BackgroundTick).unwrap();
         let snapshots = crate::context::call(
             &actor,
             |reply| AccountQuotaMsg::Snapshots {
@@ -2907,9 +2906,7 @@ mod tests {
         .await
         .unwrap();
 
-        actor
-            .send_message(AccountQuotaMsg::BackgroundTick)
-            .unwrap();
+        actor.send_message(AccountQuotaMsg::BackgroundTick).unwrap();
         let snapshots = crate::context::call(
             &actor,
             |reply| AccountQuotaMsg::Snapshots {

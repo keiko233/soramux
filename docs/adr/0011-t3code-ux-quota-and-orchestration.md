@@ -35,7 +35,7 @@ We will align soramux's single-machine experience with T3 Code's UX and Orchestr
    - Add `DaemonEvent.delegated_task_updated = 21`, tiered `full` vs `worker` prompt templates, and enforce safety bounds (`max_depth = 2`, `max_concurrent_children = 8`, `child.runtime_mode <= parent.runtime_mode`).
    - Nest subagents under their parent session in the Web UI sidebar tree and render inline Subagent task cards in the parent transcript; top-level launched sessions appear directly in the project sidebar.
 6. **Storage:**
-   - Add SQLite migration `0005_orchestration_runtime_mode_and_badges.sql` adding `sessions.runtime_mode`, `account_profiles.short_badge`, and the `delegated_tasks` table.
+   - Add SQLite migration `0007_orchestration_runtime_mode.sql` adding `sessions.runtime_mode` and the `delegated_tasks` table. The `account_profiles.short_badge` column is owned by ADR 0012's `0006_provider_instances_and_account_config.sql`.
 
 ## Alternatives considered
 

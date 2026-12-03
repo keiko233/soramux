@@ -20,9 +20,8 @@ use soramux_core::proto::{
 };
 use soramux_core::storage::{
     AccountStore, AgentConfigStore, AskStore, AttachmentStore, ClusterRecord, ClusterStore,
-    DelegatedTaskStore,
-    MessageStore, ProjectStore, SessionStore, TaskReportStore, TranscriptPage, TranscriptStore,
-    UsageStore, UsageTurnRecord, WorktreeRecord, WorktreeStore,
+    DelegatedTaskStore, MessageStore, ProjectStore, SessionStore, TaskReportStore, TranscriptPage,
+    TranscriptStore, UsageStore, UsageTurnRecord, WorktreeRecord, WorktreeStore,
 };
 use sqlx::ConnectOptions as _;
 use sqlx::Connection as _;

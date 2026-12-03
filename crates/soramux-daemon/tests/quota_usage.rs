@@ -451,7 +451,7 @@ async fn update_account_profile_preserves_unset_fields_and_normalizes_badge() {
         daemon
             .account(None)
             .update_account_profile(UpdateAccountProfileRequest {
-                profile_id: "missing".to_owned(),
+                profile_id: "0192d4c4-1234-7000-8000-000000000001".to_owned(),
                 ..Default::default()
             })
             .await,
