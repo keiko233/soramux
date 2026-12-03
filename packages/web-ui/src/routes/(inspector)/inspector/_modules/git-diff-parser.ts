@@ -193,6 +193,16 @@ export function parseDiffRows(diff: string): DiffRow[] {
       rows.push({ kind: "meta", text: line });
       continue;
     }
+    const firstCharacter = line.charAt(0);
+    if (
+      line.length > 0 &&
+      firstCharacter !== " " &&
+      firstCharacter !== "+" &&
+      firstCharacter !== "-"
+    ) {
+      rows.push({ kind: "meta", text: line });
+      continue;
+    }
     const kind = classifyDiffLine(line);
     switch (kind) {
       case "added":

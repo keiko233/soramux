@@ -290,7 +290,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
   }
 
   const files = status.files;
-  const showAheadBehind = status.baseBranch.length > 0 || status.ahead > 0 || status.behind > 0;
+  const showAheadBehind = status.ahead > 0 || status.behind > 0;
   const pr = prStatus.data;
   const branchLabel = status.branch.length > 0 ? status.branch : m.inspector_detached_head();
 
@@ -397,15 +397,15 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
                         {m.inspector_staged()}
                       </span>
                     ) : null}
-                    {file.insertions > 0 ? (
-                      <span className="shrink-0 font-mono text-[11px] text-ok tabular-nums">
-                        +{file.insertions}
-                      </span>
-                    ) : null}
-                    {file.deletions > 0 ? (
-                      <span className="shrink-0 font-mono text-[11px] text-err tabular-nums">
-                        −{file.deletions}
-                      </span>
+                    {file.insertions > 0 || file.deletions > 0 ? (
+                      <>
+                        <span className="shrink-0 font-mono text-[11px] text-ok tabular-nums">
+                          +{file.insertions}
+                        </span>
+                        <span className="shrink-0 font-mono text-[11px] text-err tabular-nums">
+                          −{file.deletions}
+                        </span>
+                      </>
                     ) : null}
                   </button>
 
