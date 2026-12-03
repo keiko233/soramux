@@ -543,6 +543,9 @@ function Composer({ session }: { readonly session: Session }) {
   const terminal = isTerminal(session.status);
   const provider = providerLabel(session.provider);
   const modeValue = session.currentModeId || modeInfo.currentModeId || "";
+  // The Default/Plan pill in SessionModelPicker covers those two ACP modes; keep the full mode
+  // selector only for agents that advertise additional modes.
+  const hasExtraModes = modeInfo.modes.some((mode) => mode.id !== "default" && mode.id !== "plan");
 
   const submit = async () => {
     const text = prompt.trim();
@@ -607,7 +610,7 @@ function Composer({ session }: { readonly session: Session }) {
           footer={
             <>
               <SessionModelPicker session={session} providerName={provider} disabled={terminal} />
-              {modeInfo.modes.length > 0 ? (
+              {hasExtraModes ? (
                 <Select
                   value={modeValue.length > 0 ? modeValue : undefined}
                   disabled={setMode.isPending || terminal}
