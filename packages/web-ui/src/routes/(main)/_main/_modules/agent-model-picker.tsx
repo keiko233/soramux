@@ -103,7 +103,7 @@ export function AgentModelPicker({
   const providerAccounts = useMemo(
     () =>
       (accountsQuery.data?.accounts ?? []).filter(
-        (account) => account.provider === selectedProvider,
+        (account) => account.provider === selectedProvider && account.enabled !== false,
       ),
     [accountsQuery.data?.accounts, selectedProvider],
   );

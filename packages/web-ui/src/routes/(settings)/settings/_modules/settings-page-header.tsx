@@ -9,16 +9,16 @@ const SETTINGS_PAGE_META: Record<string, () => { title: string; description: str
     description: m.settings_page_general_description(),
   }),
   "/settings/accounts/new": () => ({
-    title: m.settings_page_new_account_title(),
-    description: m.settings_page_new_account_description(),
+    title: m.settings_providers_title(),
+    description: m.settings_providers_add_description(),
   }),
   "/settings/accounts": () => ({
-    title: m.settings_page_accounts_title(),
-    description: m.settings_page_accounts_description(),
+    title: m.settings_providers_title(),
+    description: m.settings_providers_description(),
   }),
   "/settings/agents": () => ({
-    title: m.settings_page_agents_title(),
-    description: m.settings_page_agents_description(),
+    title: m.settings_providers_title(),
+    description: m.settings_providers_description(),
   }),
   "/settings/peers": () => ({
     title: m.settings_page_peers_title(),
@@ -42,6 +42,15 @@ function settingsPageMeta(pathname: string): { title: string; description: strin
 
 export function SettingsPageHeader() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // The providers page renders its own T3-Code-style master-detail toolbar.
+  if (
+    pathname === "/settings/accounts" ||
+    pathname === "/settings/accounts/" ||
+    pathname === "/settings/accounts/new" ||
+    pathname === "/settings/agents"
+  ) {
+    return null;
+  }
   const meta = settingsPageMeta(pathname);
   return (
     <header className="mb-5">

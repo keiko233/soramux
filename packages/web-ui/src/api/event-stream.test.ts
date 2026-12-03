@@ -4,6 +4,9 @@ import { create } from "@bufbuild/protobuf";
 import type { Transport } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
 import {
+  AccountAuthState,
+  AccountProfileSchema,
+  AccountStatusSchema,
   AcpUpdateSchema,
   AdapterInstallEventSchema,
   AgentCapabilitySchema,
@@ -13,6 +16,7 @@ import {
   DaemonEventSchema,
   GetTranscriptResponseSchema,
   ListPendingAsksResponseSchema,
+  ListAccountsResponseSchema,
   ListSessionsResponseSchema,
   PromptStopReason,
   QuotaSnapshotSchema,
@@ -53,6 +57,49 @@ describe("shouldApplyEvent", () => {
     expect(shouldApplyEvent(4n, 5n)).toBe(true);
     expect(shouldApplyEvent(5n, 5n)).toBe(false);
     expect(shouldApplyEvent(5n, 4n)).toBe(false);
+  });
+});
+
+describe("accountStatusUpdated", () => {
+  it("patches the cached profile status and authReady across list queries", () => {
+    const client = queryClient();
+    const key = queryKey("soramux.v1.AccountService", "ListAccounts");
+    client.setQueryData(
+      key,
+      create(ListAccountsResponseSchema, {
+        accounts: [
+          create(AccountProfileSchema, {
+            profileId: "profile-1",
+            name: "Codex",
+            authReady: false,
+          }),
+        ],
+      }),
+    );
+    const status = create(AccountStatusSchema, {
+      profileId: "profile-1",
+      authState: AccountAuthState.AUTHENTICATED,
+      identityLabel: "user@example.com",
+      binaryVersion: "v0.173.0",
+      lastCheckedUnixMs: 1234n,
+    });
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 7n,
+        payload: { case: "accountStatusUpdated", value: status },
+      }),
+      "local",
+    );
+    const cached = client.getQueryData<{
+      accounts: {
+        authReady: boolean;
+        status?: { identityLabel: string; binaryVersion: string };
+      }[];
+    }>(key);
+    expect(cached?.accounts[0]?.authReady).toBe(true);
+    expect(cached?.accounts[0]?.status?.identityLabel).toBe("user@example.com");
+    expect(cached?.accounts[0]?.status?.binaryVersion).toBe("v0.173.0");
   });
 });
 

@@ -2,11 +2,15 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { clusterInfoQueryOptions } from "../../../api/cluster";
-import { AgentsSettingsSection } from "../../../features/settings/agents-settings-section";
+import { AgentProvidersPage } from "../../../features/settings/providers/agent-providers-page";
 
 export const Route = createFileRoute("/(settings)/settings/agents")({
   loader: async ({ context }) => {
     await context.queryClient.ensureQueryData(clusterInfoQueryOptions()).catch(() => undefined);
   },
-  component: AgentsSettingsSection,
+  component: AgentsRoute,
 });
+
+function AgentsRoute() {
+  return <AgentProvidersPage addDialogOpen initialTab="registry" />;
+}

@@ -2,7 +2,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { accountsQueryOptions, quotaSnapshotsQueryOptions } from "../../../../api/accounts";
-import { AccountsListSection } from "../../../../features/settings/accounts-settings-section";
+import { AgentProvidersPage } from "../../../../features/settings/providers/agent-providers-page";
 
 export const Route = createFileRoute("/(settings)/settings/accounts/")({
   loader: async ({ context }) => {
@@ -11,5 +11,5 @@ export const Route = createFileRoute("/(settings)/settings/accounts/")({
       context.queryClient.ensureQueryData(quotaSnapshotsQueryOptions([])).catch(() => undefined),
     ]);
   },
-  component: AccountsListSection,
+  component: AgentProvidersPage,
 });

@@ -122,6 +122,18 @@ describe("WindowBus", () => {
         message: { type: "inspector:send-prompt", sessionId: "", text: "x", clusterId: "local" },
       }),
     ).toBe(false);
+    expect(
+      isWindowBusEnvelope({
+        tag: "soramux:window-bus-envelope",
+        message: { type: "session:open", sessionId: "sess-9", clusterId: "local", sourceId: "s" },
+      }),
+    ).toBe(true);
+    expect(
+      isWindowBusEnvelope({
+        tag: "soramux:window-bus-envelope",
+        message: { type: "session:open", sessionId: "", clusterId: "local", sourceId: "s" },
+      }),
+    ).toBe(false);
 
     if (isWindowBusEnvelope(validEnvelope)) {
       mainBus.receiveExternal(validEnvelope.message);

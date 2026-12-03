@@ -31,6 +31,12 @@ export type WindowBusMessage =
       readonly sourceId: string;
     }
   | {
+      readonly type: "session:open";
+      readonly sessionId: string;
+      readonly clusterId: string;
+      readonly sourceId: string;
+    }
+  | {
       readonly type: "locale:changed";
       readonly locale: string;
       readonly sourceId: string;
@@ -83,6 +89,12 @@ function isWindowBusMessage(value: unknown): value is WindowBusMessage {
         value.sessionId.length > 0 &&
         typeof value.text === "string" &&
         value.text.length > 0 &&
+        typeof value.clusterId === "string"
+      );
+    case "session:open":
+      return (
+        typeof value.sessionId === "string" &&
+        value.sessionId.length > 0 &&
         typeof value.clusterId === "string"
       );
     case "locale:changed":

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import Boxes from "~icons/lucide/boxes";
-import Cpu from "~icons/lucide/cpu";
 import FolderGit2 from "~icons/lucide/folder-git-2";
 import Server from "~icons/lucide/server";
-import UserCog from "~icons/lucide/user-cog";
+import Bot from "~icons/lucide/bot";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
 import { Badge } from "../../../../components/ui/badge";
 import { cn } from "../../../../components/ui/cn";
@@ -34,16 +33,9 @@ const NAV_ITEMS: readonly NavItem[] = [
   {
     to: "/settings/accounts",
     get label() {
-      return m.settings_nav_accounts();
+      return m.settings_providers_nav();
     },
-    icon: UserCog,
-  },
-  {
-    to: "/settings/agents",
-    get label() {
-      return m.settings_nav_agents();
-    },
-    icon: Cpu,
+    icon: Bot,
   },
   {
     to: "/settings/peers",
@@ -76,6 +68,11 @@ export function SettingsWindowShell() {
 function SettingsWindowFrame() {
   const activeClusterId = useActiveClusterId();
   const { isEmbedded } = useWindowHost();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const wide =
+    pathname === "/settings/accounts" ||
+    pathname === "/settings/accounts/new" ||
+    pathname === "/settings/agents";
   return (
     <div className="flex h-screen min-h-0 flex-col bg-background text-foreground">
       {/* Embedded in the main window's dialog, the dialog chrome provides the
@@ -127,7 +124,7 @@ function SettingsWindowFrame() {
         </aside>
 
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-5 py-5 sm:px-8">
+          <div className={cn("mx-auto w-full px-5 py-5 sm:px-8", wide ? "max-w-5xl" : "max-w-3xl")}>
             <SettingsPageHeader />
             <Outlet />
           </div>

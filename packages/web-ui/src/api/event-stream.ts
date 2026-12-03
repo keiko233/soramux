@@ -17,6 +17,7 @@ import {
 } from "@soramux/proto-ts";
 import { backoffDelay } from "./backoff";
 import { recordAdapterInstallEvent } from "./adapter-installs";
+import { patchCachedAccountStatus } from "./accounts";
 import {
   clusterTransportKey,
   getActiveClusterId,
@@ -374,6 +375,9 @@ export function patchQueryCache(
       break;
     case "adapterInstallUpdated":
       recordAdapterInstallEvent(event.payload.value, clusterId);
+      break;
+    case "accountStatusUpdated":
+      patchCachedAccountStatus(queryClient, event.payload.value, clusterId);
       break;
     case "turnEnded": {
       const status =

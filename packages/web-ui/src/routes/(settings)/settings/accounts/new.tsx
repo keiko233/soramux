@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createFileRoute } from "@tanstack/react-router";
-import { CreateAccountProfileSection } from "../../../../features/settings/accounts-settings-section";
+import { AgentProvidersPage } from "../../../../features/settings/providers/agent-providers-page";
 
 export const Route = createFileRoute("/(settings)/settings/accounts/new")({
-  component: NewAccountProfileRoute,
+  component: NewAgentProviderRoute,
 });
 
-function NewAccountProfileRoute() {
+function NewAgentProviderRoute() {
   const navigate = Route.useNavigate();
   return (
-    <CreateAccountProfileSection
-      onCreated={() => void navigate({ to: "/settings/accounts" })}
-      onCancel={() => void navigate({ to: "/settings/accounts" })}
+    <AgentProvidersPage
+      addDialogOpen
+      initialTab="builtin"
+      onAddDialogOpenChange={(open) => {
+        if (!open) {
+          void navigate({ to: "/settings/accounts" });
+        }
+      }}
     />
   );
 }

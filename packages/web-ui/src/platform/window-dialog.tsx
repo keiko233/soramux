@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import XIcon from "~icons/lucide/x";
 import { Button } from "../components/ui/button";
 import { m } from "../paraglide/messages.js";
 import { useLocale } from "./locale";
+import { getWindowBus } from "./window-bus";
 import { buildWebWindowUrl, type ResolvedWindowTarget } from "./window-spec";
 
 interface WindowDialogProps {
@@ -48,9 +50,27 @@ function WindowFrame({
  */
 export function WindowDialog({ target, onClose }: WindowDialogProps) {
   useLocale();
+  const navigate = useNavigate();
   const frameSrc = target ? buildWebWindowUrl(target.path) : undefined;
   const title = target?.title ?? m.window_title_fallback();
   const description = target?.description ?? m.window_description_fallback();
+
+  // A settings window that creates a session (e.g. "Sign in via terminal")
+  // hands the new id back so the main router can focus it without closing the
+  // settings dialog underneath.
+  useEffect(() => {
+    const bus = getWindowBus();
+    const unsubscribe = bus.subscribe((message) => {
+      if (message.type !== "session:open") {
+        return;
+      }
+      void navigate({
+        to: "/session/$sessionId",
+        params: { sessionId: message.sessionId },
+      });
+    });
+    return unsubscribe;
+  }, [navigate]);
 
   return (
     <DialogPrimitive.Root
