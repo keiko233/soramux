@@ -21,7 +21,7 @@ export interface SessionMenuActions {
   readonly remove: (session: Session) => void;
 }
 
-export function SessionContextMenuContent({
+function SessionContextMenuContent({
   entry,
   actions,
 }: {

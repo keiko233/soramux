@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AddFolder from "~icons/solar/add-folder-linear";
 import Plus from "~icons/solar/add-linear";
 import AltArrowDown from "~icons/solar/alt-arrow-down-linear";
@@ -9,8 +9,6 @@ import AltArrowRight from "~icons/solar/alt-arrow-right-linear";
 import Search from "~icons/solar/magnifer-linear";
 import PanelLeft from "~icons/solar/panel-left-linear";
 import SquarePen from "~icons/solar/pen-new-square-linear";
-import Gauge from "~icons/solar/pie-chart-2-linear";
-import Settings2 from "~icons/solar/settings-linear";
 import { usePendingAsks } from "../../../../api/asks";
 import { describeConnectError } from "../../../../api/errors";
 import {
@@ -26,7 +24,6 @@ import { AgentLogo } from "../../../../components/agent-logo";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
-import { ContextMenu, ContextMenuTrigger } from "../../../../components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,18 +37,13 @@ import { ScrollArea } from "../../../../components/ui/scroll-area";
 import { Sidebar } from "../../../../components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
 import { m } from "../../../../paraglide/messages.js";
-import { useWindowHost } from "../../../../platform/window-host-provider";
 import {
   buildSessionTree,
   type SessionTreeEntry,
   type SessionTreeGroup,
   type SessionVisualStatus,
 } from "./session-tree";
-import {
-  SessionContextMenu,
-  SessionContextMenuContent,
-  type SessionMenuActions,
-} from "./session-context-menu";
+import { SessionContextMenu, type SessionMenuActions } from "./session-context-menu";
 import { SessionManageDialog, type SessionManageTarget } from "./session-manage-dialogs";
 import { ProjectBadge } from "./project-badge";
 import { ProjectFilterMenu } from "./project-filter-menu";
@@ -330,33 +322,6 @@ function SessionCard({
   );
 }
 
-function RailButton({
-  label,
-  onClick,
-  children,
-}: {
-  readonly label: string;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={label}
-          onClick={onClick}
-          className="text-tx2 hover:bg-s3 hover:text-tx"
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function ProjectSidebar({
   collapsed,
   onToggle,
@@ -457,7 +422,6 @@ export function ProjectSidebar({
       }}
     />
   );
-  const { openWindow } = useWindowHost();
   const [filter, setFilter] = useState("");
   const projectFilter = useProjectFilter();
   const [collapsedSessions, setCollapsedSessions] = useState<ReadonlySet<string>>(new Set());
@@ -537,15 +501,6 @@ export function ProjectSidebar({
       );
   }, [allEntries, filter]);
 
-  const topLevelEntries = useMemo(
-    () =>
-      visibleGroups
-        .flatMap((group) => group.sessions)
-        .slice()
-        .sort((left, right) => Number(right.session.updatedUnixMs - left.session.updatedUnixMs)),
-    [visibleGroups],
-  );
-
   const empty =
     !projects.isPending && !sessions.isPending && !projects.isError && !sessions.isError
       ? groups.length === 0
@@ -587,71 +542,7 @@ export function ProjectSidebar({
   };
 
   if (collapsed) {
-    return (
-      <Sidebar collapsible="icon">
-        <div className="flex h-full flex-col items-center gap-2 py-3">
-          <span className="flex size-6 shrink-0 items-center justify-center bg-ac text-[12px] leading-none font-bold text-ac-ink">
-            s
-          </span>
-          <RailButton label={m.session_projects_tooltip()} onClick={onToggle}>
-            <PanelLeft className="size-4" aria-hidden="true" />
-          </RailButton>
-          <RailButton label={m.sidebar_search_sessions_shortcut()} onClick={focusFilter}>
-            <Search className="size-4" aria-hidden="true" />
-          </RailButton>
-          <RailButton label={m.session_new()} onClick={() => onNewSession()}>
-            <SquarePen className="size-4" aria-hidden="true" />
-          </RailButton>
-          <div className="my-1.5 h-px w-7 bg-background" aria-hidden="true" />
-          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto px-2">
-            {topLevelEntries.map((entry) => (
-              <ContextMenu key={entry.session.sessionId}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <ContextMenuTrigger asChild>
-                      <Link
-                        to="/session/$sessionId"
-                        params={{ sessionId: entry.session.sessionId }}
-                        aria-label={entry.session.title || entry.session.sessionId}
-                        className={cn(
-                          "relative flex size-8 shrink-0 items-center justify-center transition-colors",
-                          entry.session.sessionId === selectedSessionId ? "bg-s4" : "hover:bg-s3",
-                        )}
-                      >
-                        <AgentLogo
-                          providerId={entry.session.providerId}
-                          provider={entry.session.provider}
-                          className="size-5"
-                        />
-                        <span
-                          className={cn(
-                            "absolute right-0.5 bottom-0.5 size-2 ring-2 ring-side",
-                            STATUS_DOT[entry.status],
-                          )}
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    </ContextMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent>{entry.session.title || m.session_untitled()}</TooltipContent>
-                </Tooltip>
-                <SessionContextMenuContent entry={entry} actions={actions} />
-              </ContextMenu>
-            ))}
-          </div>
-          <RailButton label={m.sidebar_usage_quota()} onClick={onOpenQuota}>
-            <Gauge className="size-4" aria-hidden="true" />
-          </RailButton>
-          <RailButton
-            label={m.sidebar_settings()}
-            onClick={() => openWindow({ kind: "settings", path: "/settings" })}
-          >
-            <Settings2 className="size-4" aria-hidden="true" />
-          </RailButton>
-        </div>
-        {manageDialog}
-      </Sidebar>
-    );
+    return null;
   }
 
   return (
