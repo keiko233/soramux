@@ -1,8 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useClusterInfo } from "../../api/cluster";
+import { create } from "@bufbuild/protobuf";
+import {
+  AdapterInstallState,
+  AgentTransport,
+  ResolutionSource,
+  RemoveCustomAgentRequestSchema,
+  UpsertCustomAgentRequestSchema,
+  type AgentCapability,
+} from "@soramux/proto-ts";
+import { Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  adapterInstallRequest,
+  adapterInstallStateLabel,
+  isTerminalAdapterInstallState,
+  useAdapterInstallJob,
+} from "../../api/adapter-installs";
+import {
+  useAgentCapabilities,
+  useInstallAgentAdapter,
+  useListAcpRegistry,
+  useReloadAgentConfig,
+  useRemoveCustomAgent,
+  useSyncAcpRegistry,
+  useUpsertCustomAgent,
+} from "../../api/cluster";
 import { describeConnectError } from "../../api/errors";
 import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
 import {
   Card,
   CardContent,
@@ -11,66 +37,416 @@ import {
   CardTitle,
 } from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
-import { SETTINGS_INSTALL_HINT, SETTINGS_PROVIDER_LABEL } from "./labels";
+import { Field, TextInput } from "../../components/ui/form";
+import { invalidateAcrossWindows } from "../../platform/use-window-lifecycle";
+import { SETTINGS_PROVIDER_LABEL, settingsAgentLabel } from "./labels";
 
-export function AgentsSettingsSection() {
-  const cluster = useClusterInfo();
-  const agents = cluster.data?.detectedAgents ?? [];
+/** Mirrors `ProviderId::parse` so the daemon never sees an invalid slug. */
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+
+function resolutionSourceLabel(source: ResolutionSource): string {
+  switch (source) {
+    case ResolutionSource.USER_OVERRIDE:
+      return "Config";
+    case ResolutionSource.NATIVE_PATH:
+      return "PATH";
+    case ResolutionSource.REGISTRY_CACHE:
+      return "Cache";
+    case ResolutionSource.RUNNER:
+      return "Runner";
+    case ResolutionSource.UNAVAILABLE:
+      return "Unavailable";
+    default:
+      return "Unknown";
+  }
+}
+
+function transportLabel(transport: AgentTransport): string {
+  switch (transport) {
+    case AgentTransport.ACP:
+      return "ACP";
+    case AgentTransport.TERMINAL:
+      return "Terminal";
+    case AgentTransport.PTY:
+      return "PTY (legacy)";
+    default:
+      return "Auto";
+  }
+}
+
+function AdapterInstallRow({ agent }: { readonly agent: AgentCapability }) {
+  const installAdapter = useInstallAgentAdapter();
+  const job = useAdapterInstallJob(agent.providerId);
+  const running = job !== undefined && !isTerminalAdapterInstallState(job.state);
+  const request = adapterInstallRequest(agent.providerId);
 
   return (
-    <section className="space-y-4">
-      {cluster.isPending ? <p className="text-xs text-muted-foreground">Probing agents…</p> : null}
-      {cluster.isError ? (
-        <p className="text-xs text-destructive">{describeConnectError(cluster.error)}</p>
+    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={installAdapter.isPending || running || request === undefined}
+        onClick={() => {
+          if (request === undefined) {
+            return;
+          }
+          installAdapter.mutate(request, { onSuccess: () => invalidateAcrossWindows("cluster") });
+        }}
+      >
+        {running || installAdapter.isPending ? <Loader2 className="size-3 animate-spin" /> : null}
+        Install adapter
+      </Button>
+      {job !== undefined ? (
+        <span
+          className={
+            job.state === AdapterInstallState.FAILED
+              ? "text-[11px] text-destructive"
+              : "text-[11px] text-muted-foreground"
+          }
+        >
+          {adapterInstallStateLabel(job.state)}
+          {job.message.length > 0 ? ` · ${job.message}` : ""}
+        </span>
       ) : null}
+      {installAdapter.isError ? (
+        <span className="text-[11px] text-destructive">
+          {describeConnectError(installAdapter.error)}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
-      <Card className="gap-0 py-0">
-        <CardHeader className="border-b border-border px-5 py-4">
-          <CardTitle className="text-sm">Detected agents</CardTitle>
+function CatalogRows() {
+  const capabilities = useAgentCapabilities();
+  const agents = useMemo(() => capabilities.data?.agents ?? [], [capabilities.data?.agents]);
+  const [actionError, setActionError] = useState<string | undefined>(undefined);
+  const reload = useReloadAgentConfig();
+  const removeCustom = useRemoveCustomAgent();
+
+  return (
+    <Card className="gap-0 py-0">
+      <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border px-5 py-4">
+        <div className="min-w-0">
+          <CardTitle className="text-sm">Agent catalog</CardTitle>
           <CardDescription>
-            ACP-native entrypoints are preferred; PTY is the fallback transport.
+            Provider ids resolve through config, PATH, the managed cache, then the pinned runner.
           </CardDescription>
-        </CardHeader>
-        <CardContent className="px-0 py-0">
-          {!cluster.isPending && !cluster.isError && agents.length === 0 ? (
-            <EmptyState
-              className="m-5"
-              title="No agents detected"
-              description="Provider probes run at daemon startup."
-            />
-          ) : null}
-          <div className="divide-y divide-border">
-            {agents.map((agent) => (
-              <div key={agent.provider} className="flex items-start gap-3 px-5 py-4">
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={reload.isPending}
+          onClick={() => {
+            setActionError(undefined);
+            reload.mutate(
+              {},
+              {
+                onSuccess: () => invalidateAcrossWindows("cluster"),
+                onError: (error) => setActionError(describeConnectError(error)),
+              },
+            );
+          }}
+        >
+          {reload.isPending ? (
+            <Loader2 className="size-3 animate-spin" />
+          ) : (
+            <RefreshCw className="size-3" />
+          )}
+          Reload config
+        </Button>
+      </CardHeader>
+      <CardContent className="px-0 py-0">
+        {capabilities.isPending ? (
+          <p className="px-5 py-3 text-xs text-muted-foreground">Loading agents…</p>
+        ) : null}
+        {capabilities.isError ? (
+          <p className="px-5 py-3 text-xs text-destructive">
+            {describeConnectError(capabilities.error)}
+          </p>
+        ) : null}
+        {actionError !== undefined ? (
+          <p className="px-5 py-3 text-xs text-destructive">{actionError}</p>
+        ) : null}
+        {reload.isError ? (
+          <p className="px-5 py-3 text-xs text-destructive">{describeConnectError(reload.error)}</p>
+        ) : null}
+        {!capabilities.isPending && !capabilities.isError && agents.length === 0 ? (
+          <EmptyState
+            className="m-5"
+            title="No agents in the catalog"
+            description="Add an agents.toml entry or sync the ACP Registry."
+          />
+        ) : null}
+        <div className="divide-y divide-border">
+          {agents.map((agent) => {
+            const isCustom = agent.providerId.startsWith("custom:");
+            return (
+              <div key={agent.providerId} className="flex items-start gap-3 px-5 py-4">
                 <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted font-mono text-[10px] uppercase text-muted-foreground">
                   {SETTINGS_PROVIDER_LABEL[agent.provider].slice(0, 2)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-foreground">
-                      {SETTINGS_PROVIDER_LABEL[agent.provider]}
+                      {settingsAgentLabel(agent)}
                     </span>
                     <Badge variant={agent.acpAvailable ? "success" : "muted"}>
-                      ACP {agent.acpAvailable ? "ready" : "missing"}
+                      {agent.acpAvailable ? "ACP ready" : "ACP missing"}
                     </Badge>
-                    <Badge variant={agent.ptyAvailable ? "secondary" : "muted"}>
-                      PTY {agent.ptyAvailable ? "ready" : "missing"}
-                    </Badge>
+                    <Badge variant="outline">{resolutionSourceLabel(agent.resolutionSource)}</Badge>
+                    <Badge variant="outline">{transportLabel(agent.defaultTransport)}</Badge>
                   </div>
                   <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
-                    {agent.acpCommand || agent.version || "No entrypoint resolved"}
+                    {agent.providerId}
+                    {agent.version.length > 0 ? ` · ${agent.version}` : ""}
+                    {agent.acpCommand.length > 0 ? ` · ${agent.acpCommand}` : ""}
                   </p>
-                  {!agent.acpAvailable ? (
+                  {!agent.acpAvailable && agent.installHint.length > 0 ? (
                     <p className="mt-1.5 text-[11px] leading-relaxed text-warning">
-                      {SETTINGS_INSTALL_HINT[agent.provider]}
+                      {agent.installHint}
                     </p>
+                  ) : null}
+                  {agent.resolutionSource === ResolutionSource.RUNNER ||
+                  (agent.installHint.length > 0 && !agent.acpAvailable) ? (
+                    <AdapterInstallRow agent={agent} />
+                  ) : null}
+                  {isCustom ? (
+                    <div className="mt-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={removeCustom.isPending}
+                        onClick={() => {
+                          setActionError(undefined);
+                          removeCustom.mutate(
+                            create(RemoveCustomAgentRequestSchema, {
+                              slug: agent.providerId.slice("custom:".length),
+                            }),
+                            {
+                              onSuccess: () => invalidateAcrossWindows("cluster"),
+                              onError: (error) => setActionError(describeConnectError(error)),
+                            },
+                          );
+                        }}
+                      >
+                        <Trash2 className="size-3" />
+                        Remove
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
               </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CustomAgentForm() {
+  const upsert = useUpsertCustomAgent();
+  const [slug, setSlug] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [command, setCommand] = useState("");
+  const [transport, setTransport] = useState<AgentTransport>(AgentTransport.ACP);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const slugValid = SLUG_PATTERN.test(slug);
+
+  return (
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b border-border px-5 py-4">
+        <CardTitle className="text-sm">Custom agents</CardTitle>
+        <CardDescription>
+          SQLite-backed definitions for private ACP agents or terminal commands.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 px-5 py-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Slug"
+            htmlFor="custom-agent-slug"
+            error={
+              slug.length > 0 && !slugValid
+                ? "Use lowercase letters, digits, '.', '_' or '-' (max 64 chars)."
+                : undefined
+            }
+            hint="Produces provider id custom:<slug>"
+          >
+            <TextInput
+              id="custom-agent-slug"
+              value={slug}
+              onChange={(event) => setSlug(event.target.value)}
+              placeholder="my-agent"
+              className="h-8 font-mono text-xs"
+            />
+          </Field>
+          <Field label="Display name" htmlFor="custom-agent-name">
+            <TextInput
+              id="custom-agent-name"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              placeholder="My internal agent"
+              className="h-8 text-xs"
+            />
+          </Field>
+        </div>
+        <Field
+          label="Command"
+          htmlFor="custom-agent-command"
+          hint="Whitespace-separated argv. Required for ACP; optional for Terminal."
+        >
+          <TextInput
+            id="custom-agent-command"
+            value={command}
+            onChange={(event) => setCommand(event.target.value)}
+            placeholder="/usr/local/bin/my-agent --acp"
+            className="h-8 font-mono text-xs"
+          />
+        </Field>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="radio"
+              name="custom-agent-transport"
+              checked={transport === AgentTransport.ACP}
+              onChange={() => setTransport(AgentTransport.ACP)}
+            />
+            ACP
+          </label>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="radio"
+              name="custom-agent-transport"
+              checked={transport === AgentTransport.TERMINAL}
+              onChange={() => setTransport(AgentTransport.TERMINAL)}
+            />
+            Terminal
+          </label>
+          <span className="flex-1" />
+          <Button
+            type="button"
+            size="sm"
+            disabled={upsert.isPending || !slugValid}
+            onClick={() => {
+              setError(undefined);
+              const argv = command.trim().length > 0 ? command.trim().split(/\s+/u) : [];
+              if (transport === AgentTransport.ACP && argv.length === 0) {
+                setError("ACP custom agents need a command.");
+                return;
+              }
+              upsert.mutate(
+                create(UpsertCustomAgentRequestSchema, {
+                  slug,
+                  displayName,
+                  transport,
+                  command: argv,
+                }),
+                {
+                  onSuccess: () => {
+                    setSlug("");
+                    setDisplayName("");
+                    setCommand("");
+                    invalidateAcrossWindows("cluster");
+                  },
+                  onError: (submitError) => setError(describeConnectError(submitError)),
+                },
+              );
+            }}
+          >
+            {upsert.isPending ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <Plus className="size-3" />
+            )}
+            Add agent
+          </Button>
+        </div>
+        {error !== undefined ? <p className="text-[11px] text-destructive">{error}</p> : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function RegistryPanel() {
+  const [query, setQuery] = useState("");
+  const registry = useListAcpRegistry(query.trim());
+  const sync = useSyncAcpRegistry();
+  const entries = registry.data?.entries ?? [];
+
+  return (
+    <Card className="gap-0 py-0">
+      <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border px-5 py-4">
+        <div className="min-w-0">
+          <CardTitle className="text-sm">ACP Registry</CardTitle>
+          <CardDescription>Sync the public registry catalog on demand.</CardDescription>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={sync.isPending}
+          onClick={() => {
+            sync.mutate({}, { onSuccess: () => invalidateAcrossWindows("cluster") });
+          }}
+        >
+          {sync.isPending ? (
+            <Loader2 className="size-3 animate-spin" />
+          ) : (
+            <RefreshCw className="size-3" />
+          )}
+          Sync
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-2 px-5 py-4">
+        <TextInput
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Filter registry…"
+          aria-label="Filter ACP registry"
+          className="h-8 text-xs"
+        />
+        {sync.isError ? (
+          <p className="text-[11px] text-destructive">{describeConnectError(sync.error)}</p>
+        ) : null}
+        {registry.isError ? (
+          <p className="text-[11px] text-destructive">{describeConnectError(registry.error)}</p>
+        ) : null}
+        {entries.length === 0 && !registry.isPending ? (
+          <p className="text-[11px] text-muted-foreground">
+            No cached entries. Sync to fetch the registry.
+          </p>
+        ) : null}
+        <div className="divide-y divide-border">
+          {entries.map((entry) => (
+            <div key={entry.id} className="flex items-center gap-2 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs text-foreground">{entry.name || entry.id}</p>
+                <p className="truncate font-mono text-[10px] text-muted-foreground">
+                  registry:{entry.id} · {entry.version} · {entry.distributionKind}
+                </p>
+              </div>
+              <Badge variant={entry.installed ? "success" : "muted"}>
+                {entry.installed ? "Installed" : "Not installed"}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function AgentsSettingsSection() {
+  return (
+    <section className="space-y-4">
+      <CatalogRows />
+      <CustomAgentForm />
+      <RegistryPanel />
     </section>
   );
 }
