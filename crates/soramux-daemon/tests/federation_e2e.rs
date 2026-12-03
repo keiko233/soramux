@@ -709,7 +709,40 @@ mod e2e {
             .await
             .expect("proxied WatchEvents");
 
-        // Gate 2: cross-cluster delegation (by alias) returns B's child session.
+        // Gate 2: under Milestone 2 defaults (`allow_pty_fallback = false`), delegating to
+        // Cursor (unverified ACP) with UNSPECIFIED transport fails with FAILED_PRECONDITION.
+        let unverified_err = a
+            .coordination(Some(&agent))
+            .delegate_task(DelegateTaskRequest {
+                target_cluster_id: "b".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CURSOR.into(),
+                prompt: "hello-from-cluster-a".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect_err("Cursor UNSPECIFIED must fail closed in Milestone 2");
+        assert_eq!(unverified_err.code, ErrorCode::FailedPrecondition);
+        assert!(
+            unverified_err
+                .message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("runner_available="),
+            "expected remediation hint in error: {unverified_err}"
+        );
+
+        // Opting into `allow_pty_fallback = true` via cluster-b's agents.toml + ReloadAgentConfig
+        // enables legacy PTY fallback for the cross-cluster delegation + /ws/pty proxy test.
+        std::fs::write(
+            b.data_dir().join("agents.toml"),
+            "[acp]\nallow_pty_fallback = true\n",
+        )
+        .expect("write cluster-b agents.toml");
+        b.cluster(None)
+            .reload_agent_config(Empty::default())
+            .await
+            .expect("ReloadAgentConfig on cluster-b");
+
         let delegated = a
             .coordination(Some(&agent))
             .delegate_task(DelegateTaskRequest {

@@ -31,11 +31,12 @@ use soramux_proto::v1::{
     CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetGitStatusRequest,
     GetPrStatusRequest, GetProfileCapabilitiesRequest, GetQuotaSnapshotsRequest, GetSessionRequest,
     InstallAgentAdapterRequest, ListAccountsRequest, ListAcpRegistryRequest, ListMessagesRequest,
-    ListSessionsRequest, PingRequest, PtyResize, RefreshAgentCapabilitiesRequest,
+    ListSessionsRequest, PingRequest, PtyKind, PtyResize, RefreshAgentCapabilitiesRequest,
     RefreshQuotaRequest, RegisterPeerRequest, RegisterProjectRequest, RemoveCustomAgentRequest,
     ReportTaskStatusRequest, ResolveAskRequest, RuntimeKind, SendMessageRequest, SendPromptRequest,
     Session, SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-    UpsertCustomAgentRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
+    SwitchSessionAccountRequest, UpsertCustomAgentRequest, WatchEventsRequest, WsClientFrame,
+    WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -1584,28 +1585,164 @@ async fn get_git_status_reports_worktree_changes_and_handles_scratch_sessions() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn adr0010_milestone1_terminal_guard_and_operator_rpc_auth() {
+async fn adr0010_milestone2_transport_matrix_and_operator_rpc_auth() {
     let daemon = TestDaemon::start().await;
 
-    // 1. CreateSession rejects AGENT_TRANSPORT_TERMINAL until Milestone 2.
-    let err = daemon
+    // 1. Milestone 2 CreateSession transport matrix (ADR 0010 §5.2):
+    // 1a. Built-in without ACP (cursor) + UNSPECIFIED -> FAILED_PRECONDITION + remediation hint.
+    let cursor_unspec = daemon
         .session(None)
         .create_session(CreateSessionRequest {
-            title: "terminal test".to_owned(),
-            provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
-            custom_command: "cat".to_owned(),
-            transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+            provider: AgentProvider::AGENT_PROVIDER_CURSOR.into(),
+            transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
             ..Default::default()
         })
         .await
-        .expect_err("AGENT_TRANSPORT_TERMINAL must be rejected in Milestone 1");
-    assert_eq!(err.code, ErrorCode::Unimplemented);
+        .expect_err("Cursor UNSPECIFIED must fail closed in Milestone 2");
+    assert_eq!(cursor_unspec.code, ErrorCode::FailedPrecondition);
     assert!(
-        err.to_string().contains("Milestone 2"),
-        "unexpected error message: {err}"
+        cursor_unspec.to_string().contains("runner_available="),
+        "expected remediation hint: {cursor_unspec}"
     );
 
-    // 2. Operator calls to the management RPCs succeed / validate properly (no longer UNIMPLEMENTED).
+    // 1b. Built-in without ACP + explicit ACP -> FAILED_PRECONDITION.
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                provider_id: "cursor".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+
+    // 1c. Ad-hoc custom_command + UNSPECIFIED (without ACP custom entry) -> FAILED_PRECONDITION.
+    let custom_unspec = daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            title: "custom unspec".to_owned(),
+            custom_command: "cat".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
+            ..Default::default()
+        })
+        .await
+        .expect_err("custom_command + UNSPECIFIED must fail closed in Milestone 2");
+    assert_eq!(custom_unspec.code, ErrorCode::FailedPrecondition);
+    assert!(
+        custom_unspec
+            .to_string()
+            .contains("specify AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL"),
+        "unexpected error message: {custom_unspec}"
+    );
+
+    // 1d. TERMINAL rejects built-in provider_id, built-in provider enum, initial_prompt, and
+    // inject_orchestrator_prompt with INVALID_ARGUMENT.
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                provider_id: "claude_code".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                provider_id: "terminal".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+                initial_prompt: "rm -rf /".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                provider_id: "terminal".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+                inject_orchestrator_prompt: true,
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    // 1e. Terminal-transport custom:<slug> reports default_transport = TERMINAL and launches on
+    // UNSPECIFIED; ACP transport against it is rejected with INVALID_ARGUMENT.
+    let term_cap = daemon
+        .cluster(None)
+        .upsert_custom_agent(UpsertCustomAgentRequest {
+            slug: "ops-shell".to_owned(),
+            display_name: "Ops Shell".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+            command: vec!["/bin/sh".to_owned()],
+            ..Default::default()
+        })
+        .await
+        .expect("UpsertCustomAgent (terminal)")
+        .into_owned();
+    assert_eq!(term_cap.provider_id, "custom:ops-shell");
+    assert_eq!(
+        term_cap.default_transport,
+        AgentTransport::AGENT_TRANSPORT_TERMINAL
+    );
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                provider_id: "custom:ops-shell".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+    let custom_term = daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            provider_id: "custom:ops-shell".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateSession (custom terminal via UNSPECIFIED)")
+        .into_owned();
+    assert_eq!(
+        custom_term.transport,
+        AgentTransport::AGENT_TRANSPORT_TERMINAL
+    );
+    assert_eq!(custom_term.provider_id, "custom:ops-shell");
+    assert_eq!(custom_term.profile_id, "");
+    daemon
+        .session(None)
+        .stop_session(StopSessionRequest {
+            session_id: custom_term.session_id,
+            force_kill: true,
+            ..Default::default()
+        })
+        .await
+        .expect("StopSession (custom terminal)");
+
+    // 2. Operator calls to the management RPCs succeed / validate properly.
     let reg = daemon
         .cluster(None)
         .list_acp_registry(ListAcpRegistryRequest::default())
@@ -1621,7 +1758,7 @@ async fn adr0010_milestone1_terminal_guard_and_operator_rpc_auth() {
         .await
         .expect("ReloadAgentConfig")
         .into_owned();
-    assert_eq!(reloaded.agents.len(), 5);
+    assert_eq!(reloaded.agents.len(), 6);
 
     assert_code(
         daemon
@@ -1645,8 +1782,10 @@ async fn adr0010_milestone1_terminal_guard_and_operator_rpc_auth() {
         ErrorCode::InvalidArgument,
     );
 
-    // 3. Scoped agent tokens are refused with PERMISSION_DENIED on all six operator RPCs.
+    // 3. Explicit AGENT_TRANSPORT_PTY still works (deprecated opt-in), and scoped agent tokens
+    // are refused with PERMISSION_DENIED on all six operator RPCs.
     let session = pty_session(&daemon, "", false).await;
+    assert_eq!(session.transport, AgentTransport::AGENT_TRANSPORT_PTY);
     let agent_token = daemon
         .handle()
         .mint_session_token(&session.session_id, None);
@@ -1685,6 +1824,289 @@ async fn adr0010_milestone1_terminal_guard_and_operator_rpc_auth() {
     );
 
     daemon.stop().await;
+}
+
+async fn ws_auth_with_kind(
+    ws: &mut Ws,
+    bearer_token: &str,
+    replay_scrollback: bool,
+    kind: PtyKind,
+) -> (bool, String) {
+    ws_send(
+        ws,
+        ClientPayload::Auth(Box::new(AuthHandshake {
+            bearer_token: bearer_token.to_owned(),
+            replay_scrollback,
+            kind: kind.into(),
+            ..Default::default()
+        })),
+    )
+    .await;
+    match ws_next(ws).await {
+        Ok(WsServerFrame {
+            payload: Some(ServerPayload::AuthAck(ack)),
+            ..
+        }) => (ack.ok, ack.message),
+        other => panic!("expected auth_ack, got {other:?}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn adr0010_standalone_terminal_session_profiles_ws_pty_and_exit() {
+    let daemon = TestDaemon::start().await;
+
+    let mut events = daemon
+        .session(None)
+        .watch_events(WatchEventsRequest::default())
+        .await
+        .expect("WatchEvents");
+
+    // --- 1. Profile-less standalone Terminal session ---
+    let term = daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            title: "standalone shell".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+            custom_command: "/bin/sh".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateSession (profile-less Terminal)")
+        .into_owned();
+    let tid = term.session_id.clone();
+    assert_eq!(term.transport, AgentTransport::AGENT_TRANSPORT_TERMINAL);
+    assert_eq!(term.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+    assert_eq!(term.provider_id, "terminal");
+    assert_eq!(term.profile_id, "");
+    assert_eq!(term.status, SessionStatus::SESSION_STATUS_RUNNING);
+
+    // SendPrompt and SwitchSessionAccount are rejected with FAILED_PRECONDITION.
+    assert_code(
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: tid.clone(),
+                text: "echo nope\n".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+    let codex_profile = daemon
+        .account(None)
+        .create_account_profile(CreateAccountProfileRequest {
+            name: "codex-term".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateAccountProfile (codex)")
+        .into_owned();
+    assert_code(
+        daemon
+            .session(None)
+            .switch_session_account(SwitchSessionAccountRequest {
+                session_id: tid.clone(),
+                new_profile_id: codex_profile.profile_id.clone(),
+                auto_resume: false,
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+
+    // /ws/pty rejects PTY_KIND_AGENT on a standalone Terminal session.
+    let mut bad_ws = ws_connect(&daemon, &tid).await;
+    let (ok, _) = ws_auth_with_kind(&mut bad_ws, "", false, PtyKind::PTY_KIND_AGENT).await;
+    assert!(!ok, "PTY_KIND_AGENT must be rejected on TERMINAL session");
+    assert_eq!(
+        ws_next(&mut bad_ws).await.unwrap_err(),
+        Some(CloseCode::Policy)
+    );
+
+    // /ws/pty with PTY_KIND_TERMINAL attaches directly to the session's own live PTY (no second shell),
+    // and mints no SORAMUX_SESSION_TOKEN / SORAMUX_SOCKET.
+    let mut ws1 = ws_connect(&daemon, &tid).await;
+    let (ok, why) = ws_auth_with_kind(&mut ws1, "", false, PtyKind::PTY_KIND_TERMINAL).await;
+    assert!(ok, "PTY_KIND_TERMINAL attach failed: {why}");
+    ws_send(
+        &mut ws1,
+        ClientPayload::StdinData(
+            b"SHARED_SHELL_TAG=same-pty-ok; echo \"TOK=${SORAMUX_SESSION_TOKEN:-NONE} SOCK=${SORAMUX_SOCKET:-NONE} TAG=$SHARED_SHELL_TAG\"\n"
+                .to_vec(),
+        ),
+    )
+    .await;
+    let out1 = ws_read_until(&mut ws1, "TAG=same-pty-ok").await;
+    assert!(out1.contains("TOK=NONE"), "session token leaked: {out1}");
+    assert!(out1.contains("SOCK=NONE"), "soramux socket leaked: {out1}");
+
+    // Second attach (even via PTY_KIND_UNSPECIFIED) lands on the SAME shell process, not a second shell.
+    let mut ws2 = ws_connect(&daemon, &tid).await;
+    let (ok, why) = ws_auth_with_kind(&mut ws2, "", false, PtyKind::PTY_KIND_UNSPECIFIED).await;
+    assert!(ok, "second attach via UNSPECIFIED failed: {why}");
+    ws_send(
+        &mut ws2,
+        ClientPayload::StdinData(b"echo \"SECOND=$SHARED_SHELL_TAG\"\n".to_vec()),
+    )
+    .await;
+    ws_read_until(&mut ws2, "SECOND=same-pty-ok").await;
+    drop(ws2);
+
+    // Only 1 active session is counted.
+    let info = daemon
+        .cluster(None)
+        .get_cluster_info(Empty::default())
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(info.active_sessions, 1);
+
+    // Exiting the shell (even with a non-zero exit code) transitions the Terminal session to
+    // SESSION_STATUS_STOPPED (never FAILED).
+    ws_send(&mut ws1, ClientPayload::StdinData(b"exit 7\n".to_vec())).await;
+    loop {
+        match ws_next(&mut ws1).await {
+            Ok(WsServerFrame {
+                payload: Some(ServerPayload::Exited(exit)),
+                ..
+            }) => {
+                assert_eq!(exit.exit_code, 7);
+                break;
+            }
+            Ok(_) => {}
+            Err(code) => panic!("closed ({code:?}) before exited frame"),
+        }
+    }
+    assert_eq!(
+        ws_next(&mut ws1).await.unwrap_err(),
+        Some(CloseCode::Normal)
+    );
+    let _ = wait_for(&mut events, |ev| {
+        matches!(
+            ev.payload.as_ref(),
+            Some(Payload::SessionUpserted(s))
+                if s.session_id == tid && s.status == SessionStatus::SESSION_STATUS_STOPPED
+        )
+    })
+    .await;
+
+    // Attaching /ws/pty to a stopped standalone Terminal session is rejected (no second shell).
+    let mut stopped_ws = ws_connect(&daemon, &tid).await;
+    let (ok, msg) = ws_auth_with_kind(&mut stopped_ws, "", false, PtyKind::PTY_KIND_TERMINAL).await;
+    assert!(!ok, "stopped standalone terminal must reject /ws/pty");
+    assert!(msg.contains("stopped"), "unexpected error message: {msg}");
+    assert_eq!(
+        ws_next(&mut stopped_ws).await.unwrap_err(),
+        Some(CloseCode::Policy)
+    );
+
+    // --- 2. Standalone Terminal session with a codex profile sets CODEX_HOME ---
+    let codex_term = daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            provider_id: "terminal".to_owned(),
+            profile_id: codex_profile.profile_id.clone(),
+            transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
+            custom_command: "/bin/sh".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateSession (Terminal with codex profile)")
+        .into_owned();
+    assert_eq!(
+        codex_term.transport,
+        AgentTransport::AGENT_TRANSPORT_TERMINAL
+    );
+    assert_eq!(codex_term.provider, AgentProvider::AGENT_PROVIDER_CODEX);
+    assert_eq!(codex_term.provider_id, "terminal");
+    assert_eq!(codex_term.profile_id, codex_profile.profile_id);
+
+    let mut ws_codex = ws_connect(&daemon, &codex_term.session_id).await;
+    let (ok, why) = ws_auth_with_kind(&mut ws_codex, "", false, PtyKind::PTY_KIND_TERMINAL).await;
+    assert!(ok, "attach to codex-profile terminal failed: {why}");
+    ws_send(
+        &mut ws_codex,
+        ClientPayload::StdinData(
+            b"echo \"CH=${CODEX_HOME:-NONE} TOK=${SORAMUX_SESSION_TOKEN:-NONE}\"\n".to_vec(),
+        ),
+    )
+    .await;
+    let expected_ch = format!("CH={}", codex_profile.isolated_config_dir);
+    let out_codex = ws_read_until(&mut ws_codex, &expected_ch).await;
+    assert!(
+        out_codex.contains("TOK=NONE"),
+        "session token leaked in profile-bound terminal: {out_codex}"
+    );
+    drop(ws_codex);
+
+    daemon
+        .session(None)
+        .stop_session(StopSessionRequest {
+            session_id: codex_term.session_id,
+            force_kill: true,
+            ..Default::default()
+        })
+        .await
+        .expect("StopSession (codex terminal)");
+
+    // --- 3. Terminal-transport custom:<slug> with custom env, no profile ---
+    daemon
+        .cluster(None)
+        .upsert_custom_agent(UpsertCustomAgentRequest {
+            slug: "env-shell".to_owned(),
+            display_name: "Env Shell".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+            command: vec!["/bin/sh".to_owned()],
+            env: [("CUSTOM_TERM_FLAG".to_owned(), "custom-term-val".to_owned())]
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        })
+        .await
+        .expect("UpsertCustomAgent (env-shell)");
+    let env_term = daemon
+        .session(None)
+        .create_session(CreateSessionRequest {
+            provider_id: "custom:env-shell".to_owned(),
+            transport: AgentTransport::AGENT_TRANSPORT_UNSPECIFIED.into(),
+            ..Default::default()
+        })
+        .await
+        .expect("CreateSession (custom:env-shell)")
+        .into_owned();
+    assert_eq!(env_term.transport, AgentTransport::AGENT_TRANSPORT_TERMINAL);
+    assert_eq!(env_term.provider_id, "custom:env-shell");
+    assert_eq!(env_term.profile_id, "");
+
+    let mut ws_env = ws_connect(&daemon, &env_term.session_id).await;
+    let (ok, why) = ws_auth_with_kind(&mut ws_env, "", false, PtyKind::PTY_KIND_TERMINAL).await;
+    assert!(ok, "attach to custom:env-shell failed: {why}");
+    ws_send(
+        &mut ws_env,
+        ClientPayload::StdinData(
+            b"echo \"FLAG=${CUSTOM_TERM_FLAG:-NONE} TOK=${SORAMUX_SESSION_TOKEN:-NONE}\"\n"
+                .to_vec(),
+        ),
+    )
+    .await;
+    let out_env = ws_read_until(&mut ws_env, "FLAG=custom-term-val").await;
+    assert!(
+        out_env.contains("TOK=NONE"),
+        "session token leaked in custom terminal: {out_env}"
+    );
+    drop(ws_env);
+
+    // Verify redb pty_scrollback has zero bytes stored for standalone Terminal sessions.
+    let saved_dir = daemon.stop().await;
+    let hot = soramux_storage::HotStore::open(&saved_dir.path().join("data/hot.redb")).unwrap();
+    assert!(
+        soramux_core::storage::ScrollbackStore::read_scrollback(&hot, &tid)
+            .await
+            .unwrap()
+            .is_none(),
+        "PTY_KIND_TERMINAL must never write to redb scrollback"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
