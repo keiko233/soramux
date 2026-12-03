@@ -10,7 +10,7 @@
 > 2. **Minimalist Human UX, Power-User Agent API**: Keep the human-facing UI radically clean and fast to onboard; expose heavy operational tools (worktree analyzer, manual worktree surgery, cross-cluster topology routing) primarily as CLI/MCP capabilities for agents and in a dedicated **Settings** window.
 > 3. **Single-Cluster Default → Seamless Multi-Cluster Federation**: Zero distributed overhead on one machine; `ClusterId`-native protocol scales cleanly across Linux, macOS, Windows, containers, and future Kubernetes clusters.
 > 4. **Zero-Port Local Security & UI-Agnostic Native First-Class Support**: Local mode opens zero TCP ports (UDS / Named Pipe); Pure WebUI ships first while keeping native desktop/mobile clients as first-class, framework-agnostic targets (never hard-locked to a single UI toolkit).
-> 5. **ACP-Native Agent Integration**: The [Agent Client Protocol](https://agentclientprotocol.com/) is the industry standard between agents and their clients, so `soramuxd` is a first-class **ACP client**: every agent with an ACP entrypoint (native or via an official adapter) is driven over ACP — structured transcripts, tool calls, plans, permission requests and modes — and the raw PTY/TUI channel is only the fallback. Northbound, `soramux acp` exposes soramux itself as an ACP agent so any ACP editor can drive managed sessions (§2.5, ADR 0006).
+> 5. **ACP-Native Agent Integration**: The [Agent Client Protocol](https://agentclientprotocol.com/) is the industry standard between agents and their clients, so `soramuxd` is a first-class **ACP client**: every agent with an ACP entrypoint (native or via an official adapter) is driven over ACP — structured transcripts, tool calls, plans, permission requests and modes. Silent PTY downgrade is retired in favor of an explicit, operator-only **Terminal mode** (`AGENT_TRANSPORT_TERMINAL` and per-session `PTY_KIND_TERMINAL` shells), while `AGENT_TRANSPORT_PTY` remains a deprecated explicit opt-in. Northbound, `soramux acp` exposes soramux itself as an ACP agent so any ACP editor can drive managed sessions (§2.5, ADR 0006, ADR 0010).
 
 ---
 
@@ -91,7 +91,7 @@ Modeled after [`clash-nyanpasu`](https://github.com/libnyanpasu/clash-nyanpasu):
   - `src/api/`: Generated `@connectrpc/connect-query` hooks and `EventStreamManager` ONLY. UI components MUST NEVER call raw `fetch` or construct raw `WebSocket` URLs directly.
   - `src/components/ui/`: Pure headless primitives (Radix UI + Tailwind v4 tokens from `@soramux/tokens`), zero domain logic.
   - `src/features/`: Domain slices (`sessions/`, `asks/`, `accounts/`, `terminal/`, `workspace/`).
-- **Minimalist UX Constraint**: The primary workspace is chat-first: a **Home** composer, a collapsible **Project Sidebar** (project → session tree with running/attention status), the session **Transcript (ACP) / Terminal (PTY fallback)**, and a bottom-left utility bar for **Settings**, **Usage & Quota**, and cluster status. Ask/approval cards render inline in the transcript; the session inspector (Changes / Context / Terminal / Files) is confined to the session surface. Advanced worktree diagnostics, raw cluster peer debugging, account management, and storage compaction live strictly in the dedicated **Settings** window (`(settings)/` route group, hosted via same-origin iframe dialog on Web and native window on desktop) or agent CLI/MCP commands.
+- **Minimalist UX Constraint**: The primary workspace is chat-first: a **Home** composer, a collapsible **Project Sidebar** (project → session tree with running/attention status), the session **Transcript (ACP) / Terminal** (standalone Terminal sessions, per-session operator shell drawer/tab, and legacy explicit PTY opt-in), and a bottom-left utility bar for **Settings**, **Usage & Quota**, and cluster status. Ask/approval cards render inline in the transcript; the session inspector (Changes / Context / Terminal / Files) is confined to the session surface. Advanced worktree diagnostics, raw cluster peer debugging, account management, and storage compaction live strictly in the dedicated **Settings** window (`(settings)/` route group, hosted via same-origin iframe dialog on Web and native window on desktop) or agent CLI/MCP commands.
 
 ---
 
@@ -105,18 +105,23 @@ RootSupervisor (OneForOne)
 ├── EventBusActor          # Assigns monotonic seq_id, persists to redb, fans out to WatchEvents streams
 ├── PeerRegistryActor      # Manages remote Cluster peers, Ed25519 auth, health pings & HTTP/2 pools
 ├── AccountQuotaActor      # Manages AccountProfiles, 5-min cached quota probes, 429 exponential backoff
+├── AgentCatalogActor      # Single writer for immutable AgentCatalog snapshots (watch channel, ADR 0010)
+├── CapabilityRegistryActor # Profile-scoped async model/effort discovery & redb cache (ADR 0009/0010)
 ├── UsageScannerActor      # Background incremental JSONL/SQLite log scanner → SQLite usage ledger
 ├── WorktreeManagerActor   # Serializes git worktree create/prune/analyze under <repo>/.worktree/
+├── CoordinationActor      # Pending asks, inter-session messages, delegation, task reports
 └── SessionSupervisor (OneForOne)
-    └── SessionActor [1 per session]
-        ├── RuntimeDriver handle (Host process / Podman / Docker / Apple Container / WSL)
-        ├── AcpClientActor   # PRIMARY channel: ACP client over the agent's stdio (agent-client-protocol 5.6.x, protocol v1)
-        │   └── AcpTerminalActor [0..n]  # Backs ACP `terminal/*` requests via RuntimeDriver::exec_helper
-        └── PtyIoActor       # FALLBACK channel (non-ACP agents): PTY master, 256 KiB ring, /ws/pty frames
+    ├── SessionActor [1 per session]
+    │   ├── RuntimeDriver handle (Host process / Podman / Docker / Apple Container / WSL)
+    │   ├── AcpClientActor   # PRIMARY channel: ACP client over the agent's stdio (agent-client-protocol 5.6.x, protocol v1)
+    │   │   └── AcpTerminalActor [0..n]  # Backs ACP `terminal/*` requests via RuntimeDriver::exec_helper
+    │   └── PtyIoActor       # PTY channel (standalone TERMINAL session or explicit legacy PTY opt-in): PTY master, /ws/pty frames
+    └── OperatorTerminalActor [0..1 per ACP/PTY session]  # On-demand operator shell PTY (`PTY_KIND_TERMINAL`, hydrated from SQLite, idle timeout)
+        └── PtyIoActor       # In-memory ring only (no redb scrollback), shell exit never affects SessionActor
 ```
 
-- **Failure Isolation**: If an agent's PTY panics or its container OOM-kills, only that `SessionActor` receives `SupervisionEvent::ActorTerminated`, transitions the session to `SESSION_STATUS_FAILED`, emits a `DaemonEvent`, and leaves all other sessions and the daemon completely unaffected.
-- **Exactly one agent channel per session**: `Session.transport` is resolved at creation (`AGENT_TRANSPORT_UNSPECIFIED` → ACP when the provider has an ACP entrypoint, else PTY) and never changes for the lifetime of the session.
+- **Failure Isolation**: If an agent's PTY panics or its container OOM-kills, only that `SessionActor` receives `SupervisionEvent::ActorTerminated`, transitions the session to `SESSION_STATUS_FAILED`, emits a `DaemonEvent`, and leaves all other sessions and the daemon completely unaffected. An `OperatorTerminalActor` shell exit tears down only the terminal actor, never the session's agent channel.
+- **One agent channel + optional operator shell PTY per session** (ADR 0010): `Session.transport` is resolved at creation (`AGENT_TRANSPORT_UNSPECIFIED` → catalog entry's `default_transport`: ACP for agents or `FAILED_PRECONDITION` with remediation hints; `TERMINAL` for `"terminal"` / terminal-transport `custom:<slug>` entries; explicit `AGENT_TRANSPORT_PTY` is a deprecated opt-in) and never changes for the lifetime of the session. Any `AGENT_TRANSPORT_ACP` or `AGENT_TRANSPORT_PTY` session may additionally open an on-demand, operator-only shell PTY via `OperatorTerminalActor` (`PTY_KIND_TERMINAL`); a live standalone `AGENT_TRANSPORT_TERMINAL` session serves `PTY_KIND_TERMINAL` directly from its own `PtyIoActor`.
 - **RPC Bridge**: `axum` / `connectrpc` handlers are thin stateless translators that send typed messages (`ractor::call!` / `ractor::cast!`) to the corresponding `ActorRef`.
 
 ### 2.2 Storage Evaluation & Recommended Hybrid (`SQLite` + `redb`)
@@ -132,7 +137,7 @@ RootSupervisor (OneForOne)
   - `clusters`, `peers`, `projects`, `worktrees`, `account_profiles`, `sessions`, `asks`, `messages`, `task_reports`, `usage_turns` (indexed by `(provider, profile_id, model, timestamp)` for instant 24h/7d/30d/90d cost & cache-hit SQL aggregations, retaining history permanently past Claude Code's 30-day pruning).
 - **`~/.local/share/soramux/hot.redb` (`redb`)**:
   - `events`: `u64` (`seq`) → Protobuf `DaemonEvent` (capped ring, e.g., latest 50,000 events for fast `WatchEvents(after_seq)` replay).
-  - `pty_scrollback`: `&str` (`session_id`) → bounded raw terminal bytes (256 KiB max) for instant reconnect replay.
+  - `pty_scrollback`: `&str` (`session_id`) → bounded raw terminal bytes (256 KiB max) for instant reconnect replay on `PTY_KIND_AGENT` sessions. `PTY_KIND_TERMINAL` (standalone Terminal sessions and on-demand operator shells) is **never** written to `redb` `pty_scrollback` (in-memory ring only, discarded on exit, ADR 0010 §5.3.4).
   - `quota_cache`: `&str` (`profile_id`) → Protobuf `QuotaSnapshot` + backoff metadata.
 
 ### 2.3 PTY Backend Strategy (Beyond `portable-pty`)
@@ -166,16 +171,17 @@ Full mapping: `docs/protocols/acp-integration.md`; decision record: `docs/adr/00
 **Southbound — `soramuxd` as ACP client (default for every capable agent)**
 - **Library**: the official [`agent-client-protocol`](https://github.com/agentclientprotocol/rust-sdk) crate (`5.6.x`, stable protocol **v1**; v2 is Preview and stays opt-in behind a cargo feature until it stabilizes). Never hand-roll ACP JSON-RPC.
 - **Launch**: the `RuntimeDriver` spawns the provider's ACP entrypoint with piped stdio inside the session's isolation (host env isolation / container), then `AcpClientActor` runs `initialize` → `session/new` (cwd = worktree, `mcpServers` = the injected `soramux mcp` coordination server) or `session/load` when resuming and the agent advertises `loadSession`.
-- **Provider registry & four-tier ACP resolution** (ADR 0010, full design in `docs/architecture/acp-provider-resolution-and-terminal-mode.md`): built-in defaults (`soramux-core::agent`) are layered with read-only `<data_dir>/agents.toml` (reloaded via `ReloadAgentConfig` or Unix `SIGHUP`) and SQLite `custom_agents` / `installed_adapters` inside `AgentCatalogActor`. Both `SessionSupervisor` and `CapabilityRegistryActor` resolve entrypoints against the same snapshot in strict order: Tier 1 user override (`agents.toml` / `custom_agents`) → Tier 2 native `PATH` entrypoint → Tier 3 managed tool cache under `<data_dir>/tools/` populated by explicit operator `InstallAgentAdapter` (WebPKI HTTPS + SHA-256 verification; never runs automatically during detection or warm-up) → Tier 4 exact-pinned `npx`/`uvx` runner fallback (never `@latest`). Milestone 1 keeps `allow_pty_fallback = true` (Milestone 2 flips it to `false` alongside operator Terminal mode):
+- **Provider registry & four-tier ACP resolution** (ADR 0010, full design in `docs/architecture/acp-provider-resolution-and-terminal-mode.md`): built-in defaults (`soramux-core::agent`) are layered with read-only `<data_dir>/agents.toml` (reloaded via `ReloadAgentConfig` or Unix `SIGHUP`) and SQLite `custom_agents` / `installed_adapters` inside `AgentCatalogActor`. Both `SessionSupervisor` and `CapabilityRegistryActor` resolve entrypoints against the same snapshot in strict order: Tier 1 user override (`agents.toml` / `custom_agents`) → Tier 2 native `PATH` entrypoint → Tier 3 managed tool cache under `<data_dir>/tools/` populated by explicit operator `InstallAgentAdapter` (WebPKI HTTPS + SHA-256 verification; never runs automatically during detection or warm-up) → Tier 4 exact-pinned `npx`/`uvx` runner fallback (never `@latest`). `[acp].allow_pty_fallback` defaults to `false`: `AGENT_TRANSPORT_UNSPECIFIED` resolves to the catalog entry's `default_transport` — ACP for agents (else `FAILED_PRECONDITION` with `install_hint` and `runner_available`) and `AGENT_TRANSPORT_TERMINAL` for `"terminal"` / terminal-transport `custom:<slug>` entries:
 
-| Provider (`provider_id`) | Native ACP on `PATH` | Pinned Official Adapter / Registry | Underlying CLI / PTY fallback |
+| Provider (`provider_id`) | Native ACP on `PATH` | Pinned Official Adapter / Registry | Underlying CLI (Terminal / Explicit PTY opt-in) |
 | :--- | :--- | :--- | :--- |
 | Claude Code (`claude_code`) | `claude-agent-acp` | `@agentclientprotocol/claude-agent-acp@0.114.0` (Tier 3/4) | `claude` |
 | Codex CLI (`codex`) | `codex-acp` | `@agentclientprotocol/codex-acp@2.13.0` (Tier 3/4; injects `NO_BROWSER=1`) | `codex` |
 | Antigravity (`antigravity`) | `agy acp` (native) | Registry `antigravity-acp` | `agy` |
 | OpenCode (`opencode`) | `opencode acp` (native) | `opencode acp` (binary) | `opencode` |
 | Cursor (`cursor`) | `cursor-agent acp` (only after background `--help` verification) | Config override | `cursor-agent` |
-| Registry / Custom (`registry:<id>`, `custom:<slug>`) | — | Tier 3 ACP Registry install (`SyncAcpRegistry` / `InstallAgentAdapter`) or `agents.toml` / `UpsertCustomAgent` | any TUI/custom command |
+| Registry / Custom (`registry:<id>`, `custom:<slug>`) | — | Tier 3 ACP Registry install (`SyncAcpRegistry` / `InstallAgentAdapter`) or `agents.toml` / `UpsertCustomAgent` | custom `acp` / `terminal` command |
+| Standalone Terminal (`terminal`) | — | — | `$SHELL` / `%COMSPEC%` (or explicit `custom_command`, `AGENT_TRANSPORT_TERMINAL`) |
 
 - **Client capabilities soramuxd implements** (always scoped to the session, §6.5):
   - `fs/read_text_file`, `fs/write_text_file` → confined to `Session.working_dir`; writes are visible in the Diff view.
@@ -195,7 +201,7 @@ Full mapping: `docs/protocols/acp-integration.md`; decision record: `docs/adr/00
 **Northbound — soramux as an ACP agent (`soramux acp`)**
 - A stdio ACP agent bridge in `soramux-cli` that lets any ACP editor (Zed, JetBrains, Neovim, …) create/attach soramux-managed sessions — gaining worktree isolation, account switching, containers and multi-cluster placement — by translating ACP calls to `SessionService`/`CoordinationService` RPCs over the local socket. Phase 2.
 
-**PTY fallback**: agents without ACP (or custom TUI commands) keep the `/ws/pty` path unchanged; coordination for them relies on the injected `soramux` CLI / MCP server.
+**Operator Terminal mode & legacy PTY opt-in**: standalone `AGENT_TRANSPORT_TERMINAL` sessions (optional `profile_id`, no minted `SORAMUX_SESSION_TOKEN`, `SendPrompt`/`SwitchSessionAccount` rejected, exit → `STOPPED`) and per-session on-demand operator shells (`OperatorTerminalActor`, `PTY_KIND_TERMINAL`) provide interactive workspace/sandbox shell access without conflating it with agent orchestration (ADR 0010 §5). Explicit `AGENT_TRANSPORT_PTY` remains as a deprecated raw-TUI escape hatch (with `/ws/pty` `PTY_KIND_AGENT` and injected `soramux` CLI/MCP).
 
 ---
 
@@ -257,14 +263,14 @@ All RPCs accept the `x-cluster-id` HTTP header (default `"local"`) for `ClusterR
 
 | File | Contents |
 | :--- | :--- |
-| `common.proto` | `Empty`, `ClusterRef`, `AgentProvider`, `AgentTransport` (`ACP` / `PTY` / `TERMINAL` — rejected until Milestone 2), `ResolutionSource` (ADR 0010), `RuntimeKind`, `SessionStatus` (incl. `IDLE`) |
+| `common.proto` | `Empty`, `ClusterRef`, `AgentProvider`, `AgentTransport` (`ACP` / deprecated `PTY` / `TERMINAL` — standalone operator shell; `UNSPECIFIED` resolves to catalog `default_transport`), `ResolutionSource` (ADR 0010), `RuntimeKind`, `SessionStatus` (incl. `IDLE`) |
 | `acp.proto` | `AcpUpdate` (verbatim ACP `session/update` JSON + per-session index), `PromptTurnEnded` / `PromptStopReason` |
 | `cluster.proto` | `ClusterService`: `GetClusterInfo` (incl. catalog-driven `detected_agents` + resolution metadata), `ListAgentCapabilities` (one row per catalog entry, fields 19–25), `GetProfileCapabilities` / `RefreshAgentCapabilities` (profile- and `provider_id`-scoped async capability discovery, ADR 0009/0010), `ListPeers`, `RegisterPeer`, `RemovePeer`, `Ping`, plus ADR 0010 operator-only management RPCs (`SyncAcpRegistry`, `ListAcpRegistry`, `InstallAgentAdapter`, `UpsertCustomAgent`, `RemoveCustomAgent`, `ReloadAgentConfig`); `CapabilitySource`, `ModelOption.supported_efforts` / `default_effort`, `AdapterInstallState` / `AdapterInstallEvent` |
 | `account.proto` | `AccountService`: profiles, `GetQuotaSnapshots`, `RefreshQuota` (≥60 s floor, 300 s TTL), `GetUsageSummary` |
 | `session.proto` | `SessionService`: `CreateSession` (`provider_id`, `transport`, `mode_id`, `model_id`, `reasoning_effort`; empty `project_id` uses `<data_dir>/scratch/<session_id>`), `ListSessions`, `GetSession`, `StopSession`, `SendPrompt`, `SwitchSessionAccount`, `CancelPrompt`, `SetSessionMode`, `SetSessionModel`, `GetTranscript`, `WatchEvents` (server stream of `DaemonEvent`, incl. `acp_update` / `turn_ended` / `capability_updated` / `adapter_install_updated`); `Session.provider_id` |
 | `coordination.proto` | `CoordinationService`: `AskHuman` / `ResolveAsk` / `ListPendingAsks` (`AskKind` = question / ACP permission / ACP elicitation, `AskOption`), `SendMessage`, `ListMessages`, `DelegateTask` (incl. `provider_id`), `ReportTaskStatus` |
 | `workspace.proto` | `WorkspaceService`: idempotent `RegisterProject`, `ListProjects` (`last_used_unix_ms`, `cluster_display_name`), `AnalyzeWorktrees`, `PruneWorktrees`, `LockWorktree` / `UnlockWorktree`, read-only `ListDirectory` / `ReadFile`, `GetGitDiff`, `GetGitStatus`, `GetPrStatus`, operator-only root-confined `BrowseHostDirectory` |
-| `pty.proto` | Binary WebSocket frames on `GET /ws/pty?session_id=<id>&cluster_id=<id>` (`WsClientFrame` / `WsServerFrame`, `AuthHandshake.kind` / `PtyKind`, ADR 0010; operator Terminal mode lands in Milestone 2) |
+| `pty.proto` | Binary WebSocket frames on `GET /ws/pty?session_id=<id>&cluster_id=<id>` (`WsClientFrame` / `WsServerFrame`, `AuthHandshake.kind` / `PtyKind`: `PTY_KIND_AGENT` for `AGENT_TRANSPORT_PTY`, operator-only `PTY_KIND_TERMINAL` for standalone Terminal sessions and on-demand operator shells on ACP/PTY sessions, ADR 0010) |
 
 Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/connectrpc-and-pty.md`; the ACP mapping lives in `docs/protocols/acp-integration.md`.
 
@@ -291,6 +297,9 @@ Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/conn
    - `session/request_permission` is never auto-approved unless an explicit project policy says so; the default is to surface an Ask.
 6. **Host Directory Browsing Confinement (`WorkspaceService.BrowseHostDirectory`, ADR 0008)**:
    - Operator-only (denied to scoped agent tokens), read-only, directories-only (never returns files or file contents), confined to configurable `--browse-root` / `SORAMUXD_BROWSE_ROOTS` (default: user home directory), rejecting `..` traversals, escaping symlinks, and outside paths with `permission_denied`.
+7. **Operator Terminal Authorization & Threat Caveat (ADR 0010 §5.3)**:
+   - `PTY_KIND_TERMINAL` (standalone Terminal sessions and on-demand operator shells) is **operator-only**: scoped `SORAMUX_SESSION_TOKEN` callers are rejected (`auth_ack{ok=false}`, close `1008`) both on explicit `PTY_KIND_TERMINAL` and after `PTY_KIND_UNSPECIFIED` resolution. Terminal shells never receive `SORAMUX_SESSION_TOKEN`, skip user rc files by default when profile-bound (`[terminal] source_rc_files = false`), and never write to `redb` `pty_scrollback`.
+   - **Threat-model caveat**: Rejecting `SORAMUX_SESSION_TOKEN` on `PTY_KIND_TERMINAL` is defense-in-depth. On `HostDriver` (where an agent runs under the same OS UID) or in containers exposing a non-restricted socket, a compromised agent could connect directly to the local UDS with an empty bearer token and pass `SO_PEERCRED` as an operator. Full OS-level isolation between agent and operator shell requires container/UID separation (`OciDriver` with the restricted per-session proxy socket).
 
 ---
 
@@ -312,14 +321,14 @@ Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/conn
 - Initialize `soramux` repo with `AGENTS.md`, `CLAUDE.md -> AGENTS.md`, `docs/standards/`, `Cargo.toml` (`edition = "2024"`, Rust `1.100.1+`, `AGPL-3.0-or-later`), `buf.yaml`, `buf.gen.yaml`, and all 7 `.proto` files.
 - Implement `soramux-storage` (SQLite WAL via `sqlx` + `redb` hot `events`/`pty_scrollback`/`quota_cache`).
 - Implement `soramux-transport` (UDS `0600`/`SO_PEERCRED` + Windows Named Pipe SDDL).
-- Implement `soramux-daemon` (`ractor` supervision tree, `connectrpc::Router` on `axum 0.8`, `HostDriver`, **ACP client (`AcpClientActor`, fs/terminal/permission capabilities)**, PTY fallback + `/ws/pty`, `<repo>/.worktree/` manager + `.git/info/exclude`, multi-account env isolation) and `soramux-cli` (`soramux ask/msg/task/delegate/worktree/mcp`).
+- Implement `soramux-daemon` (`ractor` supervision tree, `connectrpc::Router` on `axum 0.8`, `HostDriver`, **ACP client (`AcpClientActor`, fs/terminal/permission capabilities)**, operator Terminal mode (`AGENT_TRANSPORT_TERMINAL`, `OperatorTerminalActor`, `PTY_KIND_TERMINAL`) + deprecated explicit `AGENT_TRANSPORT_PTY` opt-in over `/ws/pty`, `<repo>/.worktree/` manager + `.git/info/exclude`, multi-account env isolation) and `soramux-cli` (`soramux ask/msg/task/delegate/worktree/mcp`).
 - **Verification Gates**: `buf lint`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo xtask ledger`, zero open TCP ports in default mode, E2E `soramux ask` → `ResolveAsk` test, **ACP E2E against a mock ACP agent (prompt → streamed `AcpUpdate`s → `session/request_permission` → Ask → `ResolveAsk` → agent receives the selected option; fs writes outside the worktree rejected)**, multi-account isolation test, and `.worktree/` auto-exclude test.
 
 ### Phase 2: Pure WebUI, Hardened `--web` Bridge, Podman/Docker Driver & Quota Engine
 - Implement `--web` loopback bridge with Host/Origin/Token negative security tests.
 - Implement `OciDriver` via `bollard` (rootless Podman/Docker) with scoped per-session socket mount, `<repo>/.worktree/<slug>:/workspace`, isolated account volume, and shared `sccache`/`PNPM_STORE_DIR` cache.
 - Implement the northbound `soramux acp` agent bridge (ACP editors drive soramux sessions).
-- Build `packages/tokens` and minimalist `packages/web-ui` (Vite + TanStack Router/Query + `@connectrpc/connect-query` + Tailwind v4 + `@agentclientprotocol/sdk` + `xterm.js`): Sessions, Ask Inbox (incl. ACP permission options), ACP Transcript, Terminal (PTY fallback), Read-Only File/Diff viewer, Quota/Token dashboard (with 5-min backoff cache against HTTP 429).
+- Build `packages/tokens` and minimalist `packages/web-ui` (Vite + TanStack Router/Query + `@connectrpc/connect-query` + Tailwind v4 + `@agentclientprotocol/sdk` + `xterm.js`): Sessions, Ask Inbox (incl. ACP permission options), ACP Transcript, Terminal (standalone Terminal sessions, per-session operator shell, and legacy explicit PTY opt-in), Read-Only File/Diff viewer, Quota/Token dashboard (with 5-min backoff cache against HTTP 429).
 - **Verification Gates**: Negative security tests (`Host: evil.com` → 403, cross-origin WS → 403, missing token → 401), `pnpm typecheck && oxlint && knip && vitest`, Playwright E2E session/PTY/Ask flow, and rootless Podman container-agent E2E test.
 
 ### Phase 3: Multi-Cluster Federation & Platform-Native Sandboxes

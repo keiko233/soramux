@@ -99,32 +99,32 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 
 ### `sessions`
 
-| Column              | Type                         | Notes                                                                                  |
-| ------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
-| `session_id`        | `TEXT PRIMARY KEY`           | UUIDv7                                                                                 |
-| `cluster_id`        | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                                            |
-| `title`             | `TEXT NOT NULL`              | Display title                                                                          |
-| `provider`          | `TEXT NOT NULL`              | `AgentProvider` name                                                                   |
+| Column              | Type                         | Notes                                                                                                                                                                    |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `session_id`        | `TEXT PRIMARY KEY`           | UUIDv7                                                                                                                                                                   |
+| `cluster_id`        | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                                                                                                                              |
+| `title`             | `TEXT NOT NULL`              | Display title                                                                                                                                                            |
+| `provider`          | `TEXT NOT NULL`              | `AgentProvider` name                                                                                                                                                     |
 | `provider_id`       | `TEXT NOT NULL DEFAULT ''`   | Canonical provider id (`claude_code`, `registry:<id>`, `custom:<slug>`, `terminal`; migration `0004`). Backfilled from `provider`; `CUSTOM`/`UNSPECIFIED` rows stay `''` |
-| `profile_id`        | `TEXT`                       | FK to `account_profiles.profile_id`; **nullable** for standalone Terminal sessions (migration `0004`). SQL `NULL` ↔ empty `Session.profile_id` on the wire |
-| `runtime_kind`      | `TEXT NOT NULL`              | `RuntimeKind` name                                                                     |
-| `container_id`      | `TEXT`                       | Empty if host runtime                                                                  |
-| `project_id`        | `TEXT`                       | FK to `projects.project_id`                                                            |
-| `working_dir`       | `TEXT NOT NULL`              | Worktree or repo root                                                                  |
-| `git_branch`        | `TEXT`                       | Current branch                                                                         |
-| `is_worktree`       | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                                                |
-| `status`            | `TEXT NOT NULL`              | `SessionStatus` name                                                                   |
-| `parent_session_id` | `TEXT`                       | Self FK for delegated sessions                                                         |
-| `failure_reason`    | `TEXT`                       | Diagnostic on failed sessions                                                          |
-| `transport`         | `TEXT NOT NULL`              | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created                |
-| `acp_session_id`    | `TEXT`                       | ACP `sessionId` assigned by the agent; `NULL` for PTY                                  |
-| `current_mode_id`   | `TEXT`                       | ACP current mode id (e.g. `default`, `plan`)                                           |
-| `acp_init_json`     | `TEXT`                       | Verbatim ACP init payload (`agentInfo`, `agentCapabilities`, `modes`, `configOptions`) |
-| `model_id`          | `TEXT`                       | Active/requested model identifier (migration `0003`)                                   |
-| `reasoning_effort`  | `TEXT`                       | Active/requested reasoning-effort level (migration `0003`)                             |
-| `created_unix_ms`   | `INTEGER NOT NULL`           | Creation time                                                                          |
-| `updated_unix_ms`   | `INTEGER NOT NULL`           | Last transition                                                                        |
-| `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                                          |
+| `profile_id`        | `TEXT`                       | FK to `account_profiles.profile_id`; **nullable** for standalone Terminal sessions (migration `0004`). SQL `NULL` ↔ empty `Session.profile_id` on the wire               |
+| `runtime_kind`      | `TEXT NOT NULL`              | `RuntimeKind` name                                                                                                                                                       |
+| `container_id`      | `TEXT`                       | Empty if host runtime                                                                                                                                                    |
+| `project_id`        | `TEXT`                       | FK to `projects.project_id`                                                                                                                                              |
+| `working_dir`       | `TEXT NOT NULL`              | Worktree or repo root                                                                                                                                                    |
+| `git_branch`        | `TEXT`                       | Current branch                                                                                                                                                           |
+| `is_worktree`       | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                                                                                                                                  |
+| `status`            | `TEXT NOT NULL`              | `SessionStatus` name                                                                                                                                                     |
+| `parent_session_id` | `TEXT`                       | Self FK for delegated sessions                                                                                                                                           |
+| `failure_reason`    | `TEXT`                       | Diagnostic on failed sessions                                                                                                                                            |
+| `transport`         | `TEXT NOT NULL`              | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created                                                                                                  |
+| `acp_session_id`    | `TEXT`                       | ACP `sessionId` assigned by the agent; `NULL` for PTY                                                                                                                    |
+| `current_mode_id`   | `TEXT`                       | ACP current mode id (e.g. `default`, `plan`)                                                                                                                             |
+| `acp_init_json`     | `TEXT`                       | Verbatim ACP init payload (`agentInfo`, `agentCapabilities`, `modes`, `configOptions`)                                                                                   |
+| `model_id`          | `TEXT`                       | Active/requested model identifier (migration `0003`)                                                                                                                     |
+| `reasoning_effort`  | `TEXT`                       | Active/requested reasoning-effort level (migration `0003`)                                                                                                               |
+| `created_unix_ms`   | `INTEGER NOT NULL`           | Creation time                                                                                                                                                            |
+| `updated_unix_ms`   | `INTEGER NOT NULL`           | Last transition                                                                                                                                                          |
+| `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                                                                                                                            |
 
 Indexes: `(cluster_id, status, updated_unix_ms)` and `(project_id, status)`.
 
@@ -134,34 +134,34 @@ Migration `0004` rebuilds this table with SQLite's documented FK-safe recipe (`-
 
 RPC-managed custom agents (`UpsertCustomAgent` / `RemoveCustomAgent`), layered underneath the read-only `<data_dir>/agents.toml` (ADR 0010 §4.1). Enums are stored as proto names.
 
-| Column            | Type                         | Notes                                                       |
-| ----------------- | ---------------------------- | ----------------------------------------------------------- |
+| Column            | Type                         | Notes                                                                      |
+| ----------------- | ---------------------------- | -------------------------------------------------------------------------- |
 | `slug`            | `TEXT PRIMARY KEY`           | Validated by `validate_identifier_segment` (`^[a-z0-9][a-z0-9._-]{0,63}$`) |
-| `display_name`    | `TEXT NOT NULL`              | Human-readable label                                        |
-| `transport`       | `TEXT NOT NULL`              | `AGENT_TRANSPORT_ACP` or `AGENT_TRANSPORT_TERMINAL`         |
-| `command_json`    | `TEXT NOT NULL`              | Serialized argv                                             |
-| `env_json`        | `TEXT NOT NULL DEFAULT '{}'` | Serialized layer-4 env overrides                            |
-| `config_dir_env`  | `TEXT`                       | Optional config-dir env var name                            |
-| `created_unix_ms` | `INTEGER NOT NULL`           | Preserved across upserts                                    |
-| `updated_unix_ms` | `INTEGER NOT NULL`           | Last upsert                                                 |
+| `display_name`    | `TEXT NOT NULL`              | Human-readable label                                                       |
+| `transport`       | `TEXT NOT NULL`              | `AGENT_TRANSPORT_ACP` or `AGENT_TRANSPORT_TERMINAL`                        |
+| `command_json`    | `TEXT NOT NULL`              | Serialized argv                                                            |
+| `env_json`        | `TEXT NOT NULL DEFAULT '{}'` | Serialized layer-4 env overrides                                           |
+| `config_dir_env`  | `TEXT`                       | Optional config-dir env var name                                           |
+| `created_unix_ms` | `INTEGER NOT NULL`           | Preserved across upserts                                                   |
+| `updated_unix_ms` | `INTEGER NOT NULL`           | Last upsert                                                                |
 
 ### `installed_adapters` (migration `0004`)
 
 Verified Tier 3 ACP adapter installs under `<data_dir>/tools/` (ADR 0010 §3.2, §4.2). All paths are relative to `<data_dir>/tools/`; absolute paths and `.`/`..` components are rejected before write.
 
-| Column             | Type                         | Notes                                                          |
-| ------------------ | ---------------------------- | -------------------------------------------------------------- |
-| `agent_id`         | `TEXT NOT NULL`              | Registry id or built-in id (`claude_code`, `codex`)            |
-| `provider_id`      | `TEXT NOT NULL`              | Built-in or `registry:<id>` `provider_id` (not `custom:*`)     |
-| `display_name`     | `TEXT NOT NULL`              | Human-readable label                                           |
-| `version`          | `TEXT NOT NULL`              | Exact installed version                                        |
-| `target`           | `TEXT NOT NULL`              | Platform target, or `npm` / `uvx` / empty for runner installs  |
-| `distribution_kind`| `TEXT NOT NULL`              | `binary`, `npx`, or `uvx`                                      |
-| `entry_rel_path`   | `TEXT NOT NULL`              | Entrypoint path relative to `<data_dir>/tools/`                |
-| `args_json`        | `TEXT NOT NULL DEFAULT '[]'` | Registry-manifest argv                                         |
-| `env_json`         | `TEXT NOT NULL DEFAULT '{}'` | Registry-manifest env                                          |
-| `sha256`           | `TEXT`                       | Verified digest, when the manifest provided one                |
-| `installed_unix_ms`| `INTEGER NOT NULL`           | Install timestamp                                              |
+| Column              | Type                         | Notes                                                         |
+| ------------------- | ---------------------------- | ------------------------------------------------------------- |
+| `agent_id`          | `TEXT NOT NULL`              | Registry id or built-in id (`claude_code`, `codex`)           |
+| `provider_id`       | `TEXT NOT NULL`              | Built-in or `registry:<id>` `provider_id` (not `custom:*`)    |
+| `display_name`      | `TEXT NOT NULL`              | Human-readable label                                          |
+| `version`           | `TEXT NOT NULL`              | Exact installed version                                       |
+| `target`            | `TEXT NOT NULL`              | Platform target, or `npm` / `uvx` / empty for runner installs |
+| `distribution_kind` | `TEXT NOT NULL`              | `binary`, `npx`, or `uvx`                                     |
+| `entry_rel_path`    | `TEXT NOT NULL`              | Entrypoint path relative to `<data_dir>/tools/`               |
+| `args_json`         | `TEXT NOT NULL DEFAULT '[]'` | Registry-manifest argv                                        |
+| `env_json`          | `TEXT NOT NULL DEFAULT '{}'` | Registry-manifest env                                         |
+| `sha256`            | `TEXT`                       | Verified digest, when the manifest provided one               |
+| `installed_unix_ms` | `INTEGER NOT NULL`           | Install timestamp                                             |
 
 Primary key `(agent_id, version, target)`.
 
@@ -253,11 +253,11 @@ Index: `(provider, profile_id, model, timestamp_unix_ms)` for 24h/7d/30d/90d rol
 
 redb tables are versioned by name suffix. The current tables are:
 
-| Table                   | Key                             | Value                                                              | Bound                                                 |
-| ----------------------- | ------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------- |
-| `events_v1`             | `u64` monotonic `seq`           | `DaemonEvent` protobuf bytes                                       | Latest 50,000 events                                  |
-| `pty_scrollback_v1`     | `&str` session ID               | Raw terminal bytes                                                 | 256 KiB per session                                   |
-| `quota_cache_v1`        | `&str` profile ID               | `QuotaSnapshot` protobuf plus backoff metadata                     | One entry per profile                                 |
+| Table                   | Key                                                                                               | Value                                                              | Bound                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `events_v1`             | `u64` monotonic `seq`                                                                             | `DaemonEvent` protobuf bytes                                       | Latest 50,000 events                                                                                    |
+| `pty_scrollback_v1`     | `&str` session ID                                                                                 | Raw terminal bytes                                                 | 256 KiB per session                                                                                     |
+| `quota_cache_v1`        | `&str` profile ID                                                                                 | `QuotaSnapshot` protobuf plus backoff metadata                     | One entry per profile                                                                                   |
 | `capabilities_cache_v1` | `"{profile_id}:{runtime_kind}"`, plus `":{provider_id}"` for `registry:*` / `custom:*` (ADR 0010) | Versioned JSON `CachedCapabilityEnvelopeV1` (models, efforts, CAS) | One entry per `(resolved_profile_uuid, runtime_kind)` (built-ins) or `(…, provider_id)` (non-built-ins) |
 
 The event table is a capped ring: after insertion, prune the smallest keys until the count is at most 50,000. `WatchEvents(after_seq)` replays from the smallest available key and reports a gap if the requested cursor is older than the retained window. Scrollback writes replace the previous snapshot atomically, truncating from the front when over 256 KiB. Quota cache values carry `fetched_unix_ms`, failure count, and next-allowed-probe time alongside the protobuf payload as a small versioned envelope. Capability cache values store `CachedCapabilityEnvelopeV1` (see `docs/architecture/agent-capability-discovery.md` §4.1) keyed by resolved profile UUID and `RuntimeKind`, with an extra `provider_id` component for `registry:*` / `custom:*` agents so several custom agents on one profile do not collide; legacy two-part rows decode with `provider_id = ""` and are normalized to the built-in id on read. `AccountQuotaActor::delete_profile` sweeps all runtime entries for a deleted profile via prefix removal (`"{profile_id}:"`) directly through `HotStore` (`CapabilityCacheStore::delete_capabilities_cache_for_profile`).

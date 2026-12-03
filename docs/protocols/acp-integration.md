@@ -52,7 +52,7 @@ ACP entrypoints are resolved through a pure, stat-only four-tier chain in `soram
 3. **Tier 3 (`RESOLUTION_SOURCE_REGISTRY_CACHE`):** Verified adapters installed under `<data_dir>/tools/<id>/<version>/` (`binary`, `npx` launched directly as `node <entry.js>`, or `uvx` venv binary). Built-in providers require the installed version to match the expected version pin.
 4. **Tier 4 (`RESOLUTION_SOURCE_RUNNER`):** Exact-pinned `npx --yes --prefer-offline <pkg>@<version>` (or `node <npm-cli.js> exec --yes --prefer-offline -- <pkg>@<version>` on Windows, never `npx.cmd`) / `uvx <pkg>==<version>` fallback when `[acp].auto_runner_fallback` is enabled, with isolated `npm_config_*` / `UV_*` caches and `NO_BROWSER=1` for Codex. Never pulls unpinned `@latest`. Container runtimes never use host Tier 3 caches or host runners; they resolve only `container_acp_command` or built-in container entrypoints.
 
-Detection (`ClusterInfoResponse.detected_agents`, driven by `detect_agents_with_catalog`) stays **spawn-free** and **network-free**: it performs only `stat` checks and populates `provider_id`, `resolution_source`, `cli_installed`, `runner_available`, `install_hint`, `registry_version`, `display_name`, and `default_transport`. While Milestone 1 keeps `allow_pty_fallback = true`, `AGENT_TRANSPORT_UNSPECIFIED` falls back to PTY when no ACP entrypoint resolves and a TUI exists (terminal-transport custom entries report `default_transport = UNSPECIFIED` in Milestone 1); an explicit `AGENT_TRANSPORT_ACP` request fails with `failed_precondition`.
+Detection (`ClusterInfoResponse.detected_agents`, driven by `detect_agents_with_catalog`) stays **spawn-free** and **network-free**: it performs only `stat` checks and populates `provider_id`, `resolution_source`, `cli_installed`, `runner_available`, `install_hint`, `registry_version`, `display_name`, and `default_transport`. With Milestone 2's default `[acp].allow_pty_fallback = false`, `AGENT_TRANSPORT_UNSPECIFIED` resolves to the catalog entry's `default_transport`: ACP for agent entries (or `FAILED_PRECONDITION` with `install_hint` and `runner_available`), and `AGENT_TRANSPORT_TERMINAL` for `"terminal"` / terminal-transport `custom:<slug>` entries. `AGENT_TRANSPORT_PTY` remains a deprecated explicit opt-in (and `default_transport` reports `PTY` only when an operator explicitly sets `allow_pty_fallback = true`).
 
 Discovering the models and reasoning efforts an installed agent actually offers is a separate, profile-scoped concern (ADR 0009, extended by ADR 0010): `ClusterService.GetProfileCapabilities` serves cached `AgentCapability` records, and `ClusterService.RefreshAgentCapabilities` enqueues bounded background probes (`cli_probe`, `acp_probe`) that launch the same resolved `ResolvedAcpEntrypoint` under the profile's 6-layer sanitized environment and report completion through `DaemonEvent.capability_updated`. Tier 4 `RUNNER` entrypoints are never probed (background, warm-up, or forced); they contribute capabilities via `acp_live` once a session runs or after `InstallAgentAdapter` populates Tier 3. See `docs/architecture/agent-capability-discovery.md` for probe pipelines, fingerprinting, and merge/precedence rules.
 
@@ -153,11 +153,19 @@ sequenceDiagram
   `session.acp_init_json.configOptions` (`model` and `thought_level` categories) rather than
   the provider-wide cache, so it reflects exactly the options that session negotiated; it
   offers no refresh button and no custom model input.
-- Custom commands (`CreateSessionRequest.custom_command`) are split on whitespace;
-  `AGENT_TRANSPORT_UNSPECIFIED` resolves to PTY for them because ACP support cannot be
-  detected. For PTY fallback sessions, `model_id` / `reasoning_effort` are mapped to CLI flags
-  only for built-in providers where soramux constructs argv, and ignored with a logged warning
-  for custom commands.
+- Custom commands (`CreateSessionRequest.custom_command`) are split on whitespace; under
+  Milestone 2 (`allow_pty_fallback = false`), `AGENT_TRANSPORT_UNSPECIFIED` with an ad-hoc
+  `custom_command` and no matching ACP `custom_agents` entry fails with `FAILED_PRECONDITION`
+  (`"specify AGENT_TRANSPORT_ACP or AGENT_TRANSPORT_TERMINAL for custom commands"`). Standalone
+  Terminal sessions (`AGENT_TRANSPORT_TERMINAL`, or `AGENT_TRANSPORT_UNSPECIFIED` with
+  `provider_id = "terminal"` or a terminal-transport `custom:<slug>`) launch the configured
+  command or synthesized shell without a session token, accept an optional profile of any provider
+  (applying its isolation), reject `initial_prompt`/`inject_orchestrator_prompt`
+  (`INVALID_ARGUMENT`) and `SendPrompt`/`SwitchSessionAccount` (`FAILED_PRECONDITION`), and
+  transition to `SESSION_STATUS_STOPPED` when the shell exits. For explicit legacy
+  `AGENT_TRANSPORT_PTY` sessions, `model_id` / `reasoning_effort` are mapped to CLI flags only
+  for built-in providers where soramux constructs argv, and ignored with a logged warning for
+  custom commands.
 
 ### 1.7 Permission policy
 
