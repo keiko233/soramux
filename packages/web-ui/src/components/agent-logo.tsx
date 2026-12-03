@@ -2,13 +2,13 @@
 
 import { AgentProvider } from "@soramux/proto-ts";
 import type { ReactElement } from "react";
+import AntigravityIcon from "~icons/logos/antigravity";
 import ClaudeIcon from "~icons/logos/claude-icon";
+import CodexIcon from "~icons/devicon/codex";
 import QwenIcon from "~icons/logos/qwen-icon";
 import TerminalIcon from "~icons/solar/code-square-linear";
 import {
-  AntigravityBrandMark,
   ClineBrandMark,
-  CodexBrandMark,
   CursorBrandMark,
   GeminiBrandMark,
   GooseBrandMark,
@@ -86,7 +86,7 @@ function renderMark(mark: AgentMark, providerId?: string): ReactElement {
     case "claude":
       return <ClaudeIcon className={iconClassName} aria-hidden="true" />;
     case "codex":
-      return <CodexBrandMark className={iconClassName} />;
+      return <CodexIcon className={iconClassName} aria-hidden="true" />;
     case "opencode":
       return <OpenCodeBrandMark className={iconClassName} />;
     case "qwen":
@@ -94,7 +94,7 @@ function renderMark(mark: AgentMark, providerId?: string): ReactElement {
     case "gemini":
       return <GeminiBrandMark className={iconClassName} />;
     case "antigravity":
-      return <AntigravityBrandMark className={iconClassName} />;
+      return <AntigravityIcon className={iconClassName} aria-hidden="true" />;
     case "cursor":
       return <CursorBrandMark className={iconClassName} />;
     case "cline":
