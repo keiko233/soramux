@@ -2,14 +2,18 @@
 
 import { AgentProvider } from "@soramux/proto-ts";
 import type { ReactElement } from "react";
-import AntigravityIcon from "~icons/material-symbols/antigravity";
-import ClaudeIcon from "~icons/simple-icons/claude";
-import ClineIcon from "~icons/simple-icons/cline";
-import CodexIcon from "~icons/ri/openai-fill";
-import CursorIcon from "~icons/simple-icons/cursor";
-import GooseIcon from "~icons/thesvg/goose-codename";
-import OpenCodeIcon from "~icons/simple-icons/opencode";
-import TerminalIcon from "~icons/lucide/terminal";
+import ClaudeIcon from "~icons/logos/claude-icon";
+import QwenIcon from "~icons/logos/qwen-icon";
+import TerminalIcon from "~icons/solar/code-square-linear";
+import {
+  AntigravityBrandMark,
+  ClineBrandMark,
+  CodexBrandMark,
+  CursorBrandMark,
+  GeminiBrandMark,
+  GooseBrandMark,
+  OpenCodeBrandMark,
+} from "./brand-marks/agent-brand-marks";
 import { cn } from "./ui/cn";
 
 export interface AgentLogoProps {
@@ -18,58 +22,113 @@ export interface AgentLogoProps {
   readonly className?: string | undefined;
 }
 
-function renderById(id: string, cls: string): ReactElement | undefined {
-  switch (id) {
-    case "claude_code":
-      return <ClaudeIcon className={cls} aria-hidden="true" />;
-    case "codex":
-      return <CodexIcon className={cls} aria-hidden="true" />;
-    case "antigravity":
-      return <AntigravityIcon className={cls} aria-hidden="true" />;
-    case "opencode":
-      return <OpenCodeIcon className={cls} aria-hidden="true" />;
-    case "cursor":
-      return <CursorIcon className={cls} aria-hidden="true" />;
-    case "cline":
-      return <ClineIcon className={cls} aria-hidden="true" />;
-    case "goose":
-      return <GooseIcon className={cls} aria-hidden="true" />;
-    case "terminal":
-      return <TerminalIcon className={cls} aria-hidden="true" />;
-    default:
-      return undefined;
-  }
-}
+export type AgentMark =
+  | "antigravity"
+  | "claude"
+  | "cline"
+  | "codex"
+  | "cursor"
+  | "gemini"
+  | "goose"
+  | "opencode"
+  | "qwen"
+  | "terminal"
+  | "unknown";
 
 /**
- * Monochrome brand/provider icon resolved from canonical `providerId` first
- * (handling registry and terminal entries) and `AgentProvider` as fallback.
+ * Resolve the brand mark from canonical `providerId` first (handling registry,
+ * custom and terminal entries) and `AgentProvider` as fallback.
  */
-export function AgentLogo({ providerId, provider, className }: AgentLogoProps) {
-  const cls = cn("size-3.5 shrink-0", className);
-
+export function resolveAgentMark(providerId?: string, provider?: AgentProvider): AgentMark {
   if (providerId !== undefined && providerId.length > 0) {
-    const normalized = providerId.startsWith("registry:")
-      ? providerId.slice("registry:".length)
-      : providerId;
-    const matched = renderById(normalized, cls);
-    if (matched !== undefined) {
-      return matched;
-    }
+    const normalized = providerId
+      .toLowerCase()
+      .replace(/^registry:/, "")
+      .replace(/^custom:/, "");
+    if (normalized === "terminal") return "terminal";
+    if (normalized.includes("claude")) return "claude";
+    if (normalized.includes("codex") || normalized.includes("openai")) return "codex";
+    if (normalized.includes("opencode")) return "opencode";
+    if (normalized.includes("qwen")) return "qwen";
+    if (normalized.includes("gemini")) return "gemini";
+    if (normalized.includes("antigravity") || normalized === "agy") return "antigravity";
+    if (normalized.includes("cursor")) return "cursor";
+    if (normalized.includes("cline")) return "cline";
+    if (normalized.includes("goose")) return "goose";
   }
 
   switch (provider) {
     case AgentProvider.CLAUDE_CODE:
-      return <ClaudeIcon className={cls} aria-hidden="true" />;
+      return "claude";
     case AgentProvider.CODEX:
-      return <CodexIcon className={cls} aria-hidden="true" />;
+      return "codex";
     case AgentProvider.ANTIGRAVITY:
-      return <AntigravityIcon className={cls} aria-hidden="true" />;
+      return "antigravity";
     case AgentProvider.OPENCODE:
-      return <OpenCodeIcon className={cls} aria-hidden="true" />;
+      return "opencode";
     case AgentProvider.CURSOR:
-      return <CursorIcon className={cls} aria-hidden="true" />;
+      return "cursor";
     default:
-      return <TerminalIcon className={cls} aria-hidden="true" />;
+      return "unknown";
   }
+}
+
+function agentInitial(providerId?: string): string {
+  const normalized = (providerId ?? "").replace(/^(?:registry|custom):/i, "");
+  const match = /[a-z0-9]/i.exec(normalized);
+  return match?.[0].toUpperCase() ?? "?";
+}
+
+function renderMark(mark: AgentMark, providerId?: string): ReactElement {
+  const iconClassName = "size-full";
+
+  switch (mark) {
+    case "claude":
+      return <ClaudeIcon className={iconClassName} aria-hidden="true" />;
+    case "codex":
+      return <CodexBrandMark className={iconClassName} />;
+    case "opencode":
+      return <OpenCodeBrandMark className={iconClassName} />;
+    case "qwen":
+      return <QwenIcon className={iconClassName} aria-hidden="true" />;
+    case "gemini":
+      return <GeminiBrandMark className={iconClassName} />;
+    case "antigravity":
+      return <AntigravityBrandMark className={iconClassName} />;
+    case "cursor":
+      return <CursorBrandMark className={iconClassName} />;
+    case "cline":
+      return <ClineBrandMark className={iconClassName} />;
+    case "goose":
+      return <GooseBrandMark className={iconClassName} />;
+    case "terminal":
+      return <TerminalIcon className={iconClassName} aria-hidden="true" />;
+    case "unknown":
+      return (
+        <span className="flex size-full items-center justify-center bg-muted text-[10px] leading-none font-semibold text-muted-foreground">
+          {agentInitial(providerId)}
+        </span>
+      );
+  }
+}
+
+/**
+ * Full-colour brand mark resolved from canonical `providerId` first (handling
+ * registry and terminal entries) and `AgentProvider` as fallback. Unknown and
+ * custom agents get the square letter tile used by the design.
+ */
+export function AgentLogo({ providerId, provider, className }: AgentLogoProps) {
+  const mark = resolveAgentMark(providerId, provider);
+  return (
+    <span
+      className={cn(
+        "inline-flex size-4 shrink-0 items-center justify-center overflow-hidden",
+        className,
+      )}
+      data-agent-mark={mark}
+      aria-hidden="true"
+    >
+      {renderMark(mark, providerId)}
+    </span>
+  );
 }
