@@ -3,6 +3,7 @@
 import { AgentProvider } from "@soramux/proto-ts";
 import { describe, expect, it } from "vitest";
 import {
+  compactModelName,
   deriveModelShortName,
   deriveShortBadge,
   favoriteKey,
@@ -149,5 +150,18 @@ describe("findModel", () => {
       "Gemini 4 Neon",
     );
     expect(findModel(models, "antigravity", "other", "gemini-4-neon")).toBeUndefined();
+  });
+});
+
+describe("compactModelName", () => {
+  it("drops release noise and parenthetical qualifiers", () => {
+    expect(compactModelName("DeepSeek V4.1 Flash Mixed")).toBe("DeepSeek V4.1 Flash");
+    expect(compactModelName("Gemini 3 Pro (High)")).toBe("Gemini 3 Pro");
+    expect(compactModelName("Opus 5.5 Preview Latest")).toBe("Opus 5.5");
+  });
+
+  it("keeps names that would otherwise become empty", () => {
+    expect(compactModelName("Mixed")).toBe("Mixed");
+    expect(compactModelName("gpt-5")).toBe("gpt-5");
   });
 });

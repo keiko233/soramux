@@ -530,12 +530,12 @@ export function MainHome({
     }
   };
 
-  const renderPicker = (variant: "agent" | "model", enableShortcut: boolean) => (
+  const renderPicker = () => (
     <ModelEffortPicker
       mode="home"
-      triggerVariant={variant}
-      enableShortcut={enableShortcut}
-      showFavorites={variant === "model"}
+      triggerVariant="combined"
+      enableShortcut
+      showFavorites
       instances={modelInstances}
       selected={{
         providerId: selectedProviderId,
@@ -763,8 +763,7 @@ export function MainHome({
               minHeightClassName="min-h-24"
               footer={
                 <>
-                  {renderPicker("agent", false)}
-                  {renderPicker("model", true)}
+                  {renderPicker()}
                   {accountProfiles.length > 0 ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

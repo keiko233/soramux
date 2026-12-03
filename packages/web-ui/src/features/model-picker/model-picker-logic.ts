@@ -43,6 +43,22 @@ export function deriveModelShortName(name: string, shortName: string): string {
   return name;
 }
 
+const MODEL_NAME_NOISE = /\s+(?:mixed|preview|latest|experimental)$/i;
+
+/**
+ * Compact label for composer chips: drops parenthetical qualifiers and trailing
+ * routing/release words so long catalog names fit next to the agent logo.
+ */
+export function compactModelName(name: string): string {
+  let compact = name.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  let previous = "";
+  while (previous !== compact) {
+    previous = compact;
+    compact = compact.replace(MODEL_NAME_NOISE, "").trim();
+  }
+  return compact.length > 0 ? compact : name;
+}
+
 function normalize(value: string): string {
   return value.trim().toLocaleLowerCase();
 }

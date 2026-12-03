@@ -18,7 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/pop
 import { m } from "../../paraglide/messages.js";
 import { useModelFavorites } from "./use-model-favorites";
 import { usePickerShortcut } from "./use-picker-shortcut";
-import { filterModels, resolveModelEffort } from "./model-picker-logic";
+import { compactModelName, filterModels, resolveModelEffort } from "./model-picker-logic";
 import type {
   FavoriteModel,
   ModelChoice,
@@ -322,11 +322,15 @@ export function ModelEffortPicker({
           title={
             triggerVariant === "agent"
               ? m.composer_select_agent()
-              : m.composer_choose_agent_model_effort()
+              : triggerVariant === "combined"
+                ? [triggerProviderName, triggerModelName, triggerEffortName]
+                    .filter((part) => part !== undefined && part.length > 0)
+                    .join(" · ")
+                : m.composer_choose_agent_model_effort()
           }
           className={cn(
             "inline-flex h-6 max-w-full items-center gap-1.5 px-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
-            triggerVariant === "agent"
+            triggerVariant !== "model"
               ? "bg-s3 text-foreground hover:bg-s4"
               : "bg-s2 text-tx2 hover:bg-s3 hover:text-foreground",
           )}
@@ -345,7 +349,9 @@ export function ModelEffortPicker({
             <span className="max-w-40 truncate">{triggerProviderName}</span>
           ) : (
             <>
-              <span className="max-w-40 truncate">{triggerModelName || triggerProviderName}</span>
+              <span className="max-w-40 truncate">
+                {compactModelName(triggerModelName) || triggerProviderName}
+              </span>
               {triggerEffortName !== undefined ? (
                 <>
                   <span className="text-tx3">·</span>
