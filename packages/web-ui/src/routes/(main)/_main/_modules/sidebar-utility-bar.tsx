@@ -1,22 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import Gauge from "~icons/solar/pie-chart-2-linear";
+import type { QuotaWindow } from "@soramux/proto-ts";
+import AltArrowUp from "~icons/solar/alt-arrow-up-linear";
 import Settings2 from "~icons/solar/settings-linear";
 import { useAccounts, useQuotaSnapshots } from "../../../../api/accounts";
 import { useClusterInfo, useListPeers } from "../../../../api/cluster";
-import { Button } from "../../../../components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
-import { useWindowHost } from "../../../../platform/window-host-provider";
 import { cn } from "../../../../components/ui/cn";
+import { Kbd } from "../../../../components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../components/ui/popover";
 import { m } from "../../../../paraglide/messages.js";
+import { useWindowHost } from "../../../../platform/window-host-provider";
 
-function fiveHourUsagePercent(
-  windows: readonly { readonly windowName: string; readonly usedPercent: number }[],
-): number | undefined {
-  const fiveHour = windows.find((window) => window.windowName.toLowerCase().includes("5h"));
-  const value = fiveHour ?? windows[0];
-  return value === undefined ? undefined : Math.min(100, Math.max(0, value.usedPercent));
+type QuotaTone = "neutral" | "warn" | "err";
+
+const QUOTA_BAR_CLASS: Record<QuotaTone, string> = {
+  neutral: "bg-ac",
+  warn: "bg-warning",
+  err: "bg-err",
+};
+
+const QUOTA_TEXT_CLASS: Record<QuotaTone, string> = {
+  neutral: "text-foreground",
+  warn: "text-warning",
+  err: "text-err",
+};
+
+function quotaTone(usedPercent: number): QuotaTone {
+  if (usedPercent >= 95) {
+    return "err";
+  }
+  if (usedPercent >= 75) {
+    return "warn";
+  }
+  return "neutral";
+}
+
+function fiveHourWindow(windows: readonly QuotaWindow[]): QuotaWindow | undefined {
+  return windows.find((window) => window.windowName.toLowerCase().includes("5h")) ?? windows[0];
 }
 
 function activeAccountId(
@@ -27,9 +47,11 @@ function activeAccountId(
 
 export function SidebarUtilityBar({
   onOpenQuota,
+  showQuota = true,
   className,
 }: {
   readonly onOpenQuota: () => void;
+  readonly showQuota?: boolean;
   readonly className?: string;
 }) {
   const { openWindow } = useWindowHost();
@@ -38,101 +60,82 @@ export function SidebarUtilityBar({
   const cluster = useClusterInfo();
   const peers = useListPeers();
 
-  const accountId = activeAccountId(accounts.data?.accounts ?? []);
+  const accountList = accounts.data?.accounts ?? [];
+  const accountId = activeAccountId(accountList);
+  const account = accountList.find((entry) => entry.profileId === accountId);
   const snapshot =
     snapshots.data?.snapshots.find((entry) => entry.profileId === accountId) ??
     snapshots.data?.snapshots[0];
-  const usage = snapshot === undefined ? undefined : fiveHourUsagePercent(snapshot.windows);
+  const quotaWindow = snapshot === undefined ? undefined : fiveHourWindow(snapshot.windows);
+  const usage =
+    quotaWindow === undefined ? undefined : Math.min(100, Math.max(0, quotaWindow.usedPercent));
+  const tone = usage === undefined ? "neutral" : quotaTone(usage);
+
   const onlinePeers = peers.data?.peers.filter((peer) => peer.online).length;
   const machine =
     cluster.data?.self?.displayName || cluster.data?.self?.clusterId || m.sidebar_cluster();
   const peerRows = peers.data?.peers ?? [];
   const hasRemotePeers = peerRows.length > 0;
+  const peerSummary =
+    onlinePeers === undefined
+      ? undefined
+      : onlinePeers === 0
+        ? m.sidebar_no_peers_online()
+        : onlinePeers === 1
+          ? m.sidebar_peer_online_one({ count: onlinePeers })
+          : m.sidebar_peer_online_other({ count: onlinePeers });
+
+  const peerRow = (
+    <>
+      <span
+        className={cn(
+          "size-1.5 shrink-0",
+          cluster.isError || peers.isError ? "bg-err" : "bg-success",
+        )}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 flex-1 truncate text-[13px] text-tx">{machine}</span>
+      {cluster.isError ? (
+        <span className="shrink-0 text-xs text-err">{m.sidebar_daemon_offline()}</span>
+      ) : peerSummary !== undefined ? (
+        <span className="shrink-0 text-xs text-tx3">{peerSummary}</span>
+      ) : null}
+      {hasRemotePeers ? (
+        <AltArrowUp className="size-3.5 shrink-0 text-tx3" aria-hidden="true" />
+      ) : null}
+    </>
+  );
 
   return (
-    <div className={cn("flex items-center gap-0.5", className)}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={m.sidebar_settings()}
-            onClick={() => openWindow({ kind: "settings", path: "/settings" })}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <Settings2 />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{m.sidebar_settings()}</TooltipContent>
-      </Tooltip>
-
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={
-              usage === undefined
-                ? m.sidebar_quota_aria_unknown()
-                : m.sidebar_quota_aria_percent({ percent: usage.toFixed(0) })
-            }
-            onClick={onOpenQuota}
-            className="h-8 gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
-          >
-            <Gauge />
-            <span>{usage === undefined ? m.sidebar_quota() : `${usage.toFixed(0)}%`}</span>
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{m.sidebar_usage_quota()}</TooltipContent>
-      </Tooltip>
-
+    <div className={cn("flex flex-col gap-0.5 border-t border-background p-2", className)}>
       {hasRemotePeers ? (
         <Popover>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="flex h-7 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  aria-label={
-                    onlinePeers === undefined
-                      ? m.sidebar_cluster_aria({ machine })
-                      : m.sidebar_peers_online_aria({ machine, count: onlinePeers })
-                  }
-                >
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      cluster.isError || peers.isError ? "bg-destructive" : "bg-success",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className="max-w-36 truncate">
-                    {machine}
-                    {onlinePeers === undefined
-                      ? ""
-                      : onlinePeers === 1
-                        ? m.sidebar_peer_count_one({ count: onlinePeers })
-                        : m.sidebar_peer_count_other({ count: onlinePeers })}
-                  </span>
-                </button>
-              </PopoverTrigger>
-            </TooltipTrigger>
-            <TooltipContent>
-              {cluster.isError ? m.sidebar_daemon_offline() : m.sidebar_cluster_status()}
-            </TooltipContent>
-          </Tooltip>
-          <PopoverContent align="start" side="top" className="w-72 p-3">
-            <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
-              {m.sidebar_cluster()}
-            </p>
-            <p className="mt-1 truncate text-sm font-medium">{machine}</p>
-            {cluster.data?.self?.clusterId ? (
-              <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
-                {cluster.data.self.clusterId}
-              </p>
-            ) : null}
-            <div className="mt-3 space-y-1.5">
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="flex min-h-8 w-full items-center gap-2 px-2 text-left text-tx2 transition-colors hover:bg-s2 hover:text-tx"
+              aria-label={
+                onlinePeers === undefined
+                  ? m.sidebar_cluster_aria({ machine })
+                  : m.sidebar_peers_online_aria({ machine, count: onlinePeers })
+              }
+            >
+              {peerRow}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" side="top" className="w-72">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
+                {m.sidebar_cluster()}
+              </span>
+              <span className="truncate text-sm font-medium text-tx">{machine}</span>
+              {cluster.data?.self?.clusterId ? (
+                <span className="truncate font-mono text-[10px] text-tx3">
+                  {cluster.data.self.clusterId}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-col gap-1.5">
               {peerRows.map((peer) => (
                 <div
                   key={`${peer.ref?.clusterId ?? peer.endpointUrl}-${peer.endpointUrl}`}
@@ -140,15 +143,15 @@ export function SidebarUtilityBar({
                 >
                   <span
                     className={cn(
-                      "size-1.5 shrink-0 rounded-full",
+                      "size-1.5 shrink-0",
                       peer.online ? "bg-success" : "bg-status-idle",
                     )}
                     aria-hidden="true"
                   />
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 flex-1 truncate text-tx2">
                     {peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl}
                   </span>
-                  <span className="text-muted-foreground">
+                  <span className="shrink-0 tabular-nums text-tx3">
                     {peer.online ? `${peer.rttMs} ms` : m.common_offline()}
                   </span>
                 </div>
@@ -156,7 +159,65 @@ export function SidebarUtilityBar({
             </div>
           </PopoverContent>
         </Popover>
+      ) : (
+        <div
+          className="flex min-h-8 w-full items-center gap-2 px-2"
+          aria-label={
+            onlinePeers === undefined
+              ? m.sidebar_cluster_aria({ machine })
+              : m.sidebar_peers_online_aria({ machine, count: onlinePeers })
+          }
+        >
+          {peerRow}
+        </div>
+      )}
+
+      {showQuota ? (
+        <button
+          type="button"
+          onClick={onOpenQuota}
+          aria-label={
+            usage === undefined
+              ? m.sidebar_quota_aria_unknown()
+              : m.sidebar_quota_aria_percent({ percent: usage.toFixed(0) })
+          }
+          className="flex w-full flex-col gap-1.5 px-2.5 py-2 text-left transition-colors hover:bg-s2"
+        >
+          <span className="flex w-full items-center justify-between gap-3 text-xs">
+            <span className="min-w-0 flex-1 truncate text-tx2">
+              {account === undefined
+                ? m.sidebar_quota()
+                : snapshot !== undefined && quotaWindow !== undefined
+                  ? `${account.name} · ${m.quota_window_5h()}`
+                  : account.name}
+            </span>
+            <span
+              className={cn(
+                "shrink-0 tabular-nums",
+                usage === undefined ? "text-tx3" : QUOTA_TEXT_CLASS[tone],
+              )}
+            >
+              {usage === undefined ? "—" : `${usage.toFixed(0)}%`}
+            </span>
+          </span>
+          <span className="h-1 w-full overflow-hidden bg-s3" aria-hidden="true">
+            <span
+              className={cn("block h-full", QUOTA_BAR_CLASS[tone])}
+              style={{ width: `${usage ?? 0}%` }}
+            />
+          </span>
+        </button>
       ) : null}
+
+      <button
+        type="button"
+        onClick={() => openWindow({ kind: "settings", path: "/settings" })}
+        className="flex min-h-8 w-full items-center gap-2 px-2 text-left text-[13px] text-tx2 transition-colors hover:bg-s2 hover:text-tx"
+      >
+        <Settings2 className="size-4 shrink-0 text-tx3" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{m.sidebar_settings()}</span>
+        <Kbd>⌘,</Kbd>
+      </button>
     </div>
   );
 }
