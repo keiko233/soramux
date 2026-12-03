@@ -56,7 +56,9 @@ pub async fn execute(
             handle_worktree_unlock(client, options, args).await
         }
         Command::Cluster(command) => handle_cluster(client, options, command).await,
-        Command::Mcp | Command::Acp => bail!("internal dispatch error"),
+        Command::Agents(_) | Command::Session(_) | Command::Mcp | Command::Acp => {
+            bail!("internal dispatch error")
+        }
     }
 }
 
@@ -578,6 +580,11 @@ async fn handle_delegate(
         soramux_sdk::ClusterId::parse(&target)
             .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
     }
+    let provider_id = args.provider_id.unwrap_or_default();
+    if !provider_id.trim().is_empty() {
+        soramux_core::agent::ProviderId::parse(provider_id.trim())
+            .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
+    }
     let response = client
         .delegate_task(DelegateTaskRequest {
             parent_session_id: parent,
@@ -585,6 +592,7 @@ async fn handle_delegate(
             provider: args
                 .provider
                 .map_or_else(Default::default, |p| p.to_proto().into()),
+            provider_id,
             profile_id: args.profile.unwrap_or_default(),
             runtime_kind: args
                 .runtime
@@ -811,6 +819,7 @@ pub fn delegate_request(
     parent_session_id: String,
     prompt: String,
     provider: Option<soramux_sdk::v1::AgentProvider>,
+    provider_id: Option<String>,
     profile_id: Option<String>,
     runtime: Option<soramux_sdk::v1::RuntimeKind>,
     project_id: Option<String>,
@@ -821,6 +830,7 @@ pub fn delegate_request(
         parent_session_id,
         target_cluster_id: target_cluster_id.unwrap_or_default(),
         provider: provider.unwrap_or_default().into(),
+        provider_id: provider_id.unwrap_or_default(),
         profile_id: profile_id.unwrap_or_default(),
         runtime_kind: runtime.unwrap_or_default().into(),
         project_id: project_id.unwrap_or_default(),
@@ -953,6 +963,7 @@ mod tests {
             "parent".into(),
             "prompt".into(),
             Some(AgentProvider::Codex),
+            Some("registry:goose".into()),
             Some("profile".into()),
             Some(RuntimeKind::Podman),
             Some("project".into()),
@@ -962,6 +973,7 @@ mod tests {
         assert_eq!(request.parent_session_id, "parent");
         assert_eq!(request.target_cluster_id, "edge");
         assert_eq!(request.provider, AgentProvider::Codex);
+        assert_eq!(request.provider_id, "registry:goose");
         assert_eq!(request.profile_id, "profile");
         assert_eq!(request.runtime_kind, RuntimeKind::Podman);
         assert_eq!(request.project_id, "project");
@@ -975,9 +987,11 @@ mod tests {
             None,
             None,
             None,
+            None,
             false,
         );
         assert_eq!(defaults.provider, AgentProvider::Unspecified);
+        assert_eq!(defaults.provider_id, "");
         assert_eq!(defaults.runtime_kind, RuntimeKind::Unspecified);
         assert_eq!(defaults.target_cluster_id, "");
     }

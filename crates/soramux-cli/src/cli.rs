@@ -54,6 +54,12 @@ pub enum Command {
     Task(TaskCommand),
     /// Delegate a sub-task to a new child session.
     Delegate(DelegateArgs),
+    /// Operator commands to start sessions and attach to their terminals (ADR 0010).
+    #[command(subcommand)]
+    Session(SessionCommand),
+    /// Inspect and manage the agent catalog, ACP Registry, and custom agents (operator only).
+    #[command(subcommand)]
+    Agents(AgentsCommand),
     /// Inspect and maintain `<repo_root>/.worktree/`.
     #[command(subcommand)]
     Worktree(WorktreeCommand),
@@ -325,6 +331,10 @@ pub struct DelegateArgs {
     /// Agent provider (claude-code, codex, antigravity, opencode, cursor, custom).
     #[arg(long, value_name = "PROVIDER")]
     pub provider: Option<ProviderArg>,
+    /// Canonical provider id (`claude_code`, `registry:<id>`, `custom:<slug>`, `terminal`);
+    /// takes precedence over `--provider`.
+    #[arg(long = "provider-id", value_name = "ID")]
+    pub provider_id: Option<String>,
     /// Account profile id.
     #[arg(long, value_name = "ID")]
     pub profile: Option<String>,
@@ -348,6 +358,232 @@ impl DelegateArgs {
     pub fn task_prompt(&self) -> Option<&str> {
         self.prompt.as_deref().or(self.prompt_flag.as_deref())
     }
+}
+
+/// `soramux session ...` (operator only).
+#[derive(Debug, Subcommand)]
+pub enum SessionCommand {
+    /// Start a session in a registered project (optional profile, worktree, and terminal mode).
+    Create(SessionCreateArgs),
+    /// Attach the current terminal to a session's operator shell (`PTY_KIND_TERMINAL`).
+    Attach(TerminalAttachArgs),
+}
+
+/// `soramux session create`.
+#[derive(Debug, Args)]
+pub struct SessionCreateArgs {
+    /// Registered project id (required unless `--no-project` is passed for scratch space).
+    #[arg(long, value_name = "ID")]
+    pub project: Option<String>,
+    /// Canonical provider id (`claude_code`, `codex`, `registry:<id>`, `custom:<slug>`,
+    /// `terminal`); takes precedence over `--provider`.
+    #[arg(long = "provider-id", value_name = "ID")]
+    pub provider_id: Option<String>,
+    /// Agent provider enum (`claude-code`, `codex`, `antigravity`, `opencode`, `cursor`, `custom`).
+    #[arg(long, value_name = "PROVIDER", value_enum)]
+    pub provider: Option<ProviderArg>,
+    /// Session title (defaults to the provider id / "terminal").
+    #[arg(long, value_name = "TEXT")]
+    pub title: Option<String>,
+    /// Account profile id; terminal sessions accept a profile of any provider.
+    #[arg(long, value_name = "ID")]
+    pub profile: Option<String>,
+    /// Transport: `acp` (default for agents), `terminal` (standalone operator shell), or the
+    /// deprecated `pty` escape hatch. Omit to use the catalog entry's default.
+    #[arg(long, value_name = "TRANSPORT", value_enum)]
+    pub transport: Option<TransportArg>,
+    /// Runtime (host, podman, docker, apple-container, wsl, win-sandbox, kubernetes).
+    #[arg(long, value_name = "RUNTIME", value_enum)]
+    pub runtime: Option<RuntimeArg>,
+    /// Create an isolated worktree under `<repo_root>/.worktree/<slug>`.
+    #[arg(long)]
+    pub worktree: bool,
+    /// Branch name for the new worktree.
+    #[arg(long = "branch", value_name = "NAME")]
+    pub branch: Option<String>,
+    /// Initial prompt for ACP sessions (rejected for terminal sessions).
+    #[arg(long, value_name = "TEXT")]
+    pub prompt: Option<String>,
+    /// Ad-hoc custom command (ACP entrypoint when `--transport acp`, shell otherwise).
+    #[arg(long = "command", value_name = "CMD")]
+    pub custom_command: Option<String>,
+}
+
+/// Transport names accepted by `soramux session create --transport`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum TransportArg {
+    /// Agent Client Protocol (default for agents).
+    Acp,
+    /// Standalone operator shell in the session directory.
+    Terminal,
+    /// Deprecated explicit raw-TUI PTY escape hatch.
+    Pty,
+}
+
+impl TransportArg {
+    /// Maps to the protobuf enum.
+    #[must_use]
+    pub fn to_proto(self) -> v1::AgentTransport {
+        match self {
+            Self::Acp => v1::AgentTransport::Acp,
+            Self::Terminal => v1::AgentTransport::Terminal,
+            Self::Pty => v1::AgentTransport::Pty,
+        }
+    }
+}
+
+/// `soramux session attach`.
+#[derive(Debug, Args)]
+pub struct TerminalAttachArgs {
+    /// Session id (positional form).
+    #[arg(value_name = "SESSION_ID")]
+    pub session_id: Option<String>,
+    /// Session id (flag form).
+    #[arg(long = "session-id", value_name = "ID", conflicts_with = "session_id")]
+    pub session_id_flag: Option<String>,
+    /// Attach to the legacy agent-TUI PTY instead of the operator shell (only valid on
+    /// `AGENT_TRANSPORT_PTY` sessions).
+    #[arg(long = "agent-tui", conflicts_with = "terminal")]
+    pub agent_tui: bool,
+    /// Attach to the operator shell (`PTY_KIND_TERMINAL`) — the default.
+    #[arg(long)]
+    pub terminal: bool,
+}
+
+impl TerminalAttachArgs {
+    /// The session id from either the positional or flag form.
+    #[must_use]
+    pub fn target_session(&self) -> Option<&str> {
+        self.session_id
+            .as_deref()
+            .or(self.session_id_flag.as_deref())
+    }
+}
+
+/// `soramux agents ...` (operator only, ADR 0010).
+#[derive(Debug, Subcommand)]
+pub enum AgentsCommand {
+    /// List catalog rows with provider id, resolution source, default transport, and install hint.
+    List(AgentsListArgs),
+    /// Re-read `<data_dir>/agents.toml` and rebuild the catalog.
+    Reload,
+    /// Install a pinned built-in or ACP Registry adapter and follow progress to completion.
+    Install(AgentsInstallArgs),
+    /// ACP Registry operations.
+    #[command(subcommand)]
+    Registry(RegistryCommand),
+    /// SQLite custom-agent operations.
+    #[command(subcommand)]
+    Custom(CustomAgentCommand),
+}
+
+/// `soramux agents list`.
+#[derive(Debug, Args)]
+pub struct AgentsListArgs {
+    /// Restrict output to one canonical provider id.
+    #[arg(long = "provider-id", value_name = "ID")]
+    pub provider_id: Option<String>,
+    /// Restrict output to one agent provider enum.
+    #[arg(long, value_name = "PROVIDER", value_enum)]
+    pub provider: Option<ProviderArg>,
+}
+
+/// `soramux agents install`.
+#[derive(Debug, Args)]
+pub struct AgentsInstallArgs {
+    /// Agent id: built-in (`claude_code`, `codex`) or ACP Registry id (an optional `registry:`
+    /// prefix is accepted).
+    #[arg(value_name = "AGENT")]
+    pub agent: String,
+    /// Exact version to install (defaults to the compiled-in pin / registry latest).
+    #[arg(long, value_name = "VERSION")]
+    pub version: Option<String>,
+    /// Accept a registry binary that omits its SHA-256 digest.
+    #[arg(long = "allow-unverified")]
+    pub allow_unverified: bool,
+}
+
+/// `soramux agents registry ...`.
+#[derive(Debug, Subcommand)]
+pub enum RegistryCommand {
+    /// Fetch and cache the ACP Registry, then print its entries.
+    Sync,
+    /// List cached ACP Registry entries, optionally filtered by substring.
+    List(RegistryListArgs),
+}
+
+/// `soramux agents registry list`.
+#[derive(Debug, Args)]
+pub struct RegistryListArgs {
+    /// Substring filter over registry id, name, and description.
+    #[arg(long, value_name = "TEXT")]
+    pub query: Option<String>,
+}
+
+/// `soramux agents custom ...`.
+#[derive(Debug, Subcommand)]
+pub enum CustomAgentCommand {
+    /// Create or replace a custom agent (`provider_id = "custom:<slug>"`).
+    Upsert(CustomUpsertArgs),
+    /// Remove a custom agent by slug.
+    Remove(CustomRemoveArgs),
+}
+
+/// `soramux agents custom upsert`.
+#[derive(Debug, Args)]
+pub struct CustomUpsertArgs {
+    /// Slug forming `custom:<slug>` (`^[a-z0-9][a-z0-9._-]{0,63}$`).
+    #[arg(value_name = "SLUG")]
+    pub slug: String,
+    /// Human-readable name (defaults to the slug).
+    #[arg(long = "name", value_name = "TEXT")]
+    pub display_name: Option<String>,
+    /// Transport for the custom agent: `acp` or `terminal`.
+    #[arg(long, value_name = "TRANSPORT", value_enum, default_value_t = CustomTransportArg::Acp)]
+    pub transport: CustomTransportArg,
+    /// Command argv; repeat the flag for multiple arguments (e.g. `--command node --command
+    /// agent.js`).
+    #[arg(
+        long = "command",
+        value_name = "ARG",
+        required = true,
+        allow_hyphen_values = true
+    )]
+    pub command: Vec<String>,
+    /// Environment variable (`KEY=VALUE`); repeat for multiple.
+    #[arg(long = "env", value_name = "KEY=VALUE")]
+    pub env: Vec<String>,
+    /// Config-dir environment variable (defaults to `XDG_CONFIG_HOME`).
+    #[arg(long = "config-dir-env", value_name = "NAME")]
+    pub config_dir_env: Option<String>,
+}
+
+/// Custom-agent transport names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CustomTransportArg {
+    /// ACP agent launched over stdio.
+    Acp,
+    /// Standalone operator shell command.
+    Terminal,
+}
+
+impl CustomTransportArg {
+    /// Maps to the protobuf enum.
+    #[must_use]
+    pub fn to_proto(self) -> v1::AgentTransport {
+        match self {
+            Self::Acp => v1::AgentTransport::Acp,
+            Self::Terminal => v1::AgentTransport::Terminal,
+        }
+    }
+}
+
+/// `soramux agents custom remove`.
+#[derive(Debug, Args)]
+pub struct CustomRemoveArgs {
+    /// Slug to remove (the `custom:` prefix is optional).
+    #[arg(value_name = "SLUG")]
+    pub slug: String,
 }
 
 /// Agent provider names accepted by `--provider`.
@@ -862,6 +1098,127 @@ mod tests {
             panic!("expected delegate");
         };
         assert_eq!(args.task_prompt(), Some("flag form"));
+    }
+
+    #[test]
+    fn agents_subcommands_parse() {
+        let cli = parse(&[
+            "soramux",
+            "agents",
+            "list",
+            "--provider-id",
+            "registry:goose",
+        ]);
+        let Command::Agents(AgentsCommand::List(args)) = cli.command else {
+            panic!("expected agents list");
+        };
+        assert_eq!(args.provider_id.as_deref(), Some("registry:goose"));
+
+        let cli = parse(&[
+            "soramux",
+            "agents",
+            "install",
+            "codex",
+            "--version",
+            "2.13.0",
+            "--allow-unverified",
+        ]);
+        let Command::Agents(AgentsCommand::Install(args)) = cli.command else {
+            panic!("expected agents install");
+        };
+        assert_eq!(args.agent, "codex");
+        assert_eq!(args.version.as_deref(), Some("2.13.0"));
+        assert!(args.allow_unverified);
+
+        let cli = parse(&["soramux", "agents", "registry", "list", "--query", "goose"]);
+        let Command::Agents(AgentsCommand::Registry(RegistryCommand::List(args))) = cli.command
+        else {
+            panic!("expected agents registry list");
+        };
+        assert_eq!(args.query.as_deref(), Some("goose"));
+
+        let cli = parse(&[
+            "soramux",
+            "agents",
+            "custom",
+            "upsert",
+            "reviewer",
+            "--name",
+            "Reviewer",
+            "--transport",
+            "terminal",
+            "--command",
+            "sh",
+            "--command",
+            "-l",
+            "--env",
+            "A=B",
+        ]);
+        let Command::Agents(AgentsCommand::Custom(CustomAgentCommand::Upsert(args))) = cli.command
+        else {
+            panic!("expected agents custom upsert");
+        };
+        assert_eq!(args.slug, "reviewer");
+        assert_eq!(args.display_name.as_deref(), Some("Reviewer"));
+        assert_eq!(args.transport, CustomTransportArg::Terminal);
+        assert_eq!(args.command, ["sh", "-l"]);
+        assert_eq!(args.env, ["A=B"]);
+
+        let cli = parse(&["soramux", "agents", "custom", "remove", "custom:reviewer"]);
+        let Command::Agents(AgentsCommand::Custom(CustomAgentCommand::Remove(args))) = cli.command
+        else {
+            panic!("expected agents custom remove");
+        };
+        assert_eq!(args.slug, "custom:reviewer");
+
+        assert!(Cli::try_parse_from(["soramux", "agents", "custom", "upsert", "x"]).is_err());
+    }
+
+    #[test]
+    fn session_and_attach_parse() {
+        let cli = parse(&[
+            "soramux",
+            "session",
+            "create",
+            "--project",
+            "project-1",
+            "--provider-id",
+            "terminal",
+            "--transport",
+            "terminal",
+            "--profile",
+            "profile-1",
+            "--worktree",
+        ]);
+        let Command::Session(SessionCommand::Create(args)) = cli.command else {
+            panic!("expected session create");
+        };
+        assert_eq!(args.project.as_deref(), Some("project-1"));
+        assert_eq!(args.provider_id.as_deref(), Some("terminal"));
+        assert_eq!(args.transport, Some(TransportArg::Terminal));
+        assert_eq!(args.profile.as_deref(), Some("profile-1"));
+        assert!(args.worktree);
+
+        let cli = parse(&["soramux", "session", "attach", "session-1"]);
+        let Command::Session(SessionCommand::Attach(args)) = cli.command else {
+            panic!("expected session attach");
+        };
+        assert_eq!(args.target_session(), Some("session-1"));
+        assert!(!args.agent_tui);
+
+        let cli = parse(&[
+            "soramux",
+            "session",
+            "attach",
+            "--session-id",
+            "session-2",
+            "--agent-tui",
+        ]);
+        let Command::Session(SessionCommand::Attach(args)) = cli.command else {
+            panic!("expected session attach");
+        };
+        assert_eq!(args.target_session(), Some("session-2"));
+        assert!(args.agent_tui);
     }
 
     #[test]

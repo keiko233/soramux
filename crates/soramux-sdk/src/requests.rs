@@ -72,6 +72,6 @@ mod tests {
         assert_eq!(request.prompt, "review");
 
         let cleared = delegate_request_with_provider(request, "");
-        assert!(cleared.provider_id.is_empty());
+        assert_eq!(cleared.provider_id, "");
     }
 }

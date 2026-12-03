@@ -40,10 +40,10 @@ use soramux_sdk::SoramuxClient;
 use soramux_sdk::v1::__buffa::oneof::daemon_event::Payload;
 use soramux_sdk::v1::{
     AgentProvider, AgentTransport, AskKind, AskOption, AskRequest, CancelPromptRequest,
-    ClusterInfoResponse, CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest,
-    GetTranscriptRequest, PermissionOptionKind as ProtoPermissionOptionKind, Project,
-    PromptStopReason, RegisterProjectRequest, ResolveAskRequest, RuntimeKind, SendPromptRequest,
-    Session, SetSessionModeRequest as ProtoSetSessionModeRequest, WatchEventsRequest,
+    CreateSessionRequest, DaemonEvent, Empty, GetSessionRequest, GetTranscriptRequest,
+    PermissionOptionKind as ProtoPermissionOptionKind, Project, PromptStopReason,
+    RegisterProjectRequest, ResolveAskRequest, RuntimeKind, SendPromptRequest, Session,
+    SetSessionModeRequest as ProtoSetSessionModeRequest, WatchEventsRequest,
 };
 
 /// ACP transcript page size; the daemon caps `GetTranscript` at 1000.
@@ -150,7 +150,7 @@ impl AcpBridge {
             .project_id_for_cwd(&cwd)
             .await
             .map_err(|error| rpc_internal(format!("project lookup failed: {error}")))?;
-        let provider = self.default_provider().await.map_err(|error| {
+        let (provider_id, provider) = self.default_agent().await.map_err(|error| {
             rpc_internal(format!("cannot determine an agent provider: {error}"))
         })?;
         let session = self
@@ -159,6 +159,7 @@ impl AcpBridge {
             .create_session(CreateSessionRequest {
                 title: project_name(&cwd),
                 provider: provider.into(),
+                provider_id,
                 project_id,
                 create_worktree: false,
                 transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
@@ -201,13 +202,16 @@ impl AcpBridge {
         Ok(project.project_id)
     }
 
-    async fn default_provider(&self) -> Result<AgentProvider, String> {
-        let info = self
+    async fn default_agent(&self) -> Result<(String, AgentProvider), String> {
+        let capabilities = self
             .client
-            .get_cluster_info()
+            .list_agent_capabilities()
             .await
             .map_err(|error| error.to_string())?;
-        Ok(default_provider_from_info(&info))
+        default_agent_from_capabilities(&capabilities.agents).ok_or_else(|| {
+            "no ACP-capable agent in the catalog; install an adapter or set `agents.toml`"
+                .to_owned()
+        })
     }
 
     async fn on_load_session(
@@ -671,20 +675,26 @@ fn canonical_or(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn default_provider_from_info(info: &ClusterInfoResponse) -> AgentProvider {
-    for agent in &info.detected_agents {
-        if agent.acp_available
-            && let Some(provider) = agent.provider.as_known()
-        {
-            return provider;
-        }
+/// Selects the first ACP-capable catalog row by canonical `provider_id` (ADR 0010 §6).
+///
+/// Falls back to a built-in row's `provider_id` when no row reports `acp_available`, so the
+/// daemon's resolution chain still gets a chance to fail with structured remediation.
+fn default_agent_from_capabilities(
+    agents: &[soramux_sdk::v1::AgentCapability],
+) -> Option<(String, AgentProvider)> {
+    let resolved = agents.iter().find(|agent| agent.acp_available)?;
+    if !resolved.provider_id.is_empty() {
+        return Some((
+            resolved.provider_id.clone(),
+            resolved
+                .provider
+                .as_known()
+                .unwrap_or(AgentProvider::AGENT_PROVIDER_CUSTOM),
+        ));
     }
-    for provider in &info.detected_providers {
-        if let Some(provider) = provider.as_known() {
-            return provider;
-        }
-    }
-    AgentProvider::AGENT_PROVIDER_CLAUDE_CODE
+    let provider = resolved.provider.as_known()?;
+    let provider_id = soramux_core::agent::builtin_provider_id(provider)?;
+    Some((provider_id.to_owned(), provider))
 }
 
 fn session_modes(session: &Session) -> Option<SessionModeState> {
@@ -942,19 +952,39 @@ mod tests {
     }
 
     #[test]
-    fn provider_prefers_acp_capable_detection() {
-        let info = ClusterInfoResponse {
-            detected_providers: vec![AgentProvider::AGENT_PROVIDER_OPENCODE.into()],
-            detected_agents: vec![soramux_sdk::v1::DetectedAgent {
+    fn acp_agent_selection_prefers_the_catalog_provider_id() {
+        let agents = vec![
+            soramux_sdk::v1::AgentCapability {
+                provider: AgentProvider::AGENT_PROVIDER_OPENCODE.into(),
+                provider_id: "opencode".to_owned(),
+                acp_available: false,
+                ..Default::default()
+            },
+            soramux_sdk::v1::AgentCapability {
                 provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                provider_id: "codex".to_owned(),
                 acp_available: true,
                 ..Default::default()
-            }],
-            ..Default::default()
-        };
+            },
+        ];
         assert_eq!(
-            default_provider_from_info(&info),
-            AgentProvider::AGENT_PROVIDER_CODEX
+            default_agent_from_capabilities(&agents),
+            Some(("codex".to_owned(), AgentProvider::AGENT_PROVIDER_CODEX))
         );
+
+        let registry = vec![soramux_sdk::v1::AgentCapability {
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+            provider_id: "registry:goose".to_owned(),
+            acp_available: true,
+            ..Default::default()
+        }];
+        assert_eq!(
+            default_agent_from_capabilities(&registry),
+            Some((
+                "registry:goose".to_owned(),
+                AgentProvider::AGENT_PROVIDER_CUSTOM
+            ))
+        );
+        assert_eq!(default_agent_from_capabilities(&[]), None);
     }
 }

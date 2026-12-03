@@ -257,7 +257,15 @@ impl ClusterService for MockDaemon {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, Empty>,
     ) -> ServiceResult<soramux_sdk::v1::ListAgentCapabilitiesResponse> {
-        accepted(soramux_sdk::v1::ListAgentCapabilitiesResponse::default())
+        accepted(soramux_sdk::v1::ListAgentCapabilitiesResponse {
+            agents: vec![soramux_sdk::v1::AgentCapability {
+                provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                provider_id: "codex".to_owned(),
+                acp_available: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
     }
 
     async fn get_profile_capabilities(
@@ -992,7 +1000,10 @@ async fn bridge_drives_the_full_acp_surface() {
 
     {
         let info_calls = recorded.cluster_info_calls.lock().unwrap();
-        assert_eq!(*info_calls, 2, "initialize + provider detection");
+        assert_eq!(
+            *info_calls, 1,
+            "initialize only; agents come from ListAgentCapabilities"
+        );
     }
 
     let bridge = tokio::time::timeout(Duration::from_secs(30), bridge)

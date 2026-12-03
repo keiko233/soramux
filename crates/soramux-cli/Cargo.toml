@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 soramux-sdk.workspace = true
+soramux-core.workspace = true
 agent-client-protocol.workspace = true
 anyhow.workspace = true
 jiff.workspace = true
@@ -32,6 +33,9 @@ tokio = { workspace = true, features = [
     "time",
 ] }
 tokio-util = { workspace = true, features = ["compat"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["termios", "std"] }
 
 [dev-dependencies]
 connectrpc = { workspace = true, features = ["server", "json"] }

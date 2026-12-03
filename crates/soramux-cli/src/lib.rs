@@ -5,6 +5,7 @@
 //! `SORAMUX_SESSION_TOKEN` (docs/standards/agent-prompt-template.md).
 
 pub mod acp;
+pub mod agents;
 pub mod ask;
 pub mod cli;
 pub mod commands;
@@ -50,7 +51,13 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         }
         command => {
             let client = client_for(&options)?;
-            commands::execute(&client, &options, command).await
+            match command {
+                Command::Agents(command) => agents::handle_agents(&client, &options, command).await,
+                Command::Session(command) => {
+                    agents::handle_session(&client, &options, command).await
+                }
+                command => commands::execute(&client, &options, command).await,
+            }
         }
     }
 }

@@ -137,6 +137,10 @@ struct DelegateTaskParams {
     /// Agent provider (`claude-code`, `codex`, `antigravity`, `opencode`, `cursor`, `custom`).
     #[serde(default)]
     provider: Option<String>,
+    /// Canonical provider id (`claude_code`, `registry:<id>`, `custom:<slug>`, `terminal`);
+    /// takes precedence over `provider`.
+    #[serde(default)]
+    provider_id: Option<String>,
     /// Account profile id.
     #[serde(default)]
     profile_id: Option<String>,
@@ -301,6 +305,11 @@ impl SoramuxMcpServer {
             })?),
             None => None,
         };
+        let provider_id = params.provider_id.filter(|value| !value.trim().is_empty());
+        if let Some(provider_id) = provider_id.as_deref() {
+            soramux_core::agent::ProviderId::parse(provider_id.trim())
+                .map_err(|error| format!("invalid provider_id: {error}"))?;
+        }
         if let Some(target) = params.target_cluster_id.as_deref() {
             soramux_sdk::ClusterId::parse(target)
                 .map_err(|error| format!("invalid target cluster: {error}"))?;
@@ -311,6 +320,7 @@ impl SoramuxMcpServer {
                 self.session_id.clone(),
                 params.prompt,
                 provider,
+                provider_id,
                 params.profile_id,
                 runtime,
                 params.project_id,
@@ -619,6 +629,7 @@ mod tests {
                 .soramux_delegate_task(Parameters(DelegateTaskParams {
                     prompt: "do it".to_owned(),
                     provider: None,
+                    provider_id: None,
                     profile_id: None,
                     runtime: None,
                     project_id: None,
@@ -676,6 +687,7 @@ mod tests {
             .soramux_delegate_task(Parameters(DelegateTaskParams {
                 prompt: "do it".to_owned(),
                 provider: Some("not-a-provider".to_owned()),
+                provider_id: None,
                 profile_id: None,
                 runtime: None,
                 project_id: None,
@@ -690,6 +702,7 @@ mod tests {
             .soramux_delegate_task(Parameters(DelegateTaskParams {
                 prompt: "do it".to_owned(),
                 provider: None,
+                provider_id: None,
                 profile_id: None,
                 runtime: None,
                 project_id: None,
@@ -699,5 +712,20 @@ mod tests {
             .await
             .expect_err("invalid target cluster");
         assert!(error.contains("invalid target cluster"), "{error}");
+
+        let error = server
+            .soramux_delegate_task(Parameters(DelegateTaskParams {
+                prompt: "do it".to_owned(),
+                provider: None,
+                provider_id: Some("Registry:Goose".to_owned()),
+                profile_id: None,
+                runtime: None,
+                project_id: None,
+                target_cluster_id: None,
+                create_worktree: false,
+            }))
+            .await
+            .expect_err("invalid provider_id");
+        assert!(error.contains("invalid provider_id"), "{error}");
     }
 }
