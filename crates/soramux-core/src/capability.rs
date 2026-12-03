@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::future::Future;
 
 use crate::agent::{builtin_provider_id, is_builtin_provider_id};
+use crate::orchestration::derive_model_short_name;
 use crate::proto::{AgentProvider, CapabilitySource, EffortOption, ModelOption, RuntimeKind};
 
 /// Current schema version for [`CachedCapabilityEnvelopeV1`].
@@ -172,8 +173,30 @@ fn fnv1a_efforts(mut hash: u64, efforts: &[EffortOption]) -> u64 {
     hash
 }
 
+/// Fills empty [`ModelOption::short_name`] values from [`ModelOption::name`] using
+/// [`derive_model_short_name`], and trims provider-supplied values.
+///
+/// This is the single normalization point for every capability source (ACP live/probe, CLI
+/// probe, and hydrated `redb` cache): [`CachedCapabilityEnvelopeV1::recompute_catalog_hash`]
+/// calls it before hashing, so persisted envelopes and projected `AgentCapability` rows always
+/// carry a display-ready short name (ADR 0011 §2.4).
+pub fn normalize_model_short_names(models: &mut [ModelOption]) {
+    for model in models {
+        let trimmed = model.short_name.trim();
+        if trimmed.is_empty() {
+            model.short_name = derive_model_short_name(&model.name);
+        } else if trimmed.len() != model.short_name.len() {
+            model.short_name = trimmed.to_owned();
+        }
+    }
+}
+
 /// Computes a deterministic 64-bit hash over `(models, default_model_id, efforts,
 /// default_reasoning_effort, auth_required)` (spec §4.1).
+///
+/// Each model contributes its `id`, `name`, `description`, `short_name`, `priority`,
+/// `default_effort`, and per-model efforts so UI caches refresh when provider metadata (or the
+/// derived short name / priority sort) changes.
 ///
 /// Stable across processes, Rust versions, and platforms so persisted `catalog_hash` values in
 /// `redb` can be compared directly on startup and across updates.
@@ -191,6 +214,8 @@ pub fn compute_catalog_hash(
         hash = fnv1a_str(hash, &model.id);
         hash = fnv1a_str(hash, &model.name);
         hash = fnv1a_str(hash, &model.description);
+        hash = fnv1a_str(hash, &model.short_name);
+        hash = fnv1a_update(hash, &model.priority.to_le_bytes());
         hash = fnv1a_str(hash, &model.default_effort);
         hash = fnv1a_efforts(hash, &model.supported_efforts);
     }
@@ -331,8 +356,13 @@ impl CachedCapabilityEnvelopeV1 {
         }
     }
 
-    /// Recomputes and stores [`Self::catalog_hash`] from the current fields.
+    /// Normalizes model short names and recomputes [`Self::catalog_hash`] from the current fields.
+    ///
+    /// Normalization happens here (rather than at each projection site) so every envelope that is
+    /// merged, persisted, or hydrated has display-ready `ModelOption.short_name` values and a hash
+    /// that reflects them (ADR 0011 §2.4).
     pub fn recompute_catalog_hash(&mut self) {
+        normalize_model_short_names(&mut self.models);
         self.catalog_hash = compute_catalog_hash(
             &self.models,
             &self.default_model_id,
@@ -1103,6 +1133,54 @@ mod tests {
         assert_eq!(h1, h1_repeat);
         assert_ne!(h1, h2);
         assert_ne!(h1, h3);
+    }
+
+    #[test]
+    fn catalog_hash_reflects_short_name_and_priority() {
+        let mut base = ModelOption {
+            id: "m-a".to_owned(),
+            name: "Gemini 4 Neon".to_owned(),
+            ..Default::default()
+        };
+        normalize_model_short_names(std::slice::from_mut(&mut base));
+        assert_eq!(base.short_name, "4 Neon");
+        let h1 = compute_catalog_hash(std::slice::from_ref(&base), "m-a", &[], "", false);
+
+        let mut renamed_short = base.clone();
+        renamed_short.short_name = "Neon".to_owned();
+        let h2 = compute_catalog_hash(std::slice::from_ref(&renamed_short), "m-a", &[], "", false);
+        assert_ne!(h1, h2);
+
+        let mut prioritized = base.clone();
+        prioritized.priority = 2;
+        let h3 = compute_catalog_hash(std::slice::from_ref(&prioritized), "m-a", &[], "", false);
+        assert_ne!(h1, h3);
+    }
+
+    #[test]
+    fn envelope_normalizes_missing_short_names() {
+        let mut env = CachedCapabilityEnvelopeV1::new(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            "prof-1",
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        env.models = vec![
+            ModelOption {
+                id: "claude-opus-5.5".to_owned(),
+                name: "Claude Opus 5.5".to_owned(),
+                ..Default::default()
+            },
+            ModelOption {
+                id: "custom-m".to_owned(),
+                name: "  Custom Model  ".to_owned(),
+                short_name: "  ".to_owned(),
+                ..Default::default()
+            },
+        ];
+        env.recompute_catalog_hash();
+        assert_eq!(env.models[0].short_name, "Opus 5.5");
+        assert_eq!(env.models[1].short_name, "Custom Model");
+        assert_ne!(env.catalog_hash, 0);
     }
 
     #[test]

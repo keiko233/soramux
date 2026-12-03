@@ -55,6 +55,25 @@ fn all_tests() -> Vec<TestCase> {
             rt.block_on(cases::antigravity_acp_probe_passes_isolation_args());
         }),
         #[cfg(unix)]
+        ("antigravity_cli_probe_uses_home_isolation_and_wins", |rt| {
+            rt.block_on(cases::antigravity_cli_probe_uses_home_isolation_and_wins());
+        }),
+        #[cfg(unix)]
+        ("antigravity_cli_models_with_efforts_skip_acp_probe", |rt| {
+            rt.block_on(cases::antigravity_cli_models_with_efforts_skip_acp_probe());
+        }),
+        #[cfg(unix)]
+        ("antigravity_cli_malformed_falls_back_to_acp", |rt| {
+            rt.block_on(cases::antigravity_cli_malformed_falls_back_to_acp());
+        }),
+        #[cfg(unix)]
+        (
+            "antigravity_cli_auth_required_and_malformed_fall_back",
+            |rt| {
+                rt.block_on(cases::antigravity_cli_auth_required_and_malformed_fall_back());
+            },
+        ),
+        #[cfg(unix)]
         ("opencode_cli_force_refresh_and_acp_fallback", |rt| {
             rt.block_on(cases::opencode_cli_force_refresh_and_acp_fallback());
         }),
@@ -416,6 +435,11 @@ mod cases {
     const CODEX_DEBUG_FIXTURE: &str = include_str!("fixtures/capability/codex_debug_models.json");
     #[cfg(unix)]
     const OPENCODE_MODELS_FIXTURE: &str = include_str!("fixtures/capability/opencode_models.txt");
+    #[cfg(unix)]
+    const AGY_MODELS_FIXTURE: &str = include_str!("fixtures/capability/antigravity_models.json");
+    #[cfg(unix)]
+    const AGY_UNAUTHENTICATED_FIXTURE: &str =
+        include_str!("fixtures/capability/antigravity_models_unauthenticated.json");
 
     fn make_request(
         provider: AgentProvider,
@@ -965,6 +989,258 @@ mod cases {
         );
         assert_eq!(obs.prompt_calls, 0);
         assert_eq!(obs.close_session_calls, 1);
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn antigravity_cli_probe_uses_home_isolation_and_wins() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let profile_dir = tmp.path().join("agy-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        let args_log = tmp.path().join("agy-args.txt");
+        let acp_marker = tmp.path().join("agy-acp-spawned");
+        let fixture_path = tmp.path().join("agy_models.json");
+        std::fs::write(&fixture_path, AGY_MODELS_FIXTURE).unwrap();
+        write_executable(
+            &bin_dir,
+            "agy",
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--output-format\" ]; then\n  printf '%s\\n' \"$*\" > \"{}\"\n  printf 'HOME=%s\\n' \"$HOME\" >> \"{}\"\n  cat \"{}\"\n  exit 0\nfi\ntouch \"{}\"\nexit 1\n",
+                args_log.display(),
+                args_log.display(),
+                fixture_path.display(),
+                acp_marker.display()
+            ),
+        );
+
+        let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "antigravity",
+            vec![
+                bin_dir.join("agy").to_string_lossy().into_owned(),
+                "acp".to_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
+
+        // The CLI catalog already carries per-model efforts, so ACP is never spawned.
+        assert_eq!(
+            outcome.source,
+            CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE
+        );
+        assert_eq!(outcome.models.len(), 2);
+        assert_eq!(outcome.models[0].id, "gemini-4-neon");
+        assert_eq!(outcome.models[0].short_name, "4 Neon");
+        assert_eq!(outcome.models[0].supported_efforts.len(), 3);
+        assert!(
+            !acp_marker.exists(),
+            "ACP must be skipped when CLI has efforts"
+        );
+
+        let recorded = std::fs::read_to_string(&args_log).unwrap();
+        assert!(
+            recorded.starts_with("--output-format json models\n"),
+            "{recorded}"
+        );
+        assert!(
+            recorded.contains(&format!("HOME={}", profile_dir.display())),
+            "HOME must be pinned to the profile dir: {recorded}"
+        );
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn antigravity_cli_models_with_efforts_skip_acp_probe() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let profile_dir = tmp.path().join("agy-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        let acp_log = tmp.path().join("agy-acp.json");
+        let fixture_path = tmp.path().join("agy_models_no_efforts.json");
+        std::fs::write(
+            &fixture_path,
+            r#"{"models":[{"id":"gemini-4-neon","name":"Gemini 4 Neon"},{"id":"gemini-4-pro","name":"Gemini 4 Pro"}]}"#,
+        )
+        .unwrap();
+        write_executable(
+            &bin_dir,
+            "agy",
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--output-format\" ]; then cat \"{}\"; exit 0; fi\nexec \"{}\" --mock-acp-agent --log-file \"{}\" --advertise-close --model-id gemini-4-neon -- \"$@\"\n",
+                fixture_path.display(),
+                std::env::current_exe().unwrap().display(),
+                acp_log.display()
+            ),
+        );
+
+        let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "antigravity",
+            vec![
+                bin_dir.join("agy").to_string_lossy().into_owned(),
+                "acp".to_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
+
+        // Models come from the CLI, efforts/default/live-switch are enriched from ACP.
+        assert_eq!(
+            outcome.source,
+            CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE
+        );
+        assert_eq!(outcome.models.len(), 2);
+        assert_eq!(outcome.default_model_id, "gemini-4-neon");
+        assert!(outcome.supports_live_model_switch);
+        assert_eq!(
+            outcome.models[0]
+                .supported_efforts
+                .iter()
+                .map(|effort| effort.id.as_str())
+                .collect::<Vec<_>>(),
+            ["low", "high"]
+        );
+        assert_eq!(outcome.models[0].default_effort, "high");
+        assert_eq!(outcome.models[1].supported_efforts, Vec::new());
+
+        let obs: ObservedProbe =
+            serde_json::from_str(&std::fs::read_to_string(&acp_log).unwrap()).unwrap();
+        assert_eq!(obs.prompt_calls, 0);
+        assert_eq!(obs.close_session_calls, 1);
+        assert_eq!(
+            obs.forwarded_args,
+            vec![
+                "acp".to_owned(),
+                "--gemini-dir".to_owned(),
+                profile_dir.join(".gemini").to_string_lossy().into_owned(),
+                "--app-data-dir".to_owned(),
+                profile_dir
+                    .join("antigravity-cli")
+                    .to_string_lossy()
+                    .into_owned(),
+            ]
+        );
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn antigravity_cli_malformed_falls_back_to_acp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let profile_dir = tmp.path().join("agy-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        let acp_log = tmp.path().join("agy-acp.json");
+        write_executable(
+            &bin_dir,
+            "agy",
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--output-format\" ]; then echo 'not json'; exit 0; fi\nexec \"{}\" --mock-acp-agent --log-file \"{}\" --advertise-close --model-id gemini-4-pro -- \"$@\"\n",
+                std::env::current_exe().unwrap().display(),
+                acp_log.display()
+            ),
+        );
+
+        let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "antigravity",
+            vec![
+                bin_dir.join("agy").to_string_lossy().into_owned(),
+                "acp".to_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
+
+        assert_eq!(
+            outcome.source,
+            CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE
+        );
+        assert_eq!(outcome.default_model_id, "gemini-4-pro");
+        assert_probe_dir_clean(&data_dir);
+    }
+
+    #[cfg(unix)]
+    pub async fn antigravity_cli_auth_required_and_malformed_fall_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let profile_dir = tmp.path().join("agy-profile");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        let acp_marker = tmp.path().join("agy-acp-spawned");
+        let auth_fixture = tmp.path().join("agy_unauth.json");
+        std::fs::write(&auth_fixture, AGY_UNAUTHENTICATED_FIXTURE).unwrap();
+        write_executable(
+            &bin_dir,
+            "agy",
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--output-format\" ]; then cat \"{}\"; exit 0; fi\ntouch \"{}\"\nexit 1\n",
+                auth_fixture.display(),
+                acp_marker.display()
+            ),
+        );
+
+        let probe = HostCapabilityProbe::new().with_path(path_with_system(&bin_dir));
+        let mut req = make_request(
+            AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+            &profile_dir,
+            &data_dir,
+            false,
+        );
+        req.acp_entrypoint = Some(make_entrypoint(
+            "antigravity",
+            vec![
+                bin_dir.join("agy").to_string_lossy().into_owned(),
+                "acp".to_owned(),
+            ],
+            ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        ));
+        let outcome = probe.probe(req).await.unwrap();
+
+        assert!(outcome.auth_required);
+        assert_eq!(outcome.models, Vec::new());
+        assert!(
+            outcome.error_message.contains("sign in"),
+            "{}",
+            outcome.error_message
+        );
+        assert!(
+            !acp_marker.exists(),
+            "auth-required CLI output must not trigger an ACP probe"
+        );
         assert_probe_dir_clean(&data_dir);
     }
 

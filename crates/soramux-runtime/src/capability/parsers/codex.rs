@@ -49,7 +49,7 @@ pub fn parse_models_cache(input: &[u8]) -> Result<CodexModelsCache, ParseError> 
 #[must_use = "the parsed catalog must be used or surfaced to the user"]
 pub fn parse_debug_models(input: &[u8]) -> Result<ParsedCatalog, ParseError> {
     let envelope: ModelsEnvelope = serde_json::from_slice(input)?;
-    catalog_from_models(envelope.models)
+    Ok(sort_by_priority(catalog_from_models(envelope.models)?))
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +81,10 @@ struct RawModel {
     supported_reasoning_levels: Vec<RawEffort>,
     #[serde(default)]
     visibility: Option<String>,
+    #[serde(default)]
+    priority: i32,
+    #[serde(default, alias = "shortName")]
+    short_name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -91,7 +95,7 @@ struct RawEffort {
 }
 
 fn catalog_from_models(raw_models: Vec<RawModel>) -> Result<ParsedCatalog, ParseError> {
-    let models = raw_models
+    let models: Vec<ParsedModel> = raw_models
         .into_iter()
         .filter(|model| model.visibility.as_deref() == Some("list"))
         .map(|model| ParsedModel {
@@ -113,8 +117,10 @@ fn catalog_from_models(raw_models: Vec<RawModel>) -> Result<ParsedCatalog, Parse
                 .collect(),
             default_effort: non_empty(model.default_reasoning_level),
             is_default: false,
+            short_name: non_empty(Some(model.short_name)),
+            priority: model.priority,
         })
-        .collect::<Vec<_>>();
+        .collect();
 
     if models.is_empty() {
         return Err(ParseError::NoModels);
@@ -123,6 +129,18 @@ fn catalog_from_models(raw_models: Vec<RawModel>) -> Result<ParsedCatalog, Parse
         models,
         default_model_id: None,
     })
+}
+
+/// Stable-sorts models ascending by [`ParsedModel::priority`] when any model carries a non-zero
+/// priority. Models with priority `0` (unspecified) keep their relative order at the end.
+#[must_use]
+pub fn sort_by_priority(mut catalog: ParsedCatalog) -> ParsedCatalog {
+    if catalog.models.iter().any(|model| model.priority != 0) {
+        catalog
+            .models
+            .sort_by_key(|model| (model.priority == 0, model.priority));
+    }
+    catalog
 }
 
 fn non_empty(value: Option<String>) -> Option<String> {

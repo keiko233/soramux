@@ -1,0 +1,36 @@
+{
+  "models": [
+    {
+      "slug": "gpt-unprioritized-a",
+      "display_name": "GPT Unprioritized A",
+      "default_reasoning_level": "medium",
+      "supported_reasoning_levels": [],
+      "visibility": "list"
+    },
+    {
+      "slug": "gpt-priority-3",
+      "display_name": "GPT Priority 3",
+      "default_reasoning_level": "medium",
+      "supported_reasoning_levels": [],
+      "visibility": "list",
+      "priority": 3
+    },
+    {
+      "slug": "gpt-priority-1",
+      "display_name": "GPT Priority 1",
+      "default_reasoning_level": "medium",
+      "supported_reasoning_levels": [],
+      "visibility": "list",
+      "priority": 1,
+      "short_name": "Sol"
+    },
+    {
+      "slug": "gpt-unprioritized-b",
+      "display_name": "GPT Unprioritized B",
+      "default_reasoning_level": "medium",
+      "supported_reasoning_levels": [],
+      "visibility": "list",
+      "priority": 0
+    }
+  ]
+}

@@ -25,7 +25,8 @@ use soramux_core::agent::{
 use soramux_core::capability::{
     CachedCapabilityEnvelopeV1, CapabilityCacheStore, CapabilityMergeContext,
     CapabilityProbeOutcome, CasMergeResult, is_in_backoff, is_stale, is_within_refresh_floor,
-    merge_capability_outcome, merge_capability_outcome_cas, source_legacy_str,
+    merge_capability_outcome, merge_capability_outcome_cas, normalize_model_short_names,
+    source_legacy_str,
 };
 use soramux_core::proto::{
     AccountProfile, AgentCapability, AgentProvider, AgentTransport, CapabilitySource,
@@ -581,6 +582,8 @@ fn project_capability(
     );
 
     if let Some(env) = envelope {
+        let mut models = env.models.clone();
+        normalize_model_short_names(&mut models);
         let source_kind = env.effective_source();
         let supports_live_model_switch = if source_kind == CapabilitySource::CAPABILITY_SOURCE_NONE
         {
@@ -595,7 +598,7 @@ fn project_capability(
             pty_available,
             acp_command,
             version,
-            models: env.models.clone(),
+            models,
             default_model_id: env.default_model_id.clone(),
             efforts: env.efforts.clone(),
             default_reasoning_effort: env.default_reasoning_effort.clone(),
@@ -2423,7 +2426,7 @@ mod tests {
             ..Default::default()
         });
 
-        let _ = call(
+        let refreshed = call(
             &rig.registry,
             |r| CapabilityRegistryMsg::Refresh {
                 provider: Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
@@ -2436,6 +2439,8 @@ mod tests {
         )
         .await
         .unwrap();
+        assert_eq!(refreshed.len(), 1);
+        assert!(refreshed[0].in_flight, "refresh should enqueue a probe");
         let failed = rig.next_capability_event().await;
         assert!(failed.auth_required);
         assert_eq!(failed.error_message, "please login");
@@ -2649,6 +2654,90 @@ mod tests {
         assert!(!cleared_evt.in_flight);
         assert_eq!(cleared_evt.models[0].id, "live-claude");
         assert_eq!(cleared_evt.default_model_id, "live-claude");
+
+        rig.stop().await;
+    }
+
+    #[tokio::test]
+    async fn probed_live_and_hydrated_models_all_carry_short_names() {
+        let mut rig = TestRig::start(&[AgentProvider::AGENT_PROVIDER_CLAUDE_CODE], false).await;
+        let profile = rig
+            .seed_profile(
+                "prof-short",
+                "default",
+                AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            )
+            .await;
+        rig.probe.push_outcome(CapabilityProbeOutcome {
+            models: vec![
+                model("claude-opus-5.5", "Claude Opus 5.5", vec![], ""),
+                model("plain-model", "Plain Model", vec![], ""),
+            ],
+            default_model_id: "claude-opus-5.5".to_owned(),
+            source: CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE,
+            ..Default::default()
+        });
+        let refreshed = call(
+            &rig.registry,
+            |r| CapabilityRegistryMsg::Refresh {
+                provider: Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
+                provider_id: None,
+                profile_id: Some(profile.profile_id.clone()),
+                force: false,
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(refreshed.len(), 1);
+        assert!(refreshed[0].in_flight, "refresh should enqueue a probe");
+
+        let probed = rig.next_capability_event().await;
+        assert_eq!(probed.models[0].short_name, "Opus 5.5");
+        assert_eq!(probed.models[1].short_name, "Plain Model");
+
+        // Live ACP observations are normalized before merging.
+        rig.registry
+            .cast(CapabilityRegistryMsg::RecordLiveCapabilities {
+                profile_id: profile.profile_id.clone(),
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+                provider_id: "claude_code".to_owned(),
+                runtime_kind: RuntimeKind::RUNTIME_KIND_HOST,
+                is_scratch: true,
+                initial_handshake: false,
+                outcome: CapabilityProbeOutcome {
+                    models: vec![model("gemini-4-neon", "Gemini 4 Neon", vec![], "")],
+                    default_model_id: "gemini-4-neon".to_owned(),
+                    source: CapabilitySource::CAPABILITY_SOURCE_ACP_LIVE,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        let live = rig.next_capability_event().await;
+        assert_eq!(live.models[0].short_name, "4 Neon");
+
+        // Hydrated envelopes (e.g. persisted before short names existed) are normalized on
+        // projection.
+        let mut legacy = CachedCapabilityEnvelopeV1::new(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            "prof-legacy-short",
+            RuntimeKind::RUNTIME_KIND_HOST,
+        );
+        legacy.models = vec![model("claude-haiku-5", "Claude Haiku 5", vec![], "")];
+        legacy.default_model_id = "claude-haiku-5".to_owned();
+        legacy.models_source = CapabilitySource::CAPABILITY_SOURCE_ACP_PROBE;
+        legacy.catalog_hash = 1;
+        let projected = project_capability(
+            AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+            "claude_code",
+            rig.ctx.catalog().get("claude_code"),
+            None,
+            Some("prof-legacy-short"),
+            Some(&legacy),
+            false,
+        );
+        assert_eq!(projected.models[0].short_name, "Haiku 5");
 
         rig.stop().await;
     }

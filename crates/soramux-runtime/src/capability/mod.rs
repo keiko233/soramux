@@ -23,9 +23,11 @@ use soramux_core::runtime::{AccountEnvSpec, EMPTY_ENV};
 
 pub use host::{
     ACP_PROBE_TIMEOUT, CLI_PROBE_MAX_OUTPUT_BYTES, CLI_PROBE_TIMEOUT, HostCapabilityProbe,
-    is_codex_cache_valid,
+    antigravity_cli_probe_argv, antigravity_cli_probe_env, is_codex_cache_valid,
 };
-pub use parsers::{ParseError, ParsedCatalog, ParsedEffort, ParsedModel, codex, opencode, redact};
+pub use parsers::{
+    ParseError, ParsedCatalog, ParsedEffort, ParsedModel, antigravity, codex, opencode, redact,
+};
 
 use crate::RuntimeError;
 

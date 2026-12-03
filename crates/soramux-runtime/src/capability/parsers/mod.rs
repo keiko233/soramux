@@ -4,11 +4,13 @@
 //! Provider CLI output and local cache formats are versioned upstream surfaces. Keeping the
 //! parsers pure and fixture-tested lets the daemon reuse them without spawning processes.
 
+pub mod antigravity;
 pub mod codex;
 pub mod opencode;
 pub mod redact;
 
 use soramux_core::capability::CapabilityProbeOutcome;
+use soramux_core::capability::normalize_model_short_names;
 use soramux_core::proto::{CapabilitySource, EffortOption, ModelOption};
 
 /// One model advertised by a provider catalog source.
@@ -26,6 +28,10 @@ pub struct ParsedModel {
     pub default_effort: Option<String>,
     /// Whether the provider explicitly marks this model as the catalog default.
     pub is_default: bool,
+    /// Compact provider-supplied label for the Thinking Level header, when available.
+    pub short_name: Option<String>,
+    /// Provider sort hint (ascending; `0` = unspecified).
+    pub priority: i32,
 }
 
 /// One reasoning-effort level supported by a model.
@@ -71,6 +77,8 @@ impl From<ParsedModel> for ModelOption {
                 .map(Into::into)
                 .collect(),
             default_effort: model.default_effort.unwrap_or_default(),
+            short_name: model.short_name.unwrap_or_default(),
+            priority: model.priority,
             ..Default::default()
         }
     }
@@ -97,7 +105,8 @@ impl ParsedCatalog {
             })
             .unwrap_or_default();
 
-        let models: Vec<ModelOption> = self.models.into_iter().map(Into::into).collect();
+        let mut models: Vec<ModelOption> = self.models.into_iter().map(Into::into).collect();
+        normalize_model_short_names(&mut models);
 
         let (efforts, default_reasoning_effort) = if default_model_id.is_empty() {
             (Vec::new(), String::new())

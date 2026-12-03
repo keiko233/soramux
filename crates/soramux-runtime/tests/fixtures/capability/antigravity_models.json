@@ -1,0 +1,23 @@
+{
+  "models": [
+    {
+      "id": "gemini-4-neon",
+      "display_name": "Gemini 4 Neon",
+      "description": "Fast model for interactive coding.",
+      "short_name": "4 Neon",
+      "thought_levels": ["low", "medium", "high"],
+      "default_effort": "medium"
+    },
+    {
+      "id": "gemini-4-pro",
+      "displayName": "Gemini 4 Pro",
+      "description": "Deep reasoning model.",
+      "thoughtLevels": [
+        { "id": "low", "name": "Low", "description": "Quick" },
+        { "id": "high", "name": "High", "description": "Deep" }
+      ],
+      "defaultThoughtLevel": "high",
+      "unknown_field": { "ignored": true }
+    }
+  ]
+}

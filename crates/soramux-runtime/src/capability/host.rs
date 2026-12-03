@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use soramux_core::agent::{ProviderId, ResolvedAcpEntrypoint};
 use soramux_core::capability::{
-    CAPABILITY_PROBE_SOFT_TTL_MS, CapabilityProbeOutcome, truncate_error_message,
+    CAPABILITY_PROBE_SOFT_TTL_MS, CachedCapabilityEnvelopeV1, CapabilityMergeContext,
+    CapabilityProbeOutcome, merge_capability_outcome, truncate_error_message,
 };
 use soramux_core::proto::{
     AgentProvider, AgentTransport, CapabilitySource, ResolutionSource, RuntimeKind,
@@ -26,6 +27,7 @@ use soramux_core::runtime::{
 use crate::RuntimeError;
 use crate::acp::{AcpProbeResult, AcpSessionHandle, config_options_to_probe_outcome};
 use crate::capability::parsers::{
+    antigravity::{self, AntigravityModels},
     codex::{self, CodexModelsCache},
     opencode,
     redact::redact_secrets,
@@ -38,8 +40,12 @@ use crate::host::{HostDriver, HostProcess, find_on_path, read_capped};
 /// Bounded timeout for single-shot CLI capability probes (spec §3.2: 10 s).
 pub const CLI_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Maximum stdout / stderr bytes captured by CLI capability probes (spec §3.2: 1 MiB).
-pub const CLI_PROBE_MAX_OUTPUT_BYTES: usize = 1024 * 1024;
+/// Maximum stdout / stderr bytes captured by CLI capability probes (ADR 0011 §2.2: 4 MiB).
+///
+/// `codex debug models` already emits ~920 KiB because every model embeds its
+/// `model_messages.instructions_template`, so the former 1 MiB cap was too close to truncating
+/// real catalogs.
+pub const CLI_PROBE_MAX_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 
 /// Bounded timeout for non-prompting ACP capability probes (`initialize` -> `session/new`).
 pub const ACP_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -300,37 +306,127 @@ impl HostCapabilityProbe {
         self.run_acp_step(request, env, ep.argv.clone()).await
     }
 
-    /// Antigravity chain (spec §3.2, ADR 0010 §3.6.2):
-    /// 1. Resolved ACP entrypoint with [`antigravity_isolation_args`] appended.
-    /// 2. `agy models` CLI fallback is gated off until `--gemini-dir` / `--app-data-dir`
-    ///    isolation is empirically verified.
+    /// Antigravity chain (ADR 0011 §2.1, ADR 0010 §3.6.2):
+    /// 1. `agy --output-format json models` with `HOME` pinned to
+    ///    `request.isolated_config_dir`, which places `$HOME/.gemini` at the same path
+    ///    [`antigravity_isolation_args`] passes to `agy acp` as `--gemini-dir`.
+    /// 2. Resolved ACP entrypoint with [`antigravity_isolation_args`] appended when the CLI is
+    ///    absent/failed, returned no models, or returned models without efforts; the two
+    ///    outcomes are merged field-by-field with the ADR 0009 merge machinery.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the dual-track CLI/ACP chain reads best as one linear sequence of step checks"
+    )]
     async fn probe_antigravity(
         &self,
         request: &CapabilityProbeRequest,
         env: &BTreeMap<String, String>,
     ) -> Result<CapabilityProbeOutcome, CapabilityProbeError> {
+        let mut last_error: Option<CapabilityProbeError> = None;
+        let mut cli_outcome: Option<CapabilityProbeOutcome> = None;
+
+        // Step 1: `agy --output-format json models` (top-level flag before the subcommand).
+        if let Some(agy_bin) = resolve_binary("agy", env) {
+            let argv = antigravity_cli_probe_argv(&agy_bin);
+            let cli_env = antigravity_cli_probe_env(env, &request.isolated_config_dir);
+            match self
+                .run_cli_step(request, &cli_env, argv, "agy --output-format json models")
+                .await
+            {
+                Ok(stdout) => match antigravity::parse_models(&stdout) {
+                    Ok(AntigravityModels::Catalog(catalog)) if !catalog.models.is_empty() => {
+                        let outcome = catalog
+                            .into_probe_outcome(CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE);
+                        if models_have_efforts(&outcome.models) {
+                            return Ok(outcome);
+                        }
+                        cli_outcome = Some(outcome);
+                    }
+                    Ok(AntigravityModels::Catalog(_)) => {
+                        tracing::debug!(
+                            profile_id = %request.profile_id,
+                            "agy models returned no models; falling back to agy acp"
+                        );
+                    }
+                    Ok(AntigravityModels::AuthRequired { message }) => {
+                        return Ok(CapabilityProbeOutcome {
+                            source: CapabilitySource::CAPABILITY_SOURCE_NONE,
+                            auth_required: true,
+                            error_message: redact_for_request(&message, request),
+                            ..Default::default()
+                        });
+                    }
+                    Err(err) => {
+                        tracing::debug!(
+                            profile_id = %request.profile_id,
+                            error = %err,
+                            "agy models parse failed; falling back to agy acp"
+                        );
+                        last_error = Some(CapabilityProbeError::ParseError {
+                            source_name: "agy models",
+                            message: redact_for_request(&err.to_string(), request),
+                        });
+                    }
+                },
+                Err(err) => {
+                    tracing::debug!(
+                        profile_id = %request.profile_id,
+                        error = %err,
+                        "agy models failed; falling back to agy acp"
+                    );
+                    last_error = Some(err);
+                }
+            }
+        }
+
+        // Step 2: resolved ACP entrypoint with Antigravity isolation flags.
         let Some(ep) = effective_acp_entrypoint(request) else {
+            if let Some(outcome) = cli_outcome {
+                return Ok(outcome);
+            }
             if is_runner_entrypoint(request) {
                 return Ok(CapabilityProbeOutcome {
                     source: CapabilitySource::CAPABILITY_SOURCE_NONE,
                     ..Default::default()
                 });
             }
-            return Err(CapabilityProbeError::NotInstalled {
-                provider: AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
-                detail: "no ACP entrypoint resolved for `antigravity`".to_owned(),
-            });
+            return match last_error {
+                Some(err) => Err(err),
+                None => Err(CapabilityProbeError::NotInstalled {
+                    provider: AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+                    detail: "neither the `agy` CLI nor a probeable ACP entrypoint is available"
+                        .to_owned(),
+                }),
+            };
         };
         let mut argv = ep.argv.clone();
         argv.extend(antigravity_isolation_args(&request.isolated_config_dir));
 
-        let acp_result = self.run_acp_step(request, env, argv).await;
-
-        // TODO(capability-discovery, spec §3.2): Gated `agy models` CLI fallback is intentionally
-        // disabled until empirical verification confirms that `agy models` strictly honors
-        // `--gemini-dir` and `--app-data-dir` (never reading ambient `~/.gemini`) and a fixture-
-        // tested parser exists for authenticated `agy models` output.
-        acp_result
+        match self.run_acp_step(request, env, argv).await {
+            Ok(acp_outcome) => {
+                if let Some(cli_outcome) = cli_outcome {
+                    Ok(merge_antigravity_outcomes(
+                        request,
+                        &cli_outcome,
+                        &acp_outcome,
+                    ))
+                } else if has_acp_signal(&acp_outcome) {
+                    Ok(acp_outcome)
+                } else {
+                    match last_error {
+                        Some(err) => Err(err),
+                        None => Ok(acp_outcome),
+                    }
+                }
+            }
+            Err(err) => match cli_outcome {
+                Some(outcome) => Ok(outcome),
+                None => Err(match last_error {
+                    Some(cli_err) => cli_err,
+                    None => err,
+                }),
+            },
+        }
     }
 
     /// `OpenCode` chain (spec §3.2, ADR 0010 §3.6.2):
@@ -575,6 +671,102 @@ pub fn is_codex_cache_valid(
         return false;
     }
     now_unix_ms.saturating_sub(fetched_ms) < ttl_ms
+}
+
+/// Builds the argv for the Antigravity CLI catalog probe.
+///
+/// `--output-format json` is a **top-level** `agy` flag and must precede the `models`
+/// subcommand; `agy models` rejects `--gemini-dir` / `--app-data-dir`, which is why profile
+/// isolation for this step is environment-based (see [`antigravity_cli_probe_env`]).
+#[must_use]
+pub fn antigravity_cli_probe_argv(agy_bin: &Path) -> Vec<String> {
+    vec![
+        agy_bin.to_string_lossy().into_owned(),
+        "--output-format".to_owned(),
+        "json".to_owned(),
+        "models".to_owned(),
+    ]
+}
+
+/// Returns the sanitized CLI environment with `HOME` pinned to the profile directory.
+///
+/// `agy models` reads `$HOME/.gemini` and does not accept the `agy acp` isolation flags, so
+/// setting `HOME=<profile.isolated_config_dir>` makes `<HOME>/.gemini` identical to the
+/// `--gemini-dir` value produced by [`antigravity_isolation_args`]. Ambient `~/.gemini`
+/// credentials are therefore never read, and CLI/ACP probes share one profile layout.
+#[must_use]
+pub fn antigravity_cli_probe_env(
+    env: &BTreeMap<String, String>,
+    isolated_config_dir: &Path,
+) -> BTreeMap<String, String> {
+    let mut env = env.clone();
+    env.insert(
+        "HOME".to_owned(),
+        isolated_config_dir.to_string_lossy().into_owned(),
+    );
+    env
+}
+
+/// Returns `true` when every CLI-discovered model already advertises reasoning efforts, in which
+/// case the (much slower) ACP probe can be skipped entirely.
+fn models_have_efforts(models: &[soramux_core::proto::ModelOption]) -> bool {
+    models
+        .iter()
+        .all(|model| !model.supported_efforts.is_empty())
+}
+
+/// Merges a CLI model catalog with an ACP probe outcome using ADR 0009 field-level merge rules.
+///
+/// The merged result keeps the CLI model list as the catalog (`models_source = cli_probe`, so a
+/// future CLI probe can still refresh it) and only takes ACP's per-model efforts, default model,
+/// and live-switch capability. The ACP outcome is reduced to its efforts-only shape before
+/// merging, which is exactly the spec §3.1 "contribute `supported_efforts` for known models"
+/// path. The synthetic envelope is scratch-scoped, so no persisted state is touched.
+fn merge_antigravity_outcomes(
+    _request: &CapabilityProbeRequest,
+    cli_outcome: &CapabilityProbeOutcome,
+    acp_outcome: &CapabilityProbeOutcome,
+) -> CapabilityProbeOutcome {
+    let existing = CachedCapabilityEnvelopeV1::new_for_provider_id(
+        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+        "antigravity",
+        "",
+        RuntimeKind::RUNTIME_KIND_HOST,
+    );
+    let merge_ctx = CapabilityMergeContext {
+        now_unix_ms: 0,
+        binary_fingerprint: String::new(),
+        auth_fingerprint: String::new(),
+        initial_handshake: true,
+        is_scratch: true,
+        force_replace: false,
+    };
+    let cli_envelope = merge_capability_outcome(&existing, cli_outcome, &merge_ctx).envelope;
+    let efforts_only = CapabilityProbeOutcome {
+        models: Vec::new(),
+        default_model_id: acp_outcome.default_model_id.clone(),
+        efforts: acp_outcome.efforts.clone(),
+        default_reasoning_effort: acp_outcome.default_reasoning_effort.clone(),
+        active_model_id: acp_outcome.active_model_id.clone().or_else(|| {
+            (!acp_outcome.default_model_id.is_empty()).then(|| acp_outcome.default_model_id.clone())
+        }),
+        supports_live_model_switch: acp_outcome.supports_live_model_switch,
+        source: acp_outcome.source,
+        auth_required: false,
+        error_message: String::new(),
+    };
+    let merged = merge_capability_outcome(&cli_envelope, &efforts_only, &merge_ctx).envelope;
+    CapabilityProbeOutcome {
+        models: merged.models,
+        default_model_id: merged.default_model_id,
+        efforts: merged.efforts,
+        default_reasoning_effort: merged.default_reasoning_effort,
+        active_model_id: efforts_only.active_model_id,
+        supports_live_model_switch: merged.supports_live_model_switch,
+        source: CapabilitySource::CAPABILITY_SOURCE_CLI_PROBE,
+        auth_required: false,
+        error_message: String::new(),
+    }
 }
 
 fn has_acp_signal(outcome: &CapabilityProbeOutcome) -> bool {
@@ -834,6 +1026,37 @@ mod tests {
             now,
             CAPABILITY_PROBE_SOFT_TTL_MS
         ));
+    }
+
+    #[test]
+    fn antigravity_cli_probe_uses_top_level_output_flag_and_home_isolation() {
+        let argv = antigravity_cli_probe_argv(Path::new("/opt/agy"));
+        assert_eq!(
+            argv,
+            vec![
+                "/opt/agy".to_owned(),
+                "--output-format".to_owned(),
+                "json".to_owned(),
+                "models".to_owned(),
+            ]
+        );
+
+        let mut env = BTreeMap::new();
+        env.insert("HOME".to_owned(), "/home/ambient".to_owned());
+        env.insert("PATH".to_owned(), "/usr/bin".to_owned());
+        let isolated = antigravity_cli_probe_env(&env, Path::new("/data/profiles/agy-1"));
+        assert_eq!(
+            isolated.get("HOME").map(String::as_str),
+            Some("/data/profiles/agy-1")
+        );
+        assert_eq!(isolated.get("PATH").map(String::as_str), Some("/usr/bin"));
+        // `agy models` does not accept `--gemini-dir`; HOME/.gemini must line up with the path
+        // `agy acp` receives from `antigravity_isolation_args`.
+        let isolation_args = antigravity_isolation_args(Path::new("/data/profiles/agy-1"));
+        assert_eq!(
+            Path::new(isolated.get("HOME").expect("HOME is set")).join(".gemini"),
+            PathBuf::from(&isolation_args[1])
+        );
     }
 
     #[cfg(unix)]
