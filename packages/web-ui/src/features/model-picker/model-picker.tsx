@@ -182,7 +182,8 @@ export function ModelEffortPicker({
   const [query, setQuery] = useState("");
   const [rail, setRail] = useState<string>(() => instanceKey(selected));
   const [previewModel, setPreviewModel] = useState<string | undefined>(undefined);
-  const [highlighted, setHighlighted] = useState(0);
+  // `undefined` = follow the current model's row until the user navigates.
+  const [cursor, setHighlighted] = useState<number | undefined>(undefined);
   const searchRef = useRef<HTMLInputElement>(null);
   const favorites = useModelFavorites();
 
@@ -220,7 +221,6 @@ export function ModelEffortPicker({
   }, [favorites.favorites, instances, isCustomEntryActive, query, rail, showFavoritesRail]);
 
   const selectedModel = activeInstance?.models.find((model) => model.modelId === selected.modelId);
-  const railInstance = instances.find((instance) => instanceKey(instance) === rail);
   const previewEntry = useMemo(() => {
     if (previewModel !== undefined) {
       return visibleModels.find((entry) => choiceKey(entry) === previewModel);
@@ -228,6 +228,17 @@ export function ModelEffortPicker({
     return selectedModel;
   }, [previewModel, selectedModel, visibleModels]);
 
+  // Start the keyboard cursor on the current model, not the first row.
+  const selectedRowIndex = visibleModels.findIndex(
+    (entry) =>
+      entry.providerId === selected.providerId &&
+      entry.profileId === selected.profileId &&
+      entry.modelId === selected.modelId,
+  );
+  const highlighted =
+    visibleModels.length === 0
+      ? 0
+      : Math.min(cursor ?? Math.max(0, selectedRowIndex), visibleModels.length - 1);
   useEffect(() => {
     if (open) {
       const timer = globalThis.setTimeout(() => searchRef.current?.focus(), 0);
@@ -241,7 +252,7 @@ export function ModelEffortPicker({
     if (next) {
       setRail(instanceKey(selected));
       setPreviewModel(undefined);
-      setHighlighted(0);
+      setHighlighted(undefined);
     }
   };
 
@@ -269,8 +280,7 @@ export function ModelEffortPicker({
   };
 
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const activeIndex =
-      visibleModels.length === 0 ? 0 : Math.min(highlighted, visibleModels.length - 1);
+    const activeIndex = highlighted;
     const moveHighlight = (next: number) => {
       const bounded = Math.min(visibleModels.length - 1, Math.max(0, next));
       setHighlighted(bounded);
@@ -383,7 +393,7 @@ export function ModelEffortPicker({
                     detail=""
                     onClick={() => {
                       setRail("__favorites__");
-                      setHighlighted(0);
+                      setHighlighted(undefined);
                       setPreviewModel(undefined);
                     }}
                   >
@@ -416,7 +426,7 @@ export function ModelEffortPicker({
                       }
                       onClick={() => {
                         setRail(key);
-                        setHighlighted(0);
+                        setHighlighted(undefined);
                         setPreviewModel(undefined);
                         onActivateInstance?.(instance.providerId, instance.profileId);
                       }}
@@ -470,7 +480,7 @@ export function ModelEffortPicker({
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
-                  setHighlighted(0);
+                  setHighlighted(undefined);
                 }}
                 onKeyDown={onSearchKeyDown}
                 aria-label={m.model_picker_search_aria()}
@@ -525,41 +535,9 @@ export function ModelEffortPicker({
                 </p>
               ) : (
                 <>
-                  {rail !== "__favorites__" ? (
-                    <div
-                      role="option"
-                      aria-selected={selected.modelId === ""}
-                      tabIndex={-1}
-                      onMouseEnter={() => setPreviewModel(undefined)}
-                      className={cn(
-                        "group flex min-h-10 w-full items-center gap-2 px-2 text-left text-[13px] text-foreground transition-colors hover:bg-s4",
-                        selected.modelId === "" && "bg-s4",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelect({
-                            providerId: railInstance?.providerId ?? selected.providerId,
-                            profileId: railInstance?.profileId ?? selected.profileId,
-                            modelId: "",
-                            effort: "",
-                          });
-                        }}
-                        className="flex min-w-0 flex-1 flex-col text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      >
-                        <span className="truncate">{m.composer_agent_default()}</span>
-                        <span className="truncate text-[11px] leading-4 text-tx3">
-                          {m.composer_agent_default_helper()}
-                        </span>
-                      </button>
-                      {selected.modelId === "" ? (
-                        <Check className="size-3.5 shrink-0" aria-hidden="true" />
-                      ) : null}
-                    </div>
-                  ) : (
+                  {rail === "__favorites__" ? (
                     <MenuLabel>{m.model_picker_favorites()}</MenuLabel>
-                  )}
+                  ) : null}
                   {visibleModels.map((entry, index) => {
                     const key = choiceKey(entry);
                     const isCurrent =
