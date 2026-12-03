@@ -288,7 +288,6 @@ export function ModelEffortPicker({
       const entry = visibleModels[activeIndex];
       if (entry !== undefined) {
         choose(entry, undefined);
-        setOpen(false);
       }
     } else if (event.key === "Escape") {
       event.preventDefault();
@@ -546,7 +545,6 @@ export function ModelEffortPicker({
                             modelId: "",
                             effort: "",
                           });
-                          setOpen(false);
                         }}
                         className="flex min-w-0 flex-1 flex-col text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       >
@@ -594,7 +592,6 @@ export function ModelEffortPicker({
                                   )?.effort
                                 : undefined;
                             choose(entry, preferred);
-                            setOpen(false);
                           }}
                           className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         >
@@ -714,7 +711,6 @@ export function ModelEffortPicker({
                       title={effort.description.length > 0 ? effort.description : effort.name}
                       onClick={() => {
                         choose(previewEntry, effort.id);
-                        setOpen(false);
                       }}
                       className={cn(
                         "flex min-h-7 w-full items-center gap-2 px-2 text-left text-xs text-foreground transition-colors hover:bg-s4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
