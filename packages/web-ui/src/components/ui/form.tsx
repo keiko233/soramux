@@ -16,12 +16,12 @@ export interface FieldProps {
 export function Field({ label, htmlFor, error, hint, children }: FieldProps) {
   return (
     <div className="space-y-1">
-      <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+      <Label htmlFor={htmlFor} className="text-xs text-tx2">
         {label}
       </Label>
       {children}
-      {hint && !error ? <p className="text-[10px] text-muted-foreground">{hint}</p> : null}
-      {error ? <p className="text-[10px] text-destructive">{error}</p> : null}
+      {hint && !error ? <p className="text-[11px] leading-4 text-tx3">{hint}</p> : null}
+      {error ? <p className="text-[11px] leading-4 text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -38,9 +38,9 @@ export function NativeSelect({ className, ...props }: SelectHTMLAttributes<HTMLS
   return (
     <select
       className={[
-        "flex h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2.5 text-sm text-foreground shadow-xs outline-none",
-        "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30",
+        "flex h-7 w-full min-w-0 border-0 bg-s2 px-2 text-[13px] leading-5 text-foreground outline-none",
+        "focus-visible:bg-s3 focus-visible:shadow-[inset_0_-2px_0_var(--ac)]",
+        "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
         className ?? "",
       ].join(" ")}
       {...props}

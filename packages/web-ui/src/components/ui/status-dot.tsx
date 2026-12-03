@@ -5,8 +5,8 @@ import { cn } from "./cn";
 type StatusTone = "running" | "idle" | "waiting" | "rate-limited" | "failed" | "completed";
 
 const TONE_CLASS: Record<StatusTone, string> = {
-  running: "bg-success",
-  idle: "bg-muted-foreground/50",
+  running: "bg-success pulse-dot",
+  idle: "bg-status-idle",
   waiting: "bg-warning",
   "rate-limited": "bg-warning",
   failed: "bg-destructive",
@@ -25,7 +25,8 @@ export function StatusDot({ tone, label, className }: StatusDotProps) {
       role="status"
       aria-label={label}
       title={label}
-      className={cn("inline-block size-2 shrink-0 rounded-full", TONE_CLASS[tone], className)}
+      data-tone={tone}
+      className={cn("inline-block size-1.5 shrink-0", TONE_CLASS[tone], className)}
     />
   );
 }
