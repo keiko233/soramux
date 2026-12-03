@@ -65,11 +65,7 @@ import {
 } from "../../../../features/composer/composer-attachment-tray";
 import { PromptEditor, type PromptEditorHandle } from "../../../../features/composer/prompt-editor";
 import { useComposerAttachments } from "../../../../features/composer/use-composer-attachments";
-import {
-  InteractionModePill,
-  RuntimeModeSelect,
-  type InteractionMode,
-} from "../../../../features/model-picker/composer-controls";
+import { RuntimeModeSelect } from "../../../../features/model-picker/composer-controls";
 import {
   buildModelInstances,
   resolveAccountProfileId,
@@ -77,7 +73,6 @@ import {
 import { ModelEffortPicker } from "../../../../features/model-picker/model-picker";
 import type { ModelChoice } from "../../../../features/model-picker/model-picker-types";
 import { useHiddenModels } from "../../../../features/model-picker/use-hidden-models";
-import { useInteractionModeShortcut } from "../../../../features/model-picker/use-interaction-mode-shortcut";
 import { sessionStatusPresentation } from "../../../../features/sessions/session-status";
 import {
   invalidateAcrossWindows,
@@ -225,7 +220,6 @@ export function MainHome({
   const [createWorktree, setCreateWorktree] = useState(true);
   const [explicitRuntime, setExplicitRuntime] = useState<RuntimeKind | undefined>(undefined);
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(RuntimeMode.APPROVAL_REQUIRED);
-  const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
   const [submitError, setSubmitError] = useState<string | undefined>(undefined);
 
   const editorRef = useRef<PromptEditorHandle>(null);
@@ -438,8 +432,6 @@ export function MainHome({
     persistChoice(providerId, { ...baseChoice, profileId });
   };
 
-  useInteractionModeShortcut(interactionMode, setInteractionMode, true);
-
   const canSend =
     draft.canSubmit &&
     !draft.attachments.some((attachment) => attachment.status === "uploading") &&
@@ -488,7 +480,6 @@ export function MainHome({
       createWorktree,
       runtimeKind: selectedRuntime,
       runtimeMode,
-      modeId: interactionMode === "plan" ? "plan" : "",
       customCommand,
       initialAttachmentIds: draft.attachmentIdsFor(prompt),
       initialResourcePaths: draft.resourcePathsFor(prompt),
@@ -770,13 +761,6 @@ export function MainHome({
               footer={
                 <>
                   {renderPicker()}
-                  <InteractionModePill
-                    value={interactionMode}
-                    onChange={setInteractionMode}
-                    defaultAvailable
-                    planAvailable
-                    disabled={createSession.isPending}
-                  />
                   <RuntimeModeSelect
                     value={runtimeMode}
                     onChange={setRuntimeMode}

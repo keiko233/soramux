@@ -174,34 +174,6 @@ export interface SessionPickerData {
   readonly effortName: string | undefined;
 }
 
-export interface SessionModes {
-  readonly currentModeId: string;
-  readonly modes: readonly { readonly id: string; readonly name: string }[];
-}
-
-/** Parses the ACP `modes` block stored verbatim in `acp_init_json`. */
-export function parseSessionModes(acpInitJson: string): SessionModes {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(acpInitJson);
-  } catch {
-    return { currentModeId: "", modes: [] };
-  }
-  if (!isRecord(parsed) || !isRecord(parsed.modes)) {
-    return { currentModeId: "", modes: [] };
-  }
-  const state = parsed.modes;
-  const currentModeId = typeof state.currentModeId === "string" ? state.currentModeId : "";
-  const available = Array.isArray(state.availableModes) ? state.availableModes : [];
-  const modes: { id: string; name: string }[] = [];
-  for (const entry of available) {
-    if (isRecord(entry) && typeof entry.id === "string" && typeof entry.name === "string") {
-      modes.push({ id: entry.id, name: entry.name });
-    }
-  }
-  return { currentModeId, modes };
-}
-
 /**
  * Maps the running session's verbatim ACP `configOptions` into picker rows.
  * This never consults the global capability cache: live switching must reflect

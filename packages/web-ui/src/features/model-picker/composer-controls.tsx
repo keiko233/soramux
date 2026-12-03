@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu";
 import { m } from "../../paraglide/messages.js";
-import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import {
   RUNTIME_MODE_OPTIONS,
   effectiveRuntimeMode,
@@ -74,92 +73,5 @@ export function RuntimeModeSelect({
         })}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-export type InteractionMode = "default" | "plan";
-
-/**
- * Interaction-mode pill (`Default` / `Plan`) mapped onto ACP `mode_id`. Plan is
- * only offered when the session advertises that mode id.
- */
-export function InteractionModePill({
-  value,
-  onChange,
-  defaultAvailable,
-  planAvailable,
-  disabled = false,
-}: {
-  readonly value: InteractionMode;
-  readonly onChange: (mode: InteractionMode) => void;
-  readonly defaultAvailable: boolean;
-  readonly planAvailable: boolean;
-  readonly disabled?: boolean;
-}) {
-  const available = defaultAvailable || planAvailable;
-  const both = defaultAvailable && planAvailable;
-  if (both) {
-    return (
-      <ToggleGroup
-        type="single"
-        value={value}
-        aria-label={m.interaction_mode_aria()}
-        disabled={disabled}
-        onValueChange={(next) => {
-          if (next === "default" || next === "plan") {
-            onChange(next);
-          }
-        }}
-        className="h-7"
-      >
-        <ToggleGroupItem
-          value="default"
-          size="sm"
-          aria-label={m.interaction_mode_default()}
-          title={m.interaction_mode_toggle_hint()}
-          className="h-6 bg-s2 px-2 text-tx2 data-[state=on]:bg-s3 data-[state=on]:text-foreground"
-        >
-          <span className="size-1.5 bg-status-idle" aria-hidden="true" />
-          {m.interaction_mode_default()}
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="plan"
-          size="sm"
-          aria-label={m.interaction_mode_plan()}
-          title={m.interaction_mode_toggle_hint()}
-          className="h-6 bg-s2 px-2 text-tx2 data-[state=on]:bg-s3 data-[state=on]:text-warn"
-        >
-          <span className="size-1.5 bg-warn" aria-hidden="true" />
-          {m.interaction_mode_plan()}
-        </ToggleGroupItem>
-      </ToggleGroup>
-    );
-  }
-  const toggle = () => {
-    if (disabled) {
-      return;
-    }
-    onChange(value === "plan" ? "default" : "plan");
-  };
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={m.interaction_mode_aria()}
-      aria-pressed={value === "plan"}
-      title={available ? m.interaction_mode_toggle_hint() : m.interaction_mode_unavailable()}
-      onClick={toggle}
-      className={cn(
-        "inline-flex h-6 items-center gap-1.5 px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none",
-        value === "plan" ? "bg-s3 text-warn" : "bg-s2 text-tx2 hover:bg-s3 hover:text-foreground",
-        disabled && "opacity-50",
-      )}
-    >
-      <span
-        className={cn("size-1.5", value === "plan" ? "bg-warn" : "bg-status-idle")}
-        aria-hidden="true"
-      />
-      {value === "plan" ? m.interaction_mode_plan() : m.interaction_mode_default()}
-    </button>
   );
 }

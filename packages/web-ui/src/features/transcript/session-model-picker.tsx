@@ -2,21 +2,12 @@
 
 import { SessionStatus, type Session } from "@soramux/proto-ts";
 import { describeConnectError } from "../../api/errors";
-import {
-  useSetSessionMode,
-  useSetSessionModel,
-  useSetSessionRuntimeMode,
-} from "../../api/sessions";
+import { useSetSessionModel, useSetSessionRuntimeMode } from "../../api/sessions";
 import { ModelEffortPicker } from "../model-picker/model-picker";
 import type { ModelChoice } from "../model-picker/model-picker-types";
-import {
-  InteractionModePill,
-  RuntimeModeSelect,
-  type InteractionMode,
-} from "../model-picker/composer-controls";
-import { useInteractionModeShortcut } from "../model-picker/use-interaction-mode-shortcut";
+import { RuntimeModeSelect } from "../model-picker/composer-controls";
 import { m } from "../../paraglide/messages.js";
-import { parseSessionModes, parseSessionModelConfig } from "./session-model";
+import { parseSessionModelConfig } from "./session-model";
 import { buildSessionPickerData, type SessionPickerData } from "./session-model";
 
 /**
@@ -38,28 +29,11 @@ export function SessionModelPicker({
   readonly disabled: boolean;
 }) {
   const setModel = useSetSessionModel();
-  const setMode = useSetSessionMode();
   const setRuntimeMode = useSetSessionRuntimeMode();
   const terminal =
     session.status === SessionStatus.STOPPED ||
     session.status === SessionStatus.COMPLETED ||
     session.status === SessionStatus.FAILED;
-  const modes = parseSessionModes(session.acpInitJson);
-  const defaultAvailable = modes.modes.some((mode) => mode.id === "default");
-  const planAvailable = modes.modes.some((mode) => mode.id === "plan");
-  const interactionMode: InteractionMode =
-    (session.currentModeId || modes.currentModeId) === "plan" ? "plan" : "default";
-  const switchInteractionMode = (mode: InteractionMode) => {
-    if (!modes.modes.some((entry) => entry.id === mode)) {
-      return;
-    }
-    setMode.mutate({ sessionId: session.sessionId, modeId: mode });
-  };
-  useInteractionModeShortcut(
-    interactionMode,
-    switchInteractionMode,
-    !terminal && defaultAvailable && planAvailable,
-  );
   const config = parseSessionModelConfig(session.acpInitJson);
   const data: SessionPickerData = buildSessionPickerData({
     config,
@@ -100,13 +74,6 @@ export function SessionModelPicker({
         disabled={disabled || setModel.isPending || data.instances.length === 0}
         emptyHint={m.composer_model_list_hint()}
       />
-      <InteractionModePill
-        value={interactionMode}
-        onChange={switchInteractionMode}
-        defaultAvailable={defaultAvailable}
-        planAvailable={planAvailable}
-        disabled={terminal || setMode.isPending || !(defaultAvailable && planAvailable)}
-      />
       <RuntimeModeSelect
         value={session.runtimeMode}
         onChange={(mode) =>
@@ -118,11 +85,6 @@ export function SessionModelPicker({
       {setModel.error ? (
         <span role="alert" className="px-1 text-[10px] text-err">
           {describeConnectError(setModel.error)}
-        </span>
-      ) : null}
-      {setMode.error ? (
-        <span role="alert" className="px-1 text-[10px] text-err">
-          {describeConnectError(setMode.error)}
         </span>
       ) : null}
       {setRuntimeMode.error ? (
