@@ -395,6 +395,11 @@ export function ModelEffortPicker({
                 ) : null}
                 {railInstances.map((instance) => {
                   const key = instanceKey(instance);
+                  // The account is only a useful sub-label when the agent has several.
+                  const multiAccount =
+                    railInstances.filter(
+                      (other) => other.providerId === instance.providerId && other.profileId !== "",
+                    ).length > 1;
                   const isSelected = key === rail;
                   return (
                     <AgentRow
@@ -402,7 +407,7 @@ export function ModelEffortPicker({
                       selected={isSelected}
                       label={instance.providerName}
                       detail={
-                        instance.profileName.length > 0
+                        multiAccount && instance.profileName.length > 0
                           ? instance.profileName
                           : instance.authRequired
                             ? m.composer_sign_in_hint()

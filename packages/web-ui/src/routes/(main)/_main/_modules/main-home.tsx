@@ -12,7 +12,6 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import ArrowUp from "~icons/solar/arrow-up-linear";
 import Bot from "~icons/solar/bot-linear";
-import Check from "~icons/solar/check-linear";
 import ChevronDown from "~icons/solar/alt-arrow-down-linear";
 import Download from "~icons/solar/download-minimalistic-linear";
 import Folder from "~icons/solar/folder-2-linear";
@@ -22,7 +21,6 @@ import HardDrive from "~icons/solar/server-minimalistic-linear";
 import Layers from "~icons/solar/layers-linear";
 import Loader2 from "~icons/solar/refresh-circle-linear";
 import Terminal from "~icons/solar/code-square-linear";
-import User from "~icons/solar/user-linear";
 import X from "~icons/solar/close-linear";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -50,7 +48,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "../../../../components/ui/dropdown-menu";
 import { Kbd } from "../../../../components/ui/kbd";
@@ -256,10 +253,6 @@ export function MainHome({
     [enabledAccounts, selectedProvider],
   );
   const effectiveSelectedProfileId = resolveAccountProfileId(accountProfiles, selectedProfileId);
-  const activeAccountProfile =
-    accountProfiles.find((profile) => profile.profileId === effectiveSelectedProfileId) ??
-    accountProfiles.find((profile) => profile.name === "default") ??
-    accountProfiles[0];
   const profileCapabilities = useProfileCapabilities(
     selectedProvider,
     selectedProviderId,
@@ -428,11 +421,6 @@ export function MainHome({
         ? activeChoice
         : resolveChoiceForAgent(nextAgent, preferences);
     persistChoice(providerId, { ...baseChoice, profileId });
-  };
-
-  const handleSelectAccount = (profileId: string) => {
-    setCustomModelId("");
-    persistChoice(selectedProviderId, { ...activeChoice, profileId });
   };
 
   useInteractionModeShortcut(interactionMode, setInteractionMode, true);
@@ -764,40 +752,6 @@ export function MainHome({
               footer={
                 <>
                   {renderPicker()}
-                  {accountProfiles.length > 0 ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={m.composer_account_profile_aria()}
-                          className="inline-flex h-6 max-w-full items-center gap-1.5 bg-s2 px-2 text-xs font-medium text-tx2 transition-colors hover:bg-s3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        >
-                          <User className="size-3.5 shrink-0" />
-                          <span className="max-w-32 truncate">
-                            {activeAccountProfile?.name || m.composer_default_account()}
-                          </span>
-                          <ChevronDown className="size-3 shrink-0 text-tx3" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" side="top" className="w-56">
-                        <DropdownMenuLabel>{m.composer_account()}</DropdownMenuLabel>
-                        {accountProfiles.map((profile) => (
-                          <DropdownMenuItem
-                            key={profile.profileId}
-                            onSelect={() => handleSelectAccount(profile.profileId)}
-                          >
-                            <User className="size-3.5 text-tx2" />
-                            <span className="min-w-0 flex-1 truncate">
-                              {profile.name || profile.profileId}
-                            </span>
-                            {profile.profileId === effectiveSelectedProfileId ? (
-                              <Check className="size-3.5 shrink-0" />
-                            ) : null}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : null}
                   <InteractionModePill
                     value={interactionMode}
                     onChange={setInteractionMode}
