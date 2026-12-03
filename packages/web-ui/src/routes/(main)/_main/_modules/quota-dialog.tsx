@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AgentProvider,
   type AccountProfile,
@@ -8,6 +7,10 @@ import {
   type QuotaWindow,
   type UsageSummaryResponse,
 } from "@soramux/proto-ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import XIcon from "~icons/solar/close-linear";
+import Layers from "~icons/solar/layers-linear";
+import UserIcon from "~icons/solar/user-linear";
 import {
   useAccounts,
   useQuotaSnapshots,
@@ -16,10 +19,13 @@ import {
   useUsageSummary,
 } from "../../../../api/accounts";
 import { describeConnectError } from "../../../../api/errors";
+import { AgentLogo } from "../../../../components/agent-logo";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
+import { cn } from "../../../../components/ui/cn";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -28,8 +34,6 @@ import {
 } from "../../../../components/ui/dialog";
 import { Progress } from "../../../../components/ui/progress";
 import { Switch } from "../../../../components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../../components/ui/tabs";
-import { cn } from "../../../../components/ui/cn";
 import { effectiveAccountBadge } from "../../../../features/settings/account-badge";
 import { m } from "../../../../paraglide/messages.js";
 import { useLocale } from "../../../../platform/locale";
@@ -42,18 +46,32 @@ import {
   quotaWindowIsExpired,
 } from "./quota-format";
 
-const PROVIDER_TABS: readonly { readonly id: string; readonly label: string }[] = [
+type QuotaMeterTone = "ok" | "warn" | "err";
+
+const QUOTA_VALUE_TEXT: Record<QuotaMeterTone, string> = {
+  ok: "text-tx",
+  warn: "text-warning",
+  err: "text-err",
+};
+
+const PROVIDER_TABS: readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly provider?: AgentProvider;
+}[] = [
   {
     id: "claude",
     get label() {
-      return "Claude Code";
+      return "Claude";
     },
+    provider: AgentProvider.CLAUDE_CODE,
   },
   {
     id: "codex",
     get label() {
       return "Codex";
     },
+    provider: AgentProvider.CODEX,
   },
   {
     id: "other",
@@ -75,19 +93,18 @@ const PROVIDER_GROUP: Record<string, readonly AgentProvider[]> = {
   ],
 };
 
-function providerTabFor(provider: AgentProvider): string {
-  switch (provider) {
-    case AgentProvider.CLAUDE_CODE:
-      return "claude";
-    case AgentProvider.CODEX:
-      return "codex";
-    default:
-      return "other";
-  }
-}
-
 function percent(value: number): number {
   return Math.min(100, Math.max(0, value));
+}
+
+function quotaMeterTone(usedPercent: number): QuotaMeterTone {
+  if (usedPercent >= 95) {
+    return "err";
+  }
+  if (usedPercent >= 75) {
+    return "warn";
+  }
+  return "ok";
 }
 
 function quotaWindowLabel(name: string): string {
@@ -170,26 +187,6 @@ function usageTotals(summary: UsageSummaryResponse | undefined): {
   return { tokens, usd: summary?.totalEstimatedApiUsd ?? 0 };
 }
 
-function QuotaSourceBadge({ snapshot }: { readonly snapshot: QuotaSnapshot }) {
-  const kind = quotaSourceKind(snapshot);
-  return (
-    <Badge
-      variant={
-        kind === "rate-limited"
-          ? "warning"
-          : kind === "unauthenticated"
-            ? "destructive"
-            : kind === "unavailable"
-              ? "muted"
-              : "outline"
-      }
-      className="h-4 px-1.5 text-[10px] font-normal"
-    >
-      {quotaSourceLabel(snapshot)}
-    </Badge>
-  );
-}
-
 function QuotaMeter({
   window,
   nowMs,
@@ -200,33 +197,29 @@ function QuotaMeter({
   readonly format: Intl.DateTimeFormat;
 }) {
   const used = percent(window.usedPercent);
-  const hot = used >= 80;
   const expired = quotaWindowIsExpired(window.resetsAtUnixMs, nowMs);
+  const tone = quotaMeterTone(used);
   const label = quotaWindowLabel(window.windowName);
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline gap-2 text-[13px]">
-        <span className="flex-1 text-muted-foreground">{label}</span>
+      <div className="flex items-baseline justify-between gap-3 text-xs">
+        <span className="text-tx2">{label}</span>
         {expired ? (
-          <span className="text-xs text-muted-foreground">{m.quota_reset_refresh()}</span>
+          <span className="text-tx3">{m.quota_reset_refresh()}</span>
         ) : (
-          <>
-            <span className={cn("font-medium", hot ? "text-warning" : "text-foreground")}>
-              {used.toFixed(0)}%
+          <span className="tabular-nums">
+            <span className={cn("font-medium", QUOTA_VALUE_TEXT[tone])}>{used.toFixed(0)}%</span>{" "}
+            <span className="text-tx3">
+              · {m.quota_resets({ time: resetLabel(window.resetsAtUnixMs, nowMs, format) })}
             </span>
-            <span className="text-xs text-muted-foreground">
-              {m.quota_resets({ time: resetLabel(window.resetsAtUnixMs, nowMs, format) })}
-            </span>
-          </>
+          </span>
         )}
       </div>
       <Progress
         value={expired ? 0 : used}
+        tone={expired ? "default" : tone}
         aria-label={m.quota_window_usage_aria({ label })}
-        className={cn(
-          "h-1.5 bg-muted",
-          hot && !expired && "[&_[data-slot=progress-indicator]]:bg-warning",
-        )}
+        className="h-1 bg-s3"
       />
     </div>
   );
@@ -245,21 +238,36 @@ function LocalUsageSummary({
   const locale = useLocale();
   const totals = usageTotals(summary.data);
   if (summary.isPending) {
-    return <p className="text-xs text-muted-foreground">{m.quota_loading()}</p>;
+    return <p className="text-xs text-tx3">{m.quota_loading()}</p>;
   }
   if (summary.isError) {
-    return <p className="text-xs text-muted-foreground">{m.quota_summary_unavailable()}</p>;
+    return <p className="text-xs text-tx3">{m.quota_summary_unavailable()}</p>;
   }
   const tokens = compactTokenCount(totals.tokens, locale);
   const usd = totals.usd.toFixed(2);
   return (
-    <p
-      className="text-xs text-muted-foreground"
-      aria-label={m.quota_local_usage_aria({ name, tokens, usd })}
-    >
+    <p className="text-xs text-tx3" aria-label={m.quota_local_usage_aria({ name, tokens, usd })}>
       {m.quota_local_usage({ tokens, usd })}
     </p>
   );
+}
+
+function quotaSourceState(snapshot: QuotaSnapshot):
+  | {
+      readonly label: string;
+      readonly className: string;
+    }
+  | undefined {
+  switch (quotaSourceKind(snapshot)) {
+    case "rate-limited":
+      return { label: quotaSourceLabel(snapshot), className: "text-warning" };
+    case "unauthenticated":
+      return { label: quotaSourceLabel(snapshot), className: "text-err" };
+    case "unavailable":
+      return { label: quotaSourceLabel(snapshot), className: "text-tx3" };
+    default:
+      return undefined;
+  }
 }
 
 function AccountQuotaCard({
@@ -280,29 +288,36 @@ function AccountQuotaCard({
   const cooldownMs = snapshot === undefined ? 0 : quotaCooldownRemainingMs(snapshot, nowMs);
   const cooldown = cooldownMs > 0 ? nextProbeCountdownMinutes(cooldownMs) : undefined;
   const badge = effectiveAccountBadge(account.shortBadge, account.name);
+  const source = snapshot === undefined ? undefined : quotaSourceState(snapshot);
+  const subscription =
+    account.provider === AgentProvider.CLAUDE_CODE ||
+    account.provider === AgentProvider.CODEX ||
+    account.provider === AgentProvider.ANTIGRAVITY;
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border p-3.5">
-      <div className="flex items-center gap-2">
+    <div className="flex flex-col gap-3 bg-s1 p-4">
+      <div className="flex items-center gap-2.5">
         {badge.length > 0 ? (
           <span
             aria-label={m.account_badge_aria({ badge })}
-            className="flex size-5 shrink-0 items-center justify-center rounded bg-muted font-mono text-[9px] font-semibold text-foreground"
+            className="flex size-5 shrink-0 items-center justify-center bg-s3 font-mono text-[9px] font-semibold text-tx"
           >
             {badge}
           </span>
         ) : null}
-        <span className="truncate text-sm font-medium">{account.name}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-tx">{account.name}</span>
+        <Badge variant={subscription ? "ac" : "muted"} className="h-5 shrink-0 px-1.5">
+          {providerName(account.provider)}
+        </Badge>
         {active ? (
-          <Badge variant="outline" className="h-5 border-border px-1.5 text-[11px] font-normal">
-            {m.quota_in_use()}
-          </Badge>
+          <span className="shrink-0 text-[11px] font-medium text-success">{m.quota_in_use()}</span>
         ) : null}
-        {snapshot === undefined ? null : <QuotaSourceBadge snapshot={snapshot} />}
+        {source === undefined ? null : (
+          <span className={cn("shrink-0 text-[11px]", source.className)}>{source.label}</span>
+        )}
         <span className="flex-1" />
-        <span className="text-xs text-muted-foreground">{providerName(account.provider)}</span>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label={m.quota_refresh({ name: account.name })}
           title={
             cooldown === undefined
@@ -315,13 +330,13 @@ function AccountQuotaCard({
               .mutateAsync({ profileId: account.profileId, force: true })
               .catch(() => undefined);
           }}
-          className="text-muted-foreground"
+          className="shrink-0 text-tx3 hover:bg-s2 hover:text-tx"
         >
           <RefreshIcon spinning={refreshQuota.isPending} />
         </Button>
       </div>
 
-      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+      <div className="flex items-center gap-2 text-[10px] text-tx3">
         <span>{lastUpdatedLabel(snapshot?.fetchedUnixMs ?? 0n, nowMs)}</span>
         {cooldown === undefined ? null : (
           <>
@@ -341,11 +356,14 @@ function AccountQuotaCard({
           />
         ))
       ) : (
-        <LocalUsageSummary profileId={account.profileId} name={account.name} enabled={true} />
+        <div className="flex flex-col gap-1.5">
+          <LocalUsageSummary profileId={account.profileId} name={account.name} enabled={true} />
+          <p className="text-xs text-tx3">{m.quota_no_windows()}</p>
+        </div>
       )}
 
       {refreshQuota.error ? (
-        <p className="text-[11px] text-destructive">{describeConnectError(refreshQuota.error)}</p>
+        <p className="text-[11px] text-err">{describeConnectError(refreshQuota.error)}</p>
       ) : null}
     </div>
   );
@@ -452,94 +470,126 @@ export function QuotaDialog({
   const activeProfileId =
     accountRows.find((row) => row.snapshot?.rateLimited !== true)?.account.profileId ??
     accountRows[0]?.account.profileId;
+  const inUseRows = accountRows.filter((row) => row.account.profileId === activeProfileId);
+  const otherRows = accountRows.filter((row) => row.account.profileId !== activeProfileId);
 
-  const tabCounts = useMemo(() => {
-    const counts: Record<string, number> = { claude: 0, codex: 0, other: 0 };
-    for (const account of accounts.data?.accounts ?? []) {
-      counts[providerTabFor(account.provider)] =
-        (counts[providerTabFor(account.provider)] ?? 0) + 1;
-    }
-    return counts;
-  }, [accounts.data?.accounts]);
+  const renderCards = (rows: typeof accountRows) =>
+    rows.map(({ account, snapshot }) => (
+      <AccountQuotaCard
+        key={account.profileId}
+        account={account}
+        snapshot={snapshot}
+        active={activeProfileId === account.profileId}
+        nowMs={nowMs}
+        format={format}
+      />
+    ));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[560px] gap-3 p-0">
-        <DialogHeader className="px-5 pt-5 pb-0">
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <DialogTitle className="text-base">{m.quota_title()}</DialogTitle>
-              <DialogDescription>{m.quota_description()}</DialogDescription>
-            </div>
+      <DialogContent showCloseButton={false} className="max-h-[90vh] gap-0 p-0 sm:max-w-[640px]">
+        <DialogHeader className="gap-1 px-6 pt-6 pb-4">
+          <div className="flex items-center gap-2.5">
+            <DialogTitle className="min-w-0 flex-1 text-base">{m.quota_title()}</DialogTitle>
+            <span className="flex shrink-0 items-center gap-1.5 text-xs text-tx3">
+              <span
+                className={cn(
+                  "size-1.5",
+                  snapshots.dataUpdatedAt > 0 ? "bg-success pulse-dot" : "bg-status-idle",
+                )}
+                aria-hidden="true"
+              />
+              {snapshots.dataUpdatedAt > 0 ? m.quota_live() : m.quota_waiting()}
+            </span>
             <Button
-              variant="outline"
-              size="sm"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={m.quota_refresh_all()}
+              title={m.quota_refresh_all()}
               disabled={refreshAll.isPending}
               onClick={() => {
                 void refreshAll.mutateAsync({ force: true, profileIds: [] }).catch(() => undefined);
               }}
+              className="shrink-0 text-tx3 hover:bg-s2 hover:text-tx"
             >
               <RefreshIcon spinning={refreshAll.isPending} />
-              {m.quota_refresh_all()}
             </Button>
+            <DialogClose asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={m.ui_close()}
+                className="shrink-0 text-tx3 hover:bg-s2 hover:text-tx"
+              >
+                <XIcon className="size-4" aria-hidden="true" />
+              </Button>
+            </DialogClose>
           </div>
+          <DialogDescription>{m.quota_description()}</DialogDescription>
         </DialogHeader>
 
-        <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-3">
-          <TabsList aria-label={m.quota_provider_aria()} className="mx-5 grid grid-cols-3 bg-card">
+        <div className="px-6 pb-3">
+          <div role="tablist" aria-label={m.quota_provider_aria()} className="inline-flex bg-s2">
             {PROVIDER_TABS.map((providerTab) => {
-              const count = tabCounts[providerTab.id] ?? 0;
+              const active = tab === providerTab.id;
               return (
-                <TabsTrigger
+                <button
                   key={providerTab.id}
-                  value={providerTab.id}
-                  className="h-8 gap-1.5 text-[13px] data-[state=active]:bg-secondary"
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(providerTab.id)}
+                  className={cn(
+                    "inline-flex h-6 items-center gap-2 px-3 text-xs font-medium transition-colors",
+                    active ? "bg-ac text-ac-ink" : "text-tx2 hover:bg-s3 hover:text-tx",
+                  )}
                 >
+                  {providerTab.provider === undefined ? (
+                    <Layers className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <AgentLogo provider={providerTab.provider} className="size-4" />
+                  )}
                   {providerTab.label}
-                  {count > 0 ? (
-                    <span className="text-[10px] text-muted-foreground">{count}</span>
-                  ) : null}
-                </TabsTrigger>
+                </button>
               );
             })}
-          </TabsList>
+          </div>
+        </div>
 
-          <TabsContent
-            value={tab}
-            className="flex max-h-[380px] flex-col gap-3 overflow-y-auto px-5 pt-1 pb-1"
-          >
-            {accounts.isPending || snapshots.isPending ? (
-              <p className="px-1 py-3 text-xs text-muted-foreground">{m.quota_loading()}</p>
-            ) : null}
-            {accounts.isError || snapshots.isError ? (
-              <p className="px-1 py-3 text-xs text-destructive">
-                {describeConnectError(accounts.error ?? snapshots.error)}
-              </p>
-            ) : null}
-            {!accounts.isPending && !snapshots.isPending && accountRows.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-                {m.quota_no_accounts()}
-              </p>
-            ) : null}
-            {accountRows.map(({ account, snapshot }) => (
-              <AccountQuotaCard
-                key={account.profileId}
-                account={account}
-                snapshot={snapshot}
-                active={activeProfileId === account.profileId}
-                nowMs={nowMs}
-                format={format}
-              />
-            ))}
-          </TabsContent>
-        </Tabs>
+        <div className="flex max-h-[380px] flex-col gap-3 overflow-y-auto px-6 pb-4">
+          {accounts.isPending || snapshots.isPending ? (
+            <p className="px-1 py-3 text-xs text-tx3">{m.quota_loading()}</p>
+          ) : null}
+          {accounts.isError || snapshots.isError ? (
+            <p className="px-1 py-3 text-xs text-err">
+              {describeConnectError(accounts.error ?? snapshots.error)}
+            </p>
+          ) : null}
+          {!accounts.isPending && !snapshots.isPending && accountRows.length === 0 ? (
+            <p className="bg-s1 px-3 py-6 text-center text-xs text-tx3">{m.quota_no_accounts()}</p>
+          ) : null}
+          {inUseRows.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
+                {m.quota_in_use()}
+              </span>
+              {renderCards(inUseRows)}
+            </section>
+          ) : null}
+          {otherRows.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
+                {m.quota_others()}
+              </span>
+              {renderCards(otherRows)}
+            </section>
+          ) : null}
+        </div>
 
-        <div className="mx-5 mt-2 flex items-center gap-3 rounded-lg bg-card px-3.5 py-3">
-          <div className="flex flex-1 flex-col gap-0.5">
-            <span className="text-[13px] font-medium">{m.quota_auto_switch()}</span>
-            <span className="text-xs text-muted-foreground">
-              {m.quota_auto_switch_description()}
-            </span>
+        <div className="flex items-center gap-3 border-t border-background px-6 py-3.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[13px] font-medium text-tx">{m.quota_auto_switch()}</span>
+            <span className="text-xs text-tx3">{m.quota_auto_switch_description()}</span>
           </div>
           <Switch
             checked={autoSwitch}
@@ -549,18 +599,16 @@ export function QuotaDialog({
         </div>
 
         {refreshAll.error ? (
-          <p className="px-5 text-xs text-destructive">{describeConnectError(refreshAll.error)}</p>
+          <p className="px-6 pt-2 text-xs text-err">{describeConnectError(refreshAll.error)}</p>
         ) : null}
 
-        <DialogFooter className="mt-1 flex-row items-center px-5 pt-2 pb-5 sm:justify-start">
-          <span className="flex-1 text-xs text-muted-foreground">
-            {snapshots.dataUpdatedAt > 0 ? m.quota_live() : m.quota_waiting()}
-          </span>
+        <DialogFooter className="items-center justify-between px-6 py-4">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => openWindow({ kind: "settings", path: "/settings/accounts" })}
           >
+            <UserIcon className="size-3.5" aria-hidden="true" />
             {m.quota_manage_accounts()}
           </Button>
           <Button size="sm" onClick={() => onOpenChange(false)}>
