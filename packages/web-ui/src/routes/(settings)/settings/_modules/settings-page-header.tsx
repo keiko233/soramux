@@ -1,41 +1,43 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useRouterState } from "@tanstack/react-router";
+import { m } from "../../../../paraglide/messages.js";
 
-const SETTINGS_PAGE_META: Record<string, { title: string; description: string }> = {
-  "/settings": {
-    title: "General",
-    description: "Cluster overview, daemon health, and runtime availability.",
-  },
-  "/settings/accounts/new": {
-    title: "New account profile",
-    description: "Create a provider-isolated profile for sessions and quota tracking.",
-  },
-  "/settings/accounts": {
-    title: "Accounts",
-    description: "Provider accounts and credentials isolated per profile.",
-  },
-  "/settings/agents": {
-    title: "Agents",
-    description: "ACP entrypoints and PTY fallbacks detected on this machine.",
-  },
-  "/settings/peers": {
-    title: "Peers",
-    description: "Federated daemons and the active cluster connection.",
-  },
-  "/settings/worktrees": {
-    title: "Worktrees",
-    description: "Disk footprint, dirty state, and orphaned worktrees.",
-  },
+const SETTINGS_PAGE_META: Record<string, () => { title: string; description: string }> = {
+  "/settings": () => ({
+    title: m.settings_page_general_title(),
+    description: m.settings_page_general_description(),
+  }),
+  "/settings/accounts/new": () => ({
+    title: m.settings_page_new_account_title(),
+    description: m.settings_page_new_account_description(),
+  }),
+  "/settings/accounts": () => ({
+    title: m.settings_page_accounts_title(),
+    description: m.settings_page_accounts_description(),
+  }),
+  "/settings/agents": () => ({
+    title: m.settings_page_agents_title(),
+    description: m.settings_page_agents_description(),
+  }),
+  "/settings/peers": () => ({
+    title: m.settings_page_peers_title(),
+    description: m.settings_page_peers_description(),
+  }),
+  "/settings/worktrees": () => ({
+    title: m.settings_page_worktrees_title(),
+    description: m.settings_page_worktrees_description(),
+  }),
 };
 
 function settingsPageMeta(pathname: string): { title: string; description: string } {
-  return (
-    SETTINGS_PAGE_META[pathname] ?? {
-      title: "Settings",
-      description: "Cluster, accounts, agents, and worktree configuration.",
-    }
-  );
+  const meta = SETTINGS_PAGE_META[pathname];
+  return meta === undefined
+    ? {
+        title: m.settings_fallback_title(),
+        description: m.settings_fallback_description(),
+      }
+    : meta();
 }
 
 export function SettingsPageHeader() {

@@ -30,6 +30,7 @@ import {
 } from "../../../../components/ui/sidebar";
 import { ScrollArea } from "../../../../components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
+import { m } from "../../../../paraglide/messages.js";
 import { buildSessionTree, type SessionVisualStatus } from "./session-tree";
 import { SidebarUtilityBar } from "./sidebar-utility-bar";
 
@@ -144,7 +145,7 @@ export function ProjectSidebar({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Open projects sidebar"
+                  aria-label={m.session_open_projects_sidebar()}
                   onClick={onToggle}
                   className="text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
@@ -152,7 +153,7 @@ export function ProjectSidebar({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                Projects <Kbd>⌘B</Kbd>
+                {m.session_projects_tooltip()} <Kbd>⌘B</Kbd>
               </TooltipContent>
             </Tooltip>
           </div>
@@ -169,10 +170,14 @@ export function ProjectSidebar({
   return (
     <Sidebar className="h-full">
       <SidebarHeader className="justify-between px-3">
-        <SplitButton label="Projects (⌘B)" icon={<PanelToggleIcon />} onClick={onToggle} />
+        <SplitButton
+          label={m.sidebar_projects_shortcut()}
+          icon={<PanelToggleIcon />}
+          onClick={onToggle}
+        />
         <div className="flex items-center gap-0.5">
           <SplitButton
-            label="Search sessions (⌘K)"
+            label={m.sidebar_search_sessions_shortcut()}
             icon={<Search className="size-4" />}
             onClick={() => setFilter((current) => (current.length > 0 ? "" : " "))}
             disabled={false}
@@ -182,24 +187,24 @@ export function ProjectSidebar({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="New session (⌘N)"
-                title="New session (⌘N)"
+                aria-label={m.sidebar_new_session_shortcut()}
+                title={m.sidebar_new_session_shortcut()}
                 className="text-muted-foreground hover:text-foreground"
               >
                 <SquarePen className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>Start</DropdownMenuLabel>
+              <DropdownMenuLabel>{m.sidebar_start()}</DropdownMenuLabel>
               <DropdownMenuItem onSelect={() => onNewSession()}>
                 <SquarePen />
-                New session
+                {m.sidebar_new_session()}
                 <Kbd className="ml-auto">⌘N</Kbd>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={onAddProject}>
                 <Plus />
-                Open project…
+                {m.sidebar_open_project()}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -209,14 +214,14 @@ export function ProjectSidebar({
       {filter.length > 0 ? (
         <div className="px-3 pb-2">
           <Label className="sr-only" htmlFor="session-filter">
-            Filter sessions
+            {m.sidebar_filter_sessions()}
           </Label>
           <Input
             autoFocus
             id="session-filter"
             value={filter.trim()}
             onChange={(event) => setFilter(event.target.value)}
-            placeholder="Filter sessions…"
+            placeholder={m.sidebar_filter_sessions_placeholder()}
             className="h-8 bg-card px-2.5 text-xs"
           />
         </div>
@@ -224,21 +229,21 @@ export function ProjectSidebar({
 
       <div className="flex items-center justify-between px-4 pb-1">
         <span className="text-[11px] font-medium tracking-wide text-muted-foreground">
-          Projects
+          {m.sidebar_projects()}
         </span>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Add project"
+              aria-label={m.sidebar_add_project()}
               onClick={onAddProject}
               className="size-6 text-muted-foreground hover:text-foreground"
             >
               <Plus className="size-3.5" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Add project or open folder</TooltipContent>
+          <TooltipContent>{m.sidebar_add_project_tooltip()}</TooltipContent>
         </Tooltip>
       </div>
 
@@ -246,7 +251,9 @@ export function ProjectSidebar({
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-px px-2 pb-2">
             {projects.isPending || sessions.isPending ? (
-              <p className="px-2 py-3 text-xs text-muted-foreground">Loading projects…</p>
+              <p className="px-2 py-3 text-xs text-muted-foreground">
+                {m.sidebar_loading_projects()}
+              </p>
             ) : null}
             {projects.isError || sessions.isError ? (
               <p className="px-2 py-3 text-xs text-destructive">
@@ -255,9 +262,11 @@ export function ProjectSidebar({
             ) : null}
             {!projects.isPending && !sessions.isPending && filteredGroups.length === 0 ? (
               <div className="px-2 py-6 text-center">
-                <p className="text-xs font-medium text-muted-foreground">No projects yet</p>
+                <p className="text-xs font-medium text-muted-foreground">
+                  {m.sidebar_no_projects()}
+                </p>
                 <p className="mt-1 text-[11px] text-muted-foreground/70">
-                  Open a repository to start a session.
+                  {m.sidebar_no_projects_hint()}
                 </p>
               </div>
             ) : null}
@@ -299,7 +308,7 @@ export function ProjectSidebar({
                     <div className="flex flex-col gap-px py-0.5">
                       {group.sessions.length === 0 ? (
                         <p className="py-1 pr-2 pl-9 text-[11px] text-muted-foreground/70">
-                          No sessions yet
+                          {m.sidebar_no_sessions()}
                         </p>
                       ) : null}
                       {group.sessions.map((entry) => {
@@ -324,10 +333,12 @@ export function ProjectSidebar({
                               aria-hidden="true"
                             />
                             <span className="min-w-0 flex-1 truncate">
-                              {entry.session.title || "Untitled session"}
+                              {entry.session.title || m.session_untitled()}
                             </span>
                             {entry.status === "attention" ? (
-                              <span className="text-[10px] text-warning">Needs input</span>
+                              <span className="text-[10px] text-warning">
+                                {m.session_needs_input()}
+                              </span>
                             ) : null}
                           </Link>
                         );
@@ -339,7 +350,9 @@ export function ProjectSidebar({
                           className="flex h-7 items-center gap-2 rounded-md pr-2 pl-9 text-[12px] text-muted-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
                         >
                           <FolderPlus className="size-3.5 shrink-0" />
-                          <span className="truncate">New session in {group.name}</span>
+                          <span className="truncate">
+                            {m.sidebar_new_session_in({ name: group.name })}
+                          </span>
                         </button>
                       ) : null}
                     </div>

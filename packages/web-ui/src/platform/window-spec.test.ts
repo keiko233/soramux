@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLocaleLocally } from "./locale";
 import {
   buildInspectorPath,
   buildWebWindowUrl,
@@ -11,6 +12,10 @@ import {
 } from "./window-spec";
 
 describe("window-spec", () => {
+  afterEach(() => {
+    applyLocaleLocally("en");
+  });
+
   it("resolves default settings target when no path or title is provided", () => {
     expect(resolveWindowTarget({ kind: "settings" })).toEqual({
       kind: "settings",
@@ -57,6 +62,31 @@ describe("window-spec", () => {
       title: WINDOW_DESCRIPTORS.inspector.title,
       description: WINDOW_DESCRIPTORS.inspector.description,
     });
+  });
+
+  it("re-resolves default titles and descriptions after a locale switch", () => {
+    const settings = resolveWindowTarget({ kind: "settings" });
+    const inspector = resolveInspectorTarget("sess-7");
+    expect(settings.title).toBe("Settings");
+    expect(inspector.title).toBe("Session Inspector");
+
+    applyLocaleLocally("zh");
+    expect(settings.title).toBe("设置");
+    expect(settings.description).toBe(WINDOW_DESCRIPTORS.settings.description);
+    expect(settings.description).toContain("集群");
+    expect(inspector.title).toBe("会话检查器");
+    expect(inspector.description.length).toBeGreaterThan(0);
+  });
+
+  it("keeps an explicit custom title across locale switches", () => {
+    const target = resolveWindowTarget({
+      kind: "settings",
+      path: "/settings/peers",
+      title: "Federated Peers",
+    });
+    applyLocaleLocally("zh");
+    expect(target.title).toBe("Federated Peers");
+    expect(target.description).toBe(WINDOW_DESCRIPTORS.settings.description);
   });
 
   it("attaches fragment bearer tokens only when provided", () => {

@@ -10,6 +10,7 @@ import {
   type InstallAgentAdapterRequest,
 } from "@soramux/proto-ts";
 import { useSyncExternalStore } from "react";
+import { m } from "../paraglide/messages.js";
 import { getActiveClusterId } from "./cluster-selection";
 
 export interface AdapterInstallJobState {
@@ -212,20 +213,20 @@ export function planAdapterPreflight(args: {
 export function adapterInstallStateLabel(state: AdapterInstallState): string {
   switch (state) {
     case AdapterInstallState.QUEUED:
-      return "Queued";
+      return m.adapter_state_queued();
     case AdapterInstallState.DOWNLOADING:
-      return "Downloading";
+      return m.adapter_state_downloading();
     case AdapterInstallState.VERIFYING:
-      return "Verifying";
+      return m.adapter_state_verifying();
     case AdapterInstallState.EXTRACTING:
-      return "Extracting";
+      return m.adapter_state_extracting();
     case AdapterInstallState.INSTALLING_DEPS:
-      return "Installing dependencies";
+      return m.adapter_state_installing_dependencies();
     case AdapterInstallState.COMPLETED:
-      return "Installed";
+      return m.adapter_state_installed();
     case AdapterInstallState.FAILED:
-      return "Install failed";
+      return m.adapter_state_failed();
     default:
-      return "Preparing";
+      return m.adapter_state_preparing();
   }
 }

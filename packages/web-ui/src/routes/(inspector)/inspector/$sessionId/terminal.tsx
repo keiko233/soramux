@@ -6,6 +6,7 @@ import { describeConnectError } from "../../../../api/errors";
 import { sessionQueryOptions, useSession } from "../../../../api/sessions";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { PtyTerminalPanel } from "../../../../features/terminal/pty-terminal-panel";
+import { m } from "../../../../paraglide/messages.js";
 
 export const Route = createFileRoute("/(inspector)/inspector/$sessionId/terminal")({
   loader: async ({ context, params }) => {
@@ -23,7 +24,7 @@ function InspectorTerminalRoute() {
   if (session.isPending) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
-        Loading terminal…
+        {m.inspector_loading_terminal()}
       </div>
     );
   }
@@ -31,10 +32,10 @@ function InspectorTerminalRoute() {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-5">
         <EmptyState
-          title="Terminal unavailable"
+          title={m.inspector_terminal_unavailable()}
           description={
             session.error === null || session.error === undefined
-              ? "Session details could not be loaded."
+              ? m.inspector_terminal_unavailable_description()
               : describeConnectError(session.error)
           }
         />

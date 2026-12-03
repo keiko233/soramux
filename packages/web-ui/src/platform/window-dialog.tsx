@@ -4,6 +4,8 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../components/ui/button";
+import { m } from "../paraglide/messages.js";
+import { useLocale } from "./locale";
 import { buildWebWindowUrl, type ResolvedWindowTarget } from "./window-spec";
 
 interface WindowDialogProps {
@@ -11,13 +13,21 @@ interface WindowDialogProps {
   readonly onClose: () => void;
 }
 
-function WindowFrame({ src, title }: { readonly src: string; readonly title: string }) {
+function WindowFrame({
+  src,
+  title,
+  loadingLabel,
+}: {
+  readonly src: string;
+  readonly title: string;
+  readonly loadingLabel: string;
+}) {
   const [loaded, setLoaded] = useState(false);
   return (
     <div className="relative min-h-0 flex-1 bg-background">
       {!loaded ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background text-xs text-muted-foreground">
-          Loading window…
+          {loadingLabel}
         </div>
       ) : null}
       {/* oxlint-disable-next-line react/iframe-missing-sandbox -- trusted same-origin app route */}
@@ -37,7 +47,10 @@ function WindowFrame({ src, title }: { readonly src: string; readonly title: str
  * QueryClient, and EventStream lifecycle just like a native desktop window.
  */
 export function WindowDialog({ target, onClose }: WindowDialogProps) {
+  useLocale();
   const frameSrc = target ? buildWebWindowUrl(target.path) : undefined;
+  const title = target?.title ?? m.window_title_fallback();
+  const description = target?.description ?? m.window_description_fallback();
 
   return (
     <DialogPrimitive.Root
@@ -54,21 +67,26 @@ export function WindowDialog({ target, onClose }: WindowDialogProps) {
           <header className="flex h-10 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/60 px-3.5">
             <div className="min-w-0">
               <DialogPrimitive.Title className="truncate text-[13px] font-semibold text-foreground">
-                {target?.title ?? "Window"}
+                {title}
               </DialogPrimitive.Title>
               <DialogPrimitive.Description className="sr-only">
-                {target?.description ?? "Hosted window"}
+                {description}
               </DialogPrimitive.Description>
             </div>
             <DialogPrimitive.Close asChild>
-              <Button variant="ghost" size="sm" aria-label="Close window">
+              <Button variant="ghost" size="sm" aria-label={m.window_close()}>
                 <X className="size-4" />
               </Button>
             </DialogPrimitive.Close>
           </header>
 
           {frameSrc !== undefined && target !== undefined ? (
-            <WindowFrame key={`${target.kind}:${frameSrc}`} src={frameSrc} title={target.title} />
+            <WindowFrame
+              key={`${target.kind}:${frameSrc}`}
+              src={frameSrc}
+              title={title}
+              loadingLabel={m.window_loading()}
+            />
           ) : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

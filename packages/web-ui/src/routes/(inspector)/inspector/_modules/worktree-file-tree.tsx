@@ -11,6 +11,7 @@ import {
 } from "../../../../api/workspace";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
+import { m } from "../../../../paraglide/messages.js";
 import { buildChangedDirectorySet, sortDirEntries } from "./git-diff-parser";
 
 function statusColorClass(status: string): string {
@@ -69,7 +70,7 @@ function DirectoryBranch({
         className="py-1 text-xs text-muted-foreground"
         style={{ paddingLeft: `${depth * 14 + 12}px` }}
       >
-        Loading…
+        {m.inspector_loading_directory()}
       </div>
     );
   }
@@ -91,7 +92,7 @@ function DirectoryBranch({
         className="py-1 text-xs text-muted-foreground"
         style={{ paddingLeft: `${depth * 14 + 12}px` }}
       >
-        Empty directory
+        {m.inspector_empty_directory()}
       </div>
     );
   }
@@ -122,7 +123,7 @@ function DirectoryBranch({
                 {hasChangedChild ? (
                   <span
                     className="size-1.5 shrink-0 rounded-full bg-warning"
-                    aria-label="Contains modified files"
+                    aria-label={m.inspector_file_contains_changes()}
                   />
                 ) : null}
               </button>
@@ -193,13 +194,13 @@ export function WorktreeFileTree({ sessionId }: { readonly sessionId: string }) 
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
         <span className="truncate font-mono text-[11px] text-muted-foreground">
-          {gitStatus.data?.worktreePath || "Worktree root"}
+          {gitStatus.data?.worktreePath || m.inspector_worktree_root()}
         </span>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Refresh files"
-          title="Refresh"
+          aria-label={m.inspector_refresh_files()}
+          title={m.inspector_refresh()}
           onClick={() => void invalidateSessionWorkspace(sessionId)}
           className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
         >

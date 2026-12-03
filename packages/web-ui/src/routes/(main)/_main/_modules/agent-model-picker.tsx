@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "../../../../components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
+import { m } from "../../../../paraglide/messages.js";
 import {
   agentProviderId,
   CUSTOM_COMMAND_PROVIDER_ID,
@@ -129,10 +130,10 @@ export function AgentModelPicker({
 
   const activeModelName = useMemo(() => {
     if (isCustomCommand) {
-      return customCommand.trim() || "Custom command";
+      return customCommand.trim() || m.composer_custom_command();
     }
     if (selectedModelId.length === 0) {
-      return "Agent default";
+      return m.composer_agent_default();
     }
     return (
       resolvedCapability?.models.find((model) => model.id === selectedModelId)?.name ??
@@ -151,7 +152,7 @@ export function AgentModelPicker({
   }, [isCustomCommand, resolvedCapability, selectedEffort, selectedModelId]);
 
   const providerDisplayName =
-    activeAgent?.displayName || (loading ? "Loading agents…" : "Select agent");
+    activeAgent?.displayName || (loading ? m.composer_loading_agents() : m.composer_select_agent());
 
   const transport = resolvedTransport(activeAgent);
   const showCustomModelInput = !isCustomCommand && supportsCustomModelId(activeAgent, transport);
@@ -177,6 +178,7 @@ export function AgentModelPicker({
           type="button"
           aria-haspopup="dialog"
           aria-expanded={open}
+          aria-label={m.composer_choose_agent_model_effort()}
           className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md px-2 pl-1.5 text-xs text-foreground/90 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-primary text-[10px] font-semibold text-primary-foreground">
@@ -198,22 +200,24 @@ export function AgentModelPicker({
       <PopoverContent
         align="start"
         sideOffset={8}
-        aria-label="Choose agent, model and effort"
+        aria-label={m.composer_choose_agent_model_effort()}
         className="w-[min(92vw,540px)] overflow-hidden p-0"
       >
         <div className="grid sm:grid-cols-[200px_minmax(0,1fr)]">
           <div className="border-b border-border p-1.5 sm:border-r sm:border-b-0">
-            <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Agent</div>
+            <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">
+              {m.composer_agent()}
+            </div>
             <div className="flex flex-col gap-0.5">
               {agents.map((agent) => {
                 const providerId = agentProviderId(agent);
                 const available = isAgentAvailable(agent);
                 const selected = providerId === selectedProviderId;
                 const transportLabel = agent.acpAvailable
-                  ? "ACP"
+                  ? m.composer_transport_acp()
                   : agent.defaultTransport === AgentTransport.TERMINAL
-                    ? "terminal"
-                    : "not installed";
+                    ? m.composer_transport_terminal()
+                    : m.composer_transport_not_installed();
                 return (
                   <button
                     key={providerId}
@@ -221,10 +225,18 @@ export function AgentModelPicker({
                     disabled={!available}
                     title={
                       available
-                        ? `${agent.displayName}${agent.version ? ` (${agent.version})` : ""}`
+                        ? agent.version
+                          ? m.composer_agent_title_version({
+                              name: agent.displayName,
+                              version: agent.version,
+                            })
+                          : agent.displayName
                         : agent.installHint.length > 0
-                          ? `${agent.displayName}: ${agent.installHint}`
-                          : `${agent.displayName} is not installed on this machine`
+                          ? m.composer_agent_title_hint({
+                              name: agent.displayName,
+                              hint: agent.installHint,
+                            })
+                          : m.composer_agent_not_installed({ name: agent.displayName })
                     }
                     onClick={() => onSelectProvider(providerId)}
                     className={cn(
@@ -247,7 +259,7 @@ export function AgentModelPicker({
               })}
               <button
                 type="button"
-                title="Run any command interactively in a terminal"
+                title={m.composer_run_custom_title()}
                 onClick={() => onSelectProvider(CUSTOM_COMMAND_PROVIDER_ID)}
                 className={cn(
                   "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
@@ -259,40 +271,40 @@ export function AgentModelPicker({
                 <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] font-semibold text-foreground/90">
                   {providerMonogram(AgentProvider.CUSTOM)}
                 </span>
-                <span className="min-w-0 flex-1 truncate">Custom command</span>
+                <span className="min-w-0 flex-1 truncate">{m.composer_custom_command()}</span>
                 <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                  terminal
+                  {m.composer_transport_terminal()}
                 </span>
               </button>
               {!loading && agents.length === 0 ? (
-                <p className="px-2 py-3 text-xs text-muted-foreground">No agents reported.</p>
+                <p className="px-2 py-3 text-xs text-muted-foreground">{m.composer_no_agents()}</p>
               ) : null}
             </div>
           </div>
 
           <div className="p-1.5">
             <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">
-              {isCustomCommand ? "Command" : "Model"}
+              {isCustomCommand ? m.composer_command() : m.composer_model()}
             </div>
             {!isCustomCommand ? (
               <div className="flex items-center gap-2 px-2 pb-1.5">
                 <span className="min-w-0 flex-1 text-xs text-muted-foreground">
                   {capabilityLoading
-                    ? "Loading profile capabilities…"
+                    ? m.composer_loading_capabilities()
                     : authRequired
-                      ? "Sign in with the provider CLI, then refresh."
+                      ? m.composer_sign_in_hint()
                       : refreshFailed
-                        ? "Could not refresh capabilities."
+                        ? m.composer_refresh_failed()
                         : capability?.errorMessage.length
                           ? capability.errorMessage
                           : capability?.profileId.length
-                            ? `Profile ${capability.profileId.slice(0, 8)}`
-                            : "Default profile"}
+                            ? m.composer_profile_prefix({ id: capability.profileId.slice(0, 8) })
+                            : m.composer_default_profile()}
                 </span>
                 <button
                   type="button"
-                  aria-label="Refresh agent capabilities"
-                  title="Refresh agent capabilities"
+                  aria-label={m.composer_refresh_agent_capabilities()}
+                  title={m.composer_refresh_agent_capabilities()}
                   disabled={refreshCapabilities.isPending || inFlight}
                   onClick={() => {
                     refreshCapabilities.mutate({
@@ -319,30 +331,28 @@ export function AgentModelPicker({
               <p className="px-2 pb-1.5 text-xs leading-relaxed text-warning">
                 {activeAgent.installHint.length > 0
                   ? activeAgent.installHint
-                  : "No ACP entrypoint resolved. Install an adapter or switch to Terminal mode."}
+                  : m.composer_no_acp_entrypoint()}
               </p>
             ) : null}
             {refreshFailed && !authRequired ? (
               <p role="alert" className="px-2 pb-1.5 text-xs text-destructive">
-                {refreshError instanceof Error
-                  ? refreshError.message
-                  : "Could not refresh capabilities."}
+                {refreshError instanceof Error ? refreshError.message : m.composer_refresh_failed()}
               </p>
             ) : null}
             {isCustomCommand ? (
               <div className="flex flex-col gap-2 p-2">
                 <label htmlFor="composer-custom-command" className="sr-only">
-                  Custom command
+                  {m.composer_custom_command_label()}
                 </label>
                 <Input
                   id="composer-custom-command"
                   value={customCommand}
                   onChange={(event) => onCustomCommandChange(event.target.value)}
-                  placeholder="e.g. aider, claude, bash"
+                  placeholder={m.composer_custom_command_placeholder()}
                   className="h-8.5 font-mono text-xs"
                 />
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Runs the custom command interactively in a PTY inside the session directory.
+                  {m.composer_custom_command_hint()}
                 </p>
               </div>
             ) : (
@@ -357,11 +367,13 @@ export function AgentModelPicker({
                     )}
                   >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="text-[13px] text-foreground">Agent default</span>
+                      <span className="text-[13px] text-foreground">
+                        {m.composer_agent_default()}
+                      </span>
                       <span className="text-xs text-muted-foreground">
                         {models.length > 0
-                          ? "Let the agent choose its configured default model"
-                          : "Model list is reported by the agent over ACP"}
+                          ? m.composer_agent_default_helper()
+                          : m.composer_model_list_hint()}
                       </span>
                     </span>
                     {selectedModelId === "" ? (
@@ -399,23 +411,23 @@ export function AgentModelPicker({
                       htmlFor="composer-custom-model"
                       className="text-[11px] font-medium text-muted-foreground"
                     >
-                      Custom model ID…
+                      {m.composer_custom_model_label()}
                     </label>
                     <Input
                       id="composer-custom-model"
                       value={customModelId}
                       onChange={(event) => onCustomModelIdChange(event.target.value)}
-                      placeholder="e.g. gpt-5.1-codex"
+                      placeholder={m.composer_custom_model_placeholder()}
                       aria-invalid={customModelInvalid}
                       className="mt-1 h-8 font-mono text-xs"
                     />
                     {customModelInvalid ? (
                       <p role="alert" className="mt-1 text-xs text-destructive">
-                        Must not start with “-”, contain whitespace or control characters.
+                        {m.composer_custom_model_invalid()}
                       </p>
                     ) : (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Used only when the selected provider runs over PTY.
+                        {m.composer_custom_model_hint()}
                       </p>
                     )}
                   </div>
@@ -427,10 +439,12 @@ export function AgentModelPicker({
 
         {!isCustomCommand && efforts.length > 0 ? (
           <div className="flex items-center gap-3 border-t border-border px-3.5 py-3">
-            <span className="w-12 shrink-0 text-xs text-muted-foreground">Effort</span>
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">
+              {m.composer_effort()}
+            </span>
             <ToggleGroup
               type="single"
-              aria-label="Reasoning effort"
+              aria-label={m.composer_reasoning_effort()}
               value={selectedEffort}
               onValueChange={(next) => {
                 if (next.length > 0) {
@@ -449,22 +463,28 @@ export function AgentModelPicker({
         ) : null}
 
         <div className="flex items-center gap-2.5 border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">
-          <span className="w-12 shrink-0">Account</span>
+          <span className="w-12 shrink-0">{m.composer_account()}</span>
           <Select
             value={effectiveProfileId.length > 0 ? effectiveProfileId : DEFAULT_ACCOUNT_SENTINEL}
             onValueChange={(value) =>
               onSelectProfile(value === DEFAULT_ACCOUNT_SENTINEL ? "" : value)
             }
           >
-            <SelectTrigger size="sm" aria-label="Account profile" className="h-7 w-44 text-xs">
+            <SelectTrigger
+              size="sm"
+              aria-label={m.composer_account_profile_aria()}
+              className="h-7 w-44 text-xs"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="start">
-              <SelectItem value={DEFAULT_ACCOUNT_SENTINEL}>Default account</SelectItem>
+              <SelectItem value={DEFAULT_ACCOUNT_SENTINEL}>
+                {m.composer_default_account()}
+              </SelectItem>
               {providerAccounts.map((account) => (
                 <SelectItem key={account.profileId} value={account.profileId}>
                   {account.name}
-                  {account.authReady ? "" : " (auth needed)"}
+                  {account.authReady ? "" : m.composer_auth_needed()}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -472,7 +492,7 @@ export function AgentModelPicker({
           <span className="flex-1" />
           {quotaPercent !== undefined ? (
             <span className="shrink-0 text-xs text-muted-foreground">
-              5h window {quotaPercent.toFixed(0)}% used
+              {m.composer_quota_used({ percent: quotaPercent.toFixed(0) })}
             </span>
           ) : null}
         </div>

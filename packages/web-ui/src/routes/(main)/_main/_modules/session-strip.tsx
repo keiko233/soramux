@@ -9,6 +9,7 @@ import {
   type SessionStatusPill,
 } from "../../../../features/sessions/session-status";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
+import { m } from "../../../../paraglide/messages.js";
 
 const PILL_STYLES: Record<SessionStatusPill, string> = {
   running: "border-success/40 bg-success/10 text-success",
@@ -50,7 +51,7 @@ export function SessionStrip({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Open projects sidebar"
+              aria-label={m.session_open_projects_sidebar()}
               onClick={onToggleSidebar}
               className="text-muted-foreground hover:bg-muted hover:text-foreground"
             >
@@ -58,7 +59,8 @@ export function SessionStrip({
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Projects <span className="ml-1 font-mono text-[10px] opacity-70">⌘B</span>
+            {m.session_projects_tooltip()}{" "}
+            <span className="ml-1 font-mono text-[10px] opacity-70">⌘B</span>
           </TooltipContent>
         </Tooltip>
       ) : null}
@@ -67,7 +69,7 @@ export function SessionStrip({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="New session"
+            aria-label={m.session_new()}
             onClick={() => onNewSession()}
             className="text-muted-foreground hover:text-foreground"
           >
@@ -75,7 +77,7 @@ export function SessionStrip({
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          New session <span className="ml-1 font-mono text-[10px] opacity-70">⌘N</span>
+          {m.session_new()} <span className="ml-1 font-mono text-[10px] opacity-70">⌘N</span>
         </TooltipContent>
       </Tooltip>
       <div className="flex min-w-0 flex-1 items-center justify-center gap-2 text-[13px]">
@@ -110,7 +112,7 @@ export function SessionStrip({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Toggle inspector"
+            aria-label={m.session_toggle_inspector()}
             aria-pressed={inspectorOpen}
             onClick={onToggleInspector}
             className={cn(
@@ -122,7 +124,8 @@ export function SessionStrip({
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          Inspector <span className="ml-1 font-mono text-[10px] opacity-70">⌘I</span>
+          {m.session_inspector_tooltip()}{" "}
+          <span className="ml-1 font-mono text-[10px] opacity-70">⌘I</span>
         </TooltipContent>
       </Tooltip>
     </header>

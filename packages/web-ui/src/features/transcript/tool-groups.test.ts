@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { ToolCallContent } from "@agentclientprotocol/sdk";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLocaleLocally } from "../../platform/locale";
 import type { TranscriptItem, ToolTranscriptItem } from "./fold";
 import { groupToolCalls } from "./tool-groups";
 
@@ -23,6 +24,10 @@ function tool(
 }
 
 describe("groupToolCalls", () => {
+  afterEach(() => {
+    applyLocaleLocally("en");
+  });
+
   it("groups consecutive explore calls and separates category changes", () => {
     const rows = groupToolCalls([
       tool("read-1", "read"),
@@ -52,5 +57,21 @@ describe("groupToolCalls", () => {
   it("keeps unknown kinds in the explore group", () => {
     const rows = groupToolCalls([tool("misc", undefined)]);
     expect(rows[0]).toMatchObject({ kind: "tool-group", category: "explore" });
+  });
+
+  it("uses singular and plural labels in the active locale", () => {
+    applyLocaleLocally("zh");
+    const rows = groupToolCalls([
+      tool("edit-1", "edit"),
+      tool("edit-2", "edit"),
+      tool("run-1", "execute"),
+      tool("run-2", "execute"),
+      tool("read-1", "read"),
+    ]);
+    expect(rows.map((row) => (row.kind === "item" ? row.item.kind : row.label))).toEqual([
+      "编辑了 2 个文件",
+      "运行了 2 条命令",
+      "探索了 1 个文件",
+    ]);
   });
 });

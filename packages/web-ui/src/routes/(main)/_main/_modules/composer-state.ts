@@ -9,6 +9,7 @@ import {
   type Project,
 } from "@soramux/proto-ts";
 import { NO_PROJECT_SENTINEL } from "./project-picker-state";
+import { m } from "../../../../paraglide/messages.js";
 
 export const COMPOSER_PREFS_STORAGE_KEY = "soramux:composer-preferences";
 
@@ -210,7 +211,7 @@ export function providerMonogram(provider: AgentProvider): string {
 export function runtimeLabel(runtime: RuntimeKind): string {
   switch (runtime) {
     case RuntimeKind.HOST:
-      return "Host";
+      return m.composer_runtime_host();
     case RuntimeKind.PODMAN:
       return "Podman";
     case RuntimeKind.DOCKER:
@@ -224,7 +225,7 @@ export function runtimeLabel(runtime: RuntimeKind): string {
     case RuntimeKind.KUBERNETES:
       return "Kubernetes";
     default:
-      return "Host";
+      return m.composer_runtime_host();
   }
 }
 

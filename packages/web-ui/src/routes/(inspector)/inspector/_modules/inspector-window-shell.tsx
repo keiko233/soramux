@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { invalidateSessionWorkspace, useGitStatus } from "../../../../api/workspace";
 import { cn } from "../../../../components/ui/cn";
 import { EmptyState } from "../../../../components/ui/empty-state";
+import { m } from "../../../../paraglide/messages.js";
 import {
   INSPECTOR_TABS,
   inspectorTabBadge,
@@ -61,14 +62,14 @@ export function InspectorWindowShell() {
         {sessionId.length === 0 ? (
           <div className="flex min-h-0 flex-1 items-center justify-center p-6">
             <EmptyState
-              title="No session selected"
-              description="Open a session to inspect git changes, context, terminal output, and files."
+              title={m.inspector_no_session_title()}
+              description={m.inspector_no_session_description()}
             />
           </div>
         ) : (
           <>
             <nav
-              aria-label="Inspector"
+              aria-label={m.inspector_nav_aria()}
               className="flex h-14 shrink-0 items-center gap-0.5 border-b border-border px-2.5"
             >
               {INSPECTOR_TABS.map((tab) => {

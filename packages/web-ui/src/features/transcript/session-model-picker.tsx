@@ -8,6 +8,7 @@ import { useSetSessionModel } from "../../api/sessions";
 import { cn } from "../../components/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
+import { m } from "../../paraglide/messages.js";
 import { describeSessionModel, parseSessionModelConfig } from "./session-model";
 
 /**
@@ -64,7 +65,7 @@ export function SessionModelPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         disabled={disabled || setModel.isPending}
-        aria-label="Change model and effort"
+        aria-label={m.inspector_change_model_effort()}
         className="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-foreground/85 transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
       >
         {label}
@@ -72,8 +73,10 @@ export function SessionModelPicker({
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-72 p-1.5">
         {(config.model?.choices.length ?? 0) > 0 ? (
-          <div role="listbox" aria-label="Model" className="flex flex-col gap-0.5">
-            <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Model</div>
+          <div role="listbox" aria-label={m.transcript_mode()} className="flex flex-col gap-0.5">
+            <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">
+              {m.transcript_mode()}
+            </div>
             {config.model?.choices.map((model) => {
               const selected = model.id === config.model?.currentValue;
               return (
@@ -109,10 +112,10 @@ export function SessionModelPicker({
         ) : null}
         {(config.effort?.choices.length ?? 0) > 0 ? (
           <div className="mt-1 flex items-center gap-3 border-t border-border px-2 pt-2.5 pb-1">
-            <span className="text-xs text-muted-foreground">Effort</span>
+            <span className="text-xs text-muted-foreground">{m.transcript_effort()}</span>
             <ToggleGroup
               type="single"
-              aria-label="Reasoning effort"
+              aria-label={m.transcript_reasoning_effort()}
               value={config.effort?.currentValue ?? ""}
               onValueChange={(effort) => {
                 if (effort.length > 0 && effort !== config.effort?.currentValue) {

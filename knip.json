@@ -5,7 +5,9 @@
     "packages/web-ui/src/components/ui/**": ["exports"]
   },
   "workspaces": {
-    "packages/web-ui": {},
+    "packages/web-ui": {
+      "entry": ["project.inlang/paraglide.config.ts"]
+    },
     "packages/tokens": {},
     "packages/proto-ts": {}
   }

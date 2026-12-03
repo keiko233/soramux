@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { SessionStatus, type Project, type Session } from "@soramux/proto-ts";
+import { m } from "../../../../paraglide/messages.js";
 
 export type SessionVisualStatus = "running" | "attention" | "stopped";
 
@@ -81,7 +82,7 @@ export function buildSessionTree({
   if (unassigned.length > 0) {
     groups.push({
       projectId: "",
-      name: "No project",
+      name: m.sidebar_no_project_group(),
       path: undefined,
       sessions: unassigned,
     });

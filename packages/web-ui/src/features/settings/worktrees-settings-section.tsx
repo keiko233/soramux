@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
+import { m } from "../../paraglide/messages.js";
 
 function formatBytes(bytes: bigint): string {
   const numeric = Number(bytes);
@@ -43,18 +44,22 @@ function WorktreeRow({ worktree }: { readonly worktree: WorktreeInfo }) {
           {worktree.slug || worktree.path}
         </span>
         <div className="flex shrink-0 items-center gap-1">
-          {worktree.locked ? <Badge variant="warning">Locked</Badge> : null}
+          {worktree.locked ? <Badge variant="warning">{m.settings_worktree_locked()}</Badge> : null}
           {worktree.isDirty ? (
-            <Badge variant="destructive">Dirty</Badge>
+            <Badge variant="destructive">{m.settings_worktree_dirty()}</Badge>
           ) : (
-            <Badge variant="muted">Clean</Badge>
+            <Badge variant="muted">{m.settings_worktree_clean()}</Badge>
           )}
-          {worktree.boundSessionId.length === 0 ? <Badge variant="info">Orphan</Badge> : null}
+          {worktree.boundSessionId.length === 0 ? (
+            <Badge variant="info">{m.settings_worktree_orphan()}</Badge>
+          ) : null}
         </div>
       </div>
       <p className="mt-1 text-muted-foreground">
-        {worktree.branch || "detached"} · {formatBytes(worktree.diskBytes)} ·{" "}
-        {worktree.unmergedCommits} unmerged
+        {worktree.branch || m.settings_worktree_detached()} · {formatBytes(worktree.diskBytes)} ·{" "}
+        {worktree.unmergedCommits === 1
+          ? m.settings_worktree_unmerged_one({ count: worktree.unmergedCommits })
+          : m.settings_worktree_unmerged_other({ count: worktree.unmergedCommits })}
       </p>
     </li>
   );
@@ -88,8 +93,8 @@ export function WorktreesSettingsSection({
     <section className="space-y-4">
       <div className="flex flex-wrap gap-2">
         <Select value={projectId} onValueChange={onProjectChange}>
-          <SelectTrigger aria-label="Project" className="h-8">
-            <SelectValue placeholder="Select a project…" />
+          <SelectTrigger aria-label={m.settings_worktree_project_aria()} className="h-8">
+            <SelectValue placeholder={m.settings_worktree_select_project()} />
           </SelectTrigger>
           <SelectContent>
             {(projects.data?.projects ?? []).map((project) => (
@@ -105,7 +110,7 @@ export function WorktreesSettingsSection({
           disabled={projectId.length === 0 || analyze.isPending}
           onClick={() => void runAnalysis()}
         >
-          {analyze.isPending ? "Analyzing…" : "Analyze"}
+          {analyze.isPending ? m.common_analyzing() : m.common_analyze()}
         </Button>
       </div>
 
@@ -120,16 +125,23 @@ export function WorktreesSettingsSection({
         <CardHeader className="border-b border-border px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <CardTitle className="text-sm">Worktree analysis</CardTitle>
-              <CardDescription>
-                Read-only scan of worktrees for the selected project.
-              </CardDescription>
+              <CardTitle className="text-sm">{m.settings_worktree_analysis_title()}</CardTitle>
+              <CardDescription>{m.settings_worktree_analysis_description()}</CardDescription>
             </div>
             {analysis ? (
               <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-                <span>{formatBytes(analysis.totalDiskBytes)} total</span>
-                <span>· {analysis.orphanedCount} orphaned</span>
-                <span>· {analysis.worktrees.length} worktree(s)</span>
+                <span>
+                  {m.settings_worktree_total({ size: formatBytes(analysis.totalDiskBytes) })}
+                </span>
+                <span>
+                  · {m.settings_worktree_orphaned_count({ count: analysis.orphanedCount })}
+                </span>
+                <span>
+                  ·{" "}
+                  {analysis.worktrees.length === 1
+                    ? m.settings_worktree_count_one({ count: analysis.worktrees.length })
+                    : m.settings_worktree_count_other({ count: analysis.worktrees.length })}
+                </span>
               </div>
             ) : null}
           </div>
@@ -139,8 +151,8 @@ export function WorktreesSettingsSection({
             analysis.worktrees.length === 0 ? (
               <EmptyState
                 className="m-5"
-                title="No worktrees found"
-                description="Worktrees created under .worktree/ will appear here."
+                title={m.settings_worktree_empty_title()}
+                description={m.settings_worktree_empty_description()}
               />
             ) : (
               <ul className="divide-y divide-border">
@@ -151,7 +163,7 @@ export function WorktreesSettingsSection({
             )
           ) : (
             <p className="px-5 py-6 text-xs text-muted-foreground">
-              Choose a project and run Analyze to inspect it.
+              {m.settings_worktree_choose_hint()}
             </p>
           )}
         </CardContent>

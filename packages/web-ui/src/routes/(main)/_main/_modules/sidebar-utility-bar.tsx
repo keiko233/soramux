@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/
 import { useWindowHost } from "../../../../platform/window-host-provider";
 import { cn } from "../../../../components/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../components/ui/popover";
+import { m } from "../../../../paraglide/messages.js";
 
 function fiveHourUsagePercent(
   windows: readonly { readonly windowName: string; readonly usedPercent: number }[],
@@ -42,7 +43,8 @@ export function SidebarUtilityBar({
     snapshots.data?.snapshots[0];
   const usage = snapshot === undefined ? undefined : fiveHourUsagePercent(snapshot.windows);
   const onlinePeers = peers.data?.peers.filter((peer) => peer.online).length;
-  const machine = cluster.data?.self?.displayName || cluster.data?.self?.clusterId || "cluster";
+  const machine =
+    cluster.data?.self?.displayName || cluster.data?.self?.clusterId || m.sidebar_cluster();
   const peerRows = peers.data?.peers ?? [];
 
   return (
@@ -52,14 +54,14 @@ export function SidebarUtilityBar({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Settings"
+            aria-label={m.sidebar_settings()}
             onClick={() => openWindow({ kind: "settings", path: "/settings" })}
             className="text-muted-foreground hover:text-foreground"
           >
             <Settings2 />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Settings</TooltipContent>
+        <TooltipContent>{m.sidebar_settings()}</TooltipContent>
       </Tooltip>
 
       <Tooltip>
@@ -69,17 +71,17 @@ export function SidebarUtilityBar({
             size="sm"
             aria-label={
               usage === undefined
-                ? "Usage and quota"
-                : `Usage and quota: ${usage.toFixed(0)}% of 5-hour window used`
+                ? m.sidebar_quota_aria_unknown()
+                : m.sidebar_quota_aria_percent({ percent: usage.toFixed(0) })
             }
             onClick={onOpenQuota}
             className="h-8 gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
           >
             <Gauge />
-            <span>{usage === undefined ? "Quota" : `${usage.toFixed(0)}%`}</span>
+            <span>{usage === undefined ? m.sidebar_quota() : `${usage.toFixed(0)}%`}</span>
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Usage &amp; quota</TooltipContent>
+        <TooltipContent>{m.sidebar_usage_quota()}</TooltipContent>
       </Tooltip>
 
       <Popover>
@@ -91,8 +93,8 @@ export function SidebarUtilityBar({
                 className="flex h-7 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 aria-label={
                   onlinePeers === undefined
-                    ? `${machine} cluster status`
-                    : `${machine}, ${onlinePeers} peers online`
+                    ? m.sidebar_cluster_aria({ machine })
+                    : m.sidebar_peers_online_aria({ machine, count: onlinePeers })
                 }
               >
                 <span
@@ -106,15 +108,21 @@ export function SidebarUtilityBar({
                   {machine}
                   {onlinePeers === undefined
                     ? ""
-                    : ` · ${onlinePeers} peer${onlinePeers === 1 ? "" : "s"}`}
+                    : onlinePeers === 1
+                      ? m.sidebar_peer_count_one({ count: onlinePeers })
+                      : m.sidebar_peer_count_other({ count: onlinePeers })}
                 </span>
               </button>
             </PopoverTrigger>
           </TooltipTrigger>
-          <TooltipContent>{cluster.isError ? "Daemon offline" : "Cluster status"}</TooltipContent>
+          <TooltipContent>
+            {cluster.isError ? m.sidebar_daemon_offline() : m.sidebar_cluster_status()}
+          </TooltipContent>
         </Tooltip>
         <PopoverContent align="start" side="top" className="w-72 p-3">
-          <p className="text-[11px] font-medium tracking-wide text-muted-foreground">Cluster</p>
+          <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
+            {m.sidebar_cluster()}
+          </p>
           <p className="mt-1 truncate text-sm font-medium">{machine}</p>
           {cluster.data?.self?.clusterId ? (
             <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
@@ -123,7 +131,7 @@ export function SidebarUtilityBar({
           ) : null}
           <div className="mt-3 space-y-1.5">
             {peerRows.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No federated peers.</p>
+              <p className="text-xs text-muted-foreground">{m.sidebar_no_peers()}</p>
             ) : (
               peerRows.map((peer) => (
                 <div
@@ -141,7 +149,7 @@ export function SidebarUtilityBar({
                     {peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl}
                   </span>
                   <span className="text-muted-foreground">
-                    {peer.online ? `${peer.rttMs} ms` : "offline"}
+                    {peer.online ? `${peer.rttMs} ms` : m.common_offline()}
                   </span>
                 </div>
               ))

@@ -22,6 +22,7 @@ import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { Input } from "../../../../components/ui/input";
+import { m } from "../../../../paraglide/messages.js";
 import { postInspectorPrompt } from "../../../../platform/use-window-lifecycle";
 import {
   buildCommitPrompt,
@@ -84,16 +85,24 @@ function UntrackedFileDiff({
   }, [file.data]);
 
   if (file.isPending) {
-    return <p className="px-3 py-2 text-xs text-muted-foreground">Loading file preview…</p>;
+    return (
+      <p className="px-3 py-2 text-xs text-muted-foreground">
+        {m.inspector_loading_file_preview()}
+      </p>
+    );
   }
   if (file.isError) {
     return <p className="px-3 py-2 text-xs text-destructive">{describeConnectError(file.error)}</p>;
   }
   if (file.data?.isBinary) {
-    return <p className="px-3 py-2 text-xs text-muted-foreground">Binary file (untracked)</p>;
+    return (
+      <p className="px-3 py-2 text-xs text-muted-foreground">{m.inspector_binary_untracked()}</p>
+    );
   }
   if (lines.length === 0) {
-    return <p className="px-3 py-2 text-xs text-muted-foreground">Empty untracked file.</p>;
+    return (
+      <p className="px-3 py-2 text-xs text-muted-foreground">{m.inspector_empty_untracked()}</p>
+    );
   }
 
   return (
@@ -108,7 +117,7 @@ function UntrackedFileDiff({
       ))}
       {file.data?.truncated ? (
         <div className="border-t border-border px-3 py-1 text-[11px] text-muted-foreground">
-          Preview truncated at 64 KiB.
+          {m.inspector_preview_truncated()}
         </div>
       ) : null}
     </div>
@@ -148,16 +157,14 @@ function TrackedFileDiff({
   const error = stagedDiff.error ?? unstagedDiff.error;
 
   if (loading) {
-    return <p className="px-3 py-2 text-xs text-muted-foreground">Loading diff…</p>;
+    return <p className="px-3 py-2 text-xs text-muted-foreground">{m.inspector_loading_diff()}</p>;
   }
   if (error !== null && error !== undefined) {
     return <p className="px-3 py-2 text-xs text-destructive">{describeConnectError(error)}</p>;
   }
   if (combinedDiff.length === 0) {
     return (
-      <p className="px-3 py-2 text-xs text-muted-foreground">
-        No textual diff available for this file.
-      </p>
+      <p className="px-3 py-2 text-xs text-muted-foreground">{m.inspector_no_textual_diff()}</p>
     );
   }
 
@@ -207,29 +214,29 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
     void invalidateSessionWorkspace(sessionId);
   };
 
-  const NO_HOST_FEEDBACK = "Open this inspector from a session to send requests to the agent";
+  const noHostFeedback = () => m.inspector_prompt_no_host();
 
   const handleCommit = () => {
     if (!postInspectorPrompt(sessionId, buildCommitPrompt(commitMessage))) {
-      showPromptFeedback(NO_HOST_FEEDBACK);
+      showPromptFeedback(noHostFeedback());
       return;
     }
     setCommitMessage("");
-    showPromptFeedback("Sent commit request to agent");
+    showPromptFeedback(m.inspector_prompt_commit_sent());
   };
 
   const handleCreatePr = () => {
     if (!postInspectorPrompt(sessionId, buildCreatePrPrompt(gitStatus.data?.branch))) {
-      showPromptFeedback(NO_HOST_FEEDBACK);
+      showPromptFeedback(noHostFeedback());
       return;
     }
-    showPromptFeedback("Sent pull request prompt to agent");
+    showPromptFeedback(m.inspector_prompt_pr_sent());
   };
 
   if (gitStatus.isPending) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
-        Loading git status…
+        {m.inspector_loading_git_status()}
       </div>
     );
   }
@@ -242,7 +249,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
         </p>
         <Button variant="outline" size="sm" onClick={handleRefresh}>
           <RefreshCw className="size-3.5" />
-          Retry
+          {m.common_retry()}
         </Button>
       </div>
     );
@@ -254,16 +261,16 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-5">
         <EmptyState
           icon={<FolderGit2 className="size-4" />}
-          title="Not a git repository"
+          title={m.inspector_not_git_title()}
           description={
             status?.worktreePath
-              ? `This session is running in ${status.worktreePath} without a git repository.`
-              : "This session is running in a scratch directory without git."
+              ? m.inspector_not_git_with_path({ path: status.worktreePath })
+              : m.inspector_not_git_scratch()
           }
           action={
             <Button variant="outline" size="sm" onClick={handleRefresh} className="mt-2">
               <RefreshCw className="size-3.5" />
-              Refresh
+              {m.inspector_refresh()}
             </Button>
           }
         />
@@ -289,15 +296,17 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
           </span>
           {showAheadBehind ? (
             <span className="shrink-0 text-xs text-muted-foreground">
-              {status.baseBranch.length > 0 ? `from ${status.baseBranch} · ` : ""}↑{status.ahead} ↓
-              {status.behind}
+              {status.baseBranch.length > 0
+                ? m.inspector_from_branch({ branch: status.baseBranch })
+                : ""}
+              ↑{status.ahead} ↓{status.behind}
             </span>
           ) : null}
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Refresh changes"
-            title="Refresh"
+            aria-label={m.inspector_refresh_changes()}
+            title={m.inspector_refresh()}
             onClick={handleRefresh}
             className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
           >
@@ -326,7 +335,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
               <ExternalLink className="size-3 text-muted-foreground" />
             </a>
           ) : (
-            <span className="shrink-0">No PR yet</span>
+            <span className="shrink-0">{m.inspector_no_pr()}</span>
           )}
         </div>
       </div>
@@ -334,8 +343,10 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
       <div className="flex shrink-0 items-center justify-between px-4 pt-3 pb-1.5 text-xs">
         <span className="font-medium text-muted-foreground">
           {files.length === 0
-            ? "Working tree clean"
-            : `Uncommitted · ${files.length} file${files.length === 1 ? "" : "s"}`}
+            ? m.inspector_working_tree_clean()
+            : files.length === 1
+              ? m.inspector_uncommitted_files_one({ count: files.length })
+              : m.inspector_uncommitted_files_other({ count: files.length })}
         </span>
         {status.totalInsertions > 0 || status.totalDeletions > 0 ? (
           <span className="flex items-center gap-1.5 font-mono text-xs">
@@ -352,7 +363,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {files.length === 0 ? (
           <div className="px-2 py-8 text-center text-xs text-muted-foreground">
-            No uncommitted changes in this working tree.
+            {m.inspector_no_uncommitted_changes()}
           </div>
         ) : (
           <div className="flex flex-col gap-px">
@@ -393,7 +404,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
                     </span>
                     {file.staged && !file.unstaged ? (
                       <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                        staged
+                        {m.inspector_staged()}
                       </span>
                     ) : null}
                     {file.insertions > 0 ? (
@@ -426,7 +437,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
 
       <div className="flex shrink-0 flex-col gap-2 border-t border-border px-4 pt-3 pb-4">
         <label htmlFor="inspector-commit-msg" className="sr-only">
-          Commit message
+          {m.inspector_commit_label()}
         </label>
         <Input
           id="inspector-commit-msg"
@@ -438,7 +449,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
               handleCommit();
             }
           }}
-          placeholder="Commit message (agent will draft one)"
+          placeholder={m.inspector_commit_placeholder()}
           className="h-8.5 bg-background text-[13px]"
         />
         <div className="flex gap-2">
@@ -449,7 +460,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
             disabled={files.length === 0}
             onClick={handleCommit}
           >
-            Commit
+            {m.inspector_commit()}
           </Button>
           <Button
             type="button"
@@ -458,7 +469,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
             className="h-8.5 flex-1"
             onClick={handleCreatePr}
           >
-            Create PR
+            {m.inspector_create_pr()}
           </Button>
         </div>
         {promptFeedback !== undefined ? (

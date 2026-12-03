@@ -9,6 +9,7 @@ import {
   type QueryInvalidationScope,
 } from "../api/query-client";
 import { getClusterTransport } from "../api/transport";
+import { applyLocaleLocally, LOCALE_STORAGE_KEY } from "./locale";
 import { getWindowBus, postToParentWindow } from "./window-bus";
 
 const windowEventListeners = new Set<EventListener>();
@@ -40,10 +41,20 @@ export function useWindowLifecycle(): void {
         switchActiveCluster(queryClient, message.clusterId);
       } else if (message.type === "queries:invalidate") {
         void invalidateClusterScope(queryClient, message.clusterId, message.scope);
+      } else if (message.type === "locale:changed") {
+        applyLocaleLocally(message.locale);
       }
     });
 
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === LOCALE_STORAGE_KEY && event.newValue !== null) {
+        applyLocaleLocally(event.newValue);
+      }
+    };
+    globalThis.window?.addEventListener("storage", onStorage);
+
     return () => {
+      globalThis.window?.removeEventListener("storage", onStorage);
       unsubscribeBus();
       unsubscribeEvents();
       unsubscribeResync();

@@ -12,16 +12,43 @@ import {
   CardHeader,
   CardTitle,
 } from "../../components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/ui/select";
 import { Switch } from "../../components/ui/switch";
+import { m } from "../../paraglide/messages.js";
+import {
+  isSupportedLocale,
+  SUPPORTED_LOCALES,
+  switchLocaleAcrossWindows,
+  useLocale,
+  type AppLocale,
+} from "../../platform/locale";
+
+function localeDisplayName(locale: AppLocale): string {
+  switch (locale) {
+    case "en":
+      return m.locale_name_en();
+    case "zh":
+      return m.locale_name_zh();
+  }
+}
 
 export function ClusterOverviewSection() {
   const cluster = useClusterInfo();
   const activeClusterId = useActiveClusterId();
+  const locale = useLocale();
   const info = cluster.data;
 
   return (
     <section className="space-y-4">
-      {cluster.isPending ? <p className="text-xs text-muted-foreground">Loading cluster…</p> : null}
+      {cluster.isPending ? (
+        <p className="text-xs text-muted-foreground">{m.settings_cluster_loading()}</p>
+      ) : null}
       {cluster.isError ? (
         <p className="text-xs text-destructive">{describeConnectError(cluster.error)}</p>
       ) : null}
@@ -30,54 +57,103 @@ export function ClusterOverviewSection() {
         <CardHeader className="border-b border-border px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <CardTitle className="text-sm">Cluster identity</CardTitle>
+              <CardTitle className="text-sm">{m.settings_cluster_identity_title()}</CardTitle>
               <CardDescription className="mt-1">
-                Current daemon and the cluster other windows follow.
+                {m.settings_cluster_identity_description()}
               </CardDescription>
             </div>
             <Badge variant={activeClusterId === LOCAL_CLUSTER_ID ? "muted" : "secondary"}>
-              {activeClusterId === LOCAL_CLUSTER_ID ? "Local" : "Remote"}
+              {activeClusterId === LOCAL_CLUSTER_ID
+                ? m.settings_cluster_badge_local()
+                : m.settings_cluster_badge_remote()}
             </Badge>
           </div>
         </CardHeader>
         <CardContent className="grid gap-x-6 gap-y-3 px-5 py-4 text-xs sm:grid-cols-2">
           <Detail
-            label="Cluster"
+            label={m.settings_cluster_label()}
             value={info?.self?.displayName || info?.self?.clusterId || "local"}
           />
-          <Detail label="Daemon" value={info?.daemonVersion || "unknown"} mono />
           <Detail
-            label="Platform"
+            label={m.settings_cluster_daemon_label()}
+            value={info?.daemonVersion || m.common_unknown()}
+            mono
+          />
+          <Detail
+            label={m.settings_cluster_platform_label()}
             value={`${info?.self?.os || "?"}/${info?.self?.arch || "?"}`}
             mono
           />
-          <Detail label="Event cursor" value={info?.latestEventSeq.toString() ?? "?"} mono />
-          <Detail label="Active sessions" value={String(info?.activeSessions ?? "?")} />
-          <Detail label="Runtimes" value={String(info?.availableRuntimes.length ?? "?")} />
+          <Detail
+            label={m.settings_cluster_event_cursor()}
+            value={info?.latestEventSeq.toString() ?? "?"}
+            mono
+          />
+          <Detail
+            label={m.settings_cluster_active_sessions()}
+            value={String(info?.activeSessions ?? "?")}
+          />
+          <Detail
+            label={m.settings_cluster_runtimes()}
+            value={String(info?.availableRuntimes.length ?? "?")}
+          />
         </CardContent>
       </Card>
 
       <Card className="gap-0 py-0">
         <CardHeader className="border-b border-border px-5 py-4">
-          <CardTitle className="text-sm">Daemon &amp; runtime</CardTitle>
-          <CardDescription>Defaults applied to new sessions on this cluster.</CardDescription>
+          <CardTitle className="text-sm">{m.settings_cluster_daemon_runtime_title()}</CardTitle>
+          <CardDescription>{m.settings_cluster_daemon_runtime_description()}</CardDescription>
         </CardHeader>
         <CardContent className="divide-y divide-border px-5 py-0">
           <SettingRow
-            title="Event stream"
-            description="Keep WatchEvents connected while Settings is open."
+            title={m.settings_cluster_event_stream_title()}
+            description={m.settings_cluster_event_stream_description()}
           >
-            <Switch checked disabled aria-label="Event stream enabled" />
+            <Switch checked disabled aria-label={m.settings_cluster_event_stream_aria()} />
           </SettingRow>
           <SettingRow
-            title="Run agents in isolated runtimes"
-            description="Podman/Docker runtimes come from each session's runtime selection."
+            title={m.settings_cluster_isolated_title()}
+            description={m.settings_cluster_isolated_description()}
           >
             <Switch
               checked={info !== undefined}
               disabled
-              aria-label="Isolated runtimes available"
+              aria-label={m.settings_cluster_isolated_aria()}
             />
+          </SettingRow>
+        </CardContent>
+      </Card>
+
+      <Card className="gap-0 py-0">
+        <CardHeader className="border-b border-border px-5 py-4">
+          <CardTitle className="text-sm">{m.settings_general_interface_title()}</CardTitle>
+          <CardDescription>{m.settings_general_interface_description()}</CardDescription>
+        </CardHeader>
+        <CardContent className="divide-y divide-border px-5 py-0">
+          <SettingRow
+            title={m.settings_general_language_label()}
+            description={m.settings_general_language_description()}
+          >
+            <Select
+              value={locale}
+              onValueChange={(value) => {
+                if (isSupportedLocale(value)) {
+                  switchLocaleAcrossWindows(value);
+                }
+              }}
+            >
+              <SelectTrigger aria-label={m.settings_general_language_label()} className="w-36">
+                <SelectValue placeholder={m.settings_general_language_placeholder()} />
+              </SelectTrigger>
+              <SelectContent>
+                {SUPPORTED_LOCALES.map((entry) => (
+                  <SelectItem key={entry} value={entry}>
+                    {localeDisplayName(entry)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </SettingRow>
         </CardContent>
       </Card>

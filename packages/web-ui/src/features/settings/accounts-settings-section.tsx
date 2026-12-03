@@ -19,6 +19,8 @@ import {
 } from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Field, NativeSelect, TextArea, TextInput } from "../../components/ui/form";
+import { m } from "../../paraglide/messages.js";
+import { useLocale } from "../../platform/locale";
 import { invalidateAcrossWindows } from "../../platform/use-window-lifecycle";
 import { SETTINGS_PROVIDER_LABEL } from "./labels";
 
@@ -31,13 +33,15 @@ const CREATE_PROVIDERS = [
   AgentProvider.CUSTOM,
 ] as const;
 
-const createProfileSchema = z.object({
-  name: z.string().trim().min(1, "A profile name is required").max(80),
-  provider: z.number().int().min(1, "Choose a provider"),
-  extraEnv: z.string(),
-});
+function createProfileSchema() {
+  return z.object({
+    name: z.string().trim().min(1, m.settings_accounts_profile_name_required()).max(80),
+    provider: z.number().int().min(1, m.settings_accounts_choose_provider()),
+    extraEnv: z.string(),
+  });
+}
 
-type CreateProfileValues = z.infer<typeof createProfileSchema>;
+type CreateProfileValues = z.infer<ReturnType<typeof createProfileSchema>>;
 
 function parseExtraEnv(raw: string): Record<string, string> {
   const env: Record<string, string> = {};
@@ -66,12 +70,12 @@ export function AccountsListSection() {
           className="inline-flex h-7 items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <Plus className="size-3.5" />
-          New Profile
+          {m.settings_accounts_new_profile()}
         </Link>
       </div>
 
       {accountsQuery.isPending ? (
-        <p className="text-xs text-muted-foreground">Loading profiles…</p>
+        <p className="text-xs text-muted-foreground">{m.settings_accounts_loading()}</p>
       ) : null}
       {accountsQuery.isError ? (
         <p className="text-xs text-destructive">{describeConnectError(accountsQuery.error)}</p>
@@ -79,17 +83,15 @@ export function AccountsListSection() {
 
       <Card className="gap-0 py-0">
         <CardHeader className="border-b border-border px-5 py-4">
-          <CardTitle className="text-sm">Profiles</CardTitle>
-          <CardDescription>
-            One row per provider account. Sessions pin to a profile.
-          </CardDescription>
+          <CardTitle className="text-sm">{m.settings_accounts_profiles_title()}</CardTitle>
+          <CardDescription>{m.settings_accounts_profiles_description()}</CardDescription>
         </CardHeader>
         <CardContent className="divide-y divide-border px-0 py-0">
           {!accountsQuery.isPending && !accountsQuery.isError && accounts.length === 0 ? (
             <EmptyState
               className="m-5"
-              title="No account profiles"
-              description="Create an account profile to isolate provider credentials and track quota."
+              title={m.settings_accounts_empty_title()}
+              description={m.settings_accounts_empty_description()}
             />
           ) : null}
           {accounts.map((account) => (
@@ -104,7 +106,9 @@ export function AccountsListSection() {
                 </p>
               </div>
               <Badge variant={account.authReady ? "success" : "warning"}>
-                {account.authReady ? "Auth ready" : "Login required"}
+                {account.authReady
+                  ? m.settings_accounts_auth_ready()
+                  : m.settings_accounts_login_required()}
               </Badge>
             </div>
           ))}
@@ -122,15 +126,15 @@ export function CreateAccountProfileSection({
   readonly onCancel: () => void;
 }) {
   const createProfile = useCreateAccountProfile();
+  useLocale();
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<CreateProfileValues>({
-    resolver: zodResolver(createProfileSchema),
+    resolver: zodResolver(createProfileSchema()),
     defaultValues: { name: "", provider: AgentProvider.CLAUDE_CODE, extraEnv: "" },
   });
-
   const submit = handleSubmit(async (values) => {
     try {
       await createProfile.mutateAsync({
@@ -150,16 +154,22 @@ export function CreateAccountProfileSection({
       <form onSubmit={(event) => void submit(event)}>
         <Card className="gap-0 py-0">
           <CardHeader className="border-b border-border px-5 py-4">
-            <CardTitle className="text-sm">Profile details</CardTitle>
-            <CardDescription>
-              Credentials are read from the provider CLI or the extra environment.
-            </CardDescription>
+            <CardTitle className="text-sm">{m.settings_accounts_profile_details()}</CardTitle>
+            <CardDescription>{m.settings_accounts_profile_details_description()}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 px-5 py-4">
-            <Field label="Profile name" htmlFor="profile-name" error={errors.name?.message}>
-              <TextInput id="profile-name" placeholder="claude-work" {...register("name")} />
+            <Field
+              label={m.settings_accounts_profile_name()}
+              htmlFor="profile-name"
+              error={errors.name?.message}
+            >
+              <TextInput
+                id="profile-name"
+                placeholder={m.settings_accounts_profile_name_placeholder()}
+                {...register("name")}
+              />
             </Field>
-            <Field label="Provider" htmlFor="profile-provider">
+            <Field label={m.settings_accounts_provider()} htmlFor="profile-provider">
               <NativeSelect
                 id="profile-provider"
                 {...register("provider", { valueAsNumber: true })}
@@ -172,13 +182,13 @@ export function CreateAccountProfileSection({
               </NativeSelect>
             </Field>
             <Field
-              label="Extra environment"
+              label={m.settings_accounts_extra_env()}
               htmlFor="profile-env"
-              hint="Optional KEY=VALUE pairs, one per line"
+              hint={m.settings_accounts_extra_env_hint()}
             >
               <TextArea
                 id="profile-env"
-                placeholder="ANTHROPIC_BASE_URL=…"
+                placeholder={m.settings_accounts_extra_env_placeholder()}
                 {...register("extraEnv")}
               />
             </Field>
@@ -190,10 +200,10 @@ export function CreateAccountProfileSection({
           </CardContent>
           <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
             <Button variant="ghost" onClick={onCancel}>
-              Cancel
+              {m.common_cancel()}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Creating…" : "Create Profile"}
+              {isSubmitting ? m.settings_accounts_creating() : m.settings_accounts_create()}
             </Button>
           </div>
         </Card>

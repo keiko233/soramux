@@ -30,6 +30,8 @@ import {
 } from "../../components/ui/select";
 import { Textarea } from "../../components/ui/textarea";
 import { cn } from "../../components/ui/cn";
+import { m } from "../../paraglide/messages.js";
+import { getActiveLocale } from "../../platform/locale";
 import { diffCards, type DiffSummary } from "./diff";
 import { foldTranscript, type TranscriptItem, type ToolTranscriptItem } from "./fold";
 import { SessionModelPicker } from "./session-model-picker";
@@ -92,9 +94,9 @@ function providerLabel(provider: AgentProvider): string {
     case AgentProvider.CURSOR:
       return "Cursor";
     case AgentProvider.CUSTOM:
-      return "Custom agent";
+      return m.transcript_custom_agent();
     default:
-      return "ACP Agent";
+      return m.transcript_acp_agent();
   }
 }
 
@@ -250,7 +252,9 @@ function ToolCallGroup({
         <span className="flex-1">{label}</span>
         {diffCount > 0 ? (
           <span className="text-[11px] text-muted-foreground/70">
-            {diffCount} diff{diffCount === 1 ? "" : "s"}
+            {diffCount === 1
+              ? m.inspector_diff_count_one({ count: diffCount })
+              : m.inspector_diff_count_other({ count: diffCount })}
           </span>
         ) : null}
       </button>
@@ -263,7 +267,7 @@ function ToolCallGroup({
               <div key={tool.toolCallId} className="space-y-2">
                 <div className="flex items-start gap-2 font-mono text-[12px] text-muted-foreground">
                   <span className="w-[54px] shrink-0 text-[11px] text-muted-foreground/70">
-                    {tool.toolKind ?? "tool"}
+                    {tool.toolKind ?? m.inspector_tool_kind_fallback()}
                   </span>
                   <span className="min-w-0 flex-1 break-words">
                     <span className="text-foreground/80">{tool.title}</span>
@@ -272,7 +276,7 @@ function ToolCallGroup({
                     )}
                   </span>
                   {tool.status === "failed" ? (
-                    <span className="text-[11px] text-destructive">failed</span>
+                    <span className="text-[11px] text-destructive">{m.common_failed()}</span>
                   ) : null}
                 </div>
                 {diffs.map((diff, index) => (
@@ -291,7 +295,7 @@ function PlanItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "pl
   return (
     <div className="space-y-1.5 border-l-2 border-border pl-3 text-xs">
       <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
-        Plan
+        {m.transcript_plan()}
       </p>
       <ul className="space-y-1">
         {item.entries.map((entry, index) => (
@@ -324,9 +328,12 @@ function UsageItem({ item }: { readonly item: Extract<TranscriptItem, { kind: "u
   return (
     <div className="space-y-1 text-[10px] text-muted-foreground">
       <div className="flex items-center justify-between">
-        <span>Context</span>
+        <span>{m.transcript_context()}</span>
         <span>
-          {item.used.toLocaleString()} / {item.size.toLocaleString()} tokens
+          {m.transcript_tokens({
+            used: item.used.toLocaleString(getActiveLocale()),
+            size: item.size.toLocaleString(getActiveLocale()),
+          })}
           {item.costUsd !== undefined ? ` · $${item.costUsd.toFixed(4)}` : ""}
         </span>
       </div>
@@ -382,13 +389,15 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
 
   return (
     <section
-      aria-label="Permission request"
+      aria-label={m.transcript_permission_request()}
       className="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/5 p-3.5"
     >
       <div className="flex items-start gap-2.5">
         <ShieldIcon />
         <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="text-sm font-medium text-foreground">{ask.question || "Approval needed"}</p>
+          <p className="text-sm font-medium text-foreground">
+            {ask.question || m.transcript_approval_needed()}
+          </p>
           {ask.acpToolCallJson.length > 0 ? (
             <p className="truncate font-mono text-[11px] text-muted-foreground">
               {toolCallTitle(ask.acpToolCallJson)}
@@ -433,14 +442,18 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
           }}
         >
           <input
-            aria-label="Answer"
+            aria-label={m.transcript_answer_aria()}
             className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-            placeholder={ask.kind === AskKind.ELICITATION ? "JSON response…" : "Type an answer…"}
+            placeholder={
+              ask.kind === AskKind.ELICITATION
+                ? m.transcript_answer_json_placeholder()
+                : m.transcript_answer_placeholder()
+            }
             value={answer}
             onChange={(event) => setAnswer(event.target.value)}
           />
           <Button type="submit" size="sm" disabled={busy || answer.trim().length === 0}>
-            Answer
+            {m.transcript_answer()}
           </Button>
         </form>
       )}
@@ -464,7 +477,7 @@ function toolCallTitle(rawJson: string): string {
   } catch {
     // Fall through to the generic label.
   }
-  return "Tool call details";
+  return m.inspector_tool_details();
 }
 
 function ShieldIcon() {
@@ -509,7 +522,7 @@ function AssistantRow({ item }: { readonly item: TranscriptItem }) {
     case "mode":
       return (
         <p className="text-[10px] text-muted-foreground/70">
-          Mode changed to <span className="text-foreground/70">{item.modeId}</span>
+          {m.transcript_mode_changed({ mode: item.modeId })}
         </p>
       );
     case "usage":
@@ -547,7 +560,7 @@ function Composer({ session }: { readonly session: Session }) {
     <div className="shrink-0 px-6 pb-4">
       <div className="mx-auto w-full max-w-[760px] rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)]">
         <label htmlFor="session-followup" className="sr-only">
-          Follow-up message
+          {m.transcript_followup_label()}
         </label>
         <Textarea
           id="session-followup"
@@ -556,10 +569,10 @@ function Composer({ session }: { readonly session: Session }) {
           disabled={terminal}
           placeholder={
             terminal
-              ? "This session has stopped."
+              ? m.transcript_prompt_stopped()
               : running
-                ? "Agent is working…"
-                : "Reply, or steer the agent…"
+                ? m.transcript_prompt_running()
+                : m.transcript_prompt_reply()
           }
           className="min-h-10 resize-none rounded-none border-0 bg-transparent px-3 pt-2.5 pb-0.5 text-xs/relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
           onChange={(event) => setPrompt(event.target.value)}
@@ -574,8 +587,8 @@ function Composer({ session }: { readonly session: Session }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Attach files"
-            title="Attachments coming soon"
+            aria-label={m.transcript_attach_files()}
+            title={m.transcript_attachments_soon()}
             disabled
             className="text-muted-foreground"
           >
@@ -592,10 +605,10 @@ function Composer({ session }: { readonly session: Session }) {
             >
               <SelectTrigger
                 size="sm"
-                aria-label="Agent mode"
+                aria-label={m.transcript_agent_mode()}
                 className="h-7 w-auto gap-1 border-0 bg-transparent px-2 text-xs shadow-none dark:bg-transparent"
               >
-                <SelectValue placeholder="Mode" />
+                <SelectValue placeholder={m.transcript_mode_placeholder()} />
               </SelectTrigger>
               <SelectContent align="start">
                 {modeInfo.modes.map((mode) => (
@@ -610,8 +623,8 @@ function Composer({ session }: { readonly session: Session }) {
           {running ? (
             <Button
               size="icon-sm"
-              aria-label="Stop agent"
-              title="Stop (Esc)"
+              aria-label={m.transcript_stop_agent()}
+              title={m.transcript_stop_shortcut()}
               disabled={cancelPrompt.isPending}
               className="rounded-full"
               onClick={() => void cancelPrompt.mutateAsync({ sessionId: session.sessionId })}
@@ -621,7 +634,7 @@ function Composer({ session }: { readonly session: Session }) {
           ) : (
             <Button
               size="icon-sm"
-              aria-label="Send"
+              aria-label={m.transcript_send()}
               disabled={terminal || sendPrompt.isPending || prompt.trim().length === 0}
               className="rounded-full"
               onClick={() => void submit()}
@@ -678,7 +691,7 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
         >
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
             {transcriptQuery.isPending ? (
-              <p className="text-xs text-muted-foreground">Loading transcript…</p>
+              <p className="text-xs text-muted-foreground">{m.transcript_loading()}</p>
             ) : null}
             {transcriptQuery.isError ? (
               <p className="text-xs text-destructive">
@@ -687,8 +700,8 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
             ) : null}
             {rows.length === 0 && sessionAsks.length === 0 && !transcriptQuery.isPending ? (
               <EmptyState
-                title="No transcript yet"
-                description="Send the first prompt to start the ACP conversation."
+                title={m.transcript_empty_title()}
+                description={m.transcript_empty_description()}
               />
             ) : null}
 
@@ -720,7 +733,7 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
               onClick={scroll.jumpToLatest}
             >
               <ArrowDown className="size-3.5" />
-              Jump to latest
+              {m.transcript_jump_latest()}
             </Button>
           </div>
         ) : null}

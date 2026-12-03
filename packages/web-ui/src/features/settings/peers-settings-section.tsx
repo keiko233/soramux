@@ -20,10 +20,13 @@ import {
 import { EmptyState } from "../../components/ui/empty-state";
 import { NativeSelect } from "../../components/ui/form";
 import { StatusDot } from "../../components/ui/status-dot";
+import { m } from "../../paraglide/messages.js";
 import { switchClusterAcrossWindows } from "../../platform/use-window-lifecycle";
 
 function peerLabel(peer: PeerNode): string {
-  return peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl || "Unnamed peer";
+  return (
+    peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl || m.settings_peer_unnamed()
+  );
 }
 
 function PeerRow({
@@ -42,10 +45,10 @@ function PeerRow({
         <div className="flex min-w-0 items-center gap-2">
           <StatusDot
             tone={peer.online ? "running" : "failed"}
-            label={peer.online ? "Online" : "Offline"}
+            label={peer.online ? m.settings_peer_online() : m.settings_peer_offline()}
           />
           <span className="truncate text-sm font-medium text-foreground">{peerLabel(peer)}</span>
-          {active ? <Badge variant="secondary">Active</Badge> : null}
+          {active ? <Badge variant="secondary">{m.common_active()}</Badge> : null}
         </div>
         <Button
           variant={active ? "ghost" : "secondary"}
@@ -53,16 +56,18 @@ function PeerRow({
           disabled={active || !peer.online}
           onClick={onSelect}
         >
-          {active ? "Selected" : "Switch"}
+          {active ? m.common_selected() : m.common_switch()}
         </Button>
       </div>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <dt>Cluster</dt>
+        <dt>{m.settings_peer_cluster()}</dt>
         <dd className="truncate font-mono text-foreground/80">{clusterId}</dd>
-        <dt>Endpoint</dt>
+        <dt>{m.settings_peer_endpoint()}</dt>
         <dd className="truncate font-mono text-foreground/80">{peer.endpointUrl || "—"}</dd>
-        <dt>RTT</dt>
-        <dd className="text-foreground/80">{peer.online ? `${peer.rttMs} ms` : "unreachable"}</dd>
+        <dt>{m.settings_peer_rtt()}</dt>
+        <dd className="text-foreground/80">
+          {peer.online ? `${peer.rttMs} ms` : m.settings_peer_unreachable()}
+        </dd>
       </dl>
     </li>
   );
@@ -84,16 +89,14 @@ export function PeersSettingsSection() {
   return (
     <section className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs text-muted-foreground">
-          Switching the active cluster applies to every open window.
-        </span>
+        <span className="text-xs text-muted-foreground">{m.settings_peer_switch_note()}</span>
         <NativeSelect
-          aria-label="Active cluster"
+          aria-label={m.settings_peer_active_cluster_aria()}
           className="w-auto"
           value={activeClusterId}
           onChange={(event) => selectCluster(event.target.value)}
         >
-          <option value={LOCAL_CLUSTER_ID}>local</option>
+          <option value={LOCAL_CLUSTER_ID}>{m.settings_cluster_badge_local()}</option>
           {!activePeerVisible && activeClusterId !== LOCAL_CLUSTER_ID ? (
             <option value={activeClusterId}>
               {activeCluster.data?.self?.displayName || activeClusterId}
@@ -104,30 +107,30 @@ export function PeersSettingsSection() {
             return (
               <option key={clusterId} value={clusterId} disabled={!peer.online}>
                 {peerLabel(peer)}
-                {peer.online ? "" : " (offline)"}
+                {peer.online ? "" : m.settings_peer_offline_option()}
               </option>
             );
           })}
         </NativeSelect>
       </header>
 
-      {peers.isPending ? <p className="text-xs text-muted-foreground">Loading peers…</p> : null}
+      {peers.isPending ? (
+        <p className="text-xs text-muted-foreground">{m.settings_peer_loading()}</p>
+      ) : null}
       {peers.isError ? (
         <p className="text-xs text-destructive">{describeConnectError(peers.error)}</p>
       ) : null}
       <Card className="gap-0 py-0">
         <CardHeader className="border-b border-border px-5 py-4">
-          <CardTitle className="text-sm">Federated peers</CardTitle>
-          <CardDescription>
-            Switching a peer changes the active cluster in every open window.
-          </CardDescription>
+          <CardTitle className="text-sm">{m.settings_peer_federated_title()}</CardTitle>
+          <CardDescription>{m.settings_peer_federated_description()}</CardDescription>
         </CardHeader>
         <CardContent className="px-0 py-0">
           {!peers.isPending && !peers.isError && remotePeers.length === 0 ? (
             <EmptyState
               className="m-5"
-              title="No federated peers"
-              description="Pair another soramux daemon to switch clusters from here."
+              title={m.settings_peer_empty_title()}
+              description={m.settings_peer_empty_description()}
             />
           ) : null}
           {remotePeers.length > 0 ? (
@@ -150,7 +153,7 @@ export function PeersSettingsSection() {
 
       {activeClusterId !== LOCAL_CLUSTER_ID ? (
         <Button variant="ghost" size="sm" onClick={() => selectCluster(LOCAL_CLUSTER_ID)}>
-          Return to local cluster
+          {m.settings_peer_return_local()}
         </Button>
       ) : null}
     </section>

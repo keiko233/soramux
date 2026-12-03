@@ -9,6 +9,7 @@ import type {
   ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
 import type { AcpUpdate } from "@soramux/proto-ts";
+import { m } from "../../paraglide/messages.js";
 
 interface MessageTranscriptItem {
   readonly kind: "message" | "thought" | "user";
@@ -117,15 +118,15 @@ function contentText(content: ContentBlock): string {
     case "text":
       return content.text;
     case "image":
-      return "[image]";
+      return m.transcript_image_fallback();
     case "audio":
-      return "[audio]";
+      return m.transcript_audio_fallback();
     case "resource_link":
       return `[${content.name}](${content.uri})`;
     case "resource":
-      return "[resource]";
+      return m.transcript_resource_fallback();
     default:
-      return "[content]";
+      return m.transcript_content_fallback();
   }
 }
 
@@ -134,7 +135,7 @@ function toolItem(update: ToolCall | ToolCallUpdate, id: string): ToolTranscript
     kind: "tool",
     id,
     toolCallId: update.toolCallId,
-    title: update.title ?? "Tool call",
+    title: update.title ?? m.transcript_tool_call_fallback(),
     toolKind: update.kind ?? undefined,
     status: update.status ?? undefined,
     content: update.content ?? [],

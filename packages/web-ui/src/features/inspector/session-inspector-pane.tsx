@@ -6,6 +6,7 @@ import { describeConnectError } from "../../api/errors";
 import { useSendPrompt } from "../../api/sessions";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../components/ui/cn";
+import { m } from "../../paraglide/messages.js";
 import type { WindowBusMessage } from "../../platform/window-bus";
 import { WindowPane } from "../../platform/window-pane";
 import type { InspectorTab } from "../../platform/window-spec";
@@ -72,7 +73,7 @@ export function SessionInspectorPane({
 
   return (
     <aside
-      aria-label="Session inspector"
+      aria-label={m.inspector_open_session_aria()}
       className={cn(
         "flex h-full min-h-0 w-full flex-col border-l border-border bg-sidebar",
         className,
@@ -87,7 +88,7 @@ export function SessionInspectorPane({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Dismiss error"
+            aria-label={m.common_dismiss_error()}
             onClick={() => setPromptError(undefined)}
             className="size-5 shrink-0 text-destructive hover:text-destructive"
           >

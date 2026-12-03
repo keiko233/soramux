@@ -7,7 +7,8 @@ import {
   PeerNodeSchema,
   ProjectSchema,
 } from "@soramux/proto-ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLocaleLocally } from "../../../../platform/locale";
 import {
   buildMachineOptions,
   buildPathBreadcrumbs,
@@ -19,6 +20,10 @@ import {
 } from "./project-picker-state";
 
 describe("project-picker-state", () => {
+  afterEach(() => {
+    applyLocaleLocally("en");
+  });
+
   it("builds machine options with local node first followed by deduplicated peers", () => {
     const selfRef = create(ClusterRefSchema, {
       clusterId: "local",
@@ -161,5 +166,18 @@ describe("project-picker-state", () => {
     expect(formatProjectRecency(BigInt(now - 3 * 3_600_000), now)).toBe("3h ago");
     expect(formatProjectRecency(BigInt(now - 2 * 86_400_000), now)).toBe("2d ago");
     expect(formatProjectRecency(BigInt(now - 14 * 86_400_000), now)).toBe("2w ago");
+  });
+
+  it("localizes machine descriptions and project recency", () => {
+    const selfRef = create(ClusterRefSchema, {
+      clusterId: "local",
+      displayName: "workstation",
+      os: "linux",
+    });
+    applyLocaleLocally("zh");
+    expect(buildMachineOptions(selfRef, [])[0]?.description).toBe("本机 · Linux");
+    const now = 1_700_000_000_000;
+    expect(formatProjectRecency(BigInt(now - 20_000), now)).toBe("刚刚");
+    expect(formatProjectRecency(BigInt(now - 3 * 3_600_000), now)).toBe("3 小时前");
   });
 });

@@ -38,6 +38,7 @@ import {
 } from "../../components/ui/card";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Field, TextInput } from "../../components/ui/form";
+import { m } from "../../paraglide/messages.js";
 import { invalidateAcrossWindows } from "../../platform/use-window-lifecycle";
 import { SETTINGS_PROVIDER_LABEL, settingsAgentLabel } from "./labels";
 
@@ -47,30 +48,30 @@ const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 function resolutionSourceLabel(source: ResolutionSource): string {
   switch (source) {
     case ResolutionSource.USER_OVERRIDE:
-      return "Config";
+      return m.settings_agent_resolution_config();
     case ResolutionSource.NATIVE_PATH:
-      return "PATH";
+      return m.settings_agent_resolution_path();
     case ResolutionSource.REGISTRY_CACHE:
-      return "Cache";
+      return m.settings_agent_resolution_cache();
     case ResolutionSource.RUNNER:
-      return "Runner";
+      return m.settings_agent_resolution_runner();
     case ResolutionSource.UNAVAILABLE:
-      return "Unavailable";
+      return m.settings_agent_resolution_unavailable();
     default:
-      return "Unknown";
+      return m.settings_agent_resolution_unknown();
   }
 }
 
 function transportLabel(transport: AgentTransport): string {
   switch (transport) {
     case AgentTransport.ACP:
-      return "ACP";
+      return m.composer_transport_acp();
     case AgentTransport.TERMINAL:
-      return "Terminal";
+      return m.settings_agent_transport_terminal();
     case AgentTransport.PTY:
-      return "PTY (legacy)";
+      return m.settings_agent_transport_pty_legacy();
     default:
-      return "Auto";
+      return m.settings_agent_transport_auto();
   }
 }
 
@@ -95,7 +96,7 @@ function AdapterInstallRow({ agent }: { readonly agent: AgentCapability }) {
         }}
       >
         {running || installAdapter.isPending ? <Loader2 className="size-3 animate-spin" /> : null}
-        Install adapter
+        {m.settings_agent_install_adapter()}
       </Button>
       {job !== undefined ? (
         <span
@@ -129,10 +130,8 @@ function CatalogRows() {
     <Card className="gap-0 py-0">
       <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0">
-          <CardTitle className="text-sm">Agent catalog</CardTitle>
-          <CardDescription>
-            Provider ids resolve through config, PATH, the managed cache, then the pinned runner.
-          </CardDescription>
+          <CardTitle className="text-sm">{m.settings_agent_catalog_title()}</CardTitle>
+          <CardDescription>{m.settings_agent_catalog_description()}</CardDescription>
         </div>
         <Button
           type="button"
@@ -155,12 +154,12 @@ function CatalogRows() {
           ) : (
             <RefreshCw className="size-3" />
           )}
-          Reload config
+          {m.settings_agent_reload_config()}
         </Button>
       </CardHeader>
       <CardContent className="px-0 py-0">
         {capabilities.isPending ? (
-          <p className="px-5 py-3 text-xs text-muted-foreground">Loading agents…</p>
+          <p className="px-5 py-3 text-xs text-muted-foreground">{m.settings_agent_loading()}</p>
         ) : null}
         {capabilities.isError ? (
           <p className="px-5 py-3 text-xs text-destructive">
@@ -176,8 +175,8 @@ function CatalogRows() {
         {!capabilities.isPending && !capabilities.isError && agents.length === 0 ? (
           <EmptyState
             className="m-5"
-            title="No agents in the catalog"
-            description="Add an agents.toml entry or sync the ACP Registry."
+            title={m.settings_agent_empty_title()}
+            description={m.settings_agent_empty_description()}
           />
         ) : null}
         <div className="divide-y divide-border">
@@ -194,7 +193,9 @@ function CatalogRows() {
                       {settingsAgentLabel(agent)}
                     </span>
                     <Badge variant={agent.acpAvailable ? "success" : "muted"}>
-                      {agent.acpAvailable ? "ACP ready" : "ACP missing"}
+                      {agent.acpAvailable
+                        ? m.settings_agent_acp_ready()
+                        : m.settings_agent_acp_missing()}
                     </Badge>
                     <Badge variant="outline">{resolutionSourceLabel(agent.resolutionSource)}</Badge>
                     <Badge variant="outline">{transportLabel(agent.defaultTransport)}</Badge>
@@ -234,7 +235,7 @@ function CatalogRows() {
                         }}
                       >
                         <Trash2 className="size-3" />
-                        Remove
+                        {m.settings_agent_remove()}
                       </Button>
                     </div>
                   ) : null}
@@ -260,51 +261,45 @@ function CustomAgentForm() {
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b border-border px-5 py-4">
-        <CardTitle className="text-sm">Custom agents</CardTitle>
-        <CardDescription>
-          SQLite-backed definitions for private ACP agents or terminal commands.
-        </CardDescription>
+        <CardTitle className="text-sm">{m.settings_agent_custom_title()}</CardTitle>
+        <CardDescription>{m.settings_agent_custom_description()}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 px-5 py-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
-            label="Slug"
+            label={m.settings_agent_slug()}
             htmlFor="custom-agent-slug"
-            error={
-              slug.length > 0 && !slugValid
-                ? "Use lowercase letters, digits, '.', '_' or '-' (max 64 chars)."
-                : undefined
-            }
-            hint="Produces provider id custom:<slug>"
+            error={slug.length > 0 && !slugValid ? m.settings_agent_slug_invalid() : undefined}
+            hint={m.settings_agent_slug_hint()}
           >
             <TextInput
               id="custom-agent-slug"
               value={slug}
               onChange={(event) => setSlug(event.target.value)}
-              placeholder="my-agent"
+              placeholder={m.settings_agent_slug_placeholder()}
               className="h-8 font-mono text-xs"
             />
           </Field>
-          <Field label="Display name" htmlFor="custom-agent-name">
+          <Field label={m.settings_agent_display_name()} htmlFor="custom-agent-name">
             <TextInput
               id="custom-agent-name"
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="My internal agent"
+              placeholder={m.settings_agent_display_name_placeholder()}
               className="h-8 text-xs"
             />
           </Field>
         </div>
         <Field
-          label="Command"
+          label={m.settings_agent_command()}
           htmlFor="custom-agent-command"
-          hint="Whitespace-separated argv. Required for ACP; optional for Terminal."
+          hint={m.settings_agent_command_hint()}
         >
           <TextInput
             id="custom-agent-command"
             value={command}
             onChange={(event) => setCommand(event.target.value)}
-            placeholder="/usr/local/bin/my-agent --acp"
+            placeholder={m.settings_agent_command_placeholder()}
             className="h-8 font-mono text-xs"
           />
         </Field>
@@ -325,7 +320,7 @@ function CustomAgentForm() {
               checked={transport === AgentTransport.TERMINAL}
               onChange={() => setTransport(AgentTransport.TERMINAL)}
             />
-            Terminal
+            {m.settings_agent_transport_terminal()}
           </label>
           <span className="flex-1" />
           <Button
@@ -336,7 +331,7 @@ function CustomAgentForm() {
               setError(undefined);
               const argv = command.trim().length > 0 ? command.trim().split(/\s+/u) : [];
               if (transport === AgentTransport.ACP && argv.length === 0) {
-                setError("ACP custom agents need a command.");
+                setError(m.settings_agent_validation_command_required());
                 return;
               }
               upsert.mutate(
@@ -363,7 +358,7 @@ function CustomAgentForm() {
             ) : (
               <Plus className="size-3" />
             )}
-            Add agent
+            {m.settings_agent_add()}
           </Button>
         </div>
         {error !== undefined ? <p className="text-[11px] text-destructive">{error}</p> : null}
@@ -382,8 +377,8 @@ function RegistryPanel() {
     <Card className="gap-0 py-0">
       <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0">
-          <CardTitle className="text-sm">ACP Registry</CardTitle>
-          <CardDescription>Sync the public registry catalog on demand.</CardDescription>
+          <CardTitle className="text-sm">{m.settings_agent_registry_title()}</CardTitle>
+          <CardDescription>{m.settings_agent_registry_description()}</CardDescription>
         </div>
         <Button
           type="button"
@@ -399,15 +394,15 @@ function RegistryPanel() {
           ) : (
             <RefreshCw className="size-3" />
           )}
-          Sync
+          {m.common_sync()}
         </Button>
       </CardHeader>
       <CardContent className="space-y-2 px-5 py-4">
         <TextInput
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter registry…"
-          aria-label="Filter ACP registry"
+          placeholder={m.settings_agent_filter_registry()}
+          aria-label={m.project_picker_filter_registry()}
           className="h-8 text-xs"
         />
         {sync.isError ? (
@@ -418,7 +413,7 @@ function RegistryPanel() {
         ) : null}
         {entries.length === 0 && !registry.isPending ? (
           <p className="text-[11px] text-muted-foreground">
-            No cached entries. Sync to fetch the registry.
+            {m.settings_agent_no_cached_registry()}
           </p>
         ) : null}
         <div className="divide-y divide-border">
@@ -431,7 +426,7 @@ function RegistryPanel() {
                 </p>
               </div>
               <Badge variant={entry.installed ? "success" : "muted"}>
-                {entry.installed ? "Installed" : "Not installed"}
+                {entry.installed ? m.common_installed() : m.common_not_installed()}
               </Badge>
             </div>
           ))}

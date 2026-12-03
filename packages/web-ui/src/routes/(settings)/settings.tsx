@@ -2,6 +2,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { clusterInfoQueryOptions } from "../../api/cluster";
+import { useLocale } from "../../platform/locale";
 import { useWindowLifecycle } from "../../platform/use-window-lifecycle";
 import { SettingsWindowShell } from "./settings/_modules/settings-window-shell";
 
@@ -14,5 +15,6 @@ export const Route = createFileRoute("/(settings)/settings")({
 
 function SettingsWindowRoute() {
   useWindowLifecycle();
-  return <SettingsWindowShell />;
+  const locale = useLocale();
+  return <SettingsWindowShell key={locale} />;
 }

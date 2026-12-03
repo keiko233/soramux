@@ -8,7 +8,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "pretypecheck": "paraglide-js compile --project ./project.inlang --silent",
     "typecheck": "tsc --noEmit",
+    "pretest": "paraglide-js compile --project ./project.inlang --silent",
     "test": "vitest run"
   },
   "dependencies": {
@@ -43,6 +45,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@inlang/paraglide-js": "^3.2.2",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/router-plugin": "1.170.0",
     "@types/react": "19.3.3",

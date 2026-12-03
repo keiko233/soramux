@@ -7,6 +7,7 @@ import { PtyKind, type Session } from "@soramux/proto-ts";
 import { getActiveClusterId, subscribeActiveCluster } from "../../api/cluster-selection";
 import { PtyClient, sessionClusterId } from "../../api/pty-client";
 import { StatusDot } from "../../components/ui/status-dot";
+import { m } from "../../paraglide/messages.js";
 
 type PtyStatus = "connecting" | "connected" | "closed";
 
@@ -23,11 +24,11 @@ function terminalTheme(): { background?: string; foreground?: string } {
 function statusLabel(status: PtyStatus): string {
   switch (status) {
     case "connecting":
-      return "Connecting";
+      return m.terminal_status_connecting();
     case "connected":
-      return "Live";
+      return m.terminal_status_connected();
     case "closed":
-      return "Disconnected";
+      return m.terminal_status_disconnected();
   }
 }
 
@@ -125,7 +126,9 @@ export function PtyTerminalPanel({
           <span>{statusLabel(status)}</span>
         </div>
         {exitCode !== undefined ? (
-          <span className="text-[10px] text-muted-foreground">Exited with code {exitCode}</span>
+          <span className="text-[10px] text-muted-foreground">
+            {m.terminal_exited_code({ code: exitCode })}
+          </span>
         ) : null}
       </div>
       {error ? (
@@ -135,7 +138,7 @@ export function PtyTerminalPanel({
       ) : null}
       {exitCode !== undefined ? (
         <p className="border-b border-border bg-muted px-3 py-1.5 text-[10px] text-warning">
-          The PTY process exited. Restart the session to reconnect.
+          {m.terminal_exited_hint()}
         </p>
       ) : null}
       <div ref={containerRef} className="min-h-0 flex-1 bg-terminal-background p-2" />

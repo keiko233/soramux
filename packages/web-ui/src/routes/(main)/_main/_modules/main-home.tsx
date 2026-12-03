@@ -75,13 +75,14 @@ import {
   type ProviderChoice,
 } from "./composer-state";
 import { useMainShell } from "./main-shell";
+import { m } from "../../../../paraglide/messages.js";
 
 function MachineChip({ name, onClick }: { readonly name: string; readonly onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`Change machine, current: ${name}`}
+      aria-label={m.home_change_machine_aria({ name })}
       className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-foreground/90 transition-colors hover:border-border/80 hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
     >
       <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
@@ -124,7 +125,7 @@ export function MainHome({
     cluster.data?.self?.displayName ||
     cluster.data?.self?.clusterId ||
     selectedProject?.clusterDisplayName ||
-    "this machine";
+    m.common_this_machine();
 
   const availableRuntimes = useMemo(() => {
     const reported = cluster.data?.availableRuntimes ?? [];
@@ -280,7 +281,7 @@ export function MainHome({
   const waitForAdapterInstall = async (jobId: string): Promise<void> => {
     const latest = await waitForAdapterInstallJob(selectedProviderId, jobId);
     if (latest.state === AdapterInstallState.FAILED) {
-      throw new Error(latest.message || "Adapter installation failed");
+      throw new Error(latest.message || m.error_adapter_install_failed());
     }
   };
 
@@ -293,7 +294,7 @@ export function MainHome({
       try {
         const response = await installAdapter.mutateAsync(adapterPreflight.request);
         if (response.job === undefined) {
-          throw new Error("The daemon did not start an adapter install job");
+          throw new Error(m.error_adapter_install_job_missing());
         }
         await waitForAdapterInstall(response.job.jobId);
         invalidateAcrossWindows("cluster");
@@ -378,57 +379,57 @@ export function MainHome({
         {selectedProject === undefined ? (
           <>
             <h1 className="flex flex-wrap items-center justify-center gap-2 text-center text-xl leading-tight font-medium tracking-[-0.02em] sm:text-2xl">
-              <span>What should we do on</span>
+              <span>{m.home_question_prefix()}</span>
               <button
                 type="button"
                 onClick={() => openProjectPicker("list")}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-lg font-medium transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-xl"
-                aria-label={`Change machine, current: ${machine}`}
+                aria-label={m.home_change_machine_aria({ name: machine })}
               >
                 <Monitor className="size-4 text-muted-foreground" />
                 <span className="max-w-72 truncate">{machine}</span>
                 <ChevronDown className="size-3.5 text-muted-foreground" />
               </button>
-              <span>?</span>
+              <span>{m.home_question_suffix()}</span>
             </h1>
             <p className="mt-2.5 text-center text-xs text-muted-foreground">
-              Pick a{" "}
+              {m.home_ask_hint_prefix()}{" "}
               <button
                 type="button"
                 onClick={() => openProjectPicker("list")}
                 className="text-foreground underline decoration-muted-foreground decoration-dashed underline-offset-4 hover:decoration-foreground"
               >
-                project
+                {m.home_ask_hint_project()}
               </button>{" "}
-              or{" "}
+              {m.home_ask_hint_or()}{" "}
               <button
                 type="button"
                 onClick={() => openProjectPicker("browse")}
                 className="text-foreground underline decoration-muted-foreground decoration-dashed underline-offset-4 hover:decoration-foreground"
               >
-                open a folder
+                {m.home_ask_hint_open_folder()}
               </button>{" "}
-              to work in a repo — or just ask.
+              {m.home_ask_hint_suffix()}
             </p>
           </>
         ) : (
           <>
             <h1 className="flex flex-wrap items-center justify-center gap-2 text-center text-xl leading-tight font-medium tracking-[-0.02em] sm:text-2xl">
-              <span>What should we build in</span>
+              <span>{m.home_build_prefix()}</span>
               <button
                 type="button"
                 onClick={() => openProjectPicker("list")}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-lg font-medium transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none sm:text-xl"
-                aria-label={`Change project, current: ${selectedProject.name}`}
+                aria-label={m.home_change_project_aria({ name: selectedProject.name })}
               >
                 <Folder className="size-4 text-muted-foreground" />
                 <span className="max-w-72 truncate">{selectedProject.name}</span>
                 <ChevronDown className="size-3.5 text-muted-foreground" />
               </button>
-              <span>?</span>
+              <span>{m.home_build_suffix()}</span>
             </h1>
             <p className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
-              <span>on</span>
+              <span>{m.home_on()}</span>
               <MachineChip name={machine} onClick={() => openProjectPicker("list")} />
               {selectedProject.repoRoot.length > 0 ? (
                 <span
@@ -444,7 +445,7 @@ export function MainHome({
 
         <div className="mt-6 w-full rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)] transition-colors focus-within:border-ring/60">
           <label htmlFor="main-prompt" className="sr-only">
-            Task prompt
+            {m.home_task_prompt_label()}
           </label>
           <textarea
             ref={textareaRef}
@@ -465,8 +466,8 @@ export function MainHome({
             disabled={createSession.isPending}
             placeholder={
               selectedProject === undefined
-                ? "Ask anything, or describe a task…"
-                : "Describe a task…  @ to mention files, / for commands"
+                ? m.home_prompt_scratch_placeholder()
+                : m.home_prompt_project_placeholder()
             }
             className="block min-h-20 max-h-60 w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
           />
@@ -478,7 +479,7 @@ export function MainHome({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Attach files or images (coming soon)"
+                    aria-label={m.home_attach_files_aria()}
                     disabled
                     className="text-muted-foreground"
                   >
@@ -486,7 +487,7 @@ export function MainHome({
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>File attachments coming soon</TooltipContent>
+              <TooltipContent>{m.home_attachments_soon()}</TooltipContent>
             </Tooltip>
 
             <AgentModelPicker
@@ -517,12 +518,12 @@ export function MainHome({
               </span>
             ) : null}
             <span className="mr-2 hidden text-xs text-muted-foreground/70 sm:inline">
-              ⏎ to send
+              {m.home_send_hint()}
             </span>
             <Button
               type="button"
               size="icon-sm"
-              aria-label="Send and start session"
+              aria-label={m.home_send_aria()}
               disabled={!canSend}
               onClick={() => void handleSubmit()}
               className="rounded-full"
@@ -546,7 +547,7 @@ export function MainHome({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Dismiss error"
+              aria-label={m.home_dismiss_error()}
               onClick={() => setSubmitError(undefined)}
               className="size-5 shrink-0 text-destructive hover:text-destructive"
             >
@@ -560,7 +561,7 @@ export function MainHome({
             <span className="min-w-0 flex-1">
               {activeAgent.installHint.length > 0
                 ? activeAgent.installHint
-                : `${activeAgent.displayName} has no ACP adapter yet.`}
+                : m.home_missing_adapter({ name: activeAgent.displayName })}
             </span>
             <Button
               type="button"
@@ -578,7 +579,7 @@ export function MainHome({
               }}
             >
               {adapterInstallPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              Install / Prepare ACP adapter
+              {m.home_install_adapter()}
             </Button>
             <Button
               type="button"
@@ -586,7 +587,7 @@ export function MainHome({
               variant="ghost"
               onClick={() => void handleStartTerminal()}
             >
-              Switch to Terminal mode
+              {m.home_switch_terminal()}
             </Button>
             <Button
               type="button"
@@ -594,7 +595,7 @@ export function MainHome({
               variant="ghost"
               onClick={() => openWindow({ kind: "settings", path: "/settings/agents" })}
             >
-              Agent settings
+              {m.home_agent_settings()}
             </Button>
           </div>
         ) : null}
@@ -603,10 +604,10 @@ export function MainHome({
           {selectedProject !== undefined && !selectedProject.isGitRepo ? (
             <span
               className="inline-flex h-6 items-center gap-1.5 px-2 text-xs text-muted-foreground"
-              title="This folder is not a git repository, so the agent works in the folder directly"
+              title={m.home_worktree_title()}
             >
               <Folder className="size-3.5" />
-              <span>Runs in folder · not a git repo</span>
+              <span>{m.home_runs_in_folder()}</span>
             </span>
           ) : null}
           {selectedProject?.isGitRepo === true ? (
@@ -617,18 +618,20 @@ export function MainHome({
                   className="inline-flex h-6 items-center gap-1.5 rounded-md border border-transparent px-2 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
                 >
                   <GitBranch className="size-3.5" />
-                  <span>{createWorktree ? "New worktree from main" : "Use repo checkout"}</span>
+                  <span>
+                    {createWorktree ? m.home_worktree_new() : m.home_worktree_use_checkout()}
+                  </span>
                   <ChevronDown className="size-3" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56">
                 <DropdownMenuItem onSelect={() => setCreateWorktree(true)}>
                   <GitBranch className="size-3.5" />
-                  <span>New worktree from main</span>
+                  <span>{m.home_worktree_new()}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setCreateWorktree(false)}>
                   <Folder className="size-3.5" />
-                  <span>Use repo checkout directly</span>
+                  <span>{m.home_worktree_use_checkout_long()}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -645,11 +648,11 @@ export function MainHome({
           >
             <SelectTrigger
               size="sm"
-              aria-label="Session runtime"
+              aria-label={m.home_runtime_aria()}
               className="h-6 w-auto gap-1.5 border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:border-border hover:bg-muted hover:text-foreground dark:bg-transparent"
             >
               <HardDrive className="size-3.5" />
-              <span>Runtime:</span>
+              <span>{m.home_runtime_label()}</span>
               <SelectValue>{runtimeLabel(selectedRuntime)}</SelectValue>
             </SelectTrigger>
             <SelectContent align="start">
@@ -664,7 +667,7 @@ export function MainHome({
 
         {selectedProject === undefined ? (
           <p className={cn("mt-3 text-center text-xs text-muted-foreground/70")}>
-            Without a project the agent runs in a scratch directory on {machine}.
+            {m.home_scratch_hint({ machine })}
           </p>
         ) : null}
       </div>

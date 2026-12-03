@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { SessionStatus } from "@soramux/proto-ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLocaleLocally } from "../../platform/locale";
 import { sessionStatusPresentation } from "./session-status";
 
 describe("sessionStatusPresentation", () => {
+  afterEach(() => {
+    applyLocaleLocally("en");
+  });
+
   it("maps live states to running", () => {
     expect(sessionStatusPresentation(SessionStatus.RUNNING)).toEqual({
       pill: "running",
@@ -30,5 +35,15 @@ describe("sessionStatusPresentation", () => {
   it("maps idle and completed sessions to stopped", () => {
     expect(sessionStatusPresentation(SessionStatus.IDLE).label).toBe("Stopped");
     expect(sessionStatusPresentation(SessionStatus.COMPLETED).pill).toBe("stopped");
+  });
+
+  it("reflects runtime locale switches", () => {
+    const running = sessionStatusPresentation(SessionStatus.RUNNING);
+    const waiting = sessionStatusPresentation(SessionStatus.WAITING_ASK);
+    expect(running.label).toBe("Running");
+    applyLocaleLocally("zh");
+    expect(running.label).toBe("运行中");
+    expect(waiting.label).toBe("需要批准");
+    expect(sessionStatusPresentation(SessionStatus.FAILED).label).toBe("错误");
   });
 });

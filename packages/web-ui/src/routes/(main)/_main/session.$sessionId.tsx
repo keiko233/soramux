@@ -5,6 +5,7 @@ import { useSession } from "../../../api/sessions";
 import { MainShell } from "./_modules/main-shell";
 import { MissingSessionState, SessionView } from "./_modules/session-view";
 import { useNewSession } from "./_modules/use-session-navigation";
+import { m } from "../../../paraglide/messages.js";
 
 export const Route = createFileRoute("/(main)/_main/session/$sessionId")({
   component: SessionPage,
@@ -22,7 +23,7 @@ function SessionPage() {
           <MissingSessionState error={session.error} />
         ) : (
           <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
-            Loading session…
+            {m.session_loading()}
           </div>
         )
       ) : (

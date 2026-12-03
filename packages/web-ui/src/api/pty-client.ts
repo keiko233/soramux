@@ -13,6 +13,7 @@ import {
 import { backoffDelay } from "./backoff";
 import { LOCAL_CLUSTER_ID, normalizeClusterId } from "./cluster-selection";
 import { readBearerToken } from "./transport";
+import { m } from "../paraglide/messages.js";
 
 export interface PtyClientOptions {
   readonly sessionId: string;
@@ -184,7 +185,7 @@ export class PtyClient {
         return;
       }
       if (!(message.data instanceof ArrayBuffer)) {
-        this.#options.onError("Received a non-binary PTY frame");
+        this.#options.onError(m.terminal_error_non_binary_frame());
         socket.close(1003, "binary frames required");
         return;
       }
@@ -195,7 +196,7 @@ export class PtyClient {
       if (socket !== this.#socket) {
         return;
       }
-      this.#options.onError("PTY connection failed");
+      this.#options.onError(m.terminal_error_connection_failed());
     };
 
     socket.onclose = () => {
@@ -219,7 +220,7 @@ export class PtyClient {
     switch (frame.payload.case) {
       case "authAck":
         if (!frame.payload.value.ok) {
-          this.#options.onError(frame.payload.value.message || "PTY authentication failed");
+          this.#options.onError(frame.payload.value.message || m.terminal_error_auth_failed());
           this.#stopped = true;
           socket.close(1008, "auth failed");
           return;

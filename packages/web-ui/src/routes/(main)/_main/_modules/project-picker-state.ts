@@ -2,6 +2,7 @@
 
 import type { ClusterRef, HostDirEntry, PeerNode, Project } from "@soramux/proto-ts";
 import { LOCAL_CLUSTER_ID, normalizeClusterId } from "../../../../api/cluster-selection";
+import { m } from "../../../../paraglide/messages.js";
 
 export const NO_PROJECT_SENTINEL = "none";
 
@@ -37,13 +38,13 @@ export function buildMachineOptions(
   selfRef: ClusterRef | undefined,
   peers: readonly PeerNode[],
 ): MachineOption[] {
-  const localName = selfRef?.displayName || selfRef?.clusterId || "This machine";
+  const localName = selfRef?.displayName || selfRef?.clusterId || m.common_this_machine();
   const localOs = selfRef?.os ? ` · ${formatOsName(selfRef.os)}` : "";
   const options: MachineOption[] = [
     {
       clusterId: LOCAL_CLUSTER_ID,
       displayName: localName,
-      description: `This machine${localOs}`,
+      description: `${m.common_this_machine()}${localOs}`,
       online: true,
       isLocal: true,
     },
@@ -56,13 +57,18 @@ export function buildMachineOptions(
       continue;
     }
     seen.add(clusterId);
-    const displayName = peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl || "Peer";
+    const displayName =
+      peer.ref?.displayName || peer.ref?.clusterId || peer.endpointUrl || m.common_peer();
     const osPart = peer.ref?.os ? ` · ${formatOsName(peer.ref.os)}` : "";
-    const statusPart = peer.online ? (peer.rttMs > 0 ? ` · ${peer.rttMs} ms` : "") : " · offline";
+    const statusPart = peer.online
+      ? peer.rttMs > 0
+        ? ` · ${peer.rttMs} ms`
+        : ""
+      : ` · ${m.common_offline()}`;
     options.push({
       clusterId,
       displayName,
-      description: `Peer${osPart}${statusPart}`,
+      description: `${m.common_peer()}${osPart}${statusPart}`,
       online: peer.online,
       isLocal: false,
     });
@@ -239,19 +245,19 @@ export function formatProjectRecency(lastUsedUnixMs: bigint, nowMs: number): str
   const diffMs = Math.max(0, nowMs - timestamp);
   const minutes = Math.floor(diffMs / 60_000);
   if (minutes < 1) {
-    return "just now";
+    return m.project_picker_recency_just_now();
   }
   if (minutes < 60) {
-    return `${minutes}m ago`;
+    return m.project_picker_recency_minutes({ count: minutes });
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
-    return `${hours}h ago`;
+    return m.project_picker_recency_hours({ count: hours });
   }
   const days = Math.floor(hours / 24);
   if (days < 7) {
-    return `${days}d ago`;
+    return m.project_picker_recency_days({ count: days });
   }
   const weeks = Math.floor(days / 7);
-  return `${weeks}w ago`;
+  return m.project_picker_recency_weeks({ count: weeks });
 }

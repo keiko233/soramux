@@ -9,6 +9,7 @@ import {
 } from "@soramux/proto-ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { LOCAL_CLUSTER_ID, setActiveClusterId } from "./cluster-selection";
+import { applyLocaleLocally } from "../platform/locale";
 import {
   adapterInstallJob,
   adapterInstallStateLabel,
@@ -24,6 +25,7 @@ function event(agentId: string, jobId: string, state: AdapterInstallState, messa
 
 afterEach(() => {
   setActiveClusterId(LOCAL_CLUSTER_ID);
+  applyLocaleLocally("en");
 });
 
 describe("planAdapterPreflight", () => {
@@ -136,5 +138,12 @@ describe("adapter install job store", () => {
     expect(adapterInstallStateLabel(AdapterInstallState.DOWNLOADING)).toBe("Downloading");
     expect(adapterInstallStateLabel(AdapterInstallState.COMPLETED)).toBe("Installed");
     expect(adapterInstallStateLabel(AdapterInstallState.FAILED)).toBe("Install failed");
+  });
+
+  it("localizes install state labels at call time", () => {
+    applyLocaleLocally("zh");
+    expect(adapterInstallStateLabel(AdapterInstallState.DOWNLOADING)).toBe("下载中");
+    expect(adapterInstallStateLabel(AdapterInstallState.COMPLETED)).toBe("已安装");
+    expect(adapterInstallStateLabel(AdapterInstallState.FAILED)).toBe("安装失败");
   });
 });

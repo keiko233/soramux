@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { DaemonEvent } from "@soramux/proto-ts";
+import { m } from "../../paraglide/messages.js";
 import type { InspectorTab } from "../../platform/window-spec";
 
 export interface InspectorTabDefinition {
@@ -16,10 +17,34 @@ export interface InspectorTabDefinition {
  * 3. Add one entry here.
  */
 export const INSPECTOR_TABS: readonly InspectorTabDefinition[] = [
-  { id: "changes", label: "Changes", to: "/inspector/$sessionId/changes" },
-  { id: "context", label: "Context", to: "/inspector/$sessionId/context" },
-  { id: "terminal", label: "Terminal", to: "/inspector/$sessionId/terminal" },
-  { id: "files", label: "Files", to: "/inspector/$sessionId/files" },
+  {
+    id: "changes",
+    get label() {
+      return m.inspector_tab_changes();
+    },
+    to: "/inspector/$sessionId/changes",
+  },
+  {
+    id: "context",
+    get label() {
+      return m.inspector_tab_context();
+    },
+    to: "/inspector/$sessionId/context",
+  },
+  {
+    id: "terminal",
+    get label() {
+      return m.inspector_tab_terminal();
+    },
+    to: "/inspector/$sessionId/terminal",
+  },
+  {
+    id: "files",
+    get label() {
+      return m.inspector_tab_files();
+    },
+    to: "/inspector/$sessionId/files",
+  },
 ];
 
 export function findInspectorTab(id: string): InspectorTabDefinition | undefined {

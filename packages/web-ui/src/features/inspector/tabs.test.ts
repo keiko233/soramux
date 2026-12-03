@@ -8,7 +8,8 @@ import {
   PromptTurnEndedSchema,
   SessionSchema,
 } from "@soramux/proto-ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLocaleLocally } from "../../platform/locale";
 import {
   findInspectorTab,
   INSPECTOR_TABS,
@@ -17,6 +18,10 @@ import {
 } from "./tabs";
 
 describe("inspector tab registry", () => {
+  afterEach(() => {
+    applyLocaleLocally("en");
+  });
+
   it("lists tabs in the approved Changes / Context / Terminal / Files order", () => {
     expect(INSPECTOR_TABS.map((tab) => tab.id)).toEqual([
       "changes",
@@ -35,6 +40,12 @@ describe("inspector tab registry", () => {
   it("looks up known tabs and ignores unknown ids", () => {
     expect(findInspectorTab("files")?.label).toBe("Files");
     expect(findInspectorTab("unknown")).toBeUndefined();
+  });
+
+  it("re-reads tab labels after a runtime locale switch", () => {
+    applyLocaleLocally("zh");
+    expect(INSPECTOR_TABS.map((tab) => tab.label)).toEqual(["变更", "上下文", "终端", "文件"]);
+    expect(findInspectorTab("context")?.label).toBe("上下文");
   });
 
   it("shows a badge only on the Changes tab when files are modified", () => {

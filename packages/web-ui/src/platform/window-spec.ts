@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { appendTokenHash } from "../api/transport";
+import { m } from "../paraglide/messages.js";
 
 export type WindowKind = "main" | "settings" | "inspector";
 
@@ -41,22 +42,34 @@ export const WINDOW_DESCRIPTORS: Record<WindowKind, WindowDescriptor> = {
     kind: "main",
     presentation: "standalone",
     defaultPath: "/",
-    title: "soramux",
-    description: "Multi-agent workspace",
+    get title() {
+      return m.window_title_main();
+    },
+    get description() {
+      return m.window_description_main();
+    },
   },
   settings: {
     kind: "settings",
     presentation: "dialog",
     defaultPath: "/settings",
-    title: "Settings",
-    description: "Cluster peers, detected agents, accounts, and worktree diagnostics.",
+    get title() {
+      return m.window_title_settings();
+    },
+    get description() {
+      return m.window_description_settings();
+    },
   },
   inspector: {
     kind: "inspector",
     presentation: "pane",
     defaultPath: "/inspector",
-    title: "Session Inspector",
-    description: "Git changes, context usage, PTY terminal, and worktree files for a session.",
+    get title() {
+      return m.window_title_inspector();
+    },
+    get description() {
+      return m.window_description_inspector();
+    },
   },
 };
 
@@ -80,8 +93,12 @@ export function resolveWindowTarget(request: OpenWindowRequest): ResolvedWindowT
   return {
     kind: request.kind,
     path: request.path ?? "/settings",
-    title: request.title ?? descriptor.title,
-    description: descriptor.description,
+    get title() {
+      return request.title ?? descriptor.title;
+    },
+    get description() {
+      return descriptor.description;
+    },
   };
 }
 
@@ -102,8 +119,12 @@ export function resolveInspectorTarget(
     kind: "inspector",
     sessionId,
     path: buildInspectorPath(sessionId, tab),
-    title: descriptor.title,
-    description: descriptor.description,
+    get title() {
+      return descriptor.title;
+    },
+    get description() {
+      return descriptor.description;
+    },
   };
 }
 

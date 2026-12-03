@@ -1,5 +1,7 @@
 packages/proto-ts/src/gen
 **/route-tree.gen.ts
+**/paraglide/
+packages/web-ui/project.inlang/cache/
 crates/
 target/
 pnpm-lock.yaml

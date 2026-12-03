@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../components/ui/cn";
+import { m } from "../paraglide/messages.js";
+import { useLocale } from "./locale";
 import {
   getWindowBus,
   isDirectedWindowMessage,
@@ -67,6 +69,7 @@ export function WindowPane({
   className,
   onMessage,
 }: WindowPaneProps) {
+  useLocale();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const onMessageRef = useRef(onMessage);
 
@@ -133,7 +136,7 @@ export function WindowPane({
     >
       {!loaded ? (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-sidebar text-xs text-muted-foreground">
-          Loading inspector…
+          {m.window_loading_inspector()}
         </div>
       ) : null}
       {/* oxlint-disable-next-line react/iframe-missing-sandbox -- trusted same-origin app route */}

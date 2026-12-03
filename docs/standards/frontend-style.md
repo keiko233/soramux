@@ -28,7 +28,7 @@ pnpm format:check   # prettier
 Vite · React 19 · TypeScript · `@tanstack/react-router` (file-based routes) ·
 `@tanstack/react-query` v5 · `@connectrpc/connect-web` + `@connectrpc/connect-query` v2 (consuming
 the generated descriptors in `@soramux/proto-ts`) · Tailwind CSS v4 with `@soramux/tokens` ·
-Radix UI primitives · `@agentclientprotocol/sdk` types for ACP transcripts · `xterm.js` for
+Radix UI primitives · `@inlang/paraglide-js` for type-safe i18n (`messages/{en,zh}.json` compiled to `src/paraglide/`) · `@agentclientprotocol/sdk` types for ACP transcripts · `xterm.js` for
 Terminal sessions and operator shells · `react-hook-form` + `zod` for forms.
 
 Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (checked by
@@ -36,13 +36,13 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Layering (`packages/web-ui/src`)
 
-| Folder              | Allowed contents                                                                                                                                                                                                            |
-| :------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api/`              | Connect transport, connect-query options/hooks, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere.                                                |
-| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                                                                           |
-| `platform/`         | Portable multi-window host abstractions (`window-spec`, `window-bus`, `window-host-provider`, `window-dialog`, `window-pane`). Encapsulates Web-only `iframe`/`BroadcastChannel` hosting behind native-portable interfaces. |
-| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`, `settings/`, `inspector/`. May use `api/`, `components/ui/`, and `platform/`, not other slices' internals.                      |
-| `routes/`           | TanStack Router route groups (`(main)/`, `(settings)/`, `(inspector)/`): window lifecycles, route `loader`s, search validation, and composition only. Route-local private code lives in nested `_modules/` directories.     |
+| Folder              | Allowed contents                                                                                                                                                                                                                      |
+| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `api/`              | Connect transport, connect-query options/hooks, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere.                                                          |
+| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                                                                                     |
+| `platform/`         | Portable multi-window host abstractions (`window-spec`, `window-bus`, `window-host-provider`, `window-dialog`, `window-pane`, `locale`). Encapsulates Web-only `iframe`/`BroadcastChannel` hosting behind native-portable interfaces. |
+| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`, `settings/`, `inspector/`. May use `api/`, `components/ui/`, and `platform/`, not other slices' internals.                                |
+| `routes/`           | TanStack Router route groups (`(main)/`, `(settings)/`, `(inspector)/`): window lifecycles, route `loader`s, search validation, and composition only. Route-local private code lives in nested `_modules/` directories.               |
 
 ## Multi-Window & Native-First Rules
 
@@ -173,6 +173,6 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
 ## Code conventions
 
 - Function components + hooks; no default exports except where a tool requires them.
-- Generated code (`packages/proto-ts/src/gen`, `route-tree.gen.ts`) is never edited by hand and is
+- Generated code (`packages/proto-ts/src/gen`, `route-tree.gen.ts`, `packages/web-ui/src/paraglide`) is never edited by hand and is
   excluded from lint/format.
 - Tests: vitest for pure logic (`*.test.ts` next to the code); Playwright E2E in Phase 2.

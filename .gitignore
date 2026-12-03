@@ -12,6 +12,7 @@ coverage/
 *.tsbuildinfo
 .vite/
 .tanstack/
+packages/web-ui/project.inlang/cache/
 
 # Generated TS protobuf code is committed; nothing to ignore there.
 

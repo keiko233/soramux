@@ -8,11 +8,14 @@ import { TransportProvider } from "@connectrpc/connect-query";
 import { routeTree } from "./route-tree.gen";
 import { queryClient } from "./api/query-client";
 import { readBearerToken, useClusterTransport } from "./api/transport";
+import { m } from "./paraglide/messages.js";
+import { syncDocumentLocale } from "./platform/locale";
 import "./styles.css";
 
 // Persist any `#token=…` fragment from the initial `--web` launch URL before
 // client-side route transitions or child window iframes alter `location.hash`.
 readBearerToken();
+syncDocumentLocale();
 
 const router = createRouter({
   routeTree,
@@ -38,7 +41,7 @@ function ClusterTransportRouter() {
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
-  throw new Error("Root element #root not found");
+  throw new Error(m.error_root_element_missing());
 }
 
 createRoot(rootElement).render(

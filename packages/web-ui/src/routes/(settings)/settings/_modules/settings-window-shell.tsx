@@ -6,6 +6,7 @@ import type { ComponentType } from "react";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
 import { Badge } from "../../../../components/ui/badge";
 import { cn } from "../../../../components/ui/cn";
+import { m } from "../../../../paraglide/messages.js";
 import { WindowHostProvider, useWindowHost } from "../../../../platform/window-host-provider";
 import type { SettingsPath } from "../../../../platform/window-spec";
 import { SettingsPageHeader } from "./settings-page-header";
@@ -20,28 +21,38 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   {
     to: "/settings",
-    label: "General",
+    get label() {
+      return m.settings_nav_general();
+    },
     icon: Server,
     exact: true,
   },
   {
     to: "/settings/accounts",
-    label: "Accounts",
+    get label() {
+      return m.settings_nav_accounts();
+    },
     icon: UserCog,
   },
   {
     to: "/settings/agents",
-    label: "Agents",
+    get label() {
+      return m.settings_nav_agents();
+    },
     icon: Cpu,
   },
   {
     to: "/settings/peers",
-    label: "Peers",
+    get label() {
+      return m.settings_nav_peers();
+    },
     icon: Boxes,
   },
   {
     to: "/settings/worktrees",
-    label: "Worktrees",
+    get label() {
+      return m.settings_nav_worktrees();
+    },
     icon: FolderGit2,
   },
 ];
@@ -70,14 +81,14 @@ function SettingsWindowFrame() {
           <span className="flex size-6 items-center justify-center rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
             S
           </span>
-          <h1 className="text-[13px] font-semibold tracking-tight">Settings</h1>
+          <h1 className="text-[13px] font-semibold tracking-tight">{m.settings_title()}</h1>
         </header>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
         <aside className="shrink-0 border-b border-border bg-sidebar md:w-[220px] md:border-r md:border-b-0">
           <nav
-            aria-label="Settings sections"
+            aria-label={m.settings_sections_aria()}
             className="flex gap-1 overflow-x-auto p-2 md:flex-col md:gap-0.5 md:p-3"
           >
             {NAV_ITEMS.map((item) => {
@@ -106,7 +117,7 @@ function SettingsWindowFrame() {
               {activeClusterId}
             </Badge>
             <p className="text-[10px] leading-relaxed text-muted-foreground/70">
-              Soramux keeps cluster and provider settings out of your workspace.
+              {m.settings_sidebar_note()}
             </p>
           </div>
         </aside>

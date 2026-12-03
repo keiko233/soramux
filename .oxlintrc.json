@@ -14,7 +14,7 @@
     "unicorn/prefer-add-event-listener": "off",
     "unicorn/require-post-message-target-origin": "off"
   },
-  "ignorePatterns": ["**/gen/**", "**/route-tree.gen.ts", "**/dist/**"],
+  "ignorePatterns": ["**/gen/**", "**/route-tree.gen.ts", "**/paraglide/**", "**/dist/**"],
   "overrides": [
     {
       "files": ["packages/web-ui/src/routes/__root.tsx"],

@@ -19,11 +19,28 @@ import { Switch } from "../../../../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../../components/ui/tabs";
 import { useWindowHost } from "../../../../platform/window-host-provider";
 import { cn } from "../../../../components/ui/cn";
+import { m } from "../../../../paraglide/messages.js";
+import { useLocale } from "../../../../platform/locale";
 
 const PROVIDER_TABS: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "claude", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-  { id: "other", label: "Others" },
+  {
+    id: "claude",
+    get label() {
+      return "Claude Code";
+    },
+  },
+  {
+    id: "codex",
+    get label() {
+      return "Codex";
+    },
+  },
+  {
+    id: "other",
+    get label() {
+      return m.quota_others();
+    },
+  },
 ];
 
 const PROVIDER_GROUP: Record<string, readonly AgentProvider[]> = {
@@ -60,30 +77,32 @@ function quotaWindowLabel(name: string): string {
     normalized.includes("5-hour") ||
     normalized.includes("session")
   ) {
-    return "5-hour window";
+    return m.quota_window_5h();
   }
   if (normalized.includes("week")) {
-    return "Weekly";
+    return m.quota_window_weekly();
   }
   if (normalized.includes("month")) {
-    return "Monthly";
+    return m.quota_window_monthly();
   }
-  return name || "Window";
+  return name || m.quota_window_fallback();
 }
 
 function resetLabel(resetsAtUnixMs: bigint, nowMs: number, format: Intl.DateTimeFormat): string {
   const remaining = Number(resetsAtUnixMs) - nowMs;
   if (remaining <= 0) {
-    return "resetting";
+    return m.quota_resetting();
   }
   const minutes = Math.ceil(remaining / 60_000);
   if (minutes < 60) {
-    return `in ${minutes}m`;
+    return m.quota_reset_in_minutes({ count: minutes });
   }
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   if (hours < 24) {
-    return rest > 0 ? `in ${hours}h ${rest}m` : `in ${hours}h`;
+    return rest > 0
+      ? m.quota_reset_in_hours_minutes({ hours, minutes: rest })
+      : m.quota_reset_in_hours({ count: hours });
   }
   return format.format(new Date(Number(resetsAtUnixMs)));
 }
@@ -108,12 +127,12 @@ function QuotaMeter({
           {used.toFixed(0)}%
         </span>
         <span className="text-xs text-muted-foreground">
-          resets {resetLabel(window.resetsAtUnixMs, nowMs, format)}
+          {m.quota_resets({ time: resetLabel(window.resetsAtUnixMs, nowMs, format) })}
         </span>
       </div>
       <Progress
         value={used}
-        aria-label={`${label} usage`}
+        aria-label={m.quota_window_usage_aria({ label })}
         className={cn("h-1.5 bg-muted", hot && "[&_[data-slot=progress-indicator]]:bg-warning")}
       />
     </div>
@@ -144,12 +163,12 @@ function AccountQuotaCard({
         <span className="text-sm font-medium">{name}</span>
         {active ? (
           <Badge variant="outline" className="h-5 border-border px-1.5 text-[11px] font-normal">
-            In use
+            {m.quota_in_use()}
           </Badge>
         ) : null}
         {snapshot?.rateLimited === true ? (
           <Badge variant="warning" className="h-5 px-1.5 text-[11px]">
-            Rate limited
+            {m.quota_rate_limited()}
           </Badge>
         ) : null}
         <span className="flex-1" />
@@ -165,7 +184,7 @@ function AccountQuotaCard({
           />
         ))
       ) : (
-        <p className="text-xs text-muted-foreground">No quota windows reported yet.</p>
+        <p className="text-xs text-muted-foreground">{m.quota_no_windows()}</p>
       )}
     </div>
   );
@@ -174,17 +193,17 @@ function AccountQuotaCard({
 function providerName(provider: AgentProvider): string {
   switch (provider) {
     case AgentProvider.CLAUDE_CODE:
-      return "Max plan";
+      return m.quota_provider_max_plan();
     case AgentProvider.CODEX:
-      return "Plus plan";
+      return m.quota_provider_plus_plan();
     case AgentProvider.ANTIGRAVITY:
       return "Antigravity";
     case AgentProvider.OPENCODE:
-      return "API key";
+      return m.quota_provider_api_key();
     case AgentProvider.CURSOR:
       return "Cursor";
     default:
-      return "Provider";
+      return m.quota_provider_default();
   }
 }
 
@@ -198,6 +217,7 @@ export function QuotaDialog({
   const { openWindow } = useWindowHost();
   const accounts = useAccounts();
   const snapshots = useQuotaSnapshots([]);
+  const locale = useLocale();
   const [tab, setTab] = useState("claude");
   const [autoSwitch, setAutoSwitch] = useState(true);
   // TODO(wave-2): persist auto-switch once the daemon exposes an account policy.
@@ -210,8 +230,12 @@ export function QuotaDialog({
   }, []);
   const format = useMemo(
     () =>
-      new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }),
-    [],
+      new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    [locale],
   );
 
   const accountRows = useMemo(() => {
@@ -243,14 +267,12 @@ export function QuotaDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[560px] gap-3 p-0">
         <DialogHeader className="px-5 pt-5 pb-0">
-          <DialogTitle className="text-base">Usage &amp; quota</DialogTitle>
-          <DialogDescription>
-            Limits per agent account, across every machine in the cluster.
-          </DialogDescription>
+          <DialogTitle className="text-base">{m.quota_title()}</DialogTitle>
+          <DialogDescription>{m.quota_description()}</DialogDescription>
         </DialogHeader>
 
         <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-3">
-          <TabsList aria-label="Provider" className="mx-5 grid grid-cols-3 bg-card">
+          <TabsList aria-label={m.quota_provider_aria()} className="mx-5 grid grid-cols-3 bg-card">
             {PROVIDER_TABS.map((providerTab) => {
               const count = tabCounts[providerTab.id] ?? 0;
               return (
@@ -273,7 +295,7 @@ export function QuotaDialog({
             className="flex max-h-[380px] flex-col gap-3 overflow-y-auto px-5 pt-1 pb-1"
           >
             {accounts.isPending || snapshots.isPending ? (
-              <p className="px-1 py-3 text-xs text-muted-foreground">Loading quota…</p>
+              <p className="px-1 py-3 text-xs text-muted-foreground">{m.quota_loading()}</p>
             ) : null}
             {accounts.isError || snapshots.isError ? (
               <p className="px-1 py-3 text-xs text-destructive">
@@ -282,7 +304,7 @@ export function QuotaDialog({
             ) : null}
             {!accounts.isPending && !snapshots.isPending && accountRows.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-                No accounts for this provider yet.
+                {m.quota_no_accounts()}
               </p>
             ) : null}
             {accountRows.map(({ account, snapshot }) => (
@@ -302,31 +324,31 @@ export function QuotaDialog({
 
         <div className="mx-5 mt-2 flex items-center gap-3 rounded-lg bg-card px-3.5 py-3">
           <div className="flex flex-1 flex-col gap-0.5">
-            <span className="text-[13px] font-medium">Auto-switch account near limit</span>
+            <span className="text-[13px] font-medium">{m.quota_auto_switch()}</span>
             <span className="text-xs text-muted-foreground">
-              Move running sessions to the next account at 95% and resume.
+              {m.quota_auto_switch_description()}
             </span>
           </div>
           <Switch
             checked={autoSwitch}
             onCheckedChange={setAutoSwitch}
-            aria-label="Auto-switch account near limit"
+            aria-label={m.quota_auto_switch()}
           />
         </div>
 
         <DialogFooter className="mt-1 flex-row items-center px-5 pt-2 pb-5 sm:justify-start">
           <span className="flex-1 text-xs text-muted-foreground">
-            {snapshots.dataUpdatedAt > 0 ? "Live from daemon" : "Waiting for snapshots"}
+            {snapshots.dataUpdatedAt > 0 ? m.quota_live() : m.quota_waiting()}
           </span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => openWindow({ kind: "settings", path: "/settings/accounts" })}
           >
-            Manage accounts
+            {m.quota_manage_accounts()}
           </Button>
           <Button size="sm" onClick={() => onOpenChange(false)}>
-            Done
+            {m.common_done()}
           </Button>
         </DialogFooter>
       </DialogContent>

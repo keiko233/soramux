@@ -160,11 +160,37 @@ describe("WindowBus", () => {
       sourceId: "x",
     });
     sender.postMessage({ type: "window:close", kind: "unknown", sourceId: "x" });
+    sender.postMessage({ type: "locale:changed", locale: "", sourceId: "x" });
     sender.postMessage(null);
 
     expect(listener).not.toHaveBeenCalled();
     receiver.close();
     sender.close();
+  });
+
+  it("delivers locale:changed messages between windows", () => {
+    const peers = new Set<MockChannel>();
+    const mainBus = new WindowBus(() => new MockChannel(peers), "main-win");
+    const settingsBus = new WindowBus(() => new MockChannel(peers), "settings-win");
+
+    const mainListener = vi.fn();
+    mainBus.subscribe(mainListener);
+
+    settingsBus.publish({
+      type: "locale:changed",
+      locale: "zh",
+      sourceId: settingsBus.sourceId,
+    });
+
+    expect(mainListener).toHaveBeenCalledTimes(1);
+    expect(mainListener).toHaveBeenCalledWith({
+      type: "locale:changed",
+      locale: "zh",
+      sourceId: "settings-win",
+    });
+
+    mainBus.close();
+    settingsBus.close();
   });
 });
 

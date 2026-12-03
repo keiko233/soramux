@@ -29,6 +29,11 @@ export type WindowBusMessage =
       readonly text: string;
       readonly clusterId: string;
       readonly sourceId: string;
+    }
+  | {
+      readonly type: "locale:changed";
+      readonly locale: string;
+      readonly sourceId: string;
     };
 
 export type WindowBusListener = (message: WindowBusMessage) => void;
@@ -80,6 +85,8 @@ function isWindowBusMessage(value: unknown): value is WindowBusMessage {
         value.text.length > 0 &&
         typeof value.clusterId === "string"
       );
+    case "locale:changed":
+      return typeof value.locale === "string" && value.locale.length > 0;
     default:
       return false;
   }

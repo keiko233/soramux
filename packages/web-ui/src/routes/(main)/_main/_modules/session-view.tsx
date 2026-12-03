@@ -6,6 +6,7 @@ import { useProjects } from "../../../../api/workspace";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { PtyTerminalPanel } from "../../../../features/terminal/pty-terminal-panel";
 import { AcpTranscriptPanel } from "../../../../features/transcript/acp-transcript-panel";
+import { m } from "../../../../paraglide/messages.js";
 import { useMainShell } from "./main-shell";
 import { SessionInspectorSlot } from "./session-inspector-slot";
 import { SessionStrip } from "./session-strip";
@@ -57,11 +58,9 @@ export function MissingSessionState({ error }: { readonly error?: unknown }) {
     <div className="flex min-h-0 flex-1 items-center justify-center p-6">
       <EmptyState
         className="max-w-md"
-        title="Session not found"
+        title={m.session_not_found_title()}
         description={
-          error === undefined
-            ? "That session is no longer available. Pick another session from the project sidebar."
-            : describeConnectError(error)
+          error === undefined ? m.session_not_found_description() : describeConnectError(error)
         }
       />
     </div>

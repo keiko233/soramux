@@ -8,7 +8,8 @@ import {
   SessionSchema,
   SessionStatus,
 } from "@soramux/proto-ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyLocaleLocally } from "../../../../platform/locale";
 import { buildSessionTree, sessionVisualStatus } from "./session-tree";
 
 function session(id: string, projectId: string, status: SessionStatus, updatedUnixMs: bigint) {
@@ -36,6 +37,10 @@ describe("sessionVisualStatus", () => {
 });
 
 describe("buildSessionTree", () => {
+  afterEach(() => {
+    applyLocaleLocally("en");
+  });
+
   it("groups by project, sorts newest first, and keeps orphans under No project", () => {
     const groups = buildSessionTree({
       projects: [
@@ -64,5 +69,14 @@ describe("buildSessionTree", () => {
       sessions: [],
     });
     expect(groups.map((group) => group.name)).toEqual(["alpha", "beta"]);
+  });
+
+  it("labels the orphan group in the active locale", () => {
+    applyLocaleLocally("zh");
+    const groups = buildSessionTree({
+      projects: [],
+      sessions: [session("a", "unknown", SessionStatus.RUNNING, 1n)],
+    });
+    expect(groups.map((group) => group.name)).toEqual(["无项目"]);
   });
 });

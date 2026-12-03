@@ -56,6 +56,7 @@ import {
   NO_PROJECT_SENTINEL,
   pathBasename,
 } from "./project-picker-state";
+import { m } from "../../../../paraglide/messages.js";
 
 export type ProjectPickerMode = "list" | "browse";
 
@@ -76,11 +77,8 @@ export function AddProjectDialog({
         showCloseButton={false}
         className="max-w-[620px] gap-0 overflow-hidden p-0 sm:max-w-[620px]"
       >
-        <DialogTitle className="sr-only">Choose where to work</DialogTitle>
-        <DialogDescription className="sr-only">
-          Pick a machine, select a recent project, browse folders on the host, or start without a
-          project.
-        </DialogDescription>
+        <DialogTitle className="sr-only">{m.project_picker_title()}</DialogTitle>
+        <DialogDescription className="sr-only">{m.project_picker_description()}</DialogDescription>
         {open ? (
           <ProjectPickerBody initialMode={initialMode} onClose={() => onOpenChange(false)} />
         ) : null}
@@ -201,7 +199,7 @@ function ProjectPickerBody({
   const openTargetPath = activeFolderEntry?.path ?? browseQuery.data?.currentPath ?? "";
   const openTargetName =
     activeFolderEntry?.name ??
-    (openTargetPath.length > 0 ? pathBasename(openTargetPath) : "folder");
+    (openTargetPath.length > 0 ? pathBasename(openTargetPath) : m.project_picker_folder_fallback());
 
   const handleSelectMachine = (clusterId: string) => {
     setPickerClusterId(clusterId);
@@ -265,7 +263,7 @@ function ProjectPickerBody({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Machine: ${machineName}`}
+          aria-label={m.project_picker_machine_aria({ name: machineName })}
           className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs text-foreground transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <span
@@ -280,7 +278,11 @@ function ProjectPickerBody({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={6} className="w-72 p-1">
-        <div role="listbox" aria-label="Machines" className="flex flex-col gap-0.5">
+        <div
+          role="listbox"
+          aria-label={m.project_picker_machines_aria()}
+          className="flex flex-col gap-0.5"
+        >
           {machines.map((machine) => {
             const selected = machine.clusterId === pickerClusterId;
             return (
@@ -326,13 +328,13 @@ function ProjectPickerBody({
       <div className="flex items-center gap-2 border-b border-border px-3 py-2.5 [&_[data-slot=command-input-wrapper]]:h-8 [&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:border-b-0 [&_[data-slot=command-input-wrapper]]:px-0">
         {machineSwitcher}
         <label htmlFor="picker-search" className="sr-only">
-          Search projects or type a path
+          {m.project_picker_filter_projects_sr()}
         </label>
         <CommandInput
           id="picker-search"
           value={search}
           onValueChange={setSearch}
-          placeholder="Search projects, or type a path…"
+          placeholder={m.project_picker_filter_projects_placeholder()}
           className="h-8 py-0"
         />
         <Kbd>esc</Kbd>
@@ -341,12 +343,12 @@ function ProjectPickerBody({
       <CommandList className="max-h-[440px] p-1.5">
         <CommandEmpty>
           {projectsQuery.isPending
-            ? "Loading projects…"
-            : `No matching projects on ${machineName}.`}
+            ? m.project_picker_loading()
+            : m.project_picker_no_matching({ machine: machineName })}
         </CommandEmpty>
 
         {isDirectPathQuery(search) ? (
-          <CommandGroup heading="Path">
+          <CommandGroup heading={m.project_picker_folders_heading()}>
             <CommandItem
               value={`browse-path:${search}`}
               onSelect={() => enterBrowseAt(search.trim())}
@@ -354,13 +356,16 @@ function ProjectPickerBody({
             >
               <FolderOpen className="size-4 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
-                Browse <span className="font-mono">{search.trim()}</span> on {machineName}…
+                {m.project_picker_browse_on({
+                  path: search.trim(),
+                  machine: machineName,
+                })}
               </span>
             </CommandItem>
           </CommandGroup>
         ) : null}
 
-        <CommandGroup heading={`Recent on ${machineName}`}>
+        <CommandGroup heading={m.project_picker_recent_on({ machine: machineName })}>
           {projectsQuery.isError ? (
             <p className="px-2 py-2 text-xs text-destructive">
               {describeConnectError(projectsQuery.error)}
@@ -370,7 +375,9 @@ function ProjectPickerBody({
             const running = runningSessionsByProject.get(project.projectId) ?? 0;
             const meta =
               running > 0
-                ? `${running} running`
+                ? running === 1
+                  ? m.project_picker_running_one({ count: running })
+                  : m.project_picker_running_other({ count: running })
                 : formatProjectRecency(project.lastUsedUnixMs, nowMs);
             return (
               <CommandItem
@@ -398,21 +405,21 @@ function ProjectPickerBody({
           })}
           {!projectsQuery.isPending && !projectsQuery.isError && filteredProjects.length === 0 ? (
             <p className="px-2 py-3 text-xs text-muted-foreground">
-              No recent projects on {machineName} yet. Open a folder below to add one.
+              {m.project_picker_no_recent({ machine: machineName })}
             </p>
           ) : null}
         </CommandGroup>
 
         <CommandSeparator className="my-1.5" />
 
-        <CommandGroup heading="Actions">
+        <CommandGroup heading={m.project_picker_actions()}>
           <CommandItem
             value="action:open-folder"
             onSelect={() => enterBrowseAt("")}
             className="h-8 gap-2 rounded-md px-2 text-xs"
           >
             <FolderOpen className="size-3.5 text-muted-foreground" />
-            <span className="flex-1">Open folder on {machineName}…</span>
+            <span className="flex-1">{m.project_picker_open_folder({ machine: machineName })}</span>
             <Kbd>⌘O</Kbd>
           </CommandItem>
           <CommandItem
@@ -421,20 +428,22 @@ function ProjectPickerBody({
             className="h-8 gap-2 rounded-md px-2 text-xs"
           >
             <BookOpen className="size-3.5 text-muted-foreground" />
-            <span className="flex-1">No project — just chat on {machineName}</span>
+            <span className="flex-1">
+              {m.project_picker_no_project_chat({ machine: machineName })}
+            </span>
           </CommandItem>
         </CommandGroup>
       </CommandList>
 
       <div className="flex items-center gap-3.5 border-t border-border px-3 py-2 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <Kbd>↑↓</Kbd> navigate
+          <Kbd>↑↓</Kbd> {m.project_picker_navigate()}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <Kbd>⏎</Kbd> select
+          <Kbd>⏎</Kbd> {m.project_picker_select()}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <Kbd>⌘O</Kbd> browse folders
+          <Kbd>⌘O</Kbd> {m.project_picker_browse_shortcut()}
         </span>
       </div>
     </Command>
@@ -444,7 +453,7 @@ function ProjectPickerBody({
         {machineSwitcher}
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <label htmlFor="picker-browse-filter" className="sr-only">
-          Filter folders or paste a path
+          {m.project_picker_filter_folders_sr()}
         </label>
         <input
           id="picker-browse-filter"
@@ -453,7 +462,7 @@ function ProjectPickerBody({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           onKeyDown={handleBrowseSearchKeyDown}
-          placeholder="Filter folders, or paste a path…"
+          placeholder={m.project_picker_filter_folders_placeholder()}
           className="h-8 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
         />
         <Kbd>esc</Kbd>
@@ -464,7 +473,7 @@ function ProjectPickerBody({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Back to projects"
+          aria-label={m.project_picker_back_to_projects()}
           onClick={() => {
             setMode("list");
             setSearch("");
@@ -476,7 +485,7 @@ function ProjectPickerBody({
         </Button>
 
         <nav
-          aria-label="Path"
+          aria-label={m.project_picker_path_aria()}
           className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto font-mono text-xs text-muted-foreground"
         >
           {breadcrumbs.map((crumb, index) => {
@@ -512,25 +521,29 @@ function ProjectPickerBody({
           type="button"
           variant="ghost"
           size="sm"
-          aria-label={includeHidden ? "Hide hidden folders" : "Show hidden folders"}
+          aria-label={
+            includeHidden ? m.project_picker_hide_hidden() : m.project_picker_show_hidden()
+          }
           aria-pressed={includeHidden}
           onClick={() => setIncludeHidden((current) => !current)}
           className="h-7 shrink-0 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
         >
           {includeHidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-          <span>Hidden</span>
+          <span>{m.project_picker_hidden()}</span>
         </Button>
       </div>
 
       <div
         role="listbox"
-        aria-label={`Folders in ${browseQuery.data?.currentPath || machineName}`}
+        aria-label={m.project_picker_folder_aria({
+          path: browseQuery.data?.currentPath || machineName,
+        })}
         className="max-h-[380px] min-h-[220px] overflow-y-auto p-1.5"
       >
         {browseQuery.isPending ? (
           <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
-            <span>Loading folders…</span>
+            <span>{m.project_picker_loading_folders()}</span>
           </div>
         ) : null}
 
@@ -546,7 +559,7 @@ function ProjectPickerBody({
                 setSelectedFolderPath(undefined);
               }}
             >
-              Return to home directory
+              {m.project_picker_return_home()}
             </Button>
           </div>
         ) : null}
@@ -554,8 +567,8 @@ function ProjectPickerBody({
         {!browseQuery.isPending && !browseQuery.isError && filteredFolders.length === 0 ? (
           <p className="px-3 py-10 text-center text-xs text-muted-foreground">
             {search.trim().length > 0
-              ? `No subfolders matching "${search.trim()}".`
-              : "No subfolders in this directory. You can still open this folder below."}
+              ? m.project_picker_no_subfolders_matching({ query: search.trim() })
+              : m.project_picker_no_subfolders()}
           </p>
         ) : null}
 
@@ -610,8 +623,8 @@ function ProjectPickerBody({
                   </button>
                   <button
                     type="button"
-                    aria-label={`Open ${entry.name} directory`}
-                    title={`Browse inside ${entry.name}`}
+                    aria-label={m.project_picker_open_dir_aria({ name: entry.name })}
+                    title={m.project_picker_browse_inside({ name: entry.name })}
                     onClick={() => {
                       setBrowsePath(entry.path);
                       setSearch("");
@@ -639,7 +652,7 @@ function ProjectPickerBody({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Dismiss error"
+            aria-label={m.common_dismiss_error()}
             onClick={() => setActionError(undefined)}
             className="size-5 shrink-0 text-destructive hover:text-destructive"
           >
@@ -653,7 +666,7 @@ function ProjectPickerBody({
           className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
           title={openTargetPath}
         >
-          {openTargetPath || "Select a folder"}
+          {openTargetPath || m.project_picker_select_folder()}
         </span>
         <Button
           type="button"
@@ -664,7 +677,7 @@ function ProjectPickerBody({
             setActionError(undefined);
           }}
         >
-          Cancel
+          {m.project_picker_cancel()}
         </Button>
         <Button
           type="button"
@@ -675,10 +688,10 @@ function ProjectPickerBody({
           {registerProject.isPending ? (
             <>
               <Loader2 className="size-3.5 animate-spin" />
-              Opening…
+              {m.project_picker_opening()}
             </>
           ) : (
-            `Open ${openTargetName}`
+            m.project_picker_open_target({ name: openTargetName })
           )}
         </Button>
       </div>

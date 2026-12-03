@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { TranscriptItem, ToolTranscriptItem } from "./fold";
+import { m } from "../../paraglide/messages.js";
 
 export type ToolGroupCategory = "explore" | "command" | "edit";
 
@@ -30,11 +31,17 @@ function toolCategory(tool: ToolTranscriptItem): ToolGroupCategory {
 function groupLabel(category: ToolGroupCategory, count: number): string {
   switch (category) {
     case "edit":
-      return `Edited ${count} file${count === 1 ? "" : "s"}`;
+      return count === 1
+        ? m.transcript_group_edited_one({ count })
+        : m.transcript_group_edited_other({ count });
     case "command":
-      return `Ran ${count} command${count === 1 ? "" : "s"}`;
+      return count === 1
+        ? m.transcript_group_ran_one({ count })
+        : m.transcript_group_ran_other({ count });
     case "explore":
-      return `Explored ${count} file${count === 1 ? "" : "s"}`;
+      return count === 1
+        ? m.transcript_group_explored_one({ count })
+        : m.transcript_group_explored_other({ count });
   }
 }
 
