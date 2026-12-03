@@ -17,7 +17,13 @@ function toCssValue(type, value) {
   if (type === "color") {
     if (value && typeof value === "object" && value.colorSpace === "oklch") {
       const components = Array.isArray(value.components) ? value.components : [];
-      return `oklch(${components.join(" ")})`;
+      const alpha = value.alpha === undefined ? "" : ` / ${value.alpha}`;
+      return `oklch(${components.join(" ")}${alpha})`;
+    }
+    if (value && typeof value === "object" && value.colorSpace === "srgb") {
+      const components = Array.isArray(value.components) ? value.components : [];
+      const alpha = value.alpha === undefined ? "" : ` / ${value.alpha}`;
+      return `rgb(${components.join(" ")}${alpha})`;
     }
     return String(value);
   }
@@ -65,10 +71,7 @@ StyleDictionary.registerFormat({
       }
     }
     const rootLines = [":root {"];
-    for (const token of [
-      ...colorTokens,
-      ...dictionary.allTokens.filter((entry) => entry.path.join(".") === "color.background"),
-    ]) {
+    for (const token of colorTokens) {
       rootLines.push(
         `  ${shadcnVarName(token.path)}: ${toCssValue(tokenType(token), rawValue(token))};`,
       );
