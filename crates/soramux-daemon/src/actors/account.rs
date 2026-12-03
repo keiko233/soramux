@@ -432,13 +432,26 @@ fn set_trimmed(target: &mut String, value: &str, field: &'static str) -> DaemonR
     Ok(())
 }
 
+/// Whether a profile's `executable_path` may replace `argv[0]` of a resolved launch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileExecutable {
+    /// `argv[0]` is the provider's own CLI (TUI or native `<cli> acp`).
+    Replaces,
+    /// `argv[0]` is an adapter launcher (`node`, `npx`), a shell, or a custom command.
+    Ignored,
+}
+
 /// Applies a profile's `executable_path` / `launch_args` to a resolved argv (ADR 0012 §4.2).
 ///
-/// `executable_path` replaces `argv[0]` only when an argv already exists; `launch_args` are
-/// appended in order. NUL bytes are rejected because they cannot be passed to a child process.
+/// `executable_path` is the provider's own CLI binary: it replaces `argv[0]` only when
+/// `policy` is [`ProfileExecutable::Replaces`], i.e. `argv[0]` is that CLI (TUI or native `<cli> acp`). Adapter
+/// launchers such as `node <adapter>` or `npx` keep their own program, otherwise the CLI is
+/// started instead of the adapter and exits at once ("ACP connection closed"). `launch_args`
+/// are appended in order. NUL bytes are rejected because they cannot be passed to a child process.
 pub fn apply_profile_launch(
     profile: Option<&AccountProfile>,
     argv: &mut Vec<String>,
+    policy: ProfileExecutable,
 ) -> DaemonResult<()> {
     let Some(profile) = profile else {
         return Ok(());
@@ -446,7 +459,9 @@ pub fn apply_profile_launch(
     let executable = profile.executable_path.trim();
     if !executable.is_empty() {
         validate_launch_path("executable_path", executable)?;
-        if let Some(first) = argv.first_mut() {
+        if policy == ProfileExecutable::Replaces
+            && let Some(first) = argv.first_mut()
+        {
             executable.clone_into(first);
         }
     }
@@ -2003,6 +2018,23 @@ mod tests {
 
     use super::*;
     use crate::test_support::test_ctx;
+
+    #[test]
+    fn profile_executable_only_replaces_native_cli_argv0() {
+        let profile = AccountProfile {
+            executable_path: "/usr/bin/codex".to_owned(),
+            launch_args: vec!["--flag".to_owned()],
+            ..AccountProfile::default()
+        };
+        // Adapter launch (`node <adapter>`): the CLI must not replace the launcher.
+        let mut adapter = vec!["node".to_owned(), "codex-acp/dist/index.js".to_owned()];
+        apply_profile_launch(Some(&profile), &mut adapter, ProfileExecutable::Ignored).unwrap();
+        assert_eq!(adapter, ["node", "codex-acp/dist/index.js", "--flag"]);
+        // Native CLI launch (`agy acp`): the profile's executable wins.
+        let mut native = vec!["agy".to_owned(), "acp".to_owned()];
+        apply_profile_launch(Some(&profile), &mut native, ProfileExecutable::Replaces).unwrap();
+        assert_eq!(native, ["/usr/bin/codex", "acp", "--flag"]);
+    }
 
     struct Harness {
         dir: TempDir,

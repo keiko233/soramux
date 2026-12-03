@@ -318,6 +318,8 @@ pub struct SessionArgs {
     pub argv: Vec<String>,
     /// Argv before per-profile executable/launch-arg overrides (used when switching accounts).
     pub base_argv: Vec<String>,
+    /// Whether a profile `executable_path` may replace `argv[0]` (see `apply_profile_launch`).
+    pub profile_executable: crate::actors::account::ProfileExecutable,
     /// Resolved environment layers (ADR 0010 §3.3.5).
     pub launch_env: LaunchEnv,
     /// Account profile (`None` is permitted only for standalone `AGENT_TRANSPORT_TERMINAL`
@@ -377,6 +379,7 @@ pub struct SessionState {
     session: Session,
     argv: Vec<String>,
     base_argv: Vec<String>,
+    profile_executable: crate::actors::account::ProfileExecutable,
     launch_env: LaunchEnv,
     profile: Option<AccountProfile>,
     project: Option<Project>,
@@ -2255,6 +2258,7 @@ impl Actor for SessionActor {
             session: args.session,
             argv: args.argv,
             base_argv: args.base_argv,
+            profile_executable: args.profile_executable,
             launch_env: args.launch_env,
             profile: args.profile,
             project: args.project,
@@ -2564,9 +2568,11 @@ impl Actor for SessionActor {
                     return Ok(());
                 }
                 let mut argv = state.base_argv.clone();
-                if let Err(error) =
-                    crate::actors::account::apply_profile_launch(Some(profile.as_ref()), &mut argv)
-                {
+                if let Err(error) = crate::actors::account::apply_profile_launch(
+                    Some(profile.as_ref()),
+                    &mut argv,
+                    state.profile_executable,
+                ) {
                     reply(port, Err(error));
                     return Ok(());
                 }

@@ -29,7 +29,9 @@ use soramux_runtime::pty::{ShellSynthesisOptions, resolve_shell_argv};
 use soramux_runtime::resolver::{ResolverEnv, is_container_runtime, resolve_acp_entrypoint};
 use soramux_runtime::wsl::WslDriver;
 
-use crate::actors::account::{AccountQuotaMsg, apply_profile_launch, ensure_profile_enabled};
+use crate::actors::account::{
+    AccountQuotaMsg, ProfileExecutable, apply_profile_launch, ensure_profile_enabled,
+};
 use crate::actors::operator_terminal::{
     DEFAULT_IDLE_TIMEOUT, OperatorTerminalActor, OperatorTerminalArgs, OperatorTerminalMsg,
     hydrate_and_spawn_pty,
@@ -149,6 +151,10 @@ struct ResolvedLaunch {
     argv: Vec<String>,
     launch_env: LaunchEnv,
     resolution_source: Option<ResolutionSource>,
+    /// `true` when `argv[0]` is the provider's own CLI binary (TUI or a native `<cli> acp`
+    /// entrypoint), so a profile `executable_path` may replace it. `false` for adapter
+    /// launchers (`node <adapter>`, `npx`), custom commands, and shells.
+    profile_executable: ProfileExecutable,
 }
 
 /// Resolves the provider target when `CreateSessionRequest.transport == AGENT_TRANSPORT_TERMINAL`.
@@ -363,6 +369,7 @@ fn resolve_terminal_launch(
             config_dir_env,
         },
         resolution_source: None,
+        profile_executable: ProfileExecutable::Ignored,
     }
 }
 
@@ -450,6 +457,7 @@ fn resolve_launch(
                 ..LaunchEnv::default()
             },
             resolution_source: None,
+            profile_executable: ProfileExecutable::Ignored,
         });
     }
 
@@ -475,6 +483,7 @@ fn resolve_launch(
             config_dir_env: entry.config_dir_env.clone(),
         },
         resolution_source: None,
+        profile_executable: ProfileExecutable::Replaces,
     };
 
     let mut resolved = match (requested, resolution) {
@@ -495,6 +504,13 @@ fn resolve_launch(
                 argv: ep.argv,
                 launch_env,
                 resolution_source: Some(source),
+                // Only a native `<cli> acp` entrypoint runs the provider's own binary; adapter
+                // launches (`node codex-acp`, `npx …`) must keep their own launcher.
+                profile_executable: if source == ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH {
+                    ProfileExecutable::Replaces
+                } else {
+                    ProfileExecutable::Ignored
+                },
             }
         }
         (
@@ -805,7 +821,8 @@ async fn prepare(
             (String::new(), String::new())
         };
     let mut base_argv = argv;
-    apply_profile_launch(profile.as_ref(), &mut base_argv)?;
+    let profile_executable = resolved.profile_executable;
+    apply_profile_launch(profile.as_ref(), &mut base_argv, profile_executable)?;
     let argv = base_argv.clone();
 
     let session_id = reserved_session_id.unwrap_or_else(|| SessionId::new().to_string());
@@ -913,6 +930,7 @@ async fn prepare(
         session,
         argv,
         base_argv,
+        profile_executable,
         launch_env,
         profile,
         project,
