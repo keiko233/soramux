@@ -465,6 +465,34 @@ async fn prepare_profile_dir(
     Ok(dir)
 }
 
+fn normalize_launch_args(args: Vec<String>) -> DaemonResult<Vec<String>> {
+    let mut out = Vec::with_capacity(args.len());
+    for arg in args {
+        validate_launch_path("launch_args", &arg)?;
+        let trimmed = arg.trim();
+        if !trimmed.is_empty() {
+            out.push(trimmed.to_owned());
+        }
+    }
+    Ok(out)
+}
+
+async fn sync_profile_home(
+    provider: AgentProvider,
+    isolated_config_dir: &Path,
+    provider_home_dir: &str,
+) -> DaemonResult<()> {
+    let trimmed = provider_home_dir.trim();
+    let provider_home = (!trimmed.is_empty()).then(|| Path::new(trimmed));
+    soramux_runtime::profile_home::prepare_isolated_profile_dir(
+        provider,
+        isolated_config_dir,
+        provider_home,
+    )
+    .await
+    .map_err(|e| DaemonError::Internal(format!("prepare isolated profile dir: {e}")))
+}
+
 async fn create_profile(
     ctx: &SharedCtx,
     request: CreateAccountProfileRequest,
@@ -495,15 +523,7 @@ async fn create_profile(
 
     let profile_id = ProfileId::new().to_string();
     let dir = prepare_profile_dir(ctx, &profile_id, &request.isolated_config_dir).await?;
-    if provider == AgentProvider::AGENT_PROVIDER_CODEX {
-        let config_path = dir.join("config.toml");
-        if tokio::fs::metadata(&config_path).await.is_err() {
-            // docs/SPEC.md §6.4: keep Codex credentials in the isolated CODEX_HOME.
-            tokio::fs::write(&config_path, "cli_auth_credentials_store = \"file\"\n")
-                .await
-                .map_err(|e| DaemonError::Internal(format!("write codex config.toml: {e}")))?;
-        }
-    }
+    sync_profile_home(provider, &dir, &request.provider_home_dir).await?;
 
     let now = now_ms();
     let profile = AccountProfile {
@@ -607,16 +627,18 @@ async fn update_profile(
         let dir = prepare_profile_dir(ctx, &profile.profile_id, &isolated_config_dir).await?;
         profile.isolated_config_dir = dir.to_string_lossy().into_owned();
     }
+    if previous_isolated != profile.isolated_config_dir
+        || previous_home != profile.provider_home_dir
+    {
+        sync_profile_home(
+            provider,
+            Path::new(&profile.isolated_config_dir),
+            &profile.provider_home_dir,
+        )
+        .await?;
+    }
     if request.replace_launch_args {
-        for arg in &request.launch_args {
-            validate_launch_path("launch_args", arg)?;
-        }
-        profile.launch_args = request
-            .launch_args
-            .into_iter()
-            .map(|arg| arg.trim().to_owned())
-            .filter(|arg| !arg.is_empty())
-            .collect();
+        profile.launch_args = normalize_launch_args(request.launch_args)?;
     }
     if request.replace_extra_env {
         profile.extra_env = request.extra_env;

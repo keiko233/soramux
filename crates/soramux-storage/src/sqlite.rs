@@ -318,7 +318,7 @@ fn profile_from_row(row: &SqliteRow) -> Result<AccountProfile, StorageError> {
     if provider_id.is_empty()
         && let Some(builtin) = soramux_core::agent::builtin_provider_id(provider)
     {
-        provider_id = builtin.to_owned();
+        builtin.clone_into(&mut provider_id);
     }
     Ok(AccountProfile {
         profile_id: required_text(row, "profile_id")?,
@@ -1715,6 +1715,13 @@ mod tests {
             extra_env,
             auth_ready: true,
             created_unix_ms: 500,
+            short_badge: "CW".to_owned(),
+            provider_id: "claude_code".to_owned(),
+            enabled: true,
+            usage_access_enabled: true,
+            executable_path: "/usr/local/bin/claude".to_owned(),
+            provider_home_dir: "/tmp/claude-home".to_owned(),
+            launch_args: vec!["--verbose".to_owned()],
             ..Default::default()
         }
     }

@@ -80,7 +80,8 @@ All additions are strictly additive (`pnpm proto:lint` and `buf breaking` clean)
 ### 3.1 SQLite Migration `0006_provider_instances_and_account_config.sql`
 
 Adds columns to `account_profiles`:
-- `short_badge TEXT NOT NULL DEFAULT ''` *(Note: shared with ADR 0011's `0005`; when merging `0005` and `0006`, remove the duplicate `short_badge` `ALTER TABLE` statement from `0006`.)*
+
+- `short_badge TEXT NOT NULL DEFAULT ''` _(Note: shared with ADR 0011's `0005`; when merging `0005` and `0006`, remove the duplicate `short_badge` `ALTER TABLE` statement from `0006`.)_
 - `provider_id TEXT NOT NULL DEFAULT ''` (backfilled from `provider` for existing rows)
 - `enabled INTEGER NOT NULL DEFAULT 1`
 - `usage_access_enabled INTEGER NOT NULL DEFAULT 1`
@@ -126,14 +127,14 @@ When an instance configures both `provider_home_dir` (e.g. `~/.codex` or `~/.cla
 
 A dedicated `ProviderStatusProber` (in `soramux-runtime`, invoked by `AccountQuotaActor` in `soramux-daemon`) probes each instance with bounded timeouts (5 s per command) and **never logs or returns raw tokens**:
 
-| Provider | Auth Artifact / Identity Extraction | Version Probe |
-| :--- | :--- | :--- |
-| **Codex (`codex`)** | Inspect `<isolated_config_dir>/auth.json` (only `auth.json` or `OPENAI_API_KEY`/`CODEX_API_KEY` counts as authenticated — fixes `config.toml` false positive). Decode non-secret JWT payload claims (`email`, `https://api.openai.com/auth.chatgpt_plan_type`) to format e.g. `user@example.com` + `ChatGPT Free/Plus/Pro Subscription`. | `<exe or codex> --version` |
-| **Claude Code (`claude_code`)** | Inspect `<isolated_config_dir>/.credentials.json` / `.claude.json` (extract `oauthAccount.emailAddress`, `claudeAiOauth.subscriptionType` / `rateLimitTier` without exposing access/refresh tokens) or `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`. | `<exe or claude> --version` |
-| **Antigravity (`antigravity`)** | Inspect `<isolated_config_dir>/.gemini/google_accounts.json` or `oauth_creds.json` / `antigravity-cli` or `GEMINI_API_KEY` / `GOOGLE_API_KEY`; extract active Google account email & `"Google account"` label. | `<exe or agy> --version` |
-| **OpenCode (`opencode`)** | Inspect `<isolated_config_dir>/auth.json` or `OPENCODE_API_KEY`. | `<exe or opencode> --version` |
-| **Cursor (`cursor`)** | Inspect `<isolated_config_dir>/auth.json` or `CURSOR_API_KEY`. | `<exe or cursor-agent> --version` |
-| **Registry / Custom** | Check `extra_env` credentials or agent config dir presence. | Optional `--version` when `executable_path` is set |
+| Provider                        | Auth Artifact / Identity Extraction                                                                                                                                                                                                                                                                                                      | Version Probe                                      |
+| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
+| **Codex (`codex`)**             | Inspect `<isolated_config_dir>/auth.json` (only `auth.json` or `OPENAI_API_KEY`/`CODEX_API_KEY` counts as authenticated — fixes `config.toml` false positive). Decode non-secret JWT payload claims (`email`, `https://api.openai.com/auth.chatgpt_plan_type`) to format e.g. `user@example.com` + `ChatGPT Free/Plus/Pro Subscription`. | `<exe or codex> --version`                         |
+| **Claude Code (`claude_code`)** | Inspect `<isolated_config_dir>/.credentials.json` / `.claude.json` (extract `oauthAccount.emailAddress`, `claudeAiOauth.subscriptionType` / `rateLimitTier` without exposing access/refresh tokens) or `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`.                                                                                     | `<exe or claude> --version`                        |
+| **Antigravity (`antigravity`)** | Inspect `<isolated_config_dir>/.gemini/google_accounts.json` or `oauth_creds.json` / `antigravity-cli` or `GEMINI_API_KEY` / `GOOGLE_API_KEY`; extract active Google account email & `"Google account"` label.                                                                                                                           | `<exe or agy> --version`                           |
+| **OpenCode (`opencode`)**       | Inspect `<isolated_config_dir>/auth.json` or `OPENCODE_API_KEY`.                                                                                                                                                                                                                                                                         | `<exe or opencode> --version`                      |
+| **Cursor (`cursor`)**           | Inspect `<isolated_config_dir>/auth.json` or `CURSOR_API_KEY`.                                                                                                                                                                                                                                                                           | `<exe or cursor-agent> --version`                  |
+| **Registry / Custom**           | Check `extra_env` credentials or agent config dir presence.                                                                                                                                                                                                                                                                              | Optional `--version` when `executable_path` is set |
 
 - When `profile.enabled == false`, `status.auth_state` is reported as `ACCOUNT_AUTH_STATE_DISABLED` without spawning subprocesses.
 - `CheckAllAccountStatuses` probes profiles concurrently (bounded concurrency = 4), caches results in `redb` (`account_status_v1`), updates `account_profiles.auth_ready` in SQLite when changed, and broadcasts `DaemonEvent.account_status_updated`.
