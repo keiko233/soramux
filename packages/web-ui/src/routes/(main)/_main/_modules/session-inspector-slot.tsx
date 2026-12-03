@@ -9,7 +9,7 @@ import { SessionInspectorPane } from "../../../../features/inspector/session-ins
  */
 export function SessionInspectorSlot({ sessionId }: { readonly sessionId: string }) {
   return (
-    <div className="hidden w-[400px] shrink-0 lg:flex">
+    <div className="hidden w-[400px] shrink-0 bg-side lg:flex">
       <SessionInspectorPane sessionId={sessionId} />
     </div>
   );

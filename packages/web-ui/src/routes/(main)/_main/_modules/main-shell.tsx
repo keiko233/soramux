@@ -9,9 +9,13 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import DangerCircle from "~icons/solar/danger-circle-linear";
+import { useClusterInfo } from "../../../../api/cluster";
+import { Button } from "../../../../components/ui/button";
+import { cn } from "../../../../components/ui/cn";
 import { SidebarProvider } from "../../../../components/ui/sidebar";
 import { TooltipProvider } from "../../../../components/ui/tooltip";
-import { cn } from "../../../../components/ui/cn";
+import { m } from "../../../../paraglide/messages.js";
 import { AddProjectDialog, type ProjectPickerMode } from "./add-project-dialog";
 import { ProjectSidebar } from "./project-sidebar";
 import { QuotaDialog } from "./quota-dialog";
@@ -31,6 +35,27 @@ export function useMainShell(): MainShellContextValue {
     throw new Error("useMainShell must be used within MainShell");
   }
   return context;
+}
+
+function DaemonOfflineBanner() {
+  const cluster = useClusterInfo();
+  if (!cluster.isError) {
+    return null;
+  }
+  return (
+    <div role="alert" className="flex shrink-0 items-center gap-3 bg-s2 px-3 py-2">
+      <DangerCircle className="size-4 shrink-0 text-err" aria-hidden="true" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[13px] leading-5 font-medium text-tx">
+          {m.sidebar_daemon_offline()}
+        </span>
+        <span className="truncate text-xs leading-4 text-tx3">{m.shell_daemon_offline_hint()}</span>
+      </div>
+      <Button size="sm" onClick={() => void cluster.refetch()}>
+        {m.shell_retry_now()}
+      </Button>
+    </div>
+  );
 }
 
 export function MainShell({
@@ -66,9 +91,11 @@ export function MainShell({
       <MainShellContext.Provider value={context}>
         <SidebarProvider
           open={!sidebar.collapsed}
-          onOpenChange={() => sidebar.toggle()}
           style={{ "--sidebar-width": "var(--spacing-sidebar)" } as CSSProperties}
-          className={cn("relative h-screen min-h-0 bg-background text-foreground", className)}
+          className={cn(
+            "relative flex h-screen min-h-0 overflow-hidden bg-background text-foreground",
+            className,
+          )}
         >
           <ProjectSidebar
             collapsed={sidebar.collapsed}
@@ -78,7 +105,10 @@ export function MainShell({
             onOpenQuota={() => setQuotaOpen(true)}
             {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
           />
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <DaemonOfflineBanner />
+            {children}
+          </main>
         </SidebarProvider>
       </MainShellContext.Provider>
       <AddProjectDialog

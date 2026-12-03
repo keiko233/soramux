@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { AgentTransport, PtyKind, type Session } from "@soramux/proto-ts";
+import { useNavigate } from "@tanstack/react-router";
+import SearchIcon from "~icons/solar/magnifer-linear";
 import { describeConnectError } from "../../../../api/errors";
 import { useProjects } from "../../../../api/workspace";
+import { Button } from "../../../../components/ui/button";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { PtyTerminalPanel } from "../../../../features/terminal/pty-terminal-panel";
 import { AcpTranscriptPanel } from "../../../../features/transcript/acp-transcript-panel";
@@ -27,7 +30,7 @@ export function SessionView({
   )?.name;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1 bg-background">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SessionStrip
           session={session}
@@ -54,13 +57,20 @@ export function SessionView({
 }
 
 export function MissingSessionState({ error }: { readonly error?: unknown }) {
+  const navigate = useNavigate();
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center p-6">
       <EmptyState
         className="max-w-md"
+        icon={<SearchIcon className="size-5" aria-hidden="true" />}
         title={m.session_not_found_title()}
         description={
           error === undefined ? m.session_not_found_description() : describeConnectError(error)
+        }
+        action={
+          <Button size="sm" className="mt-2" onClick={() => void navigate({ to: "/" })}>
+            {m.session_go_home()}
+          </Button>
         }
       />
     </div>
