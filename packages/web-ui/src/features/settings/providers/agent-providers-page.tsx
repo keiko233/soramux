@@ -2,7 +2,6 @@
 
 import type { AccountProfile } from "@soramux/proto-ts";
 import { useEffect, useMemo, useState } from "react";
-import ArrowUp from "~icons/solar/arrow-up-linear";
 import Loader2 from "~icons/solar/refresh-circle-linear";
 import Plus from "~icons/solar/add-linear";
 import RotateCcw from "~icons/solar/rotate-anticlockwise-linear";
@@ -15,13 +14,13 @@ import {
 } from "../../../api/accounts";
 import { describeConnectError } from "../../../api/errors";
 import { AgentLogo } from "../../../components/agent-logo";
-import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { cn } from "../../../components/ui/cn";
 import { Switch } from "../../../components/ui/switch";
 import { m } from "../../../paraglide/messages.js";
 import { getActiveLocale } from "../../../platform/locale";
 import { invalidateAcrossWindows } from "../../../platform/use-window-lifecycle";
+import { SettingsSectionLabel } from "../settings-panel";
 import { AddProviderDialog, type AddProviderTab } from "./add-provider-dialog";
 import { ProviderDetailPanel } from "./provider-detail-panel";
 import {
@@ -34,6 +33,40 @@ import {
   sortProviderProfiles,
 } from "./provider-display";
 
+function statusTone(profile: AccountProfile): "ok" | "warn" | "err" | "idle" {
+  switch (providerStatusView(profile).kind) {
+    case "authenticated":
+      return "ok";
+    case "unauthenticated":
+      return "warn";
+    case "error":
+      return "err";
+    case "disabled":
+      return "idle";
+  }
+}
+
+function isCustomProfile(profile: AccountProfile): boolean {
+  const providerId = profileProviderId(profile);
+  return providerId.startsWith("custom:") || providerId.startsWith("registry:");
+}
+
+function ProviderDot({ profile }: { readonly profile: AccountProfile }) {
+  const tone = statusTone(profile);
+  return (
+    <span
+      className={cn(
+        "size-1.5 shrink-0",
+        tone === "ok" && "bg-ok",
+        tone === "warn" && "bg-warn",
+        tone === "err" && "bg-err",
+        tone === "idle" && "bg-idle",
+      )}
+      aria-hidden="true"
+    />
+  );
+}
+
 function ProviderListItem({
   profile,
   selected,
@@ -45,42 +78,41 @@ function ProviderListItem({
 }) {
   const updateProfile = useUpdateAccountProfile();
   const version = profileVersion(profile);
-  const status = providerStatusView(profile);
+  const tone = statusTone(profile);
 
   return (
     <div
       className={cn(
-        "group relative flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-2 text-left transition-colors",
-        selected ? "border-border bg-muted/70" : "hover:bg-muted/40",
-        !profile.enabled && "opacity-60",
+        "group relative flex min-h-[52px] w-full items-center gap-2.5 px-2.5 text-left transition-colors",
+        selected ? "bg-s3" : "hover:bg-s2",
+        !profile.enabled && "opacity-75",
       )}
     >
       <button
         type="button"
         onClick={onSelect}
         aria-current={selected ? "true" : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+        className="flex min-w-0 flex-1 items-center gap-2.5 py-2 text-left"
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground">
+        <span className="flex size-7 shrink-0 items-center justify-center bg-s3">
           <AgentLogo
             providerId={profileProviderId(profile)}
             provider={profile.provider}
-            className="size-4"
+            className="size-[18px]"
           />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-xs font-medium text-foreground">{profile.name}</span>
+            <span className="truncate text-[13px] leading-5 font-medium text-foreground">
+              {profile.name}
+            </span>
             {version !== undefined ? (
-              <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                {version}
-              </span>
+              <span className="shrink-0 font-mono text-[10px] text-tx3">{version}</span>
             ) : null}
             {profile.status?.updateAvailable === true ? (
-              <ArrowUp
-                className="size-3 shrink-0 text-warning"
-                aria-label={m.settings_providers_update_available()}
-              />
+              <span className="inline-flex h-4 shrink-0 items-center bg-ac px-1 text-[10px] leading-none font-medium text-ac-ink">
+                {m.settings_providers_update_tag()}
+              </span>
             ) : null}
           </span>
           <span
@@ -89,8 +121,10 @@ function ProviderListItem({
               status: providerStatusSubtitle(profile),
             })}
             className={cn(
-              "block truncate text-[10px]",
-              status.kind === "error" ? "text-destructive" : "text-muted-foreground",
+              "block truncate text-[12px] leading-4",
+              tone === "warn" && "text-warn",
+              tone === "err" && "text-err",
+              (tone === "ok" || tone === "idle") && "text-tx3",
             )}
           >
             {providerStatusSubtitle(profile)}
@@ -99,6 +133,7 @@ function ProviderListItem({
       </button>
       <span
         data-testid="provider-enable-toggle"
+        className="flex items-center gap-2"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
@@ -114,6 +149,7 @@ function ProviderListItem({
             );
           }}
         />
+        <ProviderDot profile={profile} />
       </span>
     </div>
   );
@@ -160,6 +196,15 @@ export function AgentProvidersPage({
     [profiles, effectiveSelectedProfileId],
   );
 
+  const builtinProfiles = useMemo(
+    () => profiles.filter((profile) => !isCustomProfile(profile)),
+    [profiles],
+  );
+  const customProfiles = useMemo(
+    () => profiles.filter((profile) => isCustomProfile(profile)),
+    [profiles],
+  );
+
   const openDialog = (tab: AddProviderTab) => {
     setDialogTab(tab);
     setDialogOpen(true);
@@ -170,28 +215,45 @@ export function AgentProvidersPage({
   const relativeChecked = formatRelativeCheck(latestChecked, now, getActiveLocale());
 
   return (
-    <section className="flex min-h-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <h2 className="truncate text-sm font-medium tracking-tight text-foreground">
+    <section className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-start gap-3 px-4 pt-[22px] pb-3.5 sm:px-7">
+        <div className="flex min-w-[240px] flex-1 flex-col gap-0.5">
+          <h1 className="text-[20px] leading-7 font-semibold tracking-tight text-foreground">
             {m.settings_providers_title()}
-          </h2>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={m.settings_providers_add_aria()}
-            title={m.settings_providers_add()}
-            onClick={() => openDialog("builtin")}
-          >
-            <Plus className="size-4" />
-          </Button>
+          </h1>
+          <p className="text-[13px] leading-5 text-tx3">{m.settings_providers_description()}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            disabled={checkAll.isPending || profiles.length === 0}
+            onClick={() => {
+              setNotice(undefined);
+              checkAll.mutate(
+                { force: true },
+                {
+                  onSuccess: () => {
+                    setNow(Date.now());
+                    invalidateAcrossWindows("accounts");
+                  },
+                  onError: (error) => setNotice(describeConnectError(error)),
+                },
+              );
+            }}
+          >
+            {checkAll.isPending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="size-3.5" />
+            )}
+            {checkAll.isPending
+              ? m.settings_providers_checking()
+              : m.settings_providers_check_all()}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
             disabled={importLocal.isPending}
             onClick={() => {
               setNotice(undefined);
@@ -219,103 +281,92 @@ export function AgentProvidersPage({
             }}
           >
             {importLocal.isPending ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-3.5 animate-spin" />
             ) : (
-              <ScanLine className="size-4" />
+              <ScanLine className="size-3.5" />
             )}
             {importLocal.isPending
               ? m.settings_providers_importing()
               : m.settings_providers_import_local()}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={checkAll.isPending || profiles.length === 0}
-            onClick={() => {
-              setNotice(undefined);
-              checkAll.mutate(
-                { force: true },
-                {
-                  onSuccess: () => {
-                    setNow(Date.now());
-                    invalidateAcrossWindows("accounts");
-                  },
-                  onError: (error) => setNotice(describeConnectError(error)),
-                },
-              );
-            }}
-          >
-            {checkAll.isPending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <RotateCcw className="size-4" />
-            )}
-            {checkAll.isPending
-              ? m.settings_providers_checking()
-              : m.settings_providers_check_all()}
+          <Button type="button" size="sm" variant="primary" onClick={() => openDialog("builtin")}>
+            <Plus className="size-3.5" />
+            {m.settings_providers_add()}
           </Button>
-          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-            {relativeChecked === undefined
-              ? m.settings_providers_never_checked()
-              : m.settings_providers_checked_at({ time: relativeChecked })}
-          </span>
         </div>
-      </div>
+      </header>
 
       {importLocal.isError ? (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="px-4 text-xs text-err sm:px-7">
           {describeConnectError(importLocal.error)}
         </p>
       ) : null}
-      {notice !== undefined ? <p className="text-[11px] text-muted-foreground">{notice}</p> : null}
+      {notice !== undefined ? (
+        <p className="px-4 pb-2 text-[11px] text-tx3 sm:px-7">{notice}</p>
+      ) : null}
 
-      <div className="flex min-h-[28rem] flex-col overflow-hidden rounded-xl border border-border bg-card lg:flex-row">
-        <aside className="flex min-h-0 shrink-0 flex-col border-b border-border lg:w-[272px] lg:border-r lg:border-b-0">
-          <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="flex min-h-0 flex-1 flex-col border-t border-background lg:flex-row">
+        <aside className="flex min-h-0 w-full shrink-0 flex-col bg-side py-3 lg:w-[300px] lg:border-r lg:border-background">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2">
             {accountsQuery.isPending ? (
-              <p className="px-2 py-3 text-xs text-muted-foreground">
-                {m.settings_providers_list_loading()}
-              </p>
+              <p className="px-2.5 py-3 text-xs text-tx3">{m.settings_providers_list_loading()}</p>
             ) : null}
             {accountsQuery.isError ? (
-              <p className="px-2 py-3 text-xs text-destructive">
+              <p className="px-2.5 py-3 text-xs text-err">
                 {describeConnectError(accountsQuery.error)}
               </p>
             ) : null}
             {!accountsQuery.isPending && !accountsQuery.isError && profiles.length === 0 ? (
-              <div className="px-3 py-6 text-center">
+              <div className="px-2.5 py-6 text-center">
                 <p className="text-sm font-medium text-foreground">
                   {m.settings_providers_list_empty_title()}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-1 text-xs leading-relaxed text-tx3">
                   {m.settings_providers_list_empty_description()}
                 </p>
               </div>
             ) : null}
-            <div className="flex flex-col gap-0.5">
-              {profiles.map((profile) => (
-                <ProviderListItem
-                  key={profile.profileId}
-                  profile={profile}
-                  selected={profile.profileId === selectedProfile?.profileId}
-                  onSelect={() => setSelectedProfileId(profile.profileId)}
-                />
-              ))}
-            </div>
+
+            {builtinProfiles.length > 0 ? (
+              <>
+                <SettingsSectionLabel className="px-2.5 pt-1 pb-1.5">
+                  {m.settings_providers_group_builtin()}
+                </SettingsSectionLabel>
+                <div className="flex flex-col gap-px">
+                  {builtinProfiles.map((profile) => (
+                    <ProviderListItem
+                      key={profile.profileId}
+                      profile={profile}
+                      selected={profile.profileId === selectedProfile?.profileId}
+                      onSelect={() => setSelectedProfileId(profile.profileId)}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
+
+            {customProfiles.length > 0 ? (
+              <>
+                <SettingsSectionLabel className="px-2.5 pt-3.5 pb-1.5">
+                  {m.settings_providers_group_custom()}
+                </SettingsSectionLabel>
+                <div className="flex flex-col gap-px">
+                  {customProfiles.map((profile) => (
+                    <ProviderListItem
+                      key={profile.profileId}
+                      profile={profile}
+                      selected={profile.profileId === selectedProfile?.profileId}
+                      onSelect={() => setSelectedProfileId(profile.profileId)}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
           </div>
-          <div className="border-t border-border p-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="w-full justify-start"
-              onClick={() => openDialog("builtin")}
-            >
-              <Plus className="size-4" />
-              {m.settings_providers_add()}
-            </Button>
+          <div className="px-3 pt-2.5 pb-1 text-[11px] leading-4 text-tx3">
+            {relativeChecked === undefined
+              ? m.settings_providers_never_checked()
+              : m.settings_providers_checked_at({ time: relativeChecked })}
           </div>
         </aside>
 
@@ -331,16 +382,14 @@ export function AgentProvidersPage({
           />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-            <span className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
-              <Badge variant="muted" className="border-0 bg-transparent px-0">
-                <AgentLogo providerId="terminal" className="size-4" />
-              </Badge>
+            <span className="flex size-10 items-center justify-center bg-s3">
+              <AgentLogo providerId="terminal" className="size-4" />
             </span>
             <div>
-              <p className="text-sm font-medium text-foreground">
+              <p className="text-sm leading-5 font-semibold text-foreground">
                 {m.settings_providers_detail_empty_title()}
               </p>
-              <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1 max-w-sm text-[13px] leading-5 text-tx3">
                 {m.settings_providers_detail_empty_description()}
               </p>
             </div>
@@ -348,19 +397,23 @@ export function AgentProvidersPage({
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
                 disabled={importLocal.isPending}
                 onClick={() => importLocal.mutate({ dryRun: false })}
               >
                 {importLocal.isPending ? (
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 className="size-3.5 animate-spin" />
                 ) : (
-                  <ScanLine className="size-4" />
+                  <ScanLine className="size-3.5" />
                 )}
                 {m.settings_providers_import_local()}
               </Button>
-              <Button type="button" size="sm" onClick={() => openDialog("builtin")}>
-                <Plus className="size-4" />
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => openDialog("builtin")}
+              >
+                <Plus className="size-3.5" />
                 {m.settings_providers_add()}
               </Button>
             </div>

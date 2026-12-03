@@ -37,6 +37,26 @@ export function SettingsCardHeader({
     </div>
   );
 }
+
+export function SettingsSectionLabel({
+  children,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <p
+      className={cn(
+        "text-[11px] leading-4 font-semibold tracking-[0.06em] text-tx3 uppercase",
+        className,
+      )}
+    >
+      {children}
+    </p>
+  );
+}
+
 export function SettingsRow({
   label,
   children,
@@ -83,5 +103,45 @@ export function SettingsToggleRow({
       </div>
       {children}
     </div>
+  );
+}
+type StatusTone = "ok" | "warn" | "err" | "idle" | "info";
+
+const STATUS_TEXT_CLASS: Record<StatusTone, string> = {
+  ok: "text-ok",
+  warn: "text-warn",
+  err: "text-err",
+  idle: "text-tx2",
+  info: "text-foreground",
+};
+
+const STATUS_DOT_CLASS: Record<StatusTone, string> = {
+  ok: "bg-ok",
+  warn: "bg-warn",
+  err: "bg-err",
+  idle: "bg-idle",
+  info: "bg-ac",
+};
+
+export function StatusPill({
+  tone,
+  children,
+  className,
+}: {
+  readonly tone: StatusTone;
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 items-center gap-2 text-[12px] leading-none font-medium whitespace-nowrap",
+        STATUS_TEXT_CLASS[tone],
+        className,
+      )}
+    >
+      <span className={cn("size-1.5 shrink-0", STATUS_DOT_CLASS[tone])} aria-hidden="true" />
+      {children}
+    </span>
   );
 }

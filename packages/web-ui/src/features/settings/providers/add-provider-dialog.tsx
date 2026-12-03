@@ -11,9 +11,11 @@ import {
   type AcpRegistryEntry,
 } from "@soramux/proto-ts";
 import { useMemo, useState } from "react";
+import Alert from "~icons/solar/danger-circle-linear";
 import Loader2 from "~icons/solar/refresh-circle-linear";
 import Plus from "~icons/solar/add-linear";
 import RefreshCw from "~icons/solar/refresh-linear";
+import Search from "~icons/solar/magnifer-linear";
 import Trash2 from "~icons/solar/trash-bin-trash-linear";
 import {
   adapterInstallRequest,
@@ -35,6 +37,7 @@ import { describeConnectError } from "../../../api/errors";
 import { AgentLogo } from "../../../components/agent-logo";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
+import { cn } from "../../../components/ui/cn";
 import {
   Dialog,
   DialogContent,
@@ -80,12 +83,15 @@ function defaultName(provider: AgentProvider): string {
 
 function BuiltinInstanceForm({
   onCreated,
+  onCancel,
   initialProvider,
 }: {
   readonly onCreated: (profileId: string) => void;
+  readonly onCancel: () => void;
   readonly initialProvider?: AgentProvider;
 }) {
   const createProfile = useCreateAccountProfile();
+  const catalog = useAgentCapabilities();
   const [provider, setProvider] = useState<AgentProvider>(
     initialProvider !== undefined && initialProvider !== AgentProvider.CUSTOM
       ? initialProvider
@@ -129,21 +135,25 @@ function BuiltinInstanceForm({
 
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
-      <p className="text-xs text-muted-foreground">{m.settings_providers_builtin_description()}</p>
-      <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_5rem]">
-        <Field
-          label={m.settings_providers_provider_label()}
-          htmlFor="add-provider-builtin-provider"
-        >
-          <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+      <div className="flex flex-col gap-4 px-6 py-5">
+        <div className="flex flex-col gap-2">
+          <span className="text-[12px] leading-4 font-medium text-tx2">
+            {m.settings_providers_provider_label()}
+          </span>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {BUILTIN_PROVIDERS.map((option) => {
               const active = option === provider;
+              const detected = catalog.data?.agents.find(
+                (agent) => agent.providerId === builtinProviderId(option),
+              );
+              const unavailable =
+                detected === undefined || (!detected.cliInstalled && !detected.acpAvailable);
               return (
                 <button
                   key={option}
@@ -153,104 +163,129 @@ function BuiltinInstanceForm({
                     setProvider(option);
                     if (
                       name.trim().length === 0 ||
-                      BUILTIN_PROVIDERS.some((p) => defaultName(p) === name.trim())
+                      BUILTIN_PROVIDERS.some((candidate) => defaultName(candidate) === name.trim())
                     ) {
                       setName(defaultName(option));
                     }
                   }}
-                  className={
-                    active
-                      ? "flex h-8 items-center gap-2 rounded-md border border-ring bg-muted px-2 text-left text-xs text-foreground"
-                      : "flex h-8 items-center gap-2 rounded-md border border-border bg-input/20 px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  }
+                  className={cn(
+                    "flex items-center gap-2.5 p-3 text-left transition-colors",
+                    active ? "bg-ac-soft" : "bg-s2 hover:bg-s3",
+                  )}
                 >
-                  <AgentLogo provider={option} className="size-3.5" />
-                  <span className="truncate">{defaultName(option)}</span>
+                  <span className="flex size-7 shrink-0 items-center justify-center bg-s3">
+                    <AgentLogo provider={option} className="size-[18px]" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[13px] leading-5 font-medium text-foreground">
+                      {defaultName(option)}
+                    </span>
+                    <span
+                      className={cn(
+                        "truncate text-[11px] leading-4",
+                        unavailable ? "text-warn" : "text-tx3",
+                      )}
+                    >
+                      {unavailable
+                        ? m.common_not_installed()
+                        : detected.defaultTransport === AgentTransport.TERMINAL
+                          ? m.settings_agent_transport_terminal()
+                          : detected.version.length > 0
+                            ? m.settings_providers_detected({ version: detected.version })
+                            : m.settings_providers_detected_no_version()}
+                    </span>
+                  </span>
                 </button>
               );
             })}
           </div>
-        </Field>
-        <Field
-          label={m.settings_providers_badge_label()}
-          htmlFor="add-provider-builtin-badge"
-          error={badgeTooLong ? m.settings_providers_badge_too_long() : undefined}
-        >
-          <TextInput
-            id="add-provider-builtin-badge"
-            value={shortBadge}
-            maxLength={4}
-            onChange={(event) => setShortBadge(event.target.value)}
-            className="h-8 text-xs"
-          />
-        </Field>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+          <Field
+            label={m.settings_providers_name_label()}
+            htmlFor="add-provider-builtin-name"
+            error={trimmedName.length === 0 ? m.settings_providers_name_required() : undefined}
+          >
+            <TextInput
+              id="add-provider-builtin-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={m.settings_accounts_profile_name_placeholder()}
+              className="h-7 text-[13px]"
+            />
+          </Field>
+          <Field
+            label={m.settings_providers_badge_label()}
+            htmlFor="add-provider-builtin-badge"
+            error={badgeTooLong ? m.settings_providers_badge_too_long() : undefined}
+          >
+            <TextInput
+              id="add-provider-builtin-badge"
+              value={shortBadge}
+              maxLength={4}
+              onChange={(event) => setShortBadge(event.target.value)}
+              className="h-7 text-[13px]"
+            />
+          </Field>
+        </div>
+
+        <div className="flex flex-col gap-3 bg-s1 p-3">
+          <Field
+            label={m.settings_providers_isolated_label()}
+            htmlFor="add-provider-builtin-isolated"
+            hint={m.settings_providers_isolated_hint()}
+          >
+            <TextInput
+              id="add-provider-builtin-isolated"
+              value={isolatedConfigDir}
+              onChange={(event) => setIsolatedConfigDir(event.target.value)}
+              placeholder={m.settings_providers_isolated_placeholder()}
+              className="h-7 font-mono text-[12px]"
+            />
+          </Field>
+          <Field
+            label={homeDirLabel(builtinProviderId(provider))}
+            htmlFor="add-provider-builtin-home"
+            hint={m.settings_providers_home_hint()}
+          >
+            <TextInput
+              id="add-provider-builtin-home"
+              value={providerHomeDir}
+              onChange={(event) => setProviderHomeDir(event.target.value)}
+              placeholder={homeDirPlaceholder(builtinProviderId(provider))}
+              className="h-7 font-mono text-[12px]"
+            />
+          </Field>
+          <Field
+            label={m.settings_providers_executable_label()}
+            htmlFor="add-provider-builtin-executable"
+            hint={m.settings_providers_executable_hint()}
+          >
+            <TextInput
+              id="add-provider-builtin-executable"
+              value={executablePath}
+              onChange={(event) => setExecutablePath(event.target.value)}
+              placeholder={m.settings_providers_executable_placeholder()}
+              className="h-7 font-mono text-[12px]"
+            />
+          </Field>
+        </div>
+
+        <p className="text-[12px] leading-4 text-tx3">{m.settings_providers_builtin_hint()}</p>
+        {createProfile.error ? (
+          <p role="alert" className="text-xs text-err">
+            {describeConnectError(createProfile.error)}
+          </p>
+        ) : null}
       </div>
 
-      <Field
-        label={m.settings_providers_name_label()}
-        htmlFor="add-provider-builtin-name"
-        error={trimmedName.length === 0 ? m.settings_providers_name_required() : undefined}
-      >
-        <TextInput
-          id="add-provider-builtin-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={m.settings_accounts_profile_name_placeholder()}
-          className="h-8 text-xs"
-        />
-      </Field>
-
-      <Field
-        label={m.settings_providers_isolated_label()}
-        htmlFor="add-provider-builtin-isolated"
-        hint={m.settings_providers_isolated_hint()}
-      >
-        <TextInput
-          id="add-provider-builtin-isolated"
-          value={isolatedConfigDir}
-          onChange={(event) => setIsolatedConfigDir(event.target.value)}
-          placeholder={m.settings_providers_isolated_placeholder()}
-          className="h-8 font-mono text-xs"
-        />
-      </Field>
-
-      <Field
-        label={homeDirLabel(builtinProviderId(provider))}
-        htmlFor="add-provider-builtin-home"
-        hint={m.settings_providers_home_hint()}
-      >
-        <TextInput
-          id="add-provider-builtin-home"
-          value={providerHomeDir}
-          onChange={(event) => setProviderHomeDir(event.target.value)}
-          placeholder={homeDirPlaceholder(builtinProviderId(provider))}
-          className="h-8 font-mono text-xs"
-        />
-      </Field>
-
-      <Field
-        label={m.settings_providers_executable_label()}
-        htmlFor="add-provider-builtin-executable"
-        hint={m.settings_providers_executable_hint()}
-      >
-        <TextInput
-          id="add-provider-builtin-executable"
-          value={executablePath}
-          onChange={(event) => setExecutablePath(event.target.value)}
-          placeholder={m.settings_providers_executable_placeholder()}
-          className="h-8 font-mono text-xs"
-        />
-      </Field>
-
-      {createProfile.error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {describeConnectError(createProfile.error)}
-        </p>
-      ) : null}
-
-      <div className="flex justify-end">
-        <Button type="submit" size="sm" disabled={nameInvalid || badgeTooLong || busy}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+      <div className="flex items-center justify-end gap-2 bg-s2 px-6 py-4">
+        <Button type="button" onClick={onCancel}>
+          {m.common_cancel()}
+        </Button>
+        <Button type="submit" variant="primary" disabled={nameInvalid || badgeTooLong || busy}>
+          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
           {busy ? m.settings_providers_creating() : m.settings_providers_create()}
         </Button>
       </div>
@@ -266,104 +301,125 @@ function RegistryAdapterRow({ entry }: { readonly entry: AcpRegistryEntry }) {
   const request = adapterInstallRequest(providerId);
 
   return (
-    <div className="flex items-center gap-2 py-2">
+    <div className="flex min-h-14 items-center gap-3 px-2 py-2">
+      <span className="flex size-7 shrink-0 items-center justify-center bg-s3">
+        <AgentLogo providerId={entry.id} className="size-[18px]" />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-xs text-foreground">{entry.name || entry.id}</p>
-        <p className="truncate font-mono text-[10px] text-muted-foreground">
-          registry:{entry.id} · {entry.version} · {entry.distributionKind}
+        <p className="truncate text-[13px] leading-5 font-medium text-foreground">
+          {entry.name || entry.id}
+        </p>
+        <p className="truncate text-[12px] leading-4 text-tx3">
+          {entry.description || `registry:${entry.id}`}
         </p>
         {job !== undefined ? (
           <p
-            className={
-              job.state === AdapterInstallState.FAILED
-                ? "mt-0.5 text-[10px] text-destructive"
-                : "mt-0.5 text-[10px] text-muted-foreground"
-            }
+            className={cn(
+              "mt-0.5 text-[10px]",
+              job.state === AdapterInstallState.FAILED ? "text-err" : "text-tx3",
+            )}
           >
             {adapterInstallStateLabel(job.state)}
             {job.message.length > 0 ? ` · ${job.message}` : ""}
           </p>
         ) : null}
       </div>
-      <Badge variant={entry.installed ? "success" : "muted"}>
-        {entry.installed ? m.common_installed() : m.common_not_installed()}
-      </Badge>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={installAdapter.isPending || running || request === undefined}
-        onClick={() => {
-          if (request === undefined) {
-            return;
-          }
-          installAdapter.mutate(request, { onSuccess: () => invalidateAcrossWindows("cluster") });
-        }}
-      >
-        {running || installAdapter.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-        {running || installAdapter.isPending
-          ? m.settings_providers_acp_installing()
-          : m.settings_providers_acp_install()}
-      </Button>
+      <span className="font-mono text-[11px] text-tx3">{entry.version}</span>
+      {entry.installed ? (
+        <>
+          <Badge variant="muted">{m.common_installed()}</Badge>
+          <Button type="button" size="sm" disabled>
+            {m.common_installed()}
+          </Button>
+        </>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          disabled={installAdapter.isPending || running || request === undefined}
+          onClick={() => {
+            if (request === undefined) {
+              return;
+            }
+            installAdapter.mutate(request, {
+              onSuccess: () => invalidateAcrossWindows("cluster"),
+            });
+          }}
+        >
+          {running || installAdapter.isPending ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : null}
+          {running || installAdapter.isPending
+            ? m.settings_providers_acp_installing()
+            : m.settings_providers_install()}
+        </Button>
+      )}
     </div>
   );
 }
 
-function RegistryPanel() {
+function RegistryPanel({ onCancel }: { readonly onCancel: () => void }) {
   const [query, setQuery] = useState("");
   const registry = useListAcpRegistry(query.trim());
   const sync = useSyncAcpRegistry();
   const entries = registry.data?.entries ?? [];
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          {m.settings_providers_registry_description()}
-        </p>
+    <div className="flex min-h-0 flex-col">
+      <div className="flex items-center gap-2 px-6 pt-4 pb-2">
+        <label className="flex h-8 flex-1 items-center gap-2 bg-s1 px-2.5">
+          <Search className="size-3.5 shrink-0 text-tx3" aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={m.settings_agent_filter_registry()}
+            aria-label={m.project_picker_filter_registry()}
+            className="min-w-0 flex-1 border-0 bg-transparent text-[13px] leading-5 text-foreground outline-none placeholder:text-tx3"
+          />
+        </label>
         <Button
           type="button"
           size="sm"
-          variant="outline"
           disabled={sync.isPending}
           onClick={() => {
             sync.mutate({}, { onSuccess: () => invalidateAcrossWindows("cluster") });
           }}
         >
           {sync.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-3.5 animate-spin" />
           ) : (
-            <RefreshCw className="size-4" />
+            <RefreshCw className="size-3.5" />
           )}
           {m.common_sync()}
         </Button>
       </div>
-      <TextInput
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={m.settings_agent_filter_registry()}
-        aria-label={m.project_picker_filter_registry()}
-        className="h-8 text-xs"
-      />
+      <p className="px-6 pb-2 text-[12px] leading-4 text-tx3">
+        {m.settings_providers_registry_description()}
+      </p>
       {sync.isError ? (
-        <p className="text-[11px] text-destructive">{describeConnectError(sync.error)}</p>
+        <p className="px-6 text-[11px] text-err">{describeConnectError(sync.error)}</p>
       ) : null}
       {registry.isError ? (
-        <p className="text-[11px] text-destructive">{describeConnectError(registry.error)}</p>
+        <p className="px-6 text-[11px] text-err">{describeConnectError(registry.error)}</p>
       ) : null}
       {entries.length === 0 && !registry.isPending ? (
-        <p className="text-[11px] text-muted-foreground">{m.settings_agent_no_cached_registry()}</p>
+        <p className="px-6 py-4 text-[11px] text-tx3">{m.settings_agent_no_cached_registry()}</p>
       ) : null}
-      <div className="max-h-[min(20rem,45vh)] divide-y divide-border overflow-y-auto">
+      <div className="max-h-[min(26rem,48vh)] overflow-y-auto px-4 pb-2">
         {entries.map((entry) => (
           <RegistryAdapterRow key={entry.id} entry={entry} />
         ))}
+      </div>
+      <div className="flex justify-end bg-s2 px-6 py-4">
+        <Button type="button" onClick={onCancel}>
+          {m.common_cancel()}
+        </Button>
       </div>
     </div>
   );
 }
 
-function CustomAgentPanel() {
+function CustomAgentPanel({ onCancel }: { readonly onCancel: () => void }) {
   const upsert = useUpsertCustomAgent();
   const removeCustom = useRemoveCustomAgent();
   const capabilities = useAgentCapabilities();
@@ -381,9 +437,20 @@ function CustomAgentPanel() {
   );
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs text-muted-foreground">{m.settings_providers_custom_description()}</p>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+    <div className="flex min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+        <p className="text-[12px] leading-4 text-tx3">
+          {m.settings_providers_custom_description()}
+        </p>
+        <Field label={m.settings_agent_display_name()} htmlFor="add-provider-custom-name">
+          <TextInput
+            id="add-provider-custom-name"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            placeholder={m.settings_agent_display_name_placeholder()}
+            className="h-7 text-[13px]"
+          />
+        </Field>
         <Field
           label={m.settings_agent_slug()}
           htmlFor="add-provider-custom-slug"
@@ -395,55 +462,135 @@ function CustomAgentPanel() {
             value={slug}
             onChange={(event) => setSlug(event.target.value)}
             placeholder={m.settings_agent_slug_placeholder()}
-            className="h-8 font-mono text-xs"
+            className="h-7 font-mono text-[12px]"
           />
         </Field>
-        <Field label={m.settings_agent_display_name()} htmlFor="add-provider-custom-name">
+        <Field
+          label={m.settings_agent_command()}
+          htmlFor="add-provider-custom-command"
+          hint={m.settings_agent_command_hint()}
+        >
           <TextInput
-            id="add-provider-custom-name"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            placeholder={m.settings_agent_display_name_placeholder()}
-            className="h-8 text-xs"
+            id="add-provider-custom-command"
+            value={command}
+            onChange={(event) => setCommand(event.target.value)}
+            placeholder={m.settings_agent_command_placeholder()}
+            className="h-7 font-mono text-[12px]"
           />
         </Field>
+        <div className="flex flex-col gap-2">
+          <span className="text-[12px] leading-4 font-medium text-tx2">
+            {m.settings_agent_transport_auto()}
+          </span>
+          <div className="flex self-start bg-s2">
+            <button
+              type="button"
+              aria-pressed={transport === AgentTransport.ACP}
+              onClick={() => setTransport(AgentTransport.ACP)}
+              className={cn(
+                "h-6 px-3 text-[12px] leading-none font-medium",
+                transport === AgentTransport.ACP
+                  ? "bg-ac text-ac-ink"
+                  : "text-tx2 hover:bg-s3 hover:text-foreground",
+              )}
+            >
+              ACP
+            </button>
+            <button
+              type="button"
+              aria-pressed={transport === AgentTransport.TERMINAL}
+              onClick={() => setTransport(AgentTransport.TERMINAL)}
+              className={cn(
+                "h-6 px-3 text-[12px] leading-none font-medium",
+                transport === AgentTransport.TERMINAL
+                  ? "bg-ac text-ac-ink"
+                  : "text-tx2 hover:bg-s3 hover:text-foreground",
+              )}
+            >
+              {m.settings_agent_transport_terminal()}
+            </button>
+          </div>
+        </div>
+        {error !== undefined ? (
+          <div className="flex items-center gap-2.5 bg-s2 px-3 py-2 text-[13px] leading-5 text-foreground">
+            <Alert className="size-4 shrink-0 text-err" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        ) : null}
+
+        <div className="mt-1 flex items-center justify-between gap-2 border-t border-background pt-3">
+          <span className="text-[11px] leading-4 font-semibold tracking-[0.06em] text-tx3 uppercase">
+            {m.settings_providers_custom_title()}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={reload.isPending}
+            onClick={() =>
+              reload.mutate({}, { onSuccess: () => invalidateAcrossWindows("cluster") })
+            }
+          >
+            {reload.isPending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            {m.settings_agent_reload_config()}
+          </Button>
+        </div>
+        {customAgents.length === 0 ? (
+          <p className="text-[11px] text-tx3">{m.settings_agent_empty_description()}</p>
+        ) : (
+          <div className="flex flex-col divide-y divide-background">
+            {customAgents.map((agent) => (
+              <div key={agent.providerId} className="flex items-center gap-2 py-2">
+                <AgentLogo
+                  providerId={agent.providerId}
+                  provider={agent.provider}
+                  className="size-4"
+                />
+                <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
+                  {agent.displayName || agent.providerId}
+                </span>
+                <Badge variant="muted">
+                  {agent.defaultTransport === AgentTransport.TERMINAL
+                    ? m.settings_agent_transport_terminal()
+                    : m.composer_transport_acp()}
+                </Badge>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={m.settings_agent_remove()}
+                  disabled={removeCustom.isPending}
+                  onClick={() => {
+                    removeCustom.mutate(
+                      create(RemoveCustomAgentRequestSchema, {
+                        slug: agent.providerId.slice("custom:".length),
+                      }),
+                      { onSuccess: () => invalidateAcrossWindows("cluster") },
+                    );
+                  }}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        {removeCustom.isError ? (
+          <p className="text-[11px] text-err">{describeConnectError(removeCustom.error)}</p>
+        ) : null}
       </div>
-      <Field
-        label={m.settings_agent_command()}
-        htmlFor="add-provider-custom-command"
-        hint={m.settings_agent_command_hint()}
-      >
-        <TextInput
-          id="add-provider-custom-command"
-          value={command}
-          onChange={(event) => setCommand(event.target.value)}
-          placeholder={m.settings_agent_command_placeholder()}
-          className="h-8 font-mono text-xs"
-        />
-      </Field>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="radio"
-            name="add-provider-custom-transport"
-            checked={transport === AgentTransport.ACP}
-            onChange={() => setTransport(AgentTransport.ACP)}
-          />
-          ACP
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="radio"
-            name="add-provider-custom-transport"
-            checked={transport === AgentTransport.TERMINAL}
-            onChange={() => setTransport(AgentTransport.TERMINAL)}
-          />
-          {m.settings_agent_transport_terminal()}
-        </label>
-        <span className="flex-1" />
+
+      <div className="flex items-center justify-end gap-2 bg-s2 px-6 py-4">
+        <Button type="button" onClick={onCancel}>
+          {m.common_cancel()}
+        </Button>
         <Button
           type="button"
-          size="sm"
+          variant="primary"
           disabled={upsert.isPending || !slugValid}
           onClick={() => {
             setError(undefined);
@@ -472,77 +619,13 @@ function CustomAgentPanel() {
           }}
         >
           {upsert.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-3.5 animate-spin" />
           ) : (
-            <Plus className="size-4" />
+            <Plus className="size-3.5" />
           )}
-          {m.settings_agent_add()}
+          {m.settings_providers_create()}
         </Button>
       </div>
-      {error !== undefined ? <p className="text-[11px] text-destructive">{error}</p> : null}
-
-      <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
-        <span className="text-[11px] font-medium text-muted-foreground">
-          {m.settings_providers_custom_title()}
-        </span>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={reload.isPending}
-          onClick={() => reload.mutate({}, { onSuccess: () => invalidateAcrossWindows("cluster") })}
-        >
-          {reload.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <RefreshCw className="size-4" />
-          )}
-          {m.settings_agent_reload_config()}
-        </Button>
-      </div>
-      {customAgents.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">{m.settings_agent_empty_description()}</p>
-      ) : (
-        <div className="max-h-44 divide-y divide-border overflow-y-auto">
-          {customAgents.map((agent) => (
-            <div key={agent.providerId} className="flex items-center gap-2 py-1.5">
-              <AgentLogo
-                providerId={agent.providerId}
-                provider={agent.provider}
-                className="size-3.5"
-              />
-              <span className="min-w-0 flex-1 truncate text-xs text-foreground">
-                {agent.displayName || agent.providerId}
-              </span>
-              <Badge variant="outline">
-                {agent.defaultTransport === AgentTransport.TERMINAL
-                  ? m.settings_agent_transport_terminal()
-                  : m.composer_transport_acp()}
-              </Badge>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={m.settings_agent_remove()}
-                disabled={removeCustom.isPending}
-                onClick={() => {
-                  removeCustom.mutate(
-                    create(RemoveCustomAgentRequestSchema, {
-                      slug: agent.providerId.slice("custom:".length),
-                    }),
-                    { onSuccess: () => invalidateAcrossWindows("cluster") },
-                  );
-                }}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
-      {removeCustom.isError ? (
-        <p className="text-[11px] text-destructive">{describeConnectError(removeCustom.error)}</p>
-      ) : null}
     </div>
   );
 }
@@ -562,14 +645,15 @@ export function AddProviderDialog({
   initialProvider,
   onCreated,
 }: AddProviderDialogProps) {
+  const cancel = () => onOpenChange(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-[680px]">
         <DialogHeader>
           <DialogTitle>{m.settings_providers_add_title()}</DialogTitle>
           <DialogDescription>{m.settings_providers_add_description()}</DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue={initialTab} key={`${initialTab}:${String(open)}`}>
+        <Tabs defaultValue={initialTab} key={`${initialTab}:${String(open)}`} className="gap-0">
           <TabsList className="w-full">
             <TabsTrigger value="builtin">{m.settings_providers_tab_builtin()}</TabsTrigger>
             <TabsTrigger value="registry">{m.settings_providers_tab_registry()}</TabsTrigger>
@@ -578,14 +662,15 @@ export function AddProviderDialog({
           <TabsContent value="builtin">
             <BuiltinInstanceForm
               {...(initialProvider === undefined ? {} : { initialProvider })}
+              onCancel={cancel}
               onCreated={(profileId) => onCreated?.(profileId)}
             />
           </TabsContent>
           <TabsContent value="registry">
-            <RegistryPanel />
+            <RegistryPanel onCancel={cancel} />
           </TabsContent>
           <TabsContent value="custom">
-            <CustomAgentPanel />
+            <CustomAgentPanel onCancel={cancel} />
           </TabsContent>
         </Tabs>
       </DialogContent>

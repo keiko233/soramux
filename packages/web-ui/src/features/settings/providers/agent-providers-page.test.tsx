@@ -144,7 +144,7 @@ describe("AgentProvidersPage", () => {
     expect(screen.getByText("Codex Work")).toBeTruthy();
     expect(screen.getByText("v0.173.0")).toBeTruthy();
     expect(screen.getByText("Authenticated · ChatGPT Plus Subscription")).toBeTruthy();
-    expect(screen.getByText("Not signed in")).toBeTruthy();
+    expect(screen.getAllByText("Not signed in").length).toBeGreaterThan(0);
     expect(screen.getByText("Disabled")).toBeTruthy();
     // First profile is selected in the detail pane by default.
     expect(screen.getByLabelText("Display name")).toBeTruthy();
@@ -152,7 +152,9 @@ describe("AgentProvidersPage", () => {
 
   it("toggles enabled through UpdateAccountProfile and stops row selection", () => {
     renderPage();
-    const toggle = screen.getByRole("switch", { name: "Enable Claude Personal" });
+    const toggle = screen.getAllByRole("switch", {
+      name: "Enable Claude Personal",
+    })[0] as HTMLElement;
     fireEvent.click(toggle);
     expect(updateMutate).toHaveBeenCalledWith(
       expect.objectContaining({ profileId: "claude-1", enabled: false }),

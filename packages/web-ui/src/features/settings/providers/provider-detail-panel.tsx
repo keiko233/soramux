@@ -15,6 +15,7 @@ import {
 import { useMemo, useState } from "react";
 import ArrowUp from "~icons/solar/arrow-up-linear";
 import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import Eye from "~icons/solar/eye-linear";
 import Loader2 from "~icons/solar/refresh-circle-linear";
 import Plus from "~icons/solar/add-linear";
 import RotateCcw from "~icons/solar/rotate-anticlockwise-linear";
@@ -53,9 +54,18 @@ import {
 import { Field, TextInput } from "../../../components/ui/form";
 import { Switch } from "../../../components/ui/switch";
 import { m } from "../../../paraglide/messages.js";
+import { getActiveLocale } from "../../../platform/locale";
 import { invalidateAcrossWindows } from "../../../platform/use-window-lifecycle";
 import { getWindowBus } from "../../../platform/window-bus";
 import {
+  SettingsCard,
+  SettingsCardHeader,
+  SettingsSectionLabel,
+  SettingsToggleRow,
+  StatusPill,
+} from "../settings-panel";
+import {
+  formatRelativeCheck,
   homeDirLabel,
   homeDirPlaceholder,
   profileProviderId,
@@ -156,6 +166,28 @@ function resolutionBadge(
   return { label: m.settings_providers_acp_missing(), variant: "warning" };
 }
 
+function statusTone(status: ProviderStatusView): "ok" | "warn" | "err" | "idle" {
+  switch (status.kind) {
+    case "authenticated":
+      return "ok";
+    case "unauthenticated":
+      return "warn";
+    case "error":
+      return "err";
+    case "disabled":
+      return "idle";
+  }
+}
+
+function providerLabel(providerId: string): string {
+  if (providerId.includes("claude")) return "Claude Code";
+  if (providerId.includes("codex")) return "Codex";
+  if (providerId.includes("opencode")) return "OpenCode";
+  if (providerId.includes("antigravity")) return "Antigravity";
+  if (providerId.includes("cursor")) return "Cursor";
+  return providerId;
+}
+
 function StatusBanner({
   profile,
   status,
@@ -169,10 +201,11 @@ function StatusBanner({
 }) {
   const errorMessage = profile.status?.errorMessage;
   return (
-    <div className="flex flex-wrap items-start gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <StatusPill tone={statusTone(status)}>{statusLabel(status)}</StatusPill>
         {status.kind === "authenticated" ? (
-          <p className="text-xs text-foreground">
+          <span className="text-[13px] leading-5 text-tx2">
             {status.identity !== undefined && status.tier !== undefined
               ? m.settings_providers_identity_tier({
                   identity: status.identity,
@@ -183,36 +216,53 @@ function StatusBanner({
                 : status.tier !== undefined
                   ? `${m.settings_providers_identity_unknown()} · ${status.tier}`
                   : m.settings_providers_identity_unknown()}
-          </p>
+          </span>
         ) : null}
-        {status.kind === "unauthenticated" && status.checked === false ? (
-          <p className="text-xs text-muted-foreground">{m.settings_providers_never_checked()}</p>
-        ) : null}
-        {status.kind === "unauthenticated" && status.checked !== false ? (
-          <p className="text-xs text-muted-foreground">
-            {m.settings_providers_status_unauthenticated()} ·{" "}
-            {m.settings_providers_status_unauthenticated_hint()}
-          </p>
-        ) : null}
-        {status.kind === "disabled" ? (
-          <p className="text-xs text-muted-foreground">
-            {m.settings_providers_status_disabled_hint()}
-          </p>
-        ) : null}
-        {status.kind === "error" ? (
-          <p className="text-xs text-destructive">
-            {errorMessage !== undefined && errorMessage.length > 0
-              ? m.settings_providers_status_error_hint({ message: errorMessage })
-              : m.settings_providers_status_error_generic()}
-          </p>
-        ) : null}
+        <span className="flex-1" />
+        <Button type="button" size="sm" disabled={checking} onClick={onCheck}>
+          {checking ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <RotateCcw className="size-3.5" />
+          )}
+          {m.settings_providers_check_now()}
+        </Button>
       </div>
-      <Button type="button" size="sm" variant="outline" disabled={checking} onClick={onCheck}>
-        {checking ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
-        {m.settings_providers_check_now()}
-      </Button>
+      {status.kind === "unauthenticated" && status.checked === false ? (
+        <p className="text-[13px] leading-5 text-tx3">{m.settings_providers_never_checked()}</p>
+      ) : null}
+      {status.kind === "unauthenticated" && status.checked !== false ? (
+        <p className="text-[13px] leading-5 text-tx2">
+          {m.settings_providers_status_unauthenticated_hint()}
+        </p>
+      ) : null}
+      {status.kind === "disabled" ? (
+        <p className="text-[13px] leading-5 text-tx3">
+          {m.settings_providers_status_disabled_hint()}
+        </p>
+      ) : null}
+      {status.kind === "error" ? (
+        <p className="text-[13px] leading-5 text-err">
+          {errorMessage !== undefined && errorMessage.length > 0
+            ? m.settings_providers_status_error_hint({ message: errorMessage })
+            : m.settings_providers_status_error_generic()}
+        </p>
+      ) : null}
     </div>
   );
+}
+
+function statusLabel(status: ProviderStatusView): string {
+  switch (status.kind) {
+    case "authenticated":
+      return m.settings_providers_status_authenticated();
+    case "unauthenticated":
+      return m.settings_providers_status_unauthenticated();
+    case "disabled":
+      return m.settings_providers_status_disabled();
+    case "error":
+      return m.settings_providers_status_error();
+  }
 }
 
 function AcpAdapterRow({
@@ -234,14 +284,15 @@ function AcpAdapterRow({
   const showInstall = !acpAvailable && request !== undefined;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-muted-foreground">{m.settings_providers_acp_title()}</span>
+    <div className="flex flex-wrap items-center gap-2.5">
+      <SettingsSectionLabel className="flex-1">
+        {m.settings_providers_acp_title()}
+      </SettingsSectionLabel>
       <Badge variant={badge.variant}>{badge.label}</Badge>
       {showInstall ? (
         <Button
           type="button"
           size="sm"
-          variant="outline"
           disabled={installAdapter.isPending || running}
           onClick={() => {
             installAdapter.mutate(request, {
@@ -249,7 +300,9 @@ function AcpAdapterRow({
             });
           }}
         >
-          {running || installAdapter.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+          {running || installAdapter.isPending ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : null}
           {running || installAdapter.isPending
             ? m.settings_providers_acp_installing()
             : m.settings_providers_acp_install()}
@@ -259,7 +312,7 @@ function AcpAdapterRow({
         <span
           className={cn(
             "text-[11px]",
-            job.state === AdapterInstallState.FAILED ? "text-destructive" : "text-muted-foreground",
+            job.state === AdapterInstallState.FAILED ? "text-err" : "text-tx3",
           )}
         >
           {adapterInstallStateLabel(job.state)}
@@ -267,12 +320,12 @@ function AcpAdapterRow({
         </span>
       ) : null}
       {!acpAvailable && installHint.length > 0 ? (
-        <span className="basis-full text-[11px] leading-relaxed text-warning">
+        <span className="basis-full text-[11px] leading-4 text-warn">
           {m.settings_providers_acp_install_hint()}
         </span>
       ) : null}
       {installAdapter.isError ? (
-        <span className="basis-full text-[11px] text-destructive">
+        <span className="basis-full text-[11px] text-err">
           {describeConnectError(installAdapter.error)}
         </span>
       ) : null}
@@ -284,58 +337,66 @@ function TerminalLoginButton({ profile }: { readonly profile: AccountProfile }) 
   const createSession = useCreateSession();
   const [error, setError] = useState<string | undefined>(undefined);
   return (
-    <div className="flex flex-col gap-1">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={createSession.isPending}
-        onClick={() => {
-          setError(undefined);
-          createSession.mutate(
-            create(CreateSessionRequestSchema, {
-              title: "",
-              provider: AgentProvider.CUSTOM,
-              providerId: "terminal",
-              profileId: profile.profileId,
-              transport: AgentTransport.TERMINAL,
-              runtimeKind: RuntimeKind.HOST,
-              projectId: "",
-              createWorktree: false,
-              initialPrompt: "",
-              customCommand: "",
-              modelId: "",
-              reasoningEffort: "",
-            }),
-            {
-              onSuccess: (session) => {
-                invalidateAcrossWindows("sessions");
-                const bus = getWindowBus();
-                bus.publish({
-                  type: "session:open",
-                  sessionId: session.sessionId,
-                  clusterId: session.clusterId,
-                  sourceId: bus.sourceId,
-                });
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-4 bg-s2 px-4 py-3.5">
+        <Terminal className="size-5 shrink-0 text-ac" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] leading-5 font-medium text-foreground">
+            {m.settings_providers_sign_in_terminal()}
+          </p>
+          <p className="text-[12px] leading-4 text-tx3">
+            {m.settings_providers_sign_in_terminal_hint()}
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="primary"
+          disabled={createSession.isPending}
+          onClick={() => {
+            setError(undefined);
+            createSession.mutate(
+              create(CreateSessionRequestSchema, {
+                title: "",
+                provider: AgentProvider.CUSTOM,
+                providerId: "terminal",
+                profileId: profile.profileId,
+                transport: AgentTransport.TERMINAL,
+                runtimeKind: RuntimeKind.HOST,
+                projectId: "",
+                createWorktree: false,
+                initialPrompt: "",
+                customCommand: "",
+                modelId: "",
+                reasoningEffort: "",
+              }),
+              {
+                onSuccess: (session) => {
+                  invalidateAcrossWindows("sessions");
+                  const bus = getWindowBus();
+                  bus.publish({
+                    type: "session:open",
+                    sessionId: session.sessionId,
+                    clusterId: session.clusterId,
+                    sourceId: bus.sourceId,
+                  });
+                },
+                onError: (submitError) => setError(describeConnectError(submitError)),
               },
-              onError: (submitError) => setError(describeConnectError(submitError)),
-            },
-          );
-        }}
-      >
-        {createSession.isPending ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Terminal className="size-4" />
-        )}
-        {createSession.isPending
-          ? m.settings_providers_sign_in_terminal_pending()
-          : m.settings_providers_sign_in_terminal()}
-      </Button>
-      <p className="text-[10px] text-muted-foreground">
-        {m.settings_providers_sign_in_terminal_hint()}
-      </p>
-      {error !== undefined ? <p className="text-[11px] text-destructive">{error}</p> : null}
+            );
+          }}
+        >
+          {createSession.isPending ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Terminal className="size-3.5" />
+          )}
+          {createSession.isPending
+            ? m.settings_providers_sign_in_terminal_pending()
+            : m.settings_providers_sign_in_terminal()}
+        </Button>
+      </div>
+      {error !== undefined ? <p className="text-[11px] text-err">{error}</p> : null}
     </div>
   );
 }
@@ -348,9 +409,9 @@ function EnvEditor({
   readonly onChange: (rows: readonly EnvRow[]) => void;
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-1.5">
       {rows.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">{m.settings_providers_env_empty()}</p>
+        <p className="text-[11px] text-tx3">{m.settings_providers_env_empty()}</p>
       ) : null}
       {rows.map((row, index) => (
         <div key={row.id} className="flex items-center gap-1.5">
@@ -387,22 +448,22 @@ function EnvEditor({
             aria-label={m.settings_providers_env_remove()}
             onClick={() => onChange(rows.filter((_item, itemIndex) => itemIndex !== index))}
           >
-            <Trash2 className="size-4" />
+            <Trash2 className="size-3.5" />
           </Button>
         </div>
       ))}
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        onClick={() => onChange([...rows, { id: nextEnvRowId(), key: "", value: "" }])}
-      >
-        <Plus className="size-4" />
-        {m.settings_providers_env_add()}
-      </Button>
-      <p className="text-[10px] text-muted-foreground">
-        {m.settings_providers_env_sensitive_hint()}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => onChange([...rows, { id: nextEnvRowId(), key: "", value: "" }])}
+        >
+          <Plus className="size-3.5" />
+          {m.settings_providers_env_add()}
+        </Button>
+        <span className="text-[10px] text-tx3">{m.settings_providers_env_sensitive_hint()}</span>
+      </div>
     </div>
   );
 }
@@ -419,6 +480,7 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
   const [envOpen, setEnvOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [wipeConfigDir, setWipeConfigDir] = useState(false);
+  const [now] = useState(() => Date.now());
 
   const updateProfile = useUpdateAccountProfile();
   const deleteProfile = useDeleteAccountProfile();
@@ -437,6 +499,15 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
   const version = profileVersion(profile);
   const badgeTooLong = form.shortBadge.trim().length > 4;
   const nameInvalid = form.name.trim().length === 0;
+  const checkedLabel = formatRelativeCheck(
+    profile.status?.lastCheckedUnixMs !== undefined
+      ? Number(profile.status.lastCheckedUnixMs)
+      : undefined,
+    now,
+    getActiveLocale(),
+  );
+  const providerName = capability?.displayName || providerLabel(providerId);
+  const models = capability?.models ?? [];
 
   const reset = () => {
     setForm(baseline);
@@ -473,14 +544,16 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-          <AgentLogo providerId={providerId} provider={profile.provider} className="size-4" />
+      <div className="flex items-center gap-3 px-4 pt-5 pb-4 sm:px-7">
+        <span className="flex size-9 shrink-0 items-center justify-center bg-s3">
+          <AgentLogo providerId={providerId} provider={profile.provider} className="size-[23px]" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-foreground">{profile.name}</p>
-          <p className="truncate font-mono text-[10px] text-muted-foreground">
-            {providerId}
+          <p className="truncate text-[16px] leading-6 font-semibold text-foreground">
+            {profile.name}
+          </p>
+          <p className="truncate text-[12px] leading-4 text-tx3">
+            {m.settings_providers_instance_label({ provider: providerName })}
             {version !== undefined ? ` · ${version}` : ""}
           </p>
         </div>
@@ -490,232 +563,280 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
             {m.settings_providers_update_available()}
           </Badge>
         ) : null}
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={m.settings_providers_check_now()}
-          title={m.settings_providers_check_now()}
-          disabled={checkStatus.isPending}
-          onClick={() => {
-            checkStatus.mutate({ profileId: profile.profileId, force: true });
+        <span className="text-[12px] leading-4 text-tx3">
+          {profile.enabled
+            ? m.settings_providers_enabled()
+            : m.settings_providers_status_disabled()}
+        </span>
+        <Switch
+          checked={profile.enabled}
+          aria-label={m.settings_providers_enable_aria({ name: profile.name })}
+          disabled={updateProfile.isPending}
+          onCheckedChange={(checked) => {
+            updateProfile.mutate(
+              { profileId: profile.profileId, enabled: checked },
+              { onSuccess: () => invalidateAcrossWindows("accounts") },
+            );
           }}
-        >
-          {checkStatus.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <RotateCcw className="size-4" />
-          )}
-        </Button>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={m.settings_providers_delete()}
-          title={m.settings_providers_delete()}
-          onClick={() => setDeleteOpen(true)}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="space-y-5 px-4 py-4">
-          <section className="space-y-2.5">
-            <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-              {m.settings_providers_status_section()}
-            </h3>
+        <div className="flex flex-col gap-4 px-4 pb-6 sm:px-7">
+          {status.kind === "disabled" ? (
+            <div className="flex items-center gap-3 bg-s2 px-4 py-2.5 text-[13px] leading-5 text-tx2">
+              <Eye className="size-4 shrink-0 text-ac" aria-hidden="true" />
+              <span>{m.settings_providers_status_disabled_hint()}</span>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-3 bg-s1 p-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SettingsSectionLabel className="flex-1">
+                {m.settings_providers_status_section()}
+              </SettingsSectionLabel>
+              {checkedLabel !== undefined ? (
+                <span className="text-[12px] leading-4 text-tx3">
+                  {m.settings_providers_checked_at({ time: checkedLabel })}
+                </span>
+              ) : null}
+            </div>
             <StatusBanner
               profile={profile}
               status={status}
               checking={checkStatus.isPending}
               onCheck={() => checkStatus.mutate({ profileId: profile.profileId, force: true })}
             />
+            <div className="h-px bg-background" />
             <AcpAdapterRow
               providerId={providerId}
               acpAvailable={capability?.acpAvailable ?? false}
               resolutionSource={capability?.resolutionSource ?? ResolutionSource.UNSPECIFIED}
               installHint={capability?.installHint ?? ""}
             />
-            <TerminalLoginButton profile={profile} />
+            {status.kind !== "authenticated" ? <TerminalLoginButton profile={profile} /> : null}
             {capabilities.isError ? (
-              <p className="text-[11px] text-destructive">
-                {describeConnectError(capabilities.error)}
-              </p>
+              <p className="text-[11px] text-err">{describeConnectError(capabilities.error)}</p>
             ) : null}
             {checkStatus.isError ? (
-              <p className="text-[11px] text-destructive">
-                {describeConnectError(checkStatus.error)}
-              </p>
+              <p className="text-[11px] text-err">{describeConnectError(checkStatus.error)}</p>
             ) : null}
-          </section>
+          </div>
 
-          <section className="space-y-2.5">
-            <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-              {m.settings_providers_display_name_section()}
-            </h3>
-            <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_5rem]">
-              <Field
-                label={m.settings_providers_name_label()}
-                htmlFor="provider-detail-name"
-                error={nameInvalid ? m.settings_providers_name_required() : undefined}
-              >
-                <TextInput
-                  id="provider-detail-name"
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  className="h-8 text-xs"
-                />
-              </Field>
-              <Field
-                label={m.settings_providers_badge_label()}
-                htmlFor="provider-detail-badge"
-                error={badgeTooLong ? m.settings_providers_badge_too_long() : undefined}
-                hint={m.settings_providers_badge_hint()}
-              >
-                <TextInput
-                  id="provider-detail-badge"
-                  value={form.shortBadge}
-                  maxLength={4}
-                  onChange={(event) => setForm({ ...form, shortBadge: event.target.value })}
-                  className="h-8 text-xs"
-                />
-              </Field>
-            </div>
-          </section>
-
-          <section className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                {m.settings_providers_usage_section()}
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {m.settings_providers_usage_description()}
-              </p>
-            </div>
-            <Switch
-              checked={form.usageAccessEnabled}
-              aria-label={m.settings_providers_usage_aria({ name: profile.name })}
-              onCheckedChange={(checked) => setForm({ ...form, usageAccessEnabled: checked })}
+          <SettingsCard>
+            <SettingsCardHeader
+              title={m.settings_providers_models_title()}
+              description={m.settings_providers_models_description()}
             />
-          </section>
-
-          <section className="space-y-2.5">
-            <div>
-              <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                {m.settings_providers_runtime_section()}
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {m.settings_providers_runtime_description()}
+            {models.length === 0 ? (
+              <p className="px-4 py-3 text-[12px] leading-4 text-tx3">
+                {m.settings_providers_models_empty()}
               </p>
-            </div>
-            <Field
-              label={m.settings_providers_executable_label()}
-              htmlFor="provider-detail-executable"
-              hint={m.settings_providers_executable_hint()}
-            >
-              <TextInput
-                id="provider-detail-executable"
-                value={form.executablePath}
-                onChange={(event) => setForm({ ...form, executablePath: event.target.value })}
-                placeholder={m.settings_providers_executable_placeholder()}
-                className="h-8 font-mono text-xs"
-              />
-            </Field>
-            <Field
-              label={homeDirLabel(providerId)}
-              htmlFor="provider-detail-home"
-              hint={m.settings_providers_home_hint()}
-            >
-              <TextInput
-                id="provider-detail-home"
-                value={form.providerHomeDir}
-                onChange={(event) => setForm({ ...form, providerHomeDir: event.target.value })}
-                placeholder={homeDirPlaceholder(providerId)}
-                className="h-8 font-mono text-xs"
-              />
-            </Field>
-            <Field
-              label={m.settings_providers_isolated_label()}
-              htmlFor="provider-detail-isolated"
-              hint={m.settings_providers_isolated_hint()}
-            >
-              <TextInput
-                id="provider-detail-isolated"
-                value={form.isolatedConfigDir}
-                onChange={(event) => setForm({ ...form, isolatedConfigDir: event.target.value })}
-                placeholder={m.settings_providers_isolated_placeholder()}
-                className="h-8 font-mono text-xs"
-              />
-            </Field>
-            <Field
-              label={m.settings_providers_launch_args_label()}
-              htmlFor="provider-detail-launch-args"
-              hint={m.settings_providers_launch_args_hint()}
-            >
-              <TextInput
-                id="provider-detail-launch-args"
-                value={form.launchArgs}
-                onChange={(event) => setForm({ ...form, launchArgs: event.target.value })}
-                placeholder={m.settings_providers_launch_args_placeholder()}
-                className="h-8 font-mono text-xs"
-              />
-            </Field>
-            <div className="rounded-md border border-border">
-              <button
-                type="button"
-                aria-expanded={envOpen}
-                onClick={() => setEnvOpen((current) => !current)}
-                className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+            ) : (
+              <div>
+                {models.map((model) => (
+                  <div
+                    key={model.id}
+                    className="flex min-h-12 items-center gap-3 border-t border-background px-4 py-2 first:border-t-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] leading-5 font-medium text-foreground">
+                        {model.name || model.id}
+                      </p>
+                      <p className="truncate font-mono text-[11px] leading-4 text-tx3">
+                        {model.id}
+                      </p>
+                    </div>
+                    {model.id === capability?.defaultModelId ? (
+                      <span className="inline-flex h-5 shrink-0 items-center bg-s3 px-1 text-[11px] leading-none font-medium text-tx2">
+                        {m.settings_providers_default_model()}
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </SettingsCard>
+
+          <SettingsCard>
+            <SettingsCardHeader
+              title={m.settings_providers_runtime_section()}
+              description={m.settings_providers_runtime_description()}
+            />
+            <div className="flex flex-col gap-3 p-4">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_5rem]">
+                <Field
+                  label={m.settings_providers_name_label()}
+                  htmlFor="provider-detail-name"
+                  error={nameInvalid ? m.settings_providers_name_required() : undefined}
+                >
+                  <TextInput
+                    id="provider-detail-name"
+                    value={form.name}
+                    onChange={(event) => setForm({ ...form, name: event.target.value })}
+                    className="h-7 text-[13px]"
+                  />
+                </Field>
+                <Field
+                  label={m.settings_providers_badge_label()}
+                  htmlFor="provider-detail-badge"
+                  error={badgeTooLong ? m.settings_providers_badge_too_long() : undefined}
+                  hint={m.settings_providers_badge_hint()}
+                >
+                  <TextInput
+                    id="provider-detail-badge"
+                    value={form.shortBadge}
+                    maxLength={4}
+                    onChange={(event) => setForm({ ...form, shortBadge: event.target.value })}
+                    className="h-7 text-[13px]"
+                  />
+                </Field>
+              </div>
+              <Field
+                label={m.settings_providers_executable_label()}
+                htmlFor="provider-detail-executable"
+                hint={m.settings_providers_executable_hint()}
               >
-                <span>{m.settings_providers_advanced_env()}</span>
-                <span className="flex items-center gap-1.5">
-                  {form.envRows.length > 0 ? (
-                    <Badge variant="muted">{form.envRows.length}</Badge>
-                  ) : null}
-                  <ChevronDown
-                    className={cn("size-3.5 transition-transform", envOpen && "rotate-180")}
-                  />
-                </span>
-              </button>
-              {envOpen ? (
-                <div className="border-t border-border px-2.5 py-2">
-                  <EnvEditor
-                    rows={form.envRows}
-                    onChange={(envRows) => setForm({ ...form, envRows })}
-                  />
-                </div>
-              ) : null}
+                <TextInput
+                  id="provider-detail-executable"
+                  value={form.executablePath}
+                  onChange={(event) => setForm({ ...form, executablePath: event.target.value })}
+                  placeholder={m.settings_providers_executable_placeholder()}
+                  className="h-7 font-mono text-[12px]"
+                />
+              </Field>
+              <Field
+                label={m.settings_providers_isolated_label()}
+                htmlFor="provider-detail-isolated"
+                hint={m.settings_providers_isolated_hint()}
+              >
+                <TextInput
+                  id="provider-detail-isolated"
+                  value={form.isolatedConfigDir}
+                  onChange={(event) => setForm({ ...form, isolatedConfigDir: event.target.value })}
+                  placeholder={m.settings_providers_isolated_placeholder()}
+                  className="h-7 font-mono text-[12px]"
+                />
+              </Field>
+              <Field
+                label={homeDirLabel(providerId)}
+                htmlFor="provider-detail-home"
+                hint={m.settings_providers_home_hint()}
+              >
+                <TextInput
+                  id="provider-detail-home"
+                  value={form.providerHomeDir}
+                  onChange={(event) => setForm({ ...form, providerHomeDir: event.target.value })}
+                  placeholder={homeDirPlaceholder(providerId)}
+                  className="h-7 font-mono text-[12px]"
+                />
+              </Field>
+              <Field
+                label={m.settings_providers_launch_args_label()}
+                htmlFor="provider-detail-launch-args"
+                hint={m.settings_providers_launch_args_hint()}
+              >
+                <TextInput
+                  id="provider-detail-launch-args"
+                  value={form.launchArgs}
+                  onChange={(event) => setForm({ ...form, launchArgs: event.target.value })}
+                  placeholder={m.settings_providers_launch_args_placeholder()}
+                  className="h-7 font-mono text-[12px]"
+                />
+              </Field>
+              <div className="bg-s2">
+                <button
+                  type="button"
+                  aria-expanded={envOpen}
+                  onClick={() => setEnvOpen((current) => !current)}
+                  className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-[12px] leading-4 text-tx2 transition-colors hover:text-foreground"
+                >
+                  <span>{m.settings_providers_advanced_env()}</span>
+                  <span className="flex items-center gap-1.5">
+                    {form.envRows.length > 0 ? (
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center bg-s4 px-1 text-[10px] leading-none font-medium tabular-nums">
+                        {form.envRows.length}
+                      </span>
+                    ) : null}
+                    <ChevronDown
+                      className={cn("size-3.5 transition-transform", envOpen && "rotate-180")}
+                    />
+                  </span>
+                </button>
+                {envOpen ? (
+                  <div className="border-t border-background px-2.5 py-2">
+                    <EnvEditor
+                      rows={form.envRows}
+                      onChange={(envRows) => setForm({ ...form, envRows })}
+                    />
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </section>
+          </SettingsCard>
+
+          <SettingsCard>
+            <SettingsToggleRow
+              className="border-t-0"
+              title={m.settings_providers_usage_section()}
+              description={m.settings_providers_usage_description()}
+            >
+              <Switch
+                checked={form.usageAccessEnabled}
+                aria-label={m.settings_providers_usage_aria({ name: profile.name })}
+                onCheckedChange={(checked) => setForm({ ...form, usageAccessEnabled: checked })}
+              />
+            </SettingsToggleRow>
+          </SettingsCard>
+
+          <div className="flex items-center gap-4 px-1 pt-1">
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] leading-5 font-medium text-foreground">
+                {m.settings_providers_delete()}
+              </p>
+              <p className="text-[12px] leading-4 text-tx3">{m.settings_providers_delete_hint()}</p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="size-3.5" />
+              {m.settings_providers_delete()}
+            </Button>
+          </div>
         </div>
       </div>
 
-      {dirty || updateProfile.isSuccess ? (
-        <div className="flex items-center gap-2 border-t border-border bg-card/40 px-4 py-2.5">
-          <span className="flex-1 text-[11px] text-muted-foreground">
-            {dirty
-              ? m.settings_providers_unsaved()
-              : updateProfile.isSuccess
+      <div className="flex items-center gap-2.5 border-t border-background bg-side px-4 py-3 sm:px-7">
+        <span className="flex flex-1 items-center gap-2">
+          {dirty ? (
+            <StatusPill tone="warn">{m.settings_providers_unsaved()}</StatusPill>
+          ) : (
+            <span className="text-[12px] leading-4 text-tx3">
+              {updateProfile.isSuccess
                 ? m.settings_providers_saved()
-                : ""}
-          </span>
-          <Button type="button" size="sm" variant="ghost" disabled={!dirty} onClick={reset}>
-            {m.settings_providers_reset()}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!dirty || nameInvalid || badgeTooLong || updateProfile.isPending}
-            onClick={save}
-          >
-            {updateProfile.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-            {updateProfile.isPending ? m.settings_providers_saving() : m.settings_providers_save()}
-          </Button>
-        </div>
-      ) : null}
+                : m.settings_providers_no_changes()}
+            </span>
+          )}
+        </span>
+        <Button type="button" size="sm" disabled={!dirty} onClick={reset}>
+          {m.settings_providers_reset()}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="primary"
+          disabled={!dirty || nameInvalid || badgeTooLong || updateProfile.isPending}
+          onClick={save}
+        >
+          {updateProfile.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
+          {updateProfile.isPending ? m.settings_providers_saving() : m.settings_providers_save()}
+        </Button>
+      </div>
       {updateProfile.isError ? (
-        <p className="border-t border-border px-4 py-2 text-[11px] text-destructive">
+        <p className="border-t border-background bg-side px-4 py-2 text-[11px] text-err sm:px-7">
           {describeConnectError(updateProfile.error)}
         </p>
       ) : null}
@@ -728,24 +849,22 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
               {m.settings_providers_delete_description({ name: profile.name })}
             </DialogDescription>
           </DialogHeader>
-          <label className="flex items-start gap-2 text-xs text-foreground">
+          <label className="flex items-start gap-2 px-6 text-xs leading-5 text-foreground">
             <input
               type="checkbox"
-              className="mt-0.5"
+              className="mt-0.5 size-3.5 [accent-color:var(--ac)]"
               checked={wipeConfigDir}
               onChange={(event) => setWipeConfigDir(event.target.checked)}
             />
             <span>
               {m.settings_providers_delete_wipe()}
-              <span className="mt-0.5 block text-[11px] text-muted-foreground">
+              <span className="mt-0.5 block text-[11px] text-tx3">
                 {m.settings_providers_delete_wipe_hint()}
               </span>
             </span>
           </label>
           {deleteProfile.isError ? (
-            <p className="text-[11px] text-destructive">
-              {describeConnectError(deleteProfile.error)}
-            </p>
+            <p className="px-6 text-[11px] text-err">{describeConnectError(deleteProfile.error)}</p>
           ) : null}
           <DialogFooter>
             <Button
