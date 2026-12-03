@@ -91,6 +91,11 @@ export function buildModelInstances({
     if (providerId.length === 0) {
       continue;
     }
+    // Agents that cannot be launched (no ACP entrypoint, no CLI) are not offered; the selected
+    // one stays so the active rail tile still resolves.
+    if (!agent.acpAvailable && !agent.ptyAvailable && providerId !== selectedProviderId) {
+      continue;
+    }
     const profiles = profilesByProvider.get(String(agent.provider)) ?? [];
     const effectiveSelectedProfileId =
       providerId === selectedProviderId

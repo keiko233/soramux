@@ -16,6 +16,7 @@ function claudeCapability() {
     provider: AgentProvider.CLAUDE_CODE,
     providerId: "claude_code",
     displayName: "Claude Code",
+    acpAvailable: true,
     models: [
       create(ModelOptionSchema, {
         id: "opus",
@@ -32,6 +33,27 @@ function claudeCapability() {
 }
 
 describe("buildModelInstances", () => {
+  it("hides agents that cannot be launched unless selected", () => {
+    const missing = create(AgentCapabilitySchema, {
+      provider: AgentProvider.OPENCODE,
+      providerId: "opencode",
+      displayName: "OpenCode",
+    });
+    const args = { profileCapability: undefined, accounts: [], selectedProfileId: "" };
+    const hidden = buildModelInstances({
+      ...args,
+      agents: [claudeCapability(), missing],
+      selectedProviderId: "claude_code",
+    });
+    expect(hidden.map((instance) => instance.providerId)).toEqual(["claude_code"]);
+    const kept = buildModelInstances({
+      ...args,
+      agents: [claudeCapability(), missing],
+      selectedProviderId: "opencode",
+    });
+    expect(kept).toHaveLength(2);
+  });
+
   it("creates one rail instance per account profile and derives badges", () => {
     const accounts = [
       create(AccountProfileSchema, {
