@@ -20,6 +20,7 @@ use soramux_core::storage::{AccountStore as _, UsageStore as _, UsageTurnRecord}
 use soramux_storage::SqliteStore;
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _, SeekFrom};
 
+use crate::actors::account::AccountQuotaMsg;
 use crate::context::{SharedCtx, now_ms, reply};
 
 /// How often the background scanner checks for appended provider log records.
@@ -479,6 +480,22 @@ fn parse_usage_line(
     }
 }
 
+/// Extracts a Codex `rate_limits` observation from one JSONL line.
+fn parse_codex_rate_limits(
+    line: &[u8],
+    fallback_unix_ms: i64,
+) -> Option<(Vec<soramux_core::proto::QuotaWindow>, i64)> {
+    let value: Value = serde_json::from_slice(line).ok()?;
+    let observed = timestamp_ms(
+        value
+            .get("timestamp")
+            .or_else(|| value.pointer("/payload/timestamp")),
+        fallback_unix_ms,
+    );
+    let windows = crate::quota::codex::windows_from_event(&value, observed)?;
+    (!windows.is_empty()).then_some((windows, observed))
+}
+
 fn collect_jsonl_files<'a>(
     dir: &'a Path,
     out: &'a mut Vec<PathBuf>,
@@ -514,6 +531,10 @@ fn relative_log_path(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "scan context is threaded through the per-file helper to keep the actor loop flat"
+)]
 async fn scan_file(
     path: &Path,
     root: &Path,
@@ -521,6 +542,7 @@ async fn scan_file(
     provider: AgentProvider,
     offsets: &mut HashMap<PathBuf, FileCursor>,
     sqlite: &SqliteStore,
+    quota: Option<&ActorRef<AccountQuotaMsg>>,
     fallback_unix_ms: i64,
 ) -> Result<u64, crate::error::DaemonError> {
     let mut cursor = offsets.get(path).copied().unwrap_or_default();
@@ -556,6 +578,7 @@ async fn scan_file(
     let complete = &bytes[..=last_newline];
     let relative = relative_log_path(root, path);
     let mut records = Vec::new();
+    let mut quota_observations = Vec::new();
     let mut line_start = 0usize;
     for (index, byte) in complete.iter().enumerate() {
         if *byte != b'\n' {
@@ -583,6 +606,11 @@ async fn scan_file(
             ) {
                 records.push(record);
             }
+            if provider == AgentProvider::AGENT_PROVIDER_CODEX
+                && let Some((windows, observed)) = parse_codex_rate_limits(line, fallback_unix_ms)
+            {
+                quota_observations.push((windows, observed));
+            }
         }
         line_start = index + 1;
     }
@@ -590,6 +618,21 @@ async fn scan_file(
     for record in &records {
         sqlite.insert_usage_turn(record).await?;
         written = written.saturating_add(1);
+    }
+    if let Some(quota) = quota
+        && let Some((windows, observed)) = quota_observations.into_iter().next_back()
+        && let Err(error) = quota.send_message(AccountQuotaMsg::RecordObservedQuota {
+            profile_id: profile.profile_id.clone(),
+            windows,
+            observed_unix_ms: observed,
+            source: "codex-jsonl".to_owned(),
+        })
+    {
+        tracing::warn!(
+            profile_id = %profile.profile_id,
+            %error,
+            "could not forward Codex rate limits to AccountQuotaActor"
+        );
     }
     cursor.offset = cursor
         .offset
@@ -611,6 +654,16 @@ async fn scan_once(
         }
     };
     let mut written = 0u64;
+    let quota = match ctx.accounts() {
+        Ok(quota) => Some(quota),
+        Err(error) => {
+            tracing::debug!(
+                %error,
+                "usage scanner could not reach AccountQuotaActor; skipping quota observations"
+            );
+            None
+        }
+    };
     for profile in profiles {
         if !profile.enabled || !profile.usage_access_enabled {
             continue;
@@ -638,6 +691,7 @@ async fn scan_once(
                 provider,
                 offsets,
                 &ctx.sqlite,
+                quota.as_ref(),
                 fallback_unix_ms,
             )
             .await

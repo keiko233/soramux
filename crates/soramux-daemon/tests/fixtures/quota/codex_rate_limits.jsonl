@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-03T10:00:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":18.5,"resets_in_seconds":3600},"secondary":{"used_percent":44.0,"resets_at":"2026-12-08T00:00:00Z"}}}}
+{"timestamp":"2026-12-03T10:05:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":21.5,"resets_in_seconds":3300},"secondary":{"used_percent":45.0,"resets_in_seconds":432000}}}}

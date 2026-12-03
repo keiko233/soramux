@@ -1,0 +1,12 @@
+{
+  "quota": {
+    "five_hour": {
+      "utilization": 33.0,
+      "resets_at": "2026-12-03T18:00:00Z"
+    },
+    "seven_day": {
+      "utilization": 60.0,
+      "resets_at": 1765152000000
+    }
+  }
+}

@@ -1,13 +1,13 @@
 //! `AccountService` (admin; agent tokens are rejected by the middleware).
 
-use connectrpc::{ConnectError, RequestContext, ServiceRequest, ServiceResult};
+use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
     AccountProfile, AccountStatus, AgentProvider, CheckAccountStatusRequest,
     CheckAllAccountStatusesRequest, CheckAllAccountStatusesResponse, CreateAccountProfileRequest,
     DeleteAccountProfileRequest, Empty, GetQuotaSnapshotsRequest, GetQuotaSnapshotsResponse,
     GetUsageSummaryRequest, ImportLocalProvidersRequest, ImportLocalProvidersResponse,
-    ListAccountsRequest, ListAccountsResponse, QuotaSnapshot, RefreshQuotaRequest,
-    UpdateAccountProfileRequest, UsageSummaryResponse,
+    ListAccountsRequest, ListAccountsResponse, QuotaSnapshot, RefreshAllQuotasRequest,
+    RefreshQuotaRequest, UpdateAccountProfileRequest, UsageSummaryResponse,
 };
 use soramux_proto::connect::soramux::v1::AccountService;
 
@@ -280,17 +280,30 @@ impl AccountService for AccountRpc {
         rpc(result)
     }
 
-    #[allow(
-        clippy::unused_async_trait_impl,
-        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
-    )]
     async fn refresh_all_quotas(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, soramux_core::proto::RefreshAllQuotasRequest>,
+        request: ServiceRequest<'_, RefreshAllQuotasRequest>,
     ) -> ServiceResult<GetQuotaSnapshotsResponse> {
-        Err(ConnectError::unimplemented(
-            "refresh_all_quotas: TODO(adr-0011 wave 1B)",
-        ))
+        let request = request.to_owned_message();
+        let result = async {
+            let accounts = self.ctx.accounts()?;
+            let snapshots = call(
+                &accounts,
+                |r| AccountQuotaMsg::RefreshAll {
+                    force: request.force,
+                    profile_ids: request.profile_ids,
+                    reply: r,
+                },
+                None,
+            )
+            .await?;
+            Ok(GetQuotaSnapshotsResponse {
+                snapshots,
+                ..Default::default()
+            })
+        }
+        .await;
+        rpc(result)
     }
 }

@@ -26,6 +26,7 @@ pub mod agent_config;
 pub mod attachment_store;
 mod context;
 pub mod error;
+mod quota;
 pub mod registry;
 mod rpc;
 #[cfg(test)]
