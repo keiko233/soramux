@@ -6,7 +6,6 @@ import AddFolder from "~icons/solar/add-folder-linear";
 import Plus from "~icons/solar/add-linear";
 import AltArrowDown from "~icons/solar/alt-arrow-down-linear";
 import AltArrowRight from "~icons/solar/alt-arrow-right-linear";
-import Folder from "~icons/solar/folder-2-linear";
 import Search from "~icons/solar/magnifer-linear";
 import PanelLeft from "~icons/solar/panel-left-linear";
 import SquarePen from "~icons/solar/pen-new-square-linear";
@@ -27,13 +26,7 @@ import { AgentLogo } from "../../../../components/agent-logo";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "../../../../components/ui/context-menu";
+import { ContextMenu, ContextMenuTrigger } from "../../../../components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,7 +53,10 @@ import {
   type SessionMenuActions,
 } from "./session-context-menu";
 import { SessionManageDialog, type SessionManageTarget } from "./session-manage-dialogs";
+import { ProjectBadge } from "./project-badge";
+import { ProjectFilterMenu } from "./project-filter-menu";
 import { SidebarUtilityBar } from "./sidebar-utility-bar";
+import { NO_PROJECT_KEY, useProjectFilter } from "./use-project-filter";
 
 const STATUS_DOT: Record<SessionVisualStatus, string> = {
   running: "bg-success pulse-dot",
@@ -219,6 +215,121 @@ function SessionRow({
   );
 }
 
+function SessionCard({
+  entry,
+  group,
+  selectedSessionId,
+  collapsedSessions,
+  onToggleSession,
+  nowMs,
+  actions,
+}: {
+  readonly entry: SessionTreeEntry;
+  readonly group: SessionTreeGroup;
+  readonly selectedSessionId?: string;
+  readonly collapsedSessions: ReadonlySet<string>;
+  readonly onToggleSession: (sessionId: string) => void;
+  readonly nowMs: number;
+  readonly actions: SessionMenuActions;
+}) {
+  const { session } = entry;
+  const active = session.sessionId === selectedSessionId;
+  const hasChildren = entry.children.length > 0;
+  const collapsed = collapsedSessions.has(session.sessionId);
+  const attention = entry.status === "attention";
+  const recency = formatSessionRecency(session.updatedUnixMs, nowMs);
+
+  return (
+    <>
+      <SessionContextMenu entry={entry} actions={actions}>
+        <Link
+          to="/session/$sessionId"
+          params={{ sessionId: session.sessionId }}
+          title={session.title || session.sessionId}
+          className={cn(
+            "flex w-full min-w-0 flex-col gap-0.5 px-2.5 py-1.5 transition-colors",
+            active ? "bg-s3 text-tx" : "text-tx2 hover:bg-s2 hover:text-tx",
+          )}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-tx">
+              {session.title || m.session_untitled()}
+            </span>
+            {entry.runningChildCount > 0 ? (
+              <Badge
+                variant="success"
+                aria-label={m.subagent_running_children({ count: entry.runningChildCount })}
+                className="h-4 min-w-4 px-1 text-[10px]"
+              >
+                {entry.runningChildCount}
+              </Badge>
+            ) : null}
+            <span
+              className={cn(
+                "shrink-0 text-[11px] tabular-nums",
+                attention ? "text-warning" : "text-tx3",
+              )}
+            >
+              {attention ? m.session_needs_input() : recency}
+            </span>
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4 text-tx3">
+            <ProjectBadge
+              name={group.name}
+              colorKey={group.projectId}
+              className="h-4 min-w-4 text-[8px]"
+            />
+            <span className="min-w-0 truncate">{group.name}</span>
+            {session.gitBranch.length > 0 ? (
+              <span className="min-w-0 flex-1 truncate">{session.gitBranch}</span>
+            ) : (
+              <span className="flex-1" />
+            )}
+            <AgentLogo
+              providerId={session.providerId}
+              provider={session.provider}
+              className="size-3.5 shrink-0"
+            />
+            {hasChildren ? (
+              <button
+                type="button"
+                aria-label={m.subagent_toggle_children({ count: entry.descendantCount })}
+                aria-expanded={!collapsed}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onToggleSession(session.sessionId);
+                }}
+                className="flex shrink-0 items-center gap-0.5 transition-colors hover:text-tx"
+              >
+                <span className="tabular-nums">{entry.descendantCount}</span>
+                <AltArrowRight
+                  className={cn("size-3 transition-transform", !collapsed && "rotate-90")}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
+          </span>
+        </Link>
+      </SessionContextMenu>
+      {hasChildren && !collapsed
+        ? entry.children.map((child) => (
+            <SessionRow
+              key={child.session.sessionId}
+              entry={child}
+              depth={0}
+              {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
+              collapsedSessions={collapsedSessions}
+              onToggleSession={onToggleSession}
+              nowMs={nowMs}
+              actions={actions}
+            />
+          ))
+        : null}
+    </>
+  );
+}
+
 function RailButton({
   label,
   onClick,
@@ -348,7 +459,7 @@ export function ProjectSidebar({
   );
   const { openWindow } = useWindowHost();
   const [filter, setFilter] = useState("");
-  const [collapsedProjects, setCollapsedProjects] = useState<ReadonlySet<string>>(new Set());
+  const projectFilter = useProjectFilter();
   const [collapsedSessions, setCollapsedSessions] = useState<ReadonlySet<string>>(new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const filterInputRef = useRef<HTMLInputElement>(null);
@@ -375,23 +486,42 @@ export function ProjectSidebar({
     [pendingAskSessionIds, projects.data?.projects, sessions.data?.sessions],
   );
 
-  const filteredGroups = useMemo(() => {
-    const query = filter.trim().toLowerCase();
-    if (query.length === 0) {
-      return groups.map((group) => ({ ...group, nameMatch: true }));
-    }
-    return groups
-      .map((group) => ({
-        ...group,
-        nameMatch: group.name.toLowerCase().includes(query),
-        sessions: group.name.toLowerCase().includes(query)
-          ? group.sessions
-          : group.sessions.filter((entry) => sessionTreeMatches(entry, query)),
-      }))
-      .filter((group) => group.nameMatch || group.sessions.length > 0);
-  }, [filter, groups]);
+  const filterOptions = useMemo(
+    () =>
+      groups
+        .filter((group) => group.projectId.length > 0)
+        .map((group) => ({ projectId: group.projectId, name: group.name })),
+    [groups],
+  );
+  const hasUnassigned = groups.some((group) => group.projectId === NO_PROJECT_KEY);
 
-  const allEntries = useMemo(() => flattenEntries(groups), [groups]);
+  const visibleGroups = useMemo(
+    () =>
+      projectFilter.selection === null
+        ? groups
+        : groups.filter((group) => projectFilter.selection?.has(group.projectId) === true),
+    [groups, projectFilter.selection],
+  );
+
+  const cards = useMemo(() => {
+    const query = filter.trim().toLowerCase();
+    return visibleGroups
+      .flatMap((group) =>
+        group.sessions
+          .filter(
+            (entry) =>
+              query.length === 0 ||
+              group.name.toLowerCase().includes(query) ||
+              sessionTreeMatches(entry, query),
+          )
+          .map((entry) => ({ entry, group })),
+      )
+      .sort((left, right) =>
+        Number(right.entry.session.updatedUnixMs - left.entry.session.updatedUnixMs),
+      );
+  }, [filter, visibleGroups]);
+
+  const allEntries = useMemo(() => flattenEntries(visibleGroups), [visibleGroups]);
   const attentionEntries = useMemo(() => {
     const query = filter.trim().toLowerCase();
     return allEntries
@@ -409,11 +539,11 @@ export function ProjectSidebar({
 
   const topLevelEntries = useMemo(
     () =>
-      groups
+      visibleGroups
         .flatMap((group) => group.sessions)
         .slice()
         .sort((left, right) => Number(right.session.updatedUnixMs - left.session.updatedUnixMs)),
-    [groups],
+    [visibleGroups],
   );
 
   const empty =
@@ -443,18 +573,6 @@ export function ProjectSidebar({
       globalThis.window?.removeEventListener("keydown", onKeyDown);
     };
   }, [focusFilter]);
-
-  const toggleProject = (projectId: string) => {
-    setCollapsedProjects((current) => {
-      const next = new Set(current);
-      if (next.has(projectId)) {
-        next.delete(projectId);
-      } else {
-        next.add(projectId);
-      }
-      return next;
-    });
-  };
 
   const toggleSession = (sessionId: string) => {
     setCollapsedSessions((current) => {
@@ -608,8 +726,14 @@ export function ProjectSidebar({
       </div>
 
       {!empty ? (
-        <div className="shrink-0 px-3 pb-2.5">
-          <label className="flex h-8 items-center gap-2 bg-s1 px-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2.5">
+          <ProjectFilterMenu
+            options={filterOptions}
+            hasUnassigned={hasUnassigned}
+            filter={projectFilter}
+            onAddProject={onAddProject}
+          />
+          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 bg-s1 px-2.5">
             <Search className="size-3.5 shrink-0 text-tx3" aria-hidden="true" />
             <input
               ref={filterInputRef}
@@ -625,7 +749,7 @@ export function ProjectSidebar({
       ) : null}
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex min-h-full flex-col gap-3.5 px-2 pb-2">
+        <div className="flex min-h-full w-0 min-w-full flex-col gap-3.5 px-2 pb-2">
           {projects.isPending || sessions.isPending ? (
             <p className="px-2 py-3 text-xs text-tx3">{m.sidebar_loading_projects()}</p>
           ) : null}
@@ -722,122 +846,22 @@ export function ProjectSidebar({
                 </section>
               ) : null}
 
-              <section className="flex flex-col gap-0.5" aria-label={m.sidebar_projects()}>
-                <div className="flex h-[26px] items-center justify-between pr-1 pl-2">
-                  <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
-                    {m.sidebar_projects()}
-                  </span>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={m.sidebar_add_project()}
-                        onClick={onAddProject}
-                        className="text-tx3 hover:bg-s3 hover:text-tx"
-                      >
-                        <Plus className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{m.sidebar_add_project_tooltip()}</TooltipContent>
-                  </Tooltip>
-                </div>
-
-                {filteredGroups.map((group) => {
-                  const isCollapsed = collapsedProjects.has(group.projectId);
-                  const projectMissing = group.projectId.length === 0;
-                  return (
-                    <div key={group.projectId || "none"} className="mb-1.5 flex flex-col gap-px">
-                      <ContextMenu>
-                        <ContextMenuTrigger asChild>
-                          <button
-                            type="button"
-                            className="flex min-h-[30px] w-full items-center gap-2 px-1.5 text-left text-[13px] text-tx transition-colors hover:bg-s2"
-                            aria-expanded={!isCollapsed}
-                            onClick={() => toggleProject(group.projectId)}
-                          >
-                            {isCollapsed ? (
-                              <AltArrowRight
-                                className="size-3.5 shrink-0 text-tx3"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <AltArrowDown
-                                className="size-3.5 shrink-0 text-tx3"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <Folder className="size-4 shrink-0 text-tx3" aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate font-medium">
-                              {group.name}
-                            </span>
-                            <span className="shrink-0 text-[11px] tabular-nums text-tx3">
-                              {group.sessions.length}
-                            </span>
-                          </button>
-                        </ContextMenuTrigger>
-                        <ContextMenuContent className="w-52">
-                          {projectMissing ? null : (
-                            <ContextMenuItem onSelect={() => onNewSession(group.projectId)}>
-                              <SquarePen />
-                              {m.sidebar_new_session_in({ name: group.name })}
-                            </ContextMenuItem>
-                          )}
-                          <ContextMenuItem
-                            disabled={group.path === undefined}
-                            onSelect={() => {
-                              if (group.path !== undefined) {
-                                actions.copy(group.path);
-                              }
-                            }}
-                          >
-                            {m.sidebar_context_copy_repo_path()}
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem onSelect={() => toggleProject(group.projectId)}>
-                            {isCollapsed
-                              ? m.sidebar_context_expand_project()
-                              : m.sidebar_context_collapse_project()}
-                          </ContextMenuItem>
-                        </ContextMenuContent>
-                      </ContextMenu>
-
-                      {!isCollapsed ? (
-                        <>
-                          {group.sessions.length === 0 ? (
-                            <p className="py-1 pr-2 pl-[34px] text-[11px] text-tx3">
-                              {m.sidebar_no_sessions()}
-                            </p>
-                          ) : null}
-                          {group.sessions.map((entry) => (
-                            <SessionRow
-                              key={entry.session.sessionId}
-                              entry={entry}
-                              depth={0}
-                              {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
-                              collapsedSessions={collapsedSessions}
-                              onToggleSession={toggleSession}
-                              nowMs={nowMs}
-                              actions={actions}
-                            />
-                          ))}
-                          {!projectMissing ? (
-                            <button
-                              type="button"
-                              onClick={() => onNewSession(group.projectId)}
-                              className="flex min-h-7 w-full items-center gap-2 pr-2 pl-[34px] text-left text-xs text-tx3 transition-colors hover:bg-s2 hover:text-tx"
-                            >
-                              <Plus className="size-3.5 shrink-0" aria-hidden="true" />
-                              <span className="truncate">
-                                {m.sidebar_new_session_in({ name: group.name })}
-                              </span>
-                            </button>
-                          ) : null}
-                        </>
-                      ) : null}
-                    </div>
-                  );
-                })}
+              <section className="flex flex-col gap-px" aria-label={m.sidebar_sessions()}>
+                {cards.length === 0 ? (
+                  <p className="px-2.5 py-2 text-[12px] text-tx3">{m.sidebar_no_sessions()}</p>
+                ) : null}
+                {cards.map(({ entry, group }) => (
+                  <SessionCard
+                    key={entry.session.sessionId}
+                    entry={entry}
+                    group={group}
+                    {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
+                    collapsedSessions={collapsedSessions}
+                    onToggleSession={toggleSession}
+                    nowMs={nowMs}
+                    actions={actions}
+                  />
+                ))}
               </section>
 
               <section className="flex flex-col gap-0.5" aria-label={m.sidebar_archived()}>

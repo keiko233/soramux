@@ -64,13 +64,21 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Minimalist UX
 
-Primary screen: a chat-first **Home** composer plus a collapsible **Project Sidebar** (every
-project, including projects with no sessions, with an empty hint and a project-scoped new-session
-action; running/attention status on sessions) and the selected session's **Transcript / Terminal**.
+Primary screen: a chat-first **Home** composer plus a collapsible **Project Sidebar** and the
+selected session's **Transcript / Terminal**. The sidebar is a flat, recency-sorted list of
+two-line session cards (title + time; project badge, project name, branch, agent logo), not a
+per-project tree. A filter menu next to the search box (search, add project, all projects,
+per-project and "No project" multi-select; persisted in `localStorage`) chooses which projects
+are shown. Sessions needing input are called out by the amber `Needs attention` section and the
+card's amber `Needs input` label.
 The bottom-left utility bar exposes **Settings**, **Usage & Quota**, and cluster status. Cluster
 peers, agent diagnostics, account management, and worktree analysis live in the dedicated
 **Settings** window (`(settings)/`) or in the CLI/MCP.
 
+- **No decorative indicators**: do not add dots, bullets, badges, or other marks (e.g. status
+  dots, `·` separators) to a surface unless this document specifies them. State is conveyed by
+  the specified text labels, pills, or colours above; new indicators need a spec change here
+  first.
 - **Settings window**: the Web host is a responsive shadcn `Dialog` (approx. `960×640`, Esc/close)
   containing the same-origin `(settings)` iframe. Inside the frame, use a two-column layout:
   a `220px` sidebar-coloured nav (`General`, `Accounts`, `Agents`, `Peers`, `Worktrees`) with

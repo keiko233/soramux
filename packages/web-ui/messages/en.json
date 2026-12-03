@@ -767,5 +767,9 @@
   "subagent_section_title": "Subagents",
   "subagent_untitled": "Untitled subagent",
   "subagent_running_children": "{count} running subagents",
-  "subagent_toggle_children": "Toggle {count} subagents"
+  "subagent_toggle_children": "Toggle {count} subagents",
+  "sidebar_filter_projects": "Filter projects",
+  "sidebar_filter_projects_search": "Search projects…",
+  "sidebar_all_projects": "All projects",
+  "sidebar_sessions": "Sessions"
 }

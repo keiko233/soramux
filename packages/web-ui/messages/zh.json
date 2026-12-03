@@ -767,5 +767,9 @@
   "subagent_section_title": "子智能体",
   "subagent_untitled": "未命名子智能体",
   "subagent_running_children": "{count} 个运行中的子智能体",
-  "subagent_toggle_children": "展开或收起 {count} 个子智能体"
+  "subagent_toggle_children": "展开或收起 {count} 个子智能体",
+  "sidebar_filter_projects": "筛选项目",
+  "sidebar_filter_projects_search": "搜索项目…",
+  "sidebar_all_projects": "所有项目",
+  "sidebar_sessions": "会话"
 }
