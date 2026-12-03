@@ -12,6 +12,7 @@ import {
   extractLatestTokenUsage,
   formatTokenCount,
   formatWorktreeDisplayPath,
+  parseDiffRows,
   sortDirEntries,
   splitPathParts,
 } from "./git-diff-parser";
@@ -64,6 +65,29 @@ describe("git-diff-parser", () => {
     expect(classifyDiffLine("+const x = 1;")).toBe("added");
     expect(classifyDiffLine("-const x = 0;")).toBe("removed");
     expect(classifyDiffLine(" const y = 2;")).toBe("context");
+  });
+
+  it("parses diff rows with old and new gutter line numbers", () => {
+    const rows = parseDiffRows(`@@ -1,3 +1,4 @@
+ export function useAccounts() {
+-  return useQuery(listAccounts);
++  const visible = useDocumentVisible();
++  return useQuery(listAccounts, undefined, { refetchInterval: visible ? 60_000 : false });
+ }
+\\ No newline at end of file`);
+
+    expect(rows.map((row) => row.kind)).toEqual([
+      "hunk",
+      "context",
+      "removed",
+      "added",
+      "added",
+      "context",
+      "meta",
+    ]);
+    expect(rows.map((row) => row.number)).toEqual([undefined, 1, 2, 2, 3, 4, undefined]);
+    expect(rows[2]?.text).toBe("-  return useQuery(listAccounts);");
+    expect(parseDiffRows("")).toEqual([]);
   });
 
   it("formats worktree paths concisely", () => {

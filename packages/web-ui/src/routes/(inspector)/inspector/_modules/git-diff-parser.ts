@@ -15,6 +15,12 @@ export interface TokenUsageSummary {
 
 export type DiffLineKind = "hunk" | "added" | "removed" | "meta" | "context";
 
+export interface DiffRow {
+  readonly kind: DiffLineKind;
+  readonly number?: number;
+  readonly text: string;
+}
+
 export function splitPathParts(filePath: string): SplitPath {
   const normalized = filePath.replace(/\\/g, "/");
   const lastSlash = normalized.lastIndexOf("/");
@@ -157,6 +163,57 @@ export function classifyDiffLine(line: string): DiffLineKind {
     return "removed";
   }
   return "context";
+}
+
+const HUNK_HEADER_PATTERN = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+/**
+ * Splits a per-file unified diff into display rows, tracking the old/new line
+ * numbers shown in the gutter. Hunk headers and file metadata keep an empty
+ * gutter; removed rows use the old line number and added rows the new one.
+ */
+export function parseDiffRows(diff: string): DiffRow[] {
+  if (diff.length === 0) {
+    return [];
+  }
+  const rows: DiffRow[] = [];
+  let oldLine = 0;
+  let newLine = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("@@")) {
+      const match = HUNK_HEADER_PATTERN.exec(line);
+      if (match !== null) {
+        oldLine = Number(match[1]);
+        newLine = Number(match[2]);
+      }
+      rows.push({ kind: "hunk", text: line });
+      continue;
+    }
+    if (line.startsWith("\\")) {
+      rows.push({ kind: "meta", text: line });
+      continue;
+    }
+    const kind = classifyDiffLine(line);
+    switch (kind) {
+      case "added":
+        rows.push({ kind, number: newLine, text: line });
+        newLine += 1;
+        break;
+      case "removed":
+        rows.push({ kind, number: oldLine, text: line });
+        oldLine += 1;
+        break;
+      case "context":
+        rows.push({ kind, number: newLine, text: line });
+        oldLine += 1;
+        newLine += 1;
+        break;
+      default:
+        rows.push({ kind, text: line });
+        break;
+    }
+  }
+  return rows;
 }
 
 export function formatWorktreeDisplayPath(worktreePath: string): string {
