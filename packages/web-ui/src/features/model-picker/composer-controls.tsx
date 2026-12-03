@@ -40,13 +40,13 @@ export function RuntimeModeSelect({
           disabled={disabled || pending}
           aria-label={m.runtime_mode_aria()}
           title={runtimeModeHelp(effective)}
-          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+          className="inline-flex h-6 items-center gap-1 bg-s2 px-2 text-xs font-medium text-tx2 transition-colors hover:bg-s3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
         >
           <span className="max-w-36 truncate">{runtimeModeLabel(effective)}</span>
-          <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
+          <ChevronDown className="size-3 shrink-0 text-tx3" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="w-64">
+      <DropdownMenuContent align="end" side="top" className="w-64 p-1">
         {RUNTIME_MODE_OPTIONS.map((option) => {
           const selected = option.value === effective;
           return (
@@ -64,8 +64,8 @@ export function RuntimeModeSelect({
                 aria-hidden="true"
               />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-xs text-foreground">{option.label()}</span>
-                <span className="text-[10px] leading-relaxed text-muted-foreground">
+                <span className="text-[13px] text-foreground">{option.label()}</span>
+                <span className="text-[11px] leading-4 text-tx3">
                   {runtimeModeHelp(option.value)}
                 </span>
               </span>
@@ -117,7 +117,7 @@ export function InteractionModePill({
           size="sm"
           aria-label={m.interaction_mode_default()}
           title={m.interaction_mode_toggle_hint()}
-          className="h-6 px-2 data-[state=on]:bg-muted data-[state=on]:text-foreground"
+          className="h-6 bg-s2 px-2 text-tx2 data-[state=on]:bg-s3 data-[state=on]:text-foreground"
         >
           <span className="size-1.5 rounded-full bg-status-idle" aria-hidden="true" />
           {m.interaction_mode_default()}
@@ -127,9 +127,9 @@ export function InteractionModePill({
           size="sm"
           aria-label={m.interaction_mode_plan()}
           title={m.interaction_mode_toggle_hint()}
-          className="h-6 px-2 data-[state=on]:bg-warning/10 data-[state=on]:text-warning"
+          className="h-6 bg-s2 px-2 text-tx2 data-[state=on]:bg-s3 data-[state=on]:text-warn"
         >
-          <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
+          <span className="size-1.5 rounded-full bg-warn" aria-hidden="true" />
           {m.interaction_mode_plan()}
         </ToggleGroupItem>
       </ToggleGroup>
@@ -150,15 +150,13 @@ export function InteractionModePill({
       title={available ? m.interaction_mode_toggle_hint() : m.interaction_mode_unavailable()}
       onClick={toggle}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none disabled:pointer-events-none",
-        value === "plan"
-          ? "border-warning/40 bg-warning/10 text-warning"
-          : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+        "inline-flex h-6 items-center gap-1.5 px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none",
+        value === "plan" ? "bg-s3 text-warn" : "bg-s2 text-tx2 hover:bg-s3 hover:text-foreground",
         disabled && "opacity-50",
       )}
     >
       <span
-        className={cn("size-1.5 rounded-full", value === "plan" ? "bg-warning" : "bg-status-idle")}
+        className={cn("size-1.5 rounded-full", value === "plan" ? "bg-warn" : "bg-status-idle")}
         aria-hidden="true"
       />
       {value === "plan" ? m.interaction_mode_plan() : m.interaction_mode_default()}

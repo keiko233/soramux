@@ -48,27 +48,23 @@ function FileMetadata({
   readonly data: Uint8Array | undefined;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-        <FileText className="size-5 text-muted-foreground" />
+    <div className="flex items-center gap-3 bg-s2 p-3">
+      <span className="flex size-10 shrink-0 items-center justify-center bg-s3">
+        <FileText className="size-5 text-tx2" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground">{preview.name}</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-tx3">
           {preview.kind === "workspace"
             ? m.attachment_workspace_file()
             : (preview.mimeType ?? m.attachment_unknown_type())}
           {preview.sizeBytes === undefined ? "" : ` · ${formatFileSize(preview.sizeBytes)}`}
         </p>
         {preview.kind === "workspace" && preview.path !== undefined ? (
-          <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground/70">
-            {preview.path}
-          </p>
+          <p className="mt-1 truncate font-mono text-[10px] text-tx3">{preview.path}</p>
         ) : null}
         {data === undefined ? null : (
-          <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground/70">
-            {preview.attachmentId}
-          </p>
+          <p className="mt-1 truncate font-mono text-[10px] text-tx3">{preview.attachmentId}</p>
         )}
       </div>
     </div>
@@ -87,10 +83,7 @@ function PreviewBody({
   const objectUrl = useAttachmentObjectUrl(preview.isImage ? preview.attachmentId : undefined);
   if (error !== undefined) {
     return (
-      <p
-        role="alert"
-        className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
-      >
+      <p role="alert" className="bg-err-soft p-3 text-xs text-err">
         {describeConnectError(error)}
       </p>
     );
@@ -100,14 +93,14 @@ function PreviewBody({
   }
   if (objectUrl.url === undefined) {
     return (
-      <div className="flex h-48 items-center justify-center rounded-lg border border-border bg-card text-xs text-muted-foreground">
+      <div className="flex h-48 items-center justify-center bg-s2 text-xs text-tx3">
         <Loader2 className="mr-2 size-4 animate-spin" />
         {m.attachment_loading_preview()}
       </div>
     );
   }
   return (
-    <div className="flex max-h-[65vh] items-center justify-center overflow-hidden rounded-lg border border-border bg-black/30">
+    <div className="flex max-h-[65vh] items-center justify-center overflow-hidden bg-[#050506]">
       <img
         src={objectUrl.url}
         alt={preview.name}
@@ -154,7 +147,7 @@ export function AttachmentPreviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {resolved === undefined ? null : (
         <DialogContent className="max-w-2xl gap-3 p-4">
-          <DialogHeader>
+          <DialogHeader className="px-0 pt-0 pb-0">
             <DialogTitle className="truncate">{resolved.name}</DialogTitle>
             <DialogDescription>
               {resolved.kind === "workspace"
@@ -164,9 +157,9 @@ export function AttachmentPreviewDialog({
             </DialogDescription>
           </DialogHeader>
           <PreviewBody preview={resolved} data={data} error={query.error ?? undefined} />
-          <DialogFooter>
+          <DialogFooter className="bg-transparent px-0 py-0">
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={data === undefined || isWorkspace}
               onClick={download}

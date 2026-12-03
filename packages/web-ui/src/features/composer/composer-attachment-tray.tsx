@@ -32,15 +32,15 @@ function Thumbnail({ attachment }: { readonly attachment: DraftAttachment }) {
   const source = attachment.localUrl ?? remote.url;
   if (!attachment.isImage) {
     return (
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
-        <FileText className="size-4 text-muted-foreground" />
+      <span className="flex size-5 shrink-0 items-center justify-center text-tx2">
+        <FileText className="size-4" />
       </span>
     );
   }
   return (
-    <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+    <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden bg-s4">
       {source === undefined ? (
-        <ImageIcon className="size-4 text-muted-foreground" />
+        <ImageIcon className="size-4 text-tx2" />
       ) : (
         <img src={source} alt="" className="size-full object-cover" />
       )}
@@ -65,31 +65,26 @@ export function ComposerAttachmentTray({
     return null;
   }
   return (
-    <div
-      className="flex flex-wrap gap-1.5 border-b border-border px-2.5 py-2"
-      aria-label={m.composer_attachment_tray()}
-    >
+    <div className="flex flex-wrap gap-2 px-3 pt-3" aria-label={m.composer_attachment_tray()}>
       {attachments.map((attachment) => (
         <div
           key={attachment.attachmentId}
           className={cn(
-            "group flex max-w-full items-center gap-2 rounded-lg border bg-card py-1 pr-1 pl-1.5",
-            attachment.status === "error" ? "border-destructive/40" : "border-border",
+            "group flex h-7 max-w-full items-center gap-2 bg-s3 pr-0.5 pl-2",
+            attachment.status === "error" && "shadow-[inset_0_-2px_0_var(--err)]",
           )}
         >
           <button
             type="button"
-            className="flex min-w-0 items-center gap-2 text-left disabled:cursor-default"
+            className="flex min-w-0 items-center gap-2 text-left text-xs disabled:cursor-default"
             disabled={attachment.status !== "ready"}
             onClick={() => onPreview(attachment)}
             aria-label={m.composer_preview_attachment({ name: attachment.name })}
           >
             <Thumbnail attachment={attachment} />
-            <span className="min-w-0">
-              <span className="block max-w-44 truncate text-xs text-foreground">
-                {attachment.name}
-              </span>
-              <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="block max-w-44 truncate text-foreground">{attachment.name}</span>
+              <span className="flex shrink-0 items-center gap-1 text-[11px] text-tx3">
                 {attachment.status === "uploading" ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" />
@@ -97,8 +92,8 @@ export function ComposerAttachmentTray({
                   </>
                 ) : attachment.status === "error" ? (
                   <>
-                    <AlertCircle className="size-3.5 text-destructive" />
-                    <span className="text-destructive">
+                    <AlertCircle className="size-3.5 text-err" />
+                    <span className="text-err">
                       {attachment.error ?? m.composer_attachment_upload_failed()}
                     </span>
                   </>
@@ -112,7 +107,7 @@ export function ComposerAttachmentTray({
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="text-muted-foreground opacity-70 group-hover:opacity-100"
+            className="size-[22px] text-tx3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             aria-label={m.composer_insert_attachment_ref({ name: attachment.name })}
             title={m.composer_insert_attachment_ref({ name: attachment.name })}
             disabled={disabled || attachment.status !== "ready"}
@@ -124,7 +119,7 @@ export function ComposerAttachmentTray({
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="text-muted-foreground opacity-70 group-hover:opacity-100"
+            className="size-[22px] text-tx3 opacity-70 hover:text-foreground group-hover:opacity-100"
             aria-label={m.composer_remove_attachment({ name: attachment.name })}
             title={m.composer_remove_attachment({ name: attachment.name })}
             disabled={disabled}

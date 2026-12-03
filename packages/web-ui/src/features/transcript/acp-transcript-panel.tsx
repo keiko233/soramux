@@ -825,6 +825,7 @@ function Composer({ session }: { readonly session: Session }) {
                   ? m.transcript_prompt_running()
                   : m.transcript_prompt_reply()
           }
+          minHeightClassName="min-h-12"
           footer={
             <>
               <SessionModelPicker session={session} providerName={provider} disabled={terminal} />
