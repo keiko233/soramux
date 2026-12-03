@@ -10,6 +10,8 @@
 //!   agents in rootless Podman / Docker containers via `bollard` over UDS / Named Pipe.
 //! - [`worktree`]: `git worktree` operations under `<repo>/.worktree/`; [`workspace`]:
 //!   read-only explorer/diff helpers; [`fs_sandbox`]: path confinement.
+//! - [`profile_home`]: dual-tier provider home isolation; [`provider_status`]: live account and
+//!   binary status probing plus local provider discovery (ADR 0012).
 //!
 //! Ledger: depends only on `soramux-core` / `soramux-proto`.
 
@@ -22,6 +24,8 @@ pub mod fs_sandbox;
 mod git;
 pub mod host;
 pub mod oci;
+pub mod profile_home;
+pub mod provider_status;
 pub mod pty;
 pub mod resolver;
 pub mod workspace;
