@@ -712,13 +712,13 @@ async fn delete_profile_stores(
         .await?
         .ok_or_else(|| DaemonError::not_found(format!("profile `{profile_id}` not found")))?;
     let referenced = sqlite
-        .list_sessions(true)
+        .list_sessions(false)
         .await?
         .iter()
         .any(|s| s.profile_id == profile_id);
     if referenced {
         return Err(DaemonError::precondition(
-            "profile is referenced by sessions; stop and archive them first",
+            "profile is used by running sessions; stop them first",
         ));
     }
     sqlite.delete_profile(profile_id).await?;

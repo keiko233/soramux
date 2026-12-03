@@ -897,10 +897,18 @@ impl AccountStore for SqliteStore {
     }
 
     async fn delete_profile(&self, profile_id: &str) -> Result<bool, Self::Error> {
+        // Historical sessions keep their transcript but lose the profile reference
+        // (`sessions.profile_id` is nullable and foreign-keyed to `account_profiles`).
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("UPDATE sessions SET profile_id = NULL WHERE profile_id = ?")
+            .bind(profile_id)
+            .execute(&mut *tx)
+            .await?;
         let result = sqlx::query("DELETE FROM account_profiles WHERE profile_id = ?")
             .bind(profile_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(result.rows_affected() > 0)
     }
 }
