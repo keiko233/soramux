@@ -3,6 +3,7 @@
 import type { AccountProfile, AgentCapability } from "@soramux/proto-ts";
 import { deriveModelShortName, deriveShortBadge, shouldShowBadge } from "./model-picker-logic";
 import type { ModelInstance, ModelListEntry } from "./model-picker-types";
+import { hiddenModelKey } from "./model-visibility";
 
 /** Display name for an account profile row. */
 function profileDisplayName(profile: AccountProfile): string {
@@ -62,6 +63,9 @@ export interface BuildModelInstancesArgs {
   readonly accounts: readonly AccountProfile[];
   readonly selectedProviderId: string;
   readonly selectedProfileId: string;
+  /** `hiddenModelKey`s the user disabled in Settings; the selected model always stays. */
+  readonly hiddenModels?: ReadonlySet<string>;
+  readonly selectedModelId?: string;
 }
 
 /**
@@ -77,6 +81,8 @@ export function buildModelInstances({
   accounts,
   selectedProviderId,
   selectedProfileId,
+  hiddenModels,
+  selectedModelId,
 }: BuildModelInstancesArgs): readonly ModelInstance[] {
   const profilesByProvider = new Map<string, AccountProfile[]>();
   for (const account of accounts) {
@@ -159,5 +165,17 @@ export function buildModelInstances({
       });
     }
   }
-  return instances;
+  if (hiddenModels === undefined || hiddenModels.size === 0) {
+    return instances;
+  }
+  return instances.map((instance) => ({
+    ...instance,
+    models: instance.models.filter(
+      (model) =>
+        !hiddenModels.has(hiddenModelKey(model.providerId, model.profileId, model.modelId)) ||
+        (instance.providerId === selectedProviderId &&
+          instance.profileId === selectedProfileId &&
+          model.modelId === selectedModelId),
+    ),
+  }));
 }

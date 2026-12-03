@@ -76,6 +76,7 @@ import {
 } from "../../../../features/model-picker/model-instances";
 import { ModelEffortPicker } from "../../../../features/model-picker/model-picker";
 import type { ModelChoice } from "../../../../features/model-picker/model-picker-types";
+import { useHiddenModels } from "../../../../features/model-picker/use-hidden-models";
 import { useInteractionModeShortcut } from "../../../../features/model-picker/use-interaction-mode-shortcut";
 import { sessionStatusPresentation } from "../../../../features/sessions/session-status";
 import {
@@ -272,6 +273,7 @@ export function MainHome({
       ? resolved
       : { ...resolved, profileId: effectiveSelectedProfileId };
   }, [activeAgent, effectiveSelectedProfileId, preferences, profileCapability]);
+  const { hidden: hiddenModels } = useHiddenModels();
   const modelInstances = useMemo(
     () =>
       buildModelInstances({
@@ -280,8 +282,18 @@ export function MainHome({
         accounts: enabledAccounts,
         selectedProviderId,
         selectedProfileId: activeChoice.profileId,
+        selectedModelId: activeChoice.modelId,
+        hiddenModels,
       }),
-    [activeChoice.profileId, agents, enabledAccounts, profileCapability, selectedProviderId],
+    [
+      activeChoice.modelId,
+      activeChoice.profileId,
+      agents,
+      enabledAccounts,
+      hiddenModels,
+      profileCapability,
+      selectedProviderId,
+    ],
   );
   const selectedInstance = modelInstances.find(
     (instance) =>

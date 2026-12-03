@@ -53,6 +53,8 @@ import {
 } from "../../../components/ui/dialog";
 import { Field, TextInput } from "../../../components/ui/form";
 import { Switch } from "../../../components/ui/switch";
+import { useHiddenModels } from "../../model-picker/use-hidden-models";
+import { hiddenModelKey } from "../../model-picker/model-visibility";
 import { m } from "../../../paraglide/messages.js";
 import { getActiveLocale } from "../../../platform/locale";
 import { invalidateAcrossWindows } from "../../../platform/use-window-lifecycle";
@@ -512,6 +514,9 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
   );
   const providerName = capability?.displayName || providerLabel(providerId);
   const models = capability?.models ?? [];
+  const { hidden: hiddenModels, setHidden: setHiddenModels } = useHiddenModels();
+  const modelKeys = models.map((model) => hiddenModelKey(providerId, profile.profileId, model.id));
+  const hiddenCount = modelKeys.filter((key) => hiddenModels.has(key)).length;
 
   const reset = () => {
     setForm(baseline);
@@ -642,26 +647,55 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
               </p>
             ) : (
               <div>
-                {models.map((model) => (
-                  <div
-                    key={model.id}
-                    className="flex min-h-12 items-center gap-3 border-t border-background px-4 py-2 first:border-t-0"
+                <div className="flex min-h-9 items-center gap-3 border-t border-background px-4 py-1.5">
+                  <p className="min-w-0 flex-1 text-[12px] leading-4 text-tx3">
+                    {m.settings_providers_models_summary({
+                      total: models.length,
+                      hidden: hiddenCount,
+                    })}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setHiddenModels(modelKeys, hiddenCount < models.length)}
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] leading-5 font-medium text-foreground">
-                        {model.name || model.id}
-                      </p>
-                      <p className="truncate font-mono text-[11px] leading-4 text-tx3">
-                        {model.id}
-                      </p>
+                    {hiddenCount < models.length
+                      ? m.settings_providers_models_disable_all()
+                      : m.settings_providers_models_enable_all()}
+                  </Button>
+                </div>
+                {models.map((model) => {
+                  const key = hiddenModelKey(providerId, profile.profileId, model.id);
+                  const enabled = !hiddenModels.has(key);
+                  return (
+                    <div
+                      key={model.id}
+                      className="flex min-h-12 items-center gap-3 border-t border-background px-4 py-2"
+                    >
+                      <div className={cn("min-w-0 flex-1", !enabled && "opacity-50")}>
+                        <p className="truncate text-[13px] leading-5 font-medium text-foreground">
+                          {model.name || model.id}
+                        </p>
+                        <p className="truncate font-mono text-[11px] leading-4 text-tx3">
+                          {model.id}
+                        </p>
+                      </div>
+                      {model.id === capability?.defaultModelId ? (
+                        <span className="inline-flex h-5 shrink-0 items-center bg-s3 px-1 text-[11px] leading-none font-medium text-tx2">
+                          {m.settings_providers_default_model()}
+                        </span>
+                      ) : null}
+                      <Switch
+                        checked={enabled}
+                        aria-label={m.settings_providers_model_toggle_aria({
+                          name: model.name || model.id,
+                        })}
+                        onCheckedChange={(checked) => setHiddenModels([key], !checked)}
+                      />
                     </div>
-                    {model.id === capability?.defaultModelId ? (
-                      <span className="inline-flex h-5 shrink-0 items-center bg-s3 px-1 text-[11px] leading-none font-medium text-tx2">
-                        {m.settings_providers_default_model()}
-                      </span>
-                    ) : null}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </SettingsCard>

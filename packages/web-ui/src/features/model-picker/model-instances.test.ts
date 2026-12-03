@@ -9,6 +9,7 @@ import {
   ModelOptionSchema,
 } from "@soramux/proto-ts";
 import { describe, expect, it } from "vitest";
+import { hiddenModelKey } from "./model-visibility";
 import { buildModelInstances, resolveAccountProfileId } from "./model-instances";
 
 function claudeCapability() {
@@ -33,6 +34,21 @@ function claudeCapability() {
 }
 
 describe("buildModelInstances", () => {
+  it("drops models hidden in Settings but keeps the selected one", () => {
+    const args = {
+      agents: [claudeCapability()],
+      profileCapability: undefined,
+      accounts: [],
+      selectedProviderId: "claude_code",
+      selectedProfileId: "",
+    };
+    const hiddenModels = new Set([hiddenModelKey("claude_code", "", "opus")]);
+    const hidden = buildModelInstances({ ...args, hiddenModels, selectedModelId: "other" });
+    expect(hidden[0]?.models).toHaveLength(0);
+    const kept = buildModelInstances({ ...args, hiddenModels, selectedModelId: "opus" });
+    expect(kept[0]?.models).toHaveLength(1);
+  });
+
   it("hides agents that cannot be launched unless selected", () => {
     const missing = create(AgentCapabilitySchema, {
       provider: AgentProvider.OPENCODE,
