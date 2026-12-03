@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import AlertCircle from "~icons/lucide/alert-circle";
-import FileText from "~icons/lucide/file-text";
-import ImageIcon from "~icons/lucide/image";
-import Loader2 from "~icons/lucide/loader-2";
-import Plus from "~icons/lucide/plus";
-import X from "~icons/lucide/x";
+import AlertCircle from "~icons/solar/danger-circle-linear";
+import FileText from "~icons/solar/document-text-linear";
+import ImageIcon from "~icons/solar/gallery-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import Plus from "~icons/solar/add-linear";
+import X from "~icons/solar/close-linear";
 import { useAttachmentObjectUrl } from "../../api/attachments";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../components/ui/cn";
@@ -92,12 +92,12 @@ export function ComposerAttachmentTray({
               <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
                 {attachment.status === "uploading" ? (
                   <>
-                    <Loader2 className="size-2.5 animate-spin" />
+                    <Loader2 className="size-3.5 animate-spin" />
                     {m.composer_attachment_uploading()}
                   </>
                 ) : attachment.status === "error" ? (
                   <>
-                    <AlertCircle className="size-2.5 text-destructive" />
+                    <AlertCircle className="size-3.5 text-destructive" />
                     <span className="text-destructive">
                       {attachment.error ?? m.composer_attachment_upload_failed()}
                     </span>
@@ -118,7 +118,7 @@ export function ComposerAttachmentTray({
             disabled={disabled || attachment.status !== "ready"}
             onClick={() => onInsertRef(attachment)}
           >
-            <Plus className="size-3" />
+            <Plus className="size-3.5" />
           </Button>
           <Button
             type="button"
@@ -130,7 +130,7 @@ export function ComposerAttachmentTray({
             disabled={disabled}
             onClick={() => onRemove(attachment)}
           >
-            <X className="size-3" />
+            <X className="size-3.5" />
           </Button>
         </div>
       ))}

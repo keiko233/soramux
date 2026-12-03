@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Attachment } from "@soramux/proto-ts";
-import FileText from "~icons/lucide/file-text";
-import ImageIcon from "~icons/lucide/image";
+import FileText from "~icons/solar/document-text-linear";
+import ImageIcon from "~icons/solar/gallery-linear";
 import { useState } from "react";
 import { useAttachment, useAttachmentObjectUrl } from "../../api/attachments";
 import { cn } from "../../components/ui/cn";
@@ -172,9 +172,9 @@ function InlineAttachmentPill({
       {isImage && objectUrl.url !== undefined ? (
         <img src={objectUrl.url} alt="" className="size-4 shrink-0 rounded-[3px] object-cover" />
       ) : isImage ? (
-        <ImageIcon className="size-3 shrink-0 text-muted-foreground" />
+        <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
       ) : (
-        <FileText className="size-3 shrink-0 text-muted-foreground" />
+        <FileText className="size-3.5 shrink-0 text-muted-foreground" />
       )}
       <span className="max-w-44 truncate">{segment.name}</span>
       {preview.sizeBytes === undefined ? null : (
@@ -210,7 +210,7 @@ export function UserPromptText({ text }: { readonly text: string }) {
               }
               className="mx-0.5 inline-flex h-5 max-w-full translate-y-px items-center gap-1 rounded border border-border bg-muted px-1.5 align-middle font-mono text-[11px] text-foreground hover:bg-card"
             >
-              <FileText className="size-3 shrink-0 text-muted-foreground" />
+              <FileText className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="max-w-52 truncate">{segment.path}</span>
             </button>
           );

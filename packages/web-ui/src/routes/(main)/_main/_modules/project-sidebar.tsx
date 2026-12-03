@@ -3,13 +3,13 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import ChevronRight from "~icons/lucide/chevron-right";
-import Folder from "~icons/lucide/folder";
-import FolderPlus from "~icons/lucide/folder-plus";
-import PanelLeft from "~icons/lucide/panel-left";
-import Plus from "~icons/lucide/plus";
-import Search from "~icons/lucide/search";
-import SquarePen from "~icons/lucide/square-pen";
+import ChevronRight from "~icons/solar/alt-arrow-right-linear";
+import Folder from "~icons/solar/folder-2-linear";
+import FolderPlus from "~icons/solar/add-folder-linear";
+import PanelLeft from "~icons/solar/panel-left-linear";
+import Plus from "~icons/solar/add-linear";
+import Search from "~icons/solar/magnifer-linear";
+import SquarePen from "~icons/solar/pen-new-square-linear";
 import { usePendingAsks } from "../../../../api/asks";
 import { describeConnectError } from "../../../../api/errors";
 import { useSessions } from "../../../../api/sessions";
@@ -264,7 +264,7 @@ export function ProjectSidebar({
                   onClick={onToggle}
                   className="text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <PanelLeft className="size-[18px]" aria-hidden="true" />
+                  <PanelLeft className="size-4" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
@@ -287,7 +287,7 @@ export function ProjectSidebar({
       <SidebarHeader className="justify-between px-3">
         <SplitButton
           label={m.sidebar_projects_shortcut()}
-          icon={<PanelLeft className="size-[18px]" aria-hidden="true" />}
+          icon={<PanelLeft className="size-4" aria-hidden="true" />}
           onClick={onToggle}
         />
         <div className="flex items-center gap-0.5">

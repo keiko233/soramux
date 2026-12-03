@@ -3,9 +3,9 @@
 import * as React from "react";
 import { cn } from "cn";
 import { Select as SelectPrimitive } from "radix-ui";
-import ChevronDownIcon from "~icons/lucide/chevron-down";
-import CheckIcon from "~icons/lucide/check";
-import ChevronUpIcon from "~icons/lucide/chevron-up";
+import ChevronDownIcon from "~icons/solar/alt-arrow-down-linear";
+import CheckIcon from "~icons/solar/check-linear";
+import ChevronUpIcon from "~icons/solar/alt-arrow-up-linear";
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
@@ -45,7 +45,7 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDownIcon className="pointer-events-none size-3.5 text-muted-foreground" />
+        <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

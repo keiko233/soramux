@@ -2,10 +2,10 @@
 
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import type { ComponentType } from "react";
-import Boxes from "~icons/lucide/boxes";
-import FolderGit2 from "~icons/lucide/folder-git-2";
-import Server from "~icons/lucide/server";
-import Bot from "~icons/lucide/bot";
+import Boxes from "~icons/solar/layers-linear";
+import GitBranch from "~icons/solar/git-branch-linear";
+import Server from "~icons/solar/server-square-linear";
+import Bot from "~icons/solar/bot-linear";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
 import { Badge } from "../../../../components/ui/badge";
 import { cn } from "../../../../components/ui/cn";
@@ -49,7 +49,7 @@ const NAV_ITEMS: readonly NavItem[] = [
     get label() {
       return m.settings_nav_worktrees();
     },
-    icon: FolderGit2,
+    icon: GitBranch,
   },
 ];
 

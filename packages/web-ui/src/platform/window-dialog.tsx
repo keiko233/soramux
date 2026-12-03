@@ -3,7 +3,7 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import XIcon from "~icons/lucide/x";
+import XIcon from "~icons/solar/close-linear";
 import { Button } from "../components/ui/button";
 import { m } from "../paraglide/messages.js";
 import { useLocale } from "./locale";

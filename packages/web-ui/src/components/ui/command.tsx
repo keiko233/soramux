@@ -11,8 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { m } from "@/paraglide/messages.js";
-import SearchIcon from "~icons/lucide/search";
-import CheckIcon from "~icons/lucide/check";
+import SearchIcon from "~icons/solar/magnifer-linear";
+import CheckIcon from "~icons/solar/check-linear";
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (
@@ -72,7 +72,7 @@ function CommandInput({
           {...props}
         />
         <InputGroupAddon>
-          <SearchIcon className="size-3.5 shrink-0 opacity-50" />
+          <SearchIcon className="size-4 shrink-0 opacity-50" />
         </InputGroupAddon>
       </InputGroup>
     </div>

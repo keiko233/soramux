@@ -2,12 +2,12 @@
 
 import type { GitFileChange } from "@soramux/proto-ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import ChevronDown from "~icons/lucide/chevron-down";
-import ChevronRight from "~icons/lucide/chevron-right";
-import ExternalLink from "~icons/lucide/external-link";
-import FolderGit2 from "~icons/lucide/folder-git-2";
-import GitBranch from "~icons/lucide/git-branch";
-import RefreshCw from "~icons/lucide/refresh-cw";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import ChevronRight from "~icons/solar/alt-arrow-right-linear";
+import ExternalLink from "~icons/solar/square-arrow-right-up-linear";
+import FolderGit2 from "~icons/solar/folder-git-linear";
+import GitBranch from "~icons/solar/git-branch-linear";
+import RefreshCw from "~icons/solar/refresh-linear";
 import { describeConnectError } from "../../../../api/errors";
 import {
   invalidateSessionWorkspace,
@@ -246,7 +246,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
           {describeConnectError(gitStatus.error)}
         </p>
         <Button variant="outline" size="sm" onClick={handleRefresh}>
-          <RefreshCw className="size-3.5" />
+          <RefreshCw className="size-4" />
           {m.common_retry()}
         </Button>
       </div>
@@ -258,7 +258,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-5">
         <EmptyState
-          icon={<FolderGit2 className="size-4" />}
+          icon={<FolderGit2 className="size-5" />}
           title={m.inspector_not_git_title()}
           description={
             status?.worktreePath
@@ -267,7 +267,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
           }
           action={
             <Button variant="outline" size="sm" onClick={handleRefresh} className="mt-2">
-              <RefreshCw className="size-3.5" />
+              <RefreshCw className="size-4" />
               {m.inspector_refresh()}
             </Button>
           }
@@ -308,7 +308,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
             onClick={handleRefresh}
             className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
           >
-            <RefreshCw className={cn("size-3.5", gitStatus.isFetching && "animate-spin")} />
+            <RefreshCw className={cn("size-4", gitStatus.isFetching && "animate-spin")} />
           </Button>
         </div>
 
@@ -330,7 +330,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
             >
               <span>#{pr.prNumber}</span>
               {pr.state ? <span className="text-muted-foreground">· {pr.state}</span> : null}
-              <ExternalLink className="size-3 text-muted-foreground" />
+              <ExternalLink className="size-3.5 text-muted-foreground" />
             </a>
           ) : (
             <span className="shrink-0">{m.inspector_no_pr()}</span>

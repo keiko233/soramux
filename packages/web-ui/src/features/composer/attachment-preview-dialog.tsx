@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Attachment } from "@soramux/proto-ts";
-import Download from "~icons/lucide/download";
-import FileText from "~icons/lucide/file-text";
-import Loader2 from "~icons/lucide/loader-2";
+import Download from "~icons/solar/download-minimalistic-linear";
+import FileText from "~icons/solar/document-text-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
 import { useAttachment, useAttachmentObjectUrl } from "../../api/attachments";
 import { describeConnectError } from "../../api/errors";
 import { Button } from "../../components/ui/button";
@@ -171,7 +171,7 @@ export function AttachmentPreviewDialog({
               disabled={data === undefined || isWorkspace}
               onClick={download}
             >
-              <Download className="size-3.5" />
+              <Download className="size-4" />
               {m.attachment_download()}
             </Button>
           </DialogFooter>

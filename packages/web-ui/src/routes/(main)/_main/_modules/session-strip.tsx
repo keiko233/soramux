@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Session } from "@soramux/proto-ts";
-import PanelLeft from "~icons/lucide/panel-left";
-import PanelRight from "~icons/lucide/panel-right";
-import SquarePen from "~icons/lucide/square-pen";
+import PanelLeft from "~icons/solar/panel-left-linear";
+import PanelRight from "~icons/solar/panel-right-linear";
+import SquarePen from "~icons/solar/pen-new-square-linear";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
 import {
@@ -58,7 +58,7 @@ export function SessionStrip({
               onClick={onToggleSidebar}
               className="text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <PanelLeft className="size-[18px]" aria-hidden="true" />
+              <PanelLeft className="size-4" aria-hidden="true" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>

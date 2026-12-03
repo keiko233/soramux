@@ -8,14 +8,14 @@ import {
   RuntimeMode,
 } from "@soramux/proto-ts";
 import { useNavigate } from "@tanstack/react-router";
-import ArrowUp from "~icons/lucide/arrow-up";
-import ChevronDown from "~icons/lucide/chevron-down";
-import Folder from "~icons/lucide/folder";
-import GitBranch from "~icons/lucide/git-branch";
-import HardDrive from "~icons/lucide/hard-drive";
-import Loader2 from "~icons/lucide/loader-2";
-import Monitor from "~icons/lucide/monitor";
-import X from "~icons/lucide/x";
+import ArrowUp from "~icons/solar/arrow-up-linear";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import Folder from "~icons/solar/folder-2-linear";
+import GitBranch from "~icons/solar/git-branch-linear";
+import HardDrive from "~icons/solar/server-minimalistic-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import Monitor from "~icons/solar/monitor-linear";
+import X from "~icons/solar/close-linear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useAdapterInstallJob,
@@ -109,7 +109,7 @@ function MachineChip({ name, onClick }: { readonly name: string; readonly onClic
     >
       <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
       <span className="max-w-40 truncate">{name}</span>
-      <ChevronDown className="size-3 text-muted-foreground" />
+      <ChevronDown className="size-3.5 text-muted-foreground" />
     </button>
   );
 }
@@ -613,7 +613,7 @@ export function MainHome({
                 />
                 {adapterInstallPending && installJob !== undefined ? (
                   <span className="mr-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" />
+                    <Loader2 className="size-3.5 animate-spin" />
                     <span>{adapterInstallStateLabel(installJob.state)}</span>
                   </span>
                 ) : null}
@@ -732,7 +732,7 @@ export function MainHome({
                   <span>
                     {createWorktree ? m.home_worktree_new() : m.home_worktree_use_checkout()}
                   </span>
-                  <ChevronDown className="size-3" />
+                  <ChevronDown className="size-3.5" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56">

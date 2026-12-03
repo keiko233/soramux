@@ -2,11 +2,11 @@
 
 import type { GitFileChange } from "@soramux/proto-ts";
 import { useMemo, useState } from "react";
-import ChevronDown from "~icons/lucide/chevron-down";
-import ChevronRight from "~icons/lucide/chevron-right";
-import FileText from "~icons/lucide/file-text";
-import Folder from "~icons/lucide/folder";
-import RefreshCw from "~icons/lucide/refresh-cw";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import ChevronRight from "~icons/solar/alt-arrow-right-linear";
+import FileText from "~icons/solar/document-text-linear";
+import Folder from "~icons/solar/folder-2-linear";
+import RefreshCw from "~icons/solar/refresh-linear";
 import { describeConnectError } from "../../../../api/errors";
 import {
   invalidateSessionWorkspace,

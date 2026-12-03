@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { RuntimeMode } from "@soramux/proto-ts";
-import Check from "~icons/lucide/check";
-import ChevronDown from "~icons/lucide/chevron-down";
+import Check from "~icons/solar/check-linear";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
 import { cn } from "../../components/ui/cn";
 import {
   DropdownMenu,
@@ -43,7 +43,7 @@ export function RuntimeModeSelect({
           className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
         >
           <span className="max-w-36 truncate">{runtimeModeLabel(effective)}</span>
-          <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+          <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="w-64">

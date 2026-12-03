@@ -9,11 +9,11 @@ import {
   type AskRequest,
   type Session,
 } from "@soramux/proto-ts";
-import ArrowDown from "~icons/lucide/arrow-down";
-import ChevronRight from "~icons/lucide/chevron-right";
-import CornerDownLeft from "~icons/lucide/corner-down-left";
-import Square from "~icons/lucide/square";
-import Shield from "~icons/lucide/shield";
+import ArrowDown from "~icons/solar/arrow-down-linear";
+import ChevronRight from "~icons/solar/alt-arrow-right-linear";
+import CornerDownLeft from "~icons/solar/arrow-left-down-linear";
+import Square from "~icons/solar/stop-linear";
+import Shield from "~icons/solar/shield-linear";
 import { useMemo, useRef, useState } from "react";
 import { useProjects } from "../../api/workspace";
 import { AttachmentPreviewDialog } from "../composer/attachment-preview-dialog";
@@ -404,7 +404,7 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
       className="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/5 p-3.5"
     >
       <div className="flex items-start gap-2.5">
-        <Shield className="mt-0.5 size-[18px] shrink-0 text-warning" aria-hidden="true" />
+        <Shield className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="text-sm font-medium text-foreground">
             {ask.question || m.transcript_approval_needed()}
@@ -644,7 +644,7 @@ function Composer({ session }: { readonly session: Session }) {
                   className="rounded-full"
                   onClick={() => void cancelPrompt.mutateAsync({ sessionId: session.sessionId })}
                 >
-                  <Square className="size-3 fill-current" />
+                  <Square className="size-3.5" />
                 </Button>
               ) : (
                 <Button
@@ -659,7 +659,7 @@ function Composer({ session }: { readonly session: Session }) {
                   className="rounded-full"
                   onClick={() => void submit()}
                 >
-                  <CornerDownLeft className="size-3.5" />
+                  <CornerDownLeft className="size-4" />
                 </Button>
               )}
             </>
@@ -780,7 +780,7 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
               className="pointer-events-auto rounded-full border border-border shadow-lg"
               onClick={scroll.jumpToLatest}
             >
-              <ArrowDown className="size-3.5" />
+              <ArrowDown className="size-4" />
               {m.transcript_jump_latest()}
             </Button>
           </div>

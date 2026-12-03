@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useCallback, useState } from "react";
-import X from "~icons/lucide/x";
+import X from "~icons/solar/close-linear";
 import { describeConnectError } from "../../api/errors";
 import { useSendPrompt } from "../../api/sessions";
 import { Button } from "../../components/ui/button";
@@ -92,7 +92,7 @@ export function SessionInspectorPane({
             onClick={() => setPromptError(undefined)}
             className="size-5 shrink-0 text-destructive hover:text-destructive"
           >
-            <X className="size-3.5" />
+            <X className="size-4" />
           </Button>
         </div>
       ) : null}

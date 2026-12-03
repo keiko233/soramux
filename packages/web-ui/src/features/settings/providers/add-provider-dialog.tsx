@@ -11,10 +11,10 @@ import {
   type AcpRegistryEntry,
 } from "@soramux/proto-ts";
 import { useMemo, useState } from "react";
-import Loader2 from "~icons/lucide/loader-2";
-import Plus from "~icons/lucide/plus";
-import RefreshCw from "~icons/lucide/refresh-cw";
-import Trash2 from "~icons/lucide/trash-2";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import Plus from "~icons/solar/add-linear";
+import RefreshCw from "~icons/solar/refresh-linear";
+import Trash2 from "~icons/solar/trash-bin-trash-linear";
 import {
   adapterInstallRequest,
   adapterInstallStateLabel,
@@ -250,7 +250,7 @@ function BuiltinInstanceForm({
 
       <div className="flex justify-end">
         <Button type="submit" size="sm" disabled={nameInvalid || badgeTooLong || busy}>
-          {busy ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
           {busy ? m.settings_providers_creating() : m.settings_providers_create()}
         </Button>
       </div>
@@ -300,7 +300,7 @@ function RegistryAdapterRow({ entry }: { readonly entry: AcpRegistryEntry }) {
           installAdapter.mutate(request, { onSuccess: () => invalidateAcrossWindows("cluster") });
         }}
       >
-        {running || installAdapter.isPending ? <Loader2 className="size-3 animate-spin" /> : null}
+        {running || installAdapter.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
         {running || installAdapter.isPending
           ? m.settings_providers_acp_installing()
           : m.settings_providers_acp_install()}
@@ -331,9 +331,9 @@ function RegistryPanel() {
           }}
         >
           {sync.isPending ? (
-            <Loader2 className="size-3 animate-spin" />
+            <Loader2 className="size-4 animate-spin" />
           ) : (
-            <RefreshCw className="size-3" />
+            <RefreshCw className="size-4" />
           )}
           {m.common_sync()}
         </Button>
@@ -472,9 +472,9 @@ function CustomAgentPanel() {
           }}
         >
           {upsert.isPending ? (
-            <Loader2 className="size-3 animate-spin" />
+            <Loader2 className="size-4 animate-spin" />
           ) : (
-            <Plus className="size-3" />
+            <Plus className="size-4" />
           )}
           {m.settings_agent_add()}
         </Button>
@@ -493,9 +493,9 @@ function CustomAgentPanel() {
           onClick={() => reload.mutate({}, { onSuccess: () => invalidateAcrossWindows("cluster") })}
         >
           {reload.isPending ? (
-            <Loader2 className="size-3 animate-spin" />
+            <Loader2 className="size-4 animate-spin" />
           ) : (
-            <RefreshCw className="size-3" />
+            <RefreshCw className="size-4" />
           )}
           {m.settings_agent_reload_config()}
         </Button>
@@ -534,7 +534,7 @@ function CustomAgentPanel() {
                   );
                 }}
               >
-                <Trash2 className="size-3" />
+                <Trash2 className="size-4" />
               </Button>
             </div>
           ))}

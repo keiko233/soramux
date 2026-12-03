@@ -2,11 +2,11 @@
 
 import type { AccountProfile } from "@soramux/proto-ts";
 import { useEffect, useMemo, useState } from "react";
-import ArrowUp from "~icons/lucide/arrow-up";
-import Loader2 from "~icons/lucide/loader-2";
-import Plus from "~icons/lucide/plus";
-import RotateCcw from "~icons/lucide/rotate-ccw";
-import ScanLine from "~icons/lucide/scan-line";
+import ArrowUp from "~icons/solar/arrow-up-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import Plus from "~icons/solar/add-linear";
+import RotateCcw from "~icons/solar/rotate-anticlockwise-linear";
+import ScanLine from "~icons/solar/scanner-linear";
 import {
   useAccounts,
   useCheckAllAccountStatuses,
@@ -65,7 +65,7 @@ function ProviderListItem({
           <AgentLogo
             providerId={profileProviderId(profile)}
             provider={profile.provider}
-            className="size-3.5"
+            className="size-4"
           />
         </span>
         <span className="min-w-0 flex-1">
@@ -184,7 +184,7 @@ export function AgentProvidersPage({
             title={m.settings_providers_add()}
             onClick={() => openDialog("builtin")}
           >
-            <Plus className="size-3.5" />
+            <Plus className="size-4" />
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -219,9 +219,9 @@ export function AgentProvidersPage({
             }}
           >
             {importLocal.isPending ? (
-              <Loader2 className="size-3 animate-spin" />
+              <Loader2 className="size-4 animate-spin" />
             ) : (
-              <ScanLine className="size-3" />
+              <ScanLine className="size-4" />
             )}
             {importLocal.isPending
               ? m.settings_providers_importing()
@@ -247,16 +247,16 @@ export function AgentProvidersPage({
             }}
           >
             {checkAll.isPending ? (
-              <Loader2 className="size-3 animate-spin" />
+              <Loader2 className="size-4 animate-spin" />
             ) : (
-              <RotateCcw className="size-3" />
+              <RotateCcw className="size-4" />
             )}
             {checkAll.isPending
               ? m.settings_providers_checking()
               : m.settings_providers_check_all()}
           </Button>
           <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-            <RotateCcw className="size-3" aria-hidden="true" />
+            <RotateCcw className="size-3.5" aria-hidden="true" />
             {relativeChecked === undefined
               ? m.settings_providers_never_checked()
               : m.settings_providers_checked_at({ time: relativeChecked })}
@@ -313,7 +313,7 @@ export function AgentProvidersPage({
               className="w-full justify-start"
               onClick={() => openDialog("builtin")}
             >
-              <Plus className="size-3" />
+              <Plus className="size-4" />
               {m.settings_providers_add()}
             </Button>
           </div>
@@ -353,14 +353,14 @@ export function AgentProvidersPage({
                 onClick={() => importLocal.mutate({ dryRun: false })}
               >
                 {importLocal.isPending ? (
-                  <Loader2 className="size-3 animate-spin" />
+                  <Loader2 className="size-4 animate-spin" />
                 ) : (
-                  <ScanLine className="size-3" />
+                  <ScanLine className="size-4" />
                 )}
                 {m.settings_providers_import_local()}
               </Button>
               <Button type="button" size="sm" onClick={() => openDialog("builtin")}>
-                <Plus className="size-3" />
+                <Plus className="size-4" />
                 {m.settings_providers_add()}
               </Button>
             </div>

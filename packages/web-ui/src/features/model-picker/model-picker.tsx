@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { AgentProvider } from "@soramux/proto-ts";
-import Check from "~icons/lucide/check";
-import ChevronDown from "~icons/lucide/chevron-down";
-import Loader2 from "~icons/lucide/loader-2";
-import RefreshCw from "~icons/lucide/refresh-cw";
-import Search from "~icons/lucide/search";
-import Star from "~icons/lucide/star";
-import Terminal from "~icons/lucide/terminal";
+import Check from "~icons/solar/check-linear";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import RefreshCw from "~icons/solar/refresh-linear";
+import Search from "~icons/solar/magnifer-linear";
+import Star from "~icons/solar/star-linear";
+import Terminal from "~icons/solar/code-square-linear";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AgentLogo } from "../../components/agent-logo";
 import { Button } from "../../components/ui/button";
@@ -338,7 +338,7 @@ export function ModelEffortPicker({
               <span className="truncate text-muted-foreground">{triggerEffortName}</span>
             </>
           ) : null}
-          <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -570,7 +570,7 @@ export function ModelEffortPicker({
                           starred && "text-warning opacity-100",
                         )}
                       >
-                        <Star className={cn("size-3", starred && "fill-current")} />
+                        <Star className={cn("size-3.5", starred && "fill-current")} />
                       </Button>
                       {isCurrent ? (
                         <Check className="size-3.5 shrink-0 text-foreground" aria-hidden="true" />

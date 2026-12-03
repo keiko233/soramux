@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Attachment } from "@soramux/proto-ts";
-import AtSign from "~icons/lucide/at-sign";
-import FileText from "~icons/lucide/file-text";
-import ImageIcon from "~icons/lucide/image";
-import Loader2 from "~icons/lucide/loader-2";
-import Plus from "~icons/lucide/plus";
+import AtSign from "~icons/solar/mention-circle-linear";
+import FileText from "~icons/solar/document-text-linear";
+import ImageIcon from "~icons/solar/gallery-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import Plus from "~icons/solar/add-linear";
 import {
   forwardRef,
   useCallback,
@@ -738,9 +738,9 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground">
-          <AtSign className="size-3" />
+          <AtSign className="size-3.5" />
           <span className="min-w-0 flex-1 truncate">{m.composer_mention_files()}</span>
-          {search.isFetching ? <Loader2 className="size-3 animate-spin" /> : null}
+          {search.isFetching ? <Loader2 className="size-3.5 animate-spin" /> : null}
         </div>
         {candidates.length === 0 ? (
           <p className="px-2 py-2 text-xs text-muted-foreground">

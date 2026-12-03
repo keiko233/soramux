@@ -13,13 +13,13 @@ import {
   type AccountProfile,
 } from "@soramux/proto-ts";
 import { useMemo, useState } from "react";
-import ArrowUp from "~icons/lucide/arrow-up";
-import ChevronDown from "~icons/lucide/chevron-down";
-import Loader2 from "~icons/lucide/loader-2";
-import Plus from "~icons/lucide/plus";
-import RotateCcw from "~icons/lucide/rotate-ccw";
-import Terminal from "~icons/lucide/terminal";
-import Trash2 from "~icons/lucide/trash-2";
+import ArrowUp from "~icons/solar/arrow-up-linear";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import Plus from "~icons/solar/add-linear";
+import RotateCcw from "~icons/solar/rotate-anticlockwise-linear";
+import Terminal from "~icons/solar/code-square-linear";
+import Trash2 from "~icons/solar/trash-bin-trash-linear";
 import {
   adapterInstallRequest,
   adapterInstallStateLabel,
@@ -208,7 +208,7 @@ function StatusBanner({
         ) : null}
       </div>
       <Button type="button" size="sm" variant="outline" disabled={checking} onClick={onCheck}>
-        {checking ? <Loader2 className="size-3 animate-spin" /> : <RotateCcw className="size-3" />}
+        {checking ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
         {m.settings_providers_check_now()}
       </Button>
     </div>
@@ -249,7 +249,7 @@ function AcpAdapterRow({
             });
           }}
         >
-          {running || installAdapter.isPending ? <Loader2 className="size-3 animate-spin" /> : null}
+          {running || installAdapter.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
           {running || installAdapter.isPending
             ? m.settings_providers_acp_installing()
             : m.settings_providers_acp_install()}
@@ -324,9 +324,9 @@ function TerminalLoginButton({ profile }: { readonly profile: AccountProfile }) 
         }}
       >
         {createSession.isPending ? (
-          <Loader2 className="size-3 animate-spin" />
+          <Loader2 className="size-4 animate-spin" />
         ) : (
-          <Terminal className="size-3" />
+          <Terminal className="size-4" />
         )}
         {createSession.isPending
           ? m.settings_providers_sign_in_terminal_pending()
@@ -387,7 +387,7 @@ function EnvEditor({
             aria-label={m.settings_providers_env_remove()}
             onClick={() => onChange(rows.filter((_item, itemIndex) => itemIndex !== index))}
           >
-            <Trash2 className="size-3" />
+            <Trash2 className="size-4" />
           </Button>
         </div>
       ))}
@@ -397,7 +397,7 @@ function EnvEditor({
         variant="ghost"
         onClick={() => onChange([...rows, { id: nextEnvRowId(), key: "", value: "" }])}
       >
-        <Plus className="size-3" />
+        <Plus className="size-4" />
         {m.settings_providers_env_add()}
       </Button>
       <p className="text-[10px] text-muted-foreground">
@@ -475,7 +475,7 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-          <AgentLogo providerId={providerId} provider={profile.provider} className="size-4.5" />
+          <AgentLogo providerId={providerId} provider={profile.provider} className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">{profile.name}</p>
@@ -502,9 +502,9 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
           }}
         >
           {checkStatus.isPending ? (
-            <Loader2 className="size-3.5 animate-spin" />
+            <Loader2 className="size-4 animate-spin" />
           ) : (
-            <RotateCcw className="size-3.5" />
+            <RotateCcw className="size-4" />
           )}
         </Button>
         <Button
@@ -515,7 +515,7 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
           title={m.settings_providers_delete()}
           onClick={() => setDeleteOpen(true)}
         >
-          <Trash2 className="size-3.5" />
+          <Trash2 className="size-4" />
         </Button>
       </div>
 
@@ -709,7 +709,7 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
             disabled={!dirty || nameInvalid || badgeTooLong || updateProfile.isPending}
             onClick={save}
           >
-            {updateProfile.isPending ? <Loader2 className="size-3 animate-spin" /> : null}
+            {updateProfile.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
             {updateProfile.isPending ? m.settings_providers_saving() : m.settings_providers_save()}
           </Button>
         </div>

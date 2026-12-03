@@ -3,19 +3,19 @@
 import { SessionStatus } from "@soramux/proto-ts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import ArrowLeft from "~icons/lucide/arrow-left";
-import BookOpen from "~icons/lucide/book-open";
-import Check from "~icons/lucide/check";
-import ChevronDown from "~icons/lucide/chevron-down";
-import ChevronRight from "~icons/lucide/chevron-right";
-import Eye from "~icons/lucide/eye";
-import EyeOff from "~icons/lucide/eye-off";
-import Folder from "~icons/lucide/folder";
-import FolderOpen from "~icons/lucide/folder-open";
-import GitBranch from "~icons/lucide/git-branch";
-import Loader2 from "~icons/lucide/loader-2";
-import Search from "~icons/lucide/search";
-import X from "~icons/lucide/x";
+import ArrowLeft from "~icons/solar/arrow-left-linear";
+import BookOpen from "~icons/solar/book-2-linear";
+import Check from "~icons/solar/check-linear";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import ChevronRight from "~icons/solar/alt-arrow-right-linear";
+import Eye from "~icons/solar/eye-linear";
+import EyeOff from "~icons/solar/eye-closed-linear";
+import Folder from "~icons/solar/folder-2-linear";
+import FolderOpen from "~icons/solar/folder-open-linear";
+import GitBranch from "~icons/solar/git-branch-linear";
+import Loader2 from "~icons/solar/refresh-circle-linear";
+import Search from "~icons/solar/magnifer-linear";
+import X from "~icons/solar/close-linear";
 import { useClusterInfo, useLocalPeers } from "../../../../api/cluster";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
 import { describeConnectError } from "../../../../api/errors";
@@ -614,7 +614,7 @@ function ProjectPickerBody({
                     <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                     {entry.isGitRepo ? (
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-border px-1.5 py-0.5 text-[11px] text-foreground/85">
-                        <GitBranch className="size-3 text-muted-foreground" />
+                        <GitBranch className="size-3.5 text-muted-foreground" />
                         <span>git{entry.gitBranch ? ` · ${entry.gitBranch}` : ""}</span>
                       </span>
                     ) : null}

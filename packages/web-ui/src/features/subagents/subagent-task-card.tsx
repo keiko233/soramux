@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link } from "@tanstack/react-router";
-import Square from "~icons/lucide/square";
+import Square from "~icons/solar/stop-linear";
 import type { DelegatedTask } from "@soramux/proto-ts";
 import { useCancelTask, useTaskStatus } from "../../api/coordination";
 import { describeConnectError } from "../../api/errors";
@@ -80,7 +80,7 @@ export function SubagentTaskCard({ task }: { readonly task: DelegatedTask }) {
             }}
             className="text-muted-foreground hover:text-destructive"
           >
-            <Square className="size-3" />
+            <Square className="size-3.5" />
           </Button>
         )}
       </div>

@@ -1,8 +1,8 @@
 import * as React from "react";
 import { cn } from "cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
-import CheckIcon from "~icons/lucide/check";
-import ChevronRightIcon from "~icons/lucide/chevron-right";
+import CheckIcon from "~icons/solar/check-linear";
+import ChevronRightIcon from "~icons/solar/alt-arrow-right-linear";
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;

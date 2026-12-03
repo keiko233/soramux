@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useMemo } from "react";
-import Gauge from "~icons/lucide/gauge";
+import Gauge from "~icons/solar/pie-chart-2-linear";
 import { useSession, useTranscript } from "../../../../api/sessions";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { Progress } from "../../../../components/ui/progress";
@@ -56,7 +56,7 @@ export function ContextPanel({ sessionId }: { readonly sessionId: string }) {
       ) : null}
 
       <EmptyState
-        icon={<Gauge className="size-4" />}
+        icon={<Gauge className="size-5" />}
         title={m.inspector_context_coming_title()}
         description={
           session.data?.modelId
