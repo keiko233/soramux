@@ -74,10 +74,7 @@ export function SessionInspectorPane({
   return (
     <aside
       aria-label={m.inspector_open_session_aria()}
-      className={cn(
-        "flex h-full min-h-0 w-full flex-col border-l border-border bg-sidebar",
-        className,
-      )}
+      className={cn("flex h-full min-h-0 w-full flex-col bg-side", className)}
     >
       {promptError !== undefined ? (
         <div

@@ -58,7 +58,7 @@ export function InspectorWindowShell() {
 
   return (
     <WindowHostProvider currentWindow="inspector">
-      <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-sidebar text-foreground">
+      <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-side text-foreground">
         {sessionId.length === 0 ? (
           <div className="flex min-h-0 flex-1 items-center justify-center p-6">
             <EmptyState
@@ -70,9 +70,10 @@ export function InspectorWindowShell() {
           <>
             <nav
               aria-label={m.inspector_nav_aria()}
-              className="flex h-14 shrink-0 items-center gap-0.5 border-b border-border px-2.5"
+              className="flex h-8 shrink-0 items-stretch bg-side pr-2"
             >
               {INSPECTOR_TABS.map((tab) => {
+                const Icon = tab.icon;
                 const badge = inspectorTabBadge(tab.id, changedFileCount);
                 return (
                   <Link
@@ -80,16 +81,18 @@ export function InspectorWindowShell() {
                     to={tab.to}
                     params={{ sessionId }}
                     className={cn(
-                      "inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground",
-                      "focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+                      "relative inline-flex h-8 items-center gap-2 px-3 text-[13px] leading-none font-medium whitespace-nowrap text-tx2 transition-colors",
+                      "hover:bg-s2 hover:text-foreground",
+                      "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      "data-[status=active]:bg-background data-[status=active]:text-foreground",
+                      "after:absolute after:inset-x-0 after:top-0 after:h-0.5 after:bg-ac after:opacity-0 after:transition-opacity",
+                      "data-[status=active]:after:opacity-100",
                     )}
-                    activeProps={{
-                      className: "bg-secondary font-medium text-foreground",
-                    }}
                   >
+                    <Icon className="size-3.5 shrink-0" />
                     <span>{tab.label}</span>
                     {badge !== undefined ? (
-                      <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium text-foreground">
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center bg-ac px-1 text-[11px] leading-none font-medium text-ac-ink tabular-nums">
                         {badge}
                       </span>
                     ) : null}
@@ -98,7 +101,7 @@ export function InspectorWindowShell() {
               })}
             </nav>
 
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-side">
               <Outlet />
             </div>
           </>

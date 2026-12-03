@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { DaemonEvent } from "@soramux/proto-ts";
+import type { ComponentType } from "react";
+import GitPullRequest from "~icons/solar/git-pull-request-linear";
+import PieChart from "~icons/solar/pie-chart-2-linear";
+import TerminalIcon from "~icons/solar/code-square-linear";
+import Folder from "~icons/solar/folder-2-linear";
 import { m } from "../../paraglide/messages.js";
 import type { InspectorTab } from "../../platform/window-spec";
 
 export interface InspectorTabDefinition {
   readonly id: InspectorTab;
   readonly label: string;
+  readonly icon: ComponentType<{ readonly className?: string }>;
   readonly to: `/inspector/$sessionId/${InspectorTab}`;
 }
 
@@ -22,6 +28,7 @@ export const INSPECTOR_TABS: readonly InspectorTabDefinition[] = [
     get label() {
       return m.inspector_tab_changes();
     },
+    icon: GitPullRequest,
     to: "/inspector/$sessionId/changes",
   },
   {
@@ -29,6 +36,7 @@ export const INSPECTOR_TABS: readonly InspectorTabDefinition[] = [
     get label() {
       return m.inspector_tab_context();
     },
+    icon: PieChart,
     to: "/inspector/$sessionId/context",
   },
   {
@@ -36,6 +44,7 @@ export const INSPECTOR_TABS: readonly InspectorTabDefinition[] = [
     get label() {
       return m.inspector_tab_terminal();
     },
+    icon: TerminalIcon,
     to: "/inspector/$sessionId/terminal",
   },
   {
@@ -43,6 +52,7 @@ export const INSPECTOR_TABS: readonly InspectorTabDefinition[] = [
     get label() {
       return m.inspector_tab_files();
     },
+    icon: Folder,
     to: "/inspector/$sessionId/files",
   },
 ];
