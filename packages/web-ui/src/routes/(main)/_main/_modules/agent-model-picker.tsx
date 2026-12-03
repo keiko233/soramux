@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AgentProvider, type AgentCapability, type EffortOption } from "@soramux/proto-ts";
+import {
+  AgentProvider,
+  AgentTransport,
+  type AgentCapability,
+  type EffortOption,
+} from "@soramux/proto-ts";
 import { Check, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAccounts, useQuotaSnapshots } from "../../../../api/accounts";
@@ -17,6 +22,8 @@ import {
 } from "../../../../components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import {
+  agentProviderId,
+  CUSTOM_COMMAND_PROVIDER_ID,
   isValidCustomModelId,
   isAgentAvailable,
   providerMonogram,
@@ -44,13 +51,14 @@ export interface AgentModelPickerProps {
   readonly loading: boolean;
   readonly capability: AgentCapability | undefined;
   readonly capabilityLoading: boolean;
+  readonly selectedProviderId: string;
   readonly selectedProvider: AgentProvider;
   readonly selectedModelId: string;
   readonly selectedEffort: string;
   readonly selectedProfileId: string;
   readonly customModelId: string;
   readonly customCommand: string;
-  readonly onSelectProvider: (provider: AgentProvider) => void;
+  readonly onSelectProvider: (providerId: string) => void;
   readonly onSelectModel: (modelId: string) => void;
   readonly onSelectEffort: (effort: string) => void;
   readonly onSelectProfile: (profileId: string) => void;
@@ -63,6 +71,7 @@ export function AgentModelPicker({
   loading,
   capability,
   capabilityLoading,
+  selectedProviderId,
   selectedProvider,
   selectedModelId,
   selectedEffort,
@@ -82,9 +91,10 @@ export function AgentModelPicker({
   const refreshCapabilities = useRefreshAgentCapabilities();
 
   const activeAgent = useMemo(
-    () => agents.find((agent) => agent.provider === selectedProvider),
-    [agents, selectedProvider],
+    () => agents.find((agent) => agentProviderId(agent) === selectedProviderId),
+    [agents, selectedProviderId],
   );
+  const isCustomCommand = selectedProviderId === CUSTOM_COMMAND_PROVIDER_ID;
 
   const providerAccounts = useMemo(
     () =>
@@ -118,7 +128,7 @@ export function AgentModelPicker({
   const resolvedCapability = capability ?? activeAgent;
 
   const activeModelName = useMemo(() => {
-    if (selectedProvider === AgentProvider.CUSTOM) {
+    if (isCustomCommand) {
       return customCommand.trim() || "Custom command";
     }
     if (selectedModelId.length === 0) {
@@ -128,24 +138,23 @@ export function AgentModelPicker({
       resolvedCapability?.models.find((model) => model.id === selectedModelId)?.name ??
       selectedModelId
     );
-  }, [customCommand, resolvedCapability, selectedModelId, selectedProvider]);
+  }, [customCommand, isCustomCommand, resolvedCapability, selectedModelId]);
 
   const activeEffortName = useMemo(() => {
-    if (selectedProvider === AgentProvider.CUSTOM || selectedEffort.length === 0) {
+    if (isCustomCommand || selectedEffort.length === 0) {
       return undefined;
     }
     const efforts = resolveEffortsForChoice(resolvedCapability, selectedModelId);
     return (
       efforts.find((effort: EffortOption) => effort.id === selectedEffort)?.name ?? selectedEffort
     );
-  }, [resolvedCapability, selectedEffort, selectedModelId, selectedProvider]);
+  }, [isCustomCommand, resolvedCapability, selectedEffort, selectedModelId]);
 
   const providerDisplayName =
     activeAgent?.displayName || (loading ? "Loading agents…" : "Select agent");
 
   const transport = resolvedTransport(activeAgent);
-  const showCustomModelInput =
-    selectedProvider !== AgentProvider.CUSTOM && supportsCustomModelId(activeAgent, transport);
+  const showCustomModelInput = !isCustomCommand && supportsCustomModelId(activeAgent, transport);
   const customModelInvalid = customModelId.length > 0 && !isValidCustomModelId(customModelId);
   const efforts = resolveEffortsForChoice(resolvedCapability, selectedModelId);
   const models = resolvedCapability?.models ?? [];
@@ -155,7 +164,7 @@ export function AgentModelPicker({
   const refreshError = refreshCapabilities.error;
 
   const showDefaultModelRow =
-    selectedProvider !== AgentProvider.CUSTOM &&
+    !isCustomCommand &&
     (resolvedCapability === undefined ||
       models.length === 0 ||
       resolvedCapability.defaultModelId.length === 0 ||
@@ -197,24 +206,27 @@ export function AgentModelPicker({
             <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Agent</div>
             <div className="flex flex-col gap-0.5">
               {agents.map((agent) => {
+                const providerId = agentProviderId(agent);
                 const available = isAgentAvailable(agent);
-                const selected = agent.provider === selectedProvider;
+                const selected = providerId === selectedProviderId;
                 const transportLabel = agent.acpAvailable
                   ? "ACP"
-                  : agent.ptyAvailable
-                    ? "PTY"
+                  : agent.defaultTransport === AgentTransport.TERMINAL
+                    ? "terminal"
                     : "not installed";
                 return (
                   <button
-                    key={agent.provider}
+                    key={providerId}
                     type="button"
                     disabled={!available}
                     title={
                       available
                         ? `${agent.displayName}${agent.version ? ` (${agent.version})` : ""}`
-                        : `${agent.displayName} is not installed on this machine`
+                        : agent.installHint.length > 0
+                          ? `${agent.displayName}: ${agent.installHint}`
+                          : `${agent.displayName} is not installed on this machine`
                     }
-                    onClick={() => onSelectProvider(agent.provider)}
+                    onClick={() => onSelectProvider(providerId)}
                     className={cn(
                       "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
                       selected
@@ -233,6 +245,25 @@ export function AgentModelPicker({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                title="Run any command interactively in a terminal"
+                onClick={() => onSelectProvider(CUSTOM_COMMAND_PROVIDER_ID)}
+                className={cn(
+                  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+                  isCustomCommand
+                    ? "bg-secondary text-foreground"
+                    : "text-foreground/90 hover:bg-muted",
+                )}
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] font-semibold text-foreground/90">
+                  {providerMonogram(AgentProvider.CUSTOM)}
+                </span>
+                <span className="min-w-0 flex-1 truncate">Custom command</span>
+                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                  terminal
+                </span>
+              </button>
               {!loading && agents.length === 0 ? (
                 <p className="px-2 py-3 text-xs text-muted-foreground">No agents reported.</p>
               ) : null}
@@ -241,9 +272,9 @@ export function AgentModelPicker({
 
           <div className="p-1.5">
             <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">
-              {selectedProvider === AgentProvider.CUSTOM ? "Command" : "Model"}
+              {isCustomCommand ? "Command" : "Model"}
             </div>
-            {selectedProvider !== AgentProvider.CUSTOM ? (
+            {!isCustomCommand ? (
               <div className="flex items-center gap-2 px-2 pb-1.5">
                 <span className="min-w-0 flex-1 text-xs text-muted-foreground">
                   {capabilityLoading
@@ -266,6 +297,7 @@ export function AgentModelPicker({
                   onClick={() => {
                     refreshCapabilities.mutate({
                       provider: selectedProvider,
+                      providerId: selectedProviderId,
                       profileId: selectedProfileId,
                       force: true,
                     });
@@ -280,6 +312,16 @@ export function AgentModelPicker({
                 </button>
               </div>
             ) : null}
+            {!isCustomCommand &&
+            activeAgent !== undefined &&
+            !activeAgent.acpAvailable &&
+            activeAgent.defaultTransport !== AgentTransport.TERMINAL ? (
+              <p className="px-2 pb-1.5 text-xs leading-relaxed text-warning">
+                {activeAgent.installHint.length > 0
+                  ? activeAgent.installHint
+                  : "No ACP entrypoint resolved. Install an adapter or switch to Terminal mode."}
+              </p>
+            ) : null}
             {refreshFailed && !authRequired ? (
               <p role="alert" className="px-2 pb-1.5 text-xs text-destructive">
                 {refreshError instanceof Error
@@ -287,7 +329,7 @@ export function AgentModelPicker({
                   : "Could not refresh capabilities."}
               </p>
             ) : null}
-            {selectedProvider === AgentProvider.CUSTOM ? (
+            {isCustomCommand ? (
               <div className="flex flex-col gap-2 p-2">
                 <label htmlFor="composer-custom-command" className="sr-only">
                   Custom command
@@ -383,7 +425,7 @@ export function AgentModelPicker({
           </div>
         </div>
 
-        {selectedProvider !== AgentProvider.CUSTOM && efforts.length > 0 ? (
+        {!isCustomCommand && efforts.length > 0 ? (
           <div className="flex items-center gap-3 border-t border-border px-3.5 py-3">
             <span className="w-12 shrink-0 text-xs text-muted-foreground">Effort</span>
             <ToggleGroup

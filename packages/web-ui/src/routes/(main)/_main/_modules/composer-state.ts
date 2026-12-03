@@ -25,9 +25,14 @@ export interface ProviderChoice {
 }
 
 export interface ComposerPreferences {
-  readonly lastProvider?: AgentProvider;
-  readonly byProvider: Readonly<Record<string, ProviderChoice>>;
+  /** Last selected canonical provider id (or the UI-local custom-command sentinel). */
+  readonly lastProviderId?: string;
+  /** Saved model/effort/profile choice per canonical provider id. */
+  readonly byProviderId: Readonly<Record<string, ProviderChoice>>;
 }
+
+/** UI-local picker option: runs an arbitrary command interactively in a PTY. */
+export const CUSTOM_COMMAND_PROVIDER_ID = "__custom_command__";
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -38,6 +43,8 @@ export interface CreateSessionInput {
   readonly title: string;
   readonly projectId: string;
   readonly provider: AgentProvider;
+  readonly providerId: string;
+  readonly transport?: AgentTransport;
   readonly profileId: string;
   readonly modelId: string;
   readonly reasoningEffort: string;
@@ -101,7 +108,40 @@ export function resolveSelectedProject(
 }
 
 export function isAgentAvailable(agent: AgentCapability): boolean {
-  return agent.acpAvailable || agent.ptyAvailable;
+  return (
+    agent.acpAvailable || agent.ptyAvailable || agent.defaultTransport === AgentTransport.TERMINAL
+  );
+}
+
+/**
+ * Canonical `provider_id` for a catalog row. Falls back to the built-in id for
+ * older daemons that only set the enum.
+ */
+export function agentProviderId(agent: AgentCapability): string {
+  if (agent.providerId.length > 0) {
+    return agent.providerId;
+  }
+  switch (agent.provider) {
+    case AgentProvider.CLAUDE_CODE:
+      return "claude_code";
+    case AgentProvider.CODEX:
+      return "codex";
+    case AgentProvider.ANTIGRAVITY:
+      return "antigravity";
+    case AgentProvider.OPENCODE:
+      return "opencode";
+    case AgentProvider.CURSOR:
+      return "cursor";
+    default:
+      return "";
+  }
+}
+
+export function findAgentByProviderId(
+  agents: readonly AgentCapability[],
+  providerId: string,
+): AgentCapability | undefined {
+  return agents.find((agent) => agentProviderId(agent) === providerId);
 }
 
 /**
@@ -112,6 +152,9 @@ export function isAgentAvailable(agent: AgentCapability): boolean {
 export function resolvedTransport(agent: AgentCapability | undefined): AgentTransport {
   if (agent === undefined) {
     return AgentTransport.ACP;
+  }
+  if (agent.defaultTransport !== AgentTransport.UNSPECIFIED) {
+    return agent.defaultTransport;
   }
   return agent.acpAvailable ? AgentTransport.ACP : AgentTransport.PTY;
 }
@@ -185,15 +228,21 @@ export function runtimeLabel(runtime: RuntimeKind): string {
   }
 }
 
-function isKnownProvider(value: unknown): value is AgentProvider {
-  return (
-    value === AgentProvider.CLAUDE_CODE ||
-    value === AgentProvider.CODEX ||
-    value === AgentProvider.ANTIGRAVITY ||
-    value === AgentProvider.OPENCODE ||
-    value === AgentProvider.CURSOR ||
-    value === AgentProvider.CUSTOM
-  );
+function knownProviderIdForEnum(value: unknown): string | undefined {
+  switch (value) {
+    case AgentProvider.CLAUDE_CODE:
+      return "claude_code";
+    case AgentProvider.CODEX:
+      return "codex";
+    case AgentProvider.ANTIGRAVITY:
+      return "antigravity";
+    case AgentProvider.OPENCODE:
+      return "opencode";
+    case AgentProvider.CURSOR:
+      return "cursor";
+    default:
+      return undefined;
+  }
 }
 
 function defaultStorage(): StorageLike | undefined {
@@ -208,37 +257,52 @@ export function loadComposerPreferences(
   storage: StorageLike | undefined = defaultStorage(),
 ): ComposerPreferences {
   if (storage === undefined) {
-    return { byProvider: {} };
+    return { byProviderId: {} };
   }
   try {
     const raw = storage.getItem(COMPOSER_PREFS_STORAGE_KEY);
     if (raw === null || raw.length === 0) {
-      return { byProvider: {} };
+      return { byProviderId: {} };
     }
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) {
-      return { byProvider: {} };
+      return { byProviderId: {} };
     }
-    const lastProvider = isKnownProvider(parsed.lastProvider) ? parsed.lastProvider : undefined;
-    const byProvider: Record<string, ProviderChoice> = {};
+    const byProviderId: Record<string, ProviderChoice> = {};
     if (isRecord(parsed.byProvider)) {
       for (const [key, entry] of Object.entries(parsed.byProvider)) {
         if (!isRecord(entry)) {
           continue;
         }
-        byProvider[key] = {
+        // Legacy preference keys were the numeric `AgentProvider` enum.
+        const migratedKey = knownProviderIdForEnum(Number(key)) ?? key;
+        byProviderId[migratedKey] = {
           modelId: typeof entry.modelId === "string" ? entry.modelId : "",
           reasoningEffort: typeof entry.reasoningEffort === "string" ? entry.reasoningEffort : "",
           profileId: typeof entry.profileId === "string" ? entry.profileId : "",
         };
       }
     }
+    if (isRecord(parsed.byProviderId)) {
+      for (const [key, entry] of Object.entries(parsed.byProviderId)) {
+        if (!isRecord(entry)) {
+          continue;
+        }
+        byProviderId[key] = {
+          modelId: typeof entry.modelId === "string" ? entry.modelId : "",
+          reasoningEffort: typeof entry.reasoningEffort === "string" ? entry.reasoningEffort : "",
+          profileId: typeof entry.profileId === "string" ? entry.profileId : "",
+        };
+      }
+    }
+    const lastProviderId =
+      trimmedParam(parsed.lastProviderId) ?? knownProviderIdForEnum(parsed.lastProvider);
     return {
-      ...(lastProvider === undefined ? {} : { lastProvider }),
-      byProvider,
+      ...(lastProviderId === undefined ? {} : { lastProviderId }),
+      byProviderId,
     };
   } catch {
-    return { byProvider: {} };
+    return { byProviderId: {} };
   }
 }
 
@@ -258,14 +322,14 @@ export function saveComposerPreferences(
 
 export function updateComposerPreferences(
   preferences: ComposerPreferences,
-  provider: AgentProvider,
+  providerId: string,
   choice: ProviderChoice,
 ): ComposerPreferences {
   return {
-    lastProvider: provider,
-    byProvider: {
-      ...preferences.byProvider,
-      [String(provider)]: choice,
+    lastProviderId: providerId,
+    byProviderId: {
+      ...preferences.byProviderId,
+      [providerId]: choice,
     },
   };
 }
@@ -277,7 +341,7 @@ export function resolveChoiceForAgent(
   if (agent === undefined) {
     return { modelId: "", reasoningEffort: "", profileId: "" };
   }
-  const saved = preferences.byProvider[String(agent.provider)];
+  const saved = preferences.byProviderId[agentProviderId(agent)];
 
   const hasSavedModel =
     saved !== undefined &&
@@ -309,7 +373,7 @@ export function resolveProfileChoice(
   if (agent === undefined) {
     return { modelId: "", reasoningEffort: "", profileId: "" };
   }
-  const saved = preferences.byProvider[String(agent.provider)];
+  const saved = preferences.byProviderId[agentProviderId(agent)];
   const hasSavedModel =
     saved !== undefined &&
     (saved.modelId === "" || agent.models.some((model) => model.id === saved.modelId));
@@ -379,21 +443,21 @@ export function resolveEffortsForChoice(
     : agent.efforts;
 }
 
-export function resolveInitialProvider(
+export function resolveInitialProviderId(
   agents: readonly AgentCapability[],
   preferences: ComposerPreferences,
-): AgentProvider {
-  if (preferences.lastProvider !== undefined) {
-    const savedAgent = agents.find((agent) => agent.provider === preferences.lastProvider);
+): string {
+  if (preferences.lastProviderId !== undefined) {
+    const savedAgent = findAgentByProviderId(agents, preferences.lastProviderId);
     if (savedAgent !== undefined && isAgentAvailable(savedAgent)) {
-      return savedAgent.provider;
+      return agentProviderId(savedAgent);
     }
   }
   const firstAvailable = agents.find((agent) => isAgentAvailable(agent));
   if (firstAvailable !== undefined) {
-    return firstAvailable.provider;
+    return agentProviderId(firstAvailable);
   }
-  return agents[0]?.provider ?? AgentProvider.CLAUDE_CODE;
+  return agents[0] === undefined ? "" : agentProviderId(agents[0]);
 }
 
 export function deriveSessionTitle(prompt: string): string {
@@ -413,6 +477,8 @@ export function buildCreateSessionInput(args: {
   readonly prompt: string;
   readonly project: Project | undefined;
   readonly provider: AgentProvider;
+  readonly providerId: string;
+  readonly transport?: AgentTransport;
   readonly profileId: string;
   readonly modelId: string;
   readonly reasoningEffort: string;
@@ -426,6 +492,8 @@ export function buildCreateSessionInput(args: {
     title: deriveSessionTitle(trimmedPrompt),
     projectId: args.project?.projectId ?? "",
     provider: args.provider,
+    providerId: args.providerId,
+    ...(args.transport === undefined ? {} : { transport: args.transport }),
     profileId: args.profileId,
     modelId: isCustom ? "" : args.modelId,
     reasoningEffort: isCustom ? "" : args.reasoningEffort,
@@ -434,5 +502,33 @@ export function buildCreateSessionInput(args: {
     initialPrompt: trimmedPrompt,
     runtimeKind: args.runtimeKind,
     customCommand: isCustom ? (args.customCommand ?? "").trim() : "",
+  };
+}
+
+/**
+ * Builds a standalone Terminal session in the chosen project/worktree. Terminal
+ * sessions carry no prompt and no model/effort; an optional profile only scopes
+ * the shell's auth/config environment (ADR 0010 §5.1).
+ */
+export function buildTerminalSessionInput(args: {
+  readonly project: Project | undefined;
+  readonly providerId?: string;
+  readonly profileId: string;
+  readonly createWorktree: boolean;
+  readonly runtimeKind: RuntimeKind;
+}): CreateSessionInput {
+  return {
+    title: "",
+    projectId: args.project?.projectId ?? "",
+    provider: AgentProvider.CUSTOM,
+    providerId: args.providerId ?? "terminal",
+    transport: AgentTransport.TERMINAL,
+    profileId: args.profileId,
+    modelId: "",
+    reasoningEffort: "",
+    createWorktree: args.project?.isGitRepo === true && args.createWorktree,
+    initialPrompt: "",
+    runtimeKind: args.runtimeKind,
+    customCommand: "",
   };
 }

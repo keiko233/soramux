@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AgentProvider, RuntimeKind } from "@soramux/proto-ts";
+import { AdapterInstallState, AgentProvider, AgentTransport, RuntimeKind } from "@soramux/proto-ts";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowUp,
@@ -15,8 +15,16 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
+  useAdapterInstallJob,
+  adapterInstallStateLabel,
+  isTerminalAdapterInstallState,
+  planAdapterPreflight,
+  waitForAdapterInstallJob,
+} from "../../../../api/adapter-installs";
+import {
   useAgentCapabilities,
   useClusterInfo,
+  useInstallAgentAdapter,
   useProfileCapabilities,
 } from "../../../../api/cluster";
 import { describeConnectError } from "../../../../api/errors";
@@ -42,17 +50,23 @@ import {
   invalidateAcrossWindows,
   switchClusterAcrossWindows,
 } from "../../../../platform/use-window-lifecycle";
+import { useWindowHost } from "../../../../platform/window-host-provider";
 import { AgentModelPicker } from "./agent-model-picker";
 import {
+  agentProviderId,
   buildCreateSessionInput,
+  buildTerminalSessionInput,
+  CUSTOM_COMMAND_PROVIDER_ID,
+  findAgentByProviderId,
   isAgentAvailable,
   isValidCustomModelId,
   loadComposerPreferences,
   resolveChoiceForAgent,
   resolveEffortForModelChange,
   resolveProfileChoice,
-  resolveInitialProvider,
+  resolveInitialProviderId,
   resolveSelectedProject,
+  resolvedTransport,
   runtimeLabel,
   saveComposerPreferences,
   supportsCustomModelId,
@@ -85,6 +99,7 @@ export function MainHome({
   readonly searchMachine?: string;
 }) {
   const { openProjectPicker } = useMainShell();
+  const { openWindow } = useWindowHost();
   const navigate = useNavigate();
 
   // Apply `?machine=` when loading or navigating to a URL that targets a specific cluster.
@@ -98,6 +113,7 @@ export function MainHome({
   const cluster = useClusterInfo();
   const capabilities = useAgentCapabilities();
   const createSession = useCreateSession();
+  const installAdapter = useInstallAgentAdapter();
 
   const agents = useMemo(() => capabilities.data?.agents ?? [], [capabilities.data?.agents]);
   const selectedProject = useMemo(
@@ -118,7 +134,7 @@ export function MainHome({
   const [preferences, setPreferences] = useState<ComposerPreferences>(() =>
     loadComposerPreferences(),
   );
-  const [explicitProvider, setExplicitProvider] = useState<AgentProvider | undefined>(undefined);
+  const [explicitProviderId, setExplicitProviderId] = useState<string | undefined>(undefined);
   const [customCommand, setCustomCommand] = useState("");
   const [customModelId, setCustomModelId] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -137,26 +153,35 @@ export function MainHome({
     element.style.height = `${Math.min(240, Math.max(96, element.scrollHeight))}px`;
   };
 
-  const selectedProvider = useMemo(() => {
-    if (explicitProvider !== undefined) {
-      const matched = agents.find((agent) => agent.provider === explicitProvider);
+  const selectedProviderId = useMemo(() => {
+    if (explicitProviderId !== undefined) {
+      const matched = findAgentByProviderId(agents, explicitProviderId);
       if (matched === undefined || isAgentAvailable(matched)) {
-        return explicitProvider;
+        return explicitProviderId;
       }
     }
-    return resolveInitialProvider(agents, preferences);
-  }, [agents, explicitProvider, preferences]);
+    return resolveInitialProviderId(agents, preferences);
+  }, [agents, explicitProviderId, preferences]);
 
+  const isCustomCommand = selectedProviderId === CUSTOM_COMMAND_PROVIDER_ID;
   const activeAgent = useMemo(
-    () => agents.find((agent) => agent.provider === selectedProvider),
-    [agents, selectedProvider],
+    () => findAgentByProviderId(agents, selectedProviderId),
+    [agents, selectedProviderId],
   );
+  const selectedProvider = activeAgent?.provider ?? AgentProvider.CUSTOM;
 
-  const selectedProfileId = preferences.byProvider[String(selectedProvider)]?.profileId ?? "";
-  const profileCapabilities = useProfileCapabilities(selectedProvider, selectedProfileId);
+  const selectedProfileId = preferences.byProviderId[selectedProviderId]?.profileId ?? "";
+  const profileCapabilities = useProfileCapabilities(
+    selectedProvider,
+    selectedProviderId,
+    selectedProfileId,
+  );
   const profileCapability = useMemo(
-    () => profileCapabilities.data?.agents.find((agent) => agent.provider === selectedProvider),
-    [profileCapabilities.data?.agents, selectedProvider],
+    () =>
+      profileCapabilities.data?.agents.find(
+        (agent) => agentProviderId(agent) === selectedProviderId,
+      ),
+    [profileCapabilities.data?.agents, selectedProviderId],
   );
 
   const activeChoice = useMemo(
@@ -169,6 +194,26 @@ export function MainHome({
     isValidCustomModelId(customModelId) &&
     supportsCustomModelId(activeAgent);
   const effectiveModelId = customModelActive ? customModelId : activeChoice.modelId;
+  const installJob = useAdapterInstallJob(selectedProviderId);
+  const adapterPreflight = useMemo(
+    () =>
+      planAdapterPreflight({
+        providerId: selectedProviderId,
+        resolutionSource: activeAgent?.resolutionSource ?? 0,
+        acpAvailable: activeAgent?.acpAvailable ?? false,
+        defaultTransport: resolvedTransport(activeAgent),
+      }),
+    [activeAgent, selectedProviderId],
+  );
+  const adapterInstallPending =
+    installAdapter.isPending ||
+    (installJob !== undefined && !isTerminalAdapterInstallState(installJob.state));
+  const canUseTerminalMode =
+    !isCustomCommand &&
+    selectedProviderId.length > 0 &&
+    activeAgent !== undefined &&
+    !activeAgent.acpAvailable &&
+    activeAgent.defaultTransport !== AgentTransport.TERMINAL;
 
   const selectedRuntime = useMemo(() => {
     if (explicitRuntime !== undefined && availableRuntimes.includes(explicitRuntime)) {
@@ -184,25 +229,25 @@ export function MainHome({
     return availableRuntimes[0] ?? RuntimeKind.HOST;
   }, [availableRuntimes, explicitRuntime, selectedProject]);
 
-  const persistChoice = (provider: AgentProvider, nextChoice: ProviderChoice) => {
+  const persistChoice = (providerId: string, nextChoice: ProviderChoice) => {
     setPreferences((current) => {
-      const updated = updateComposerPreferences(current, provider, nextChoice);
+      const updated = updateComposerPreferences(current, providerId, nextChoice);
       saveComposerPreferences(updated);
       return updated;
     });
   };
 
-  const handleSelectProvider = (provider: AgentProvider) => {
-    setExplicitProvider(provider);
+  const handleSelectProvider = (providerId: string) => {
+    setExplicitProviderId(providerId);
     setCustomModelId("");
-    const nextAgent = agents.find((agent) => agent.provider === provider);
+    const nextAgent = findAgentByProviderId(agents, providerId);
     const nextChoice = resolveChoiceForAgent(nextAgent, preferences);
-    persistChoice(provider, nextChoice);
+    persistChoice(providerId, nextChoice);
   };
 
   const handleSelectModel = (modelId: string) => {
     setCustomModelId("");
-    persistChoice(selectedProvider, {
+    persistChoice(selectedProviderId, {
       ...activeChoice,
       modelId,
       reasoningEffort: resolveEffortForModelChange(
@@ -214,31 +259,55 @@ export function MainHome({
   };
 
   const handleSelectEffort = (reasoningEffort: string) => {
-    persistChoice(selectedProvider, { ...activeChoice, reasoningEffort });
+    persistChoice(selectedProviderId, { ...activeChoice, reasoningEffort });
   };
 
   const handleSelectProfile = (profileId: string) => {
     setCustomModelId("");
-    persistChoice(selectedProvider, { ...activeChoice, profileId });
+    persistChoice(selectedProviderId, { ...activeChoice, profileId });
   };
 
   const canSend =
     prompt.trim().length > 0 &&
     !createSession.isPending &&
+    !adapterInstallPending &&
     (activeAgent === undefined || isAgentAvailable(activeAgent)) &&
     (customModelId.length === 0 ||
       (isValidCustomModelId(customModelId) && supportsCustomModelId(activeAgent))) &&
-    (selectedProvider !== AgentProvider.CUSTOM || customCommand.trim().length > 0);
+    (!isCustomCommand || customCommand.trim().length > 0) &&
+    (isCustomCommand || activeAgent !== undefined);
+
+  const waitForAdapterInstall = async (jobId: string): Promise<void> => {
+    const latest = await waitForAdapterInstallJob(selectedProviderId, jobId);
+    if (latest.state === AdapterInstallState.FAILED) {
+      throw new Error(latest.message || "Adapter installation failed");
+    }
+  };
 
   const handleSubmit = async () => {
     if (!canSend) {
       return;
     }
     setSubmitError(undefined);
+    if (adapterPreflight.needed && adapterPreflight.request !== undefined) {
+      try {
+        const response = await installAdapter.mutateAsync(adapterPreflight.request);
+        if (response.job === undefined) {
+          throw new Error("The daemon did not start an adapter install job");
+        }
+        await waitForAdapterInstall(response.job.jobId);
+        invalidateAcrossWindows("cluster");
+      } catch (error) {
+        setSubmitError(describeConnectError(error));
+        return;
+      }
+    }
     const input = buildCreateSessionInput({
       prompt,
       project: selectedProject,
       provider: selectedProvider,
+      providerId: selectedProviderId,
+      ...(isCustomCommand ? {} : { transport: resolvedTransport(activeAgent) }),
       profileId: activeChoice.profileId,
       modelId: effectiveModelId,
       reasoningEffort: activeChoice.reasoningEffort,
@@ -252,6 +321,30 @@ export function MainHome({
       if (textareaRef.current !== null) {
         textareaRef.current.style.height = "96px";
       }
+      invalidateAcrossWindows("sessions");
+      invalidateAcrossWindows("cluster");
+      void navigate({
+        to: "/session/$sessionId",
+        params: { sessionId: created.sessionId },
+      });
+    } catch (error) {
+      setSubmitError(describeConnectError(error));
+    }
+  };
+
+  const handleStartTerminal = async () => {
+    if (!canUseTerminalMode) {
+      return;
+    }
+    setSubmitError(undefined);
+    const input = buildTerminalSessionInput({
+      project: selectedProject,
+      profileId: activeChoice.profileId,
+      createWorktree,
+      runtimeKind: selectedRuntime,
+    });
+    try {
+      const created = await createSession.mutateAsync(input);
       invalidateAcrossWindows("sessions");
       invalidateAcrossWindows("cluster");
       void navigate({
@@ -401,6 +494,7 @@ export function MainHome({
               loading={capabilities.isPending}
               capability={profileCapability}
               capabilityLoading={profileCapabilities.isPending}
+              selectedProviderId={selectedProviderId}
               selectedProvider={selectedProvider}
               selectedModelId={effectiveModelId}
               selectedEffort={activeChoice.reasoningEffort}
@@ -416,6 +510,12 @@ export function MainHome({
             />
 
             <span className="flex-1" />
+            {adapterInstallPending && installJob !== undefined ? (
+              <span className="mr-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" />
+                <span>{adapterInstallStateLabel(installJob.state)}</span>
+              </span>
+            ) : null}
             <span className="mr-2 hidden text-xs text-muted-foreground/70 sm:inline">
               ⏎ to send
             </span>
@@ -451,6 +551,50 @@ export function MainHome({
               className="size-5 shrink-0 text-destructive hover:text-destructive"
             >
               <X className="size-3.5" />
+            </Button>
+          </div>
+        ) : null}
+
+        {canUseTerminalMode && activeAgent !== undefined ? (
+          <div className="mt-3 flex w-full flex-wrap items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-xs leading-relaxed text-warning">
+            <span className="min-w-0 flex-1">
+              {activeAgent.installHint.length > 0
+                ? activeAgent.installHint
+                : `${activeAgent.displayName} has no ACP adapter yet.`}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={adapterInstallPending}
+              onClick={() => {
+                if (adapterPreflight.request === undefined) {
+                  return;
+                }
+                setSubmitError(undefined);
+                installAdapter.mutate(adapterPreflight.request, {
+                  onError: (error) => setSubmitError(describeConnectError(error)),
+                });
+              }}
+            >
+              {adapterInstallPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              Install / Prepare ACP adapter
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => void handleStartTerminal()}
+            >
+              Switch to Terminal mode
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => openWindow({ kind: "settings", path: "/settings/agents" })}
+            >
+              Agent settings
             </Button>
           </div>
         ) : null}

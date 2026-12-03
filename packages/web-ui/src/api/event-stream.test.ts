@@ -5,9 +5,11 @@ import type { Transport } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
 import {
   AcpUpdateSchema,
+  AdapterInstallEventSchema,
   AgentCapabilitySchema,
   AgentProvider,
   AskRequestSchema,
+  AdapterInstallState,
   DaemonEventSchema,
   GetTranscriptResponseSchema,
   ListPendingAsksResponseSchema,
@@ -19,6 +21,7 @@ import {
 } from "@soramux/proto-ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCAL_CLUSTER_ID, clusterTransportKey, setActiveClusterId } from "./cluster-selection";
+import { adapterInstallJob } from "./adapter-installs";
 import { EventStreamManager, patchQueryCache, shouldApplyEvent } from "./event-stream";
 
 function queryKey(serviceName: string, methodName: string, input: Record<string, unknown> = {}) {
@@ -450,5 +453,64 @@ describe("patchQueryCache", () => {
     expect(
       client.getQueryData<{ sessions: { status: SessionStatus }[] }>(key)?.sessions[0]?.status,
     ).toBe(SessionStatus.IDLE);
+  });
+
+  it("records adapter install progress outside the query cache", () => {
+    const client = queryClient();
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 10n,
+        payload: {
+          case: "adapterInstallUpdated",
+          value: create(AdapterInstallEventSchema, {
+            jobId: "job-1",
+            agentId: "claude_code",
+            state: AdapterInstallState.DOWNLOADING,
+            message: "fetching",
+          }),
+        },
+      }),
+      LOCAL_CLUSTER_ID,
+    );
+    expect(adapterInstallJob("claude_code")?.state).toBe(AdapterInstallState.DOWNLOADING);
+    expect(adapterInstallJob("claude_code")?.message).toBe("fetching");
+  });
+
+  it("scopes provider-id capability patches to the exact catalog row", () => {
+    const client = queryClient();
+    const gooseKey = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CUSTOM,
+      providerId: "registry:goose",
+      profileId: "p1",
+    });
+    const clineKey = queryKey("soramux.v1.ClusterService", "GetProfileCapabilities", {
+      provider: AgentProvider.CUSTOM,
+      providerId: "registry:cline",
+      profileId: "p1",
+    });
+    client.setQueryData(gooseKey, { agents: [] });
+    client.setQueryData(clineKey, { agents: [] });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 11n,
+        payload: {
+          case: "capabilityUpdated",
+          value: create(AgentCapabilitySchema, {
+            provider: AgentProvider.CUSTOM,
+            providerId: "registry:goose",
+            profileId: "p1",
+            displayName: "Goose",
+          }),
+        },
+      }),
+    );
+
+    expect(
+      client.getQueryData<{ agents: { displayName: string }[] }>(gooseKey)?.agents[0]?.displayName,
+    ).toBe("Goose");
+    expect(client.getQueryData<{ agents: unknown[] }>(clineKey)?.agents).toHaveLength(0);
   });
 });

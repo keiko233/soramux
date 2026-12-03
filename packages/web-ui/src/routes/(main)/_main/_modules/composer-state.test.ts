@@ -3,8 +3,8 @@
 import { create } from "@bufbuild/protobuf";
 import {
   AgentCapabilitySchema,
-  AgentProvider,
   AgentTransport,
+  AgentProvider,
   EffortOptionSchema,
   ModelOptionSchema,
   ProjectSchema,
@@ -13,14 +13,17 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   buildCreateSessionInput,
+  buildTerminalSessionInput,
+  CUSTOM_COMMAND_PROVIDER_ID,
   COMPOSER_PREFS_STORAGE_KEY,
   deriveSessionTitle,
+  findAgentByProviderId,
   loadComposerPreferences,
   parseMainSearch,
   resolveChoiceForAgent,
   resolveEffortForModelChange,
   resolveEffortsForChoice,
-  resolveInitialProvider,
+  resolveInitialProviderId,
   resolveProfileChoice,
   resolveSelectedProject,
   saveComposerPreferences,
@@ -44,6 +47,7 @@ function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike {
 function makeClaudeCapability(available = true) {
   return create(AgentCapabilitySchema, {
     provider: AgentProvider.CLAUDE_CODE,
+    providerId: "claude_code",
     displayName: "Claude Code",
     acpAvailable: available,
     ptyAvailable: available,
@@ -64,6 +68,7 @@ function makeClaudeCapability(available = true) {
 function makeCodexCapability(available = true) {
   return create(AgentCapabilitySchema, {
     provider: AgentProvider.CODEX,
+    providerId: "codex",
     displayName: "Codex CLI",
     acpAvailable: available,
     ptyAvailable: false,
@@ -108,9 +113,9 @@ describe("composer last-choice persistence", () => {
   it("persists and restores provider choices cleanly", () => {
     const storage = makeMemoryStorage();
     const initial = loadComposerPreferences(storage);
-    expect(initial).toEqual({ byProvider: {} });
+    expect(initial).toEqual({ byProviderId: {} });
 
-    const updated = updateComposerPreferences(initial, AgentProvider.CLAUDE_CODE, {
+    const updated = updateComposerPreferences(initial, "claude_code", {
       modelId: "opus",
       reasoningEffort: "max",
       profileId: "prof-1",
@@ -118,8 +123,8 @@ describe("composer last-choice persistence", () => {
     saveComposerPreferences(updated, storage);
 
     const reloaded = loadComposerPreferences(storage);
-    expect(reloaded.lastProvider).toBe(AgentProvider.CLAUDE_CODE);
-    expect(reloaded.byProvider[String(AgentProvider.CLAUDE_CODE)]).toEqual({
+    expect(reloaded.lastProviderId).toBe("claude_code");
+    expect(reloaded.byProviderId["claude_code"]).toEqual({
       modelId: "opus",
       reasoningEffort: "max",
       profileId: "prof-1",
@@ -128,7 +133,7 @@ describe("composer last-choice persistence", () => {
 
   it("survives corrupt JSON and throwing storage implementations", () => {
     const corrupt = makeMemoryStorage({ [COMPOSER_PREFS_STORAGE_KEY]: "{not-json" });
-    expect(loadComposerPreferences(corrupt)).toEqual({ byProvider: {} });
+    expect(loadComposerPreferences(corrupt)).toEqual({ byProviderId: {} });
 
     const broken: StorageLike = {
       getItem: () => {
@@ -138,18 +143,40 @@ describe("composer last-choice persistence", () => {
         throw new Error("QuotaExceededError");
       },
     };
-    expect(loadComposerPreferences(broken)).toEqual({ byProvider: {} });
-    expect(() => saveComposerPreferences({ byProvider: {} }, broken)).not.toThrow();
+    expect(loadComposerPreferences(broken)).toEqual({ byProviderId: {} });
+    expect(() => saveComposerPreferences({ byProviderId: {} }, broken)).not.toThrow();
   });
 
-  it("falls back to first available provider and capability defaults when saved choice is stale", () => {
+  it("migrates legacy enum-keyed preferences onto provider ids", () => {
+    const storage = makeMemoryStorage({
+      [COMPOSER_PREFS_STORAGE_KEY]: JSON.stringify({
+        lastProvider: AgentProvider.CODEX,
+        byProvider: {
+          [String(AgentProvider.CODEX)]: {
+            modelId: "gpt-5-codex",
+            reasoningEffort: "medium",
+            profileId: "prof-codex",
+          },
+        },
+      }),
+    });
+    const migrated = loadComposerPreferences(storage);
+    expect(migrated.lastProviderId).toBe("codex");
+    expect(migrated.byProviderId.codex).toEqual({
+      modelId: "gpt-5-codex",
+      reasoningEffort: "medium",
+      profileId: "prof-codex",
+    });
+  });
+
+  it("falls back to first available provider id and capability defaults when saved choice is stale", () => {
     const claudeUnavailable = makeClaudeCapability(false);
     const codexAvailable = makeCodexCapability(true);
 
     const prefs = {
-      lastProvider: AgentProvider.CLAUDE_CODE,
-      byProvider: {
-        [String(AgentProvider.CODEX)]: {
+      lastProviderId: "claude_code",
+      byProviderId: {
+        codex: {
           modelId: "removed-model",
           reasoningEffort: "removed-effort",
           profileId: "prof-codex",
@@ -157,14 +184,48 @@ describe("composer last-choice persistence", () => {
       },
     };
 
-    expect(resolveInitialProvider([claudeUnavailable, codexAvailable], prefs)).toBe(
-      AgentProvider.CODEX,
-    );
+    expect(resolveInitialProviderId([claudeUnavailable, codexAvailable], prefs)).toBe("codex");
     expect(resolveChoiceForAgent(codexAvailable, prefs)).toEqual({
       modelId: "gpt-5-codex",
       reasoningEffort: "medium",
       profileId: "prof-codex",
     });
+  });
+
+  it("keys custom-agent choices by provider id so sibling custom:* rows do not collide", () => {
+    const first = create(AgentCapabilitySchema, {
+      provider: AgentProvider.CUSTOM,
+      providerId: "custom:agent-one",
+      displayName: "Agent One",
+      acpAvailable: true,
+      models: [create(ModelOptionSchema, { id: "one", name: "One" })],
+    });
+    const second = create(AgentCapabilitySchema, {
+      provider: AgentProvider.CUSTOM,
+      providerId: "custom:agent-two",
+      displayName: "Agent Two",
+      acpAvailable: true,
+      models: [create(ModelOptionSchema, { id: "two", name: "Two" })],
+    });
+    const prefs = {
+      byProviderId: {
+        "custom:agent-one": { modelId: "one", reasoningEffort: "", profileId: "" },
+        "custom:agent-two": { modelId: "two", reasoningEffort: "", profileId: "" },
+      },
+    };
+
+    expect(findAgentByProviderId([first, second], "custom:agent-two")).toBe(second);
+    expect(resolveChoiceForAgent(first, prefs).modelId).toBe("one");
+    expect(resolveChoiceForAgent(second, prefs).modelId).toBe("two");
+  });
+
+  it("keeps the UI-local custom-command sentinel distinct from catalog rows", () => {
+    const custom = create(AgentCapabilitySchema, {
+      provider: AgentProvider.CUSTOM,
+      providerId: "custom:my-agent",
+      displayName: "My Agent",
+    });
+    expect(findAgentByProviderId([custom], CUSTOM_COMMAND_PROVIDER_ID)).toBeUndefined();
   });
 });
 
@@ -191,7 +252,7 @@ describe("profile-scoped model/effort selection", () => {
       efforts: [create(EffortOptionSchema, { id: "medium", name: "Medium" })],
     });
 
-    expect(resolveProfileChoice(agent, { byProvider: {} })).toEqual({
+    expect(resolveProfileChoice(agent, { byProviderId: {} })).toEqual({
       modelId: "gpt-5-codex",
       reasoningEffort: "high",
       profileId: "",
@@ -261,6 +322,8 @@ describe("buildCreateSessionInput", () => {
         prompt: "  Add inspector pane\nWith tests and docs  ",
         project,
         provider: AgentProvider.CLAUDE_CODE,
+        providerId: "claude_code",
+        transport: AgentTransport.ACP,
         profileId: "acct-main",
         modelId: "opus",
         reasoningEffort: "high",
@@ -271,6 +334,8 @@ describe("buildCreateSessionInput", () => {
       title: "Add inspector pane",
       projectId: "proj-1",
       provider: AgentProvider.CLAUDE_CODE,
+      providerId: "claude_code",
+      transport: AgentTransport.ACP,
       profileId: "acct-main",
       modelId: "opus",
       reasoningEffort: "high",
@@ -286,6 +351,7 @@ describe("buildCreateSessionInput", () => {
       prompt: "Explain Rust lifetimes",
       project: undefined,
       provider: AgentProvider.CODEX,
+      providerId: "codex",
       profileId: "",
       modelId: "gpt-5-codex",
       reasoningEffort: "low",
@@ -294,6 +360,7 @@ describe("buildCreateSessionInput", () => {
     });
 
     expect(payload.projectId).toBe("");
+    expect(payload.providerId).toBe("codex");
     expect(payload.createWorktree).toBe(false);
   });
 
@@ -307,6 +374,7 @@ describe("buildCreateSessionInput", () => {
         isGitRepo: false,
       }),
       provider: AgentProvider.CLAUDE_CODE,
+      providerId: "claude_code",
       profileId: "",
       modelId: "opus",
       reasoningEffort: "high",
@@ -323,6 +391,7 @@ describe("buildCreateSessionInput", () => {
       prompt: "Run shell",
       project: undefined,
       provider: AgentProvider.CUSTOM,
+      providerId: "",
       profileId: "",
       modelId: "opus",
       reasoningEffort: "high",
@@ -334,6 +403,30 @@ describe("buildCreateSessionInput", () => {
     expect(payload.modelId).toBe("");
     expect(payload.reasoningEffort).toBe("");
     expect(payload.customCommand).toBe("aider --yes");
+    expect("transport" in payload).toBe(false);
+  });
+
+  it("builds standalone Terminal sessions without prompt, model, or agent provider", () => {
+    const payload = buildTerminalSessionInput({
+      project: undefined,
+      profileId: "prof-codex",
+      createWorktree: true,
+      runtimeKind: RuntimeKind.HOST,
+    });
+    expect(payload).toEqual({
+      title: "",
+      projectId: "",
+      provider: AgentProvider.CUSTOM,
+      providerId: "terminal",
+      transport: AgentTransport.TERMINAL,
+      profileId: "prof-codex",
+      modelId: "",
+      reasoningEffort: "",
+      createWorktree: false,
+      initialPrompt: "",
+      runtimeKind: RuntimeKind.HOST,
+      customCommand: "",
+    });
   });
 
   it("truncates long prompt titles cleanly", () => {
