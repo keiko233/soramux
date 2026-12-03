@@ -38,17 +38,20 @@ impl AccountService for AccountRpc {
         _ctx: RequestContext,
         request: ServiceRequest<'_, ListAccountsRequest>,
     ) -> ServiceResult<ListAccountsResponse> {
+        let request = request.to_owned_message();
         let provider_filter = request
-            .to_owned_message()
             .provider_filter
             .as_known()
             .filter(|p| *p != AgentProvider::AGENT_PROVIDER_UNSPECIFIED);
+        let provider_id_filter = Some(request.provider_id_filter).filter(|p| !p.trim().is_empty());
         let result = async {
             let accounts = self.ctx.accounts()?;
             let accounts = call(
                 &accounts,
                 |r| AccountQuotaMsg::ListProfiles {
                     provider_filter,
+                    provider_id_filter,
+                    enabled_only: request.enabled_only,
                     reply: r,
                 },
                 None,
@@ -85,11 +88,20 @@ impl AccountService for AccountRpc {
     async fn update_account_profile(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, UpdateAccountProfileRequest>,
+        request: ServiceRequest<'_, UpdateAccountProfileRequest>,
     ) -> ServiceResult<AccountProfile> {
-        rpc(Err(DaemonError::Internal(
-            "UpdateAccountProfile not yet wired (ADR 0012 Wave 1)".to_owned(),
-        )))
+        let request = request.to_owned_message();
+        let result = async {
+            let accounts = self.ctx.accounts()?;
+            call(
+                &accounts,
+                |r| AccountQuotaMsg::UpdateProfile { request, reply: r },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
     }
 
     async fn delete_account_profile(
@@ -119,31 +131,77 @@ impl AccountService for AccountRpc {
     async fn check_account_status(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, CheckAccountStatusRequest>,
+        request: ServiceRequest<'_, CheckAccountStatusRequest>,
     ) -> ServiceResult<AccountStatus> {
-        rpc(Err(DaemonError::Internal(
-            "CheckAccountStatus not yet wired (ADR 0012 Wave 1)".to_owned(),
-        )))
+        let request = request.to_owned_message();
+        let result = async {
+            if request.profile_id.is_empty() {
+                return Err(DaemonError::invalid("profile_id is required"));
+            }
+            let accounts = self.ctx.accounts()?;
+            call(
+                &accounts,
+                |r| AccountQuotaMsg::CheckStatus {
+                    profile_id: request.profile_id,
+                    force: request.force,
+                    reply: r,
+                },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
     }
 
     async fn check_all_account_statuses(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, CheckAllAccountStatusesRequest>,
+        request: ServiceRequest<'_, CheckAllAccountStatusesRequest>,
     ) -> ServiceResult<CheckAllAccountStatusesResponse> {
-        rpc(Err(DaemonError::Internal(
-            "CheckAllAccountStatuses not yet wired (ADR 0012 Wave 1)".to_owned(),
-        )))
+        let request = request.to_owned_message();
+        let result = async {
+            let accounts = self.ctx.accounts()?;
+            let statuses = call(
+                &accounts,
+                |r| AccountQuotaMsg::CheckAllStatuses {
+                    profile_ids: request.profile_ids,
+                    force: request.force,
+                    reply: r,
+                },
+                None,
+            )
+            .await?;
+            Ok(CheckAllAccountStatusesResponse {
+                statuses,
+                checked_unix_ms: crate::context::now_ms(),
+                ..Default::default()
+            })
+        }
+        .await;
+        rpc(result)
     }
 
     async fn import_local_providers(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, ImportLocalProvidersRequest>,
+        request: ServiceRequest<'_, ImportLocalProvidersRequest>,
     ) -> ServiceResult<ImportLocalProvidersResponse> {
-        rpc(Err(DaemonError::Internal(
-            "ImportLocalProviders not yet wired (ADR 0012 Wave 1)".to_owned(),
-        )))
+        let request = request.to_owned_message();
+        let result = async {
+            let accounts = self.ctx.accounts()?;
+            call(
+                &accounts,
+                |r| AccountQuotaMsg::ImportLocalProviders {
+                    dry_run: request.dry_run,
+                    reply: r,
+                },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
     }
 
     async fn get_quota_snapshots(

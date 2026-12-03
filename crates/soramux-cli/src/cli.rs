@@ -63,6 +63,9 @@ pub enum Command {
     /// Inspect and maintain `<repo_root>/.worktree/`.
     #[command(subcommand)]
     Worktree(WorktreeCommand),
+    /// Inspect and manage provider account profiles (operator only).
+    #[command(subcommand)]
+    Account(AccountCommand),
     /// Multi-cluster federation: identity, peers, pairing and health (operator only).
     #[command(subcommand)]
     Cluster(ClusterCommand),
@@ -70,6 +73,105 @@ pub enum Command {
     Mcp,
     /// Run as a northbound ACP agent over stdio (Phase 2).
     Acp,
+}
+
+/// `soramux account ...`.
+#[derive(Debug, Subcommand)]
+pub enum AccountCommand {
+    /// List account profiles with their cached status.
+    List(AccountListArgs),
+    /// Update an account profile.
+    Update(AccountUpdateArgs),
+    /// Probe one profile status, or every profile with `--all`.
+    Check(AccountCheckArgs),
+    /// Detect and import installed local built-in providers.
+    Import(AccountImportArgs),
+}
+
+/// `soramux account list`.
+#[derive(Debug, Args)]
+pub struct AccountListArgs {
+    /// Only return profiles for this provider.
+    #[arg(long, value_name = "PROVIDER", value_enum)]
+    pub provider: Option<ProviderArg>,
+    /// Only return profiles with this canonical provider id (`codex`, `custom:<slug>`, …).
+    #[arg(long = "provider-id", value_name = "ID")]
+    pub provider_id: Option<String>,
+    /// Only return enabled profiles.
+    #[arg(long)]
+    pub enabled: bool,
+}
+
+/// `soramux account update <PROFILE_ID>`.
+#[derive(Debug, Args)]
+pub struct AccountUpdateArgs {
+    /// Account profile id.
+    #[arg(value_name = "PROFILE_ID")]
+    pub profile_id: Option<String>,
+    /// New display name.
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
+    /// New 1–4 character Icon Rail badge (`""` clears it).
+    #[arg(long = "short-badge", value_name = "BADGE")]
+    pub short_badge: Option<String>,
+    /// Enable or disable the profile (`--enabled true|false`).
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub enabled: Option<bool>,
+    /// Disable the profile.
+    #[arg(long = "no-enabled", conflicts_with = "enabled")]
+    pub no_enabled: bool,
+    /// Allow or deny session-history usage scans (`--usage-access-enabled` /
+    /// `--usage-access-enabled true|false`).
+    #[arg(long = "usage-access-enabled", action = clap::ArgAction::Set)]
+    pub usage_access_enabled: Option<bool>,
+    /// Deny session-history usage scans for this profile.
+    #[arg(
+        long = "no-usage-access-enabled",
+        conflicts_with = "usage_access_enabled"
+    )]
+    pub no_usage_access_enabled: bool,
+    /// Per-instance executable override (`""` clears it).
+    #[arg(long = "executable-path", value_name = "PATH")]
+    pub executable_path: Option<String>,
+    /// Shared provider home directory (`""` clears it).
+    #[arg(long = "provider-home-dir", value_name = "DIR")]
+    pub provider_home_dir: Option<String>,
+    /// Isolated account config directory (`""` resets to the daemon-managed default).
+    #[arg(long = "isolated-config-dir", value_name = "DIR")]
+    pub isolated_config_dir: Option<String>,
+    /// Replace the profile's launch args with these values.
+    #[arg(long = "launch-arg", value_name = "ARG", allow_hyphen_values = true)]
+    pub launch_args: Vec<String>,
+    /// Extra environment variable (`KEY=VALUE`); replaces the profile's map when present.
+    #[arg(long = "env", value_name = "KEY=VALUE")]
+    pub env: Vec<String>,
+}
+
+/// `soramux account check`.
+#[derive(Debug, Args)]
+#[command(group(
+    clap::ArgGroup::new("scope")
+        .required(true)
+        .args(["profile", "all"])
+))]
+pub struct AccountCheckArgs {
+    /// Account profile id to check.
+    #[arg(long, value_name = "ID")]
+    pub profile: Option<String>,
+    /// Check every account profile.
+    #[arg(long)]
+    pub all: bool,
+    /// Bypass the cached status.
+    #[arg(long)]
+    pub force: bool,
+}
+
+/// `soramux account import`.
+#[derive(Debug, Args)]
+pub struct AccountImportArgs {
+    /// Report detections without creating profiles.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `soramux cluster ...`.
@@ -979,6 +1081,82 @@ mod tests {
             panic!("expected ask");
         };
         assert!(matches!(args.action, Some(AskCommand::List)));
+    }
+
+    #[test]
+    fn account_subcommands_parse() {
+        let cli = parse(&[
+            "soramux",
+            "account",
+            "update",
+            "profile-1",
+            "--name",
+            "work",
+            "--short-badge",
+            "wk",
+            "--no-enabled",
+            "--executable-path",
+            "/opt/claude",
+            "--launch-arg",
+            "--verbose",
+            "--env",
+            "FOO=bar",
+        ]);
+        let Command::Account(AccountCommand::Update(args)) = cli.command else {
+            panic!("expected account update");
+        };
+        assert_eq!(args.profile_id.as_deref(), Some("profile-1"));
+        assert_eq!(args.name.as_deref(), Some("work"));
+        assert_eq!(args.short_badge.as_deref(), Some("wk"));
+        assert!(args.no_enabled);
+        assert_eq!(args.enabled, None);
+        assert_eq!(args.executable_path.as_deref(), Some("/opt/claude"));
+        assert_eq!(args.launch_args, vec!["--verbose"]);
+        assert_eq!(args.env, vec!["FOO=bar"]);
+
+        let cli = parse(&["soramux", "account", "check", "--profile", "p1", "--force"]);
+        let Command::Account(AccountCommand::Check(args)) = cli.command else {
+            panic!("expected account check");
+        };
+        assert_eq!(args.profile.as_deref(), Some("p1"));
+        assert!(!args.all);
+        assert!(args.force);
+
+        let cli = parse(&["soramux", "account", "check", "--all"]);
+        let Command::Account(AccountCommand::Check(args)) = cli.command else {
+            panic!("expected account check --all");
+        };
+        assert!(args.all);
+        assert!(args.profile.is_none());
+
+        let cli = parse(&["soramux", "account", "import", "--dry-run"]);
+        let Command::Account(AccountCommand::Import(args)) = cli.command else {
+            panic!("expected account import");
+        };
+        assert!(args.dry_run);
+
+        let cli = parse(&[
+            "soramux",
+            "account",
+            "list",
+            "--provider-id",
+            "codex",
+            "--enabled",
+        ]);
+        let Command::Account(AccountCommand::List(args)) = cli.command else {
+            panic!("expected account list");
+        };
+        assert_eq!(args.provider_id.as_deref(), Some("codex"));
+        assert!(args.enabled);
+    }
+
+    #[test]
+    fn account_check_requires_profile_or_all() {
+        let error = Cli::try_parse_from(["soramux", "account", "check"]).expect_err("scope");
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::MissingRequiredArgument
+        );
     }
 
     #[test]

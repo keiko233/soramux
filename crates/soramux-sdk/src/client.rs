@@ -636,6 +636,30 @@ impl SoramuxClient {
         AccountProfile
     );
     unary_rpc!(
+        update_account_profile,
+        account,
+        UpdateAccountProfileRequest,
+        AccountProfile
+    );
+    unary_rpc!(
+        check_account_status,
+        account,
+        CheckAccountStatusRequest,
+        AccountStatus
+    );
+    unary_rpc!(
+        check_all_account_statuses,
+        account,
+        CheckAllAccountStatusesRequest,
+        CheckAllAccountStatusesResponse
+    );
+    unary_rpc!(
+        import_local_providers,
+        account,
+        ImportLocalProvidersRequest,
+        ImportLocalProvidersResponse
+    );
+    unary_rpc!(
         get_quota_snapshots,
         account,
         GetQuotaSnapshotsRequest,

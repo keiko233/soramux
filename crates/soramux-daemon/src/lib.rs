@@ -28,6 +28,8 @@ mod context;
 pub mod error;
 pub mod registry;
 mod rpc;
+#[cfg(test)]
+mod test_support;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -38,7 +40,7 @@ use anyhow::Context as _;
 use ractor::{Actor, ActorRef};
 use soramux_core::ids::ClusterId;
 use soramux_core::proto::ClusterRef;
-use soramux_core::storage::{ClusterRecord, ClusterStore as _};
+use soramux_core::storage::{AccountStore as _, ClusterRecord, ClusterStore as _};
 use soramux_runtime::capability::{CapabilityProbe, HostCapabilityProbe};
 use soramux_runtime::host::HostDriver;
 use soramux_storage::{EVENT_RING_CAPACITY, HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
@@ -51,6 +53,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use soramux_transport::LocalEndpoint;
 
+use crate::actors::account::AccountQuotaMsg;
 use crate::actors::catalog::{AgentCatalogMsg, load_initial_catalog};
 use crate::actors::root::{RootMsg, RootSupervisor};
 use crate::actors::session_supervisor::{SessionSupervisorMsg, recover_stale_sessions};
@@ -111,6 +114,9 @@ pub struct DaemonConfig {
     /// Allowed root directories for `WorkspaceService.BrowseHostDirectory` (read-only folder
     /// picker). Defaults to the current user's home directory; empty disables host browsing.
     pub browse_roots: Vec<PathBuf>,
+    /// Import detected local built-in providers when the account table is empty at startup
+    /// (ADR 0012). Disable with `--no-import-local-providers` or in tests.
+    pub auto_import_local_providers: bool,
 }
 
 impl DaemonConfig {
@@ -137,6 +143,7 @@ impl DaemonConfig {
             pairing_token: None,
             peer_probe_interval: Duration::from_secs(30),
             browse_roots: default_browse_roots(),
+            auto_import_local_providers: true,
         }
     }
 
@@ -168,6 +175,13 @@ impl DaemonConfig {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect();
         }
+        config.auto_import_local_providers = std::env::var("SORAMUXD_AUTO_IMPORT_LOCAL_PROVIDERS")
+            .map_or(true, |value| {
+                !matches!(
+                    value.trim().to_ascii_lowercase().as_str(),
+                    "0" | "false" | "no" | "off"
+                )
+            });
         Ok(config)
     }
 }
@@ -464,6 +478,10 @@ impl DaemonHandle {
     /// # Errors
     /// If the endpoint is in use, storage cannot be opened, the web bridge cannot be bound,
     /// or an actor fails to start.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "daemon startup is one linear wiring sequence"
+    )]
     pub async fn spawn_with_capability_probe_and_fetcher(
         config: DaemonConfig,
         capability_probe: Arc<dyn CapabilityProbe>,
@@ -545,6 +563,22 @@ impl DaemonHandle {
         )
         .await
         .context("starting the supervision tree")?;
+
+        if config.auto_import_local_providers
+            && ctx.sqlite.list_profiles(None).await?.is_empty()
+            && let Ok(accounts) = ctx.accounts()
+            && let Err(error) = call(
+                &accounts,
+                |reply| AccountQuotaMsg::ImportLocalProviders {
+                    dry_run: false,
+                    reply,
+                },
+                None,
+            )
+            .await
+        {
+            tracing::warn!(%error, "startup local-provider import failed");
+        }
 
         let app = rpc::router(&ctx);
         let listener_shutdown = CancellationToken::new();

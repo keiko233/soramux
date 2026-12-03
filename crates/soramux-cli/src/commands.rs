@@ -56,7 +56,11 @@ pub async fn execute(
             handle_worktree_unlock(client, options, args).await
         }
         Command::Cluster(command) => handle_cluster(client, options, command).await,
-        Command::Agents(_) | Command::Session(_) | Command::Mcp | Command::Acp => {
+        Command::Account(_)
+        | Command::Agents(_)
+        | Command::Session(_)
+        | Command::Mcp
+        | Command::Acp => {
             bail!("internal dispatch error")
         }
     }

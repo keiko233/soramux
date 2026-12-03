@@ -4,6 +4,7 @@
 //! Managed agents use the CLI and `soramux mcp` through `SORAMUX_SOCKET` +
 //! `SORAMUX_SESSION_TOKEN` (docs/standards/agent-prompt-template.md).
 
+pub mod account;
 pub mod acp;
 pub mod agents;
 pub mod ask;
@@ -52,6 +53,9 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         command => {
             let client = client_for(&options)?;
             match command {
+                Command::Account(command) => {
+                    account::handle_account(&client, &options, command).await
+                }
                 Command::Agents(command) => agents::handle_agents(&client, &options, command).await,
                 Command::Session(command) => {
                     agents::handle_session(&client, &options, command).await

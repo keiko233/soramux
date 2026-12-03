@@ -26,6 +26,7 @@ soramux-runtime.workspace = true
 agent-client-protocol.workspace = true
 anyhow.workspace = true
 axum.workspace = true
+base64.workspace = true
 buffa.workspace = true
 clap.workspace = true
 connectrpc = { workspace = true, features = ["axum", "json"] }
@@ -46,7 +47,7 @@ ractor.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util", "process"] }
 tokio-util = { workspace = true, features = ["rt"] }
 toml.workspace = true
 tower = { workspace = true, features = ["util"] }

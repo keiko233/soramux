@@ -62,6 +62,7 @@ impl TestDaemon {
         let mut config = DaemonConfig::new(dir.path().join("data"), endpoint.clone());
         config.agent_start_timeout = Duration::from_secs(30);
         config.shutdown_grace = Duration::from_secs(5);
+        config.auto_import_local_providers = false;
         tweak(&mut config);
         let handle = DaemonHandle::spawn(config).await.expect("daemon starts");
         Self {
@@ -82,6 +83,7 @@ impl TestDaemon {
         let mut config = DaemonConfig::new(dir.path().join("data"), endpoint.clone());
         config.agent_start_timeout = Duration::from_secs(30);
         config.shutdown_grace = Duration::from_secs(5);
+        config.auto_import_local_providers = false;
         tweak(&mut config);
         let handle = DaemonHandle::spawn_with_capability_probe_and_fetcher(config, probe, fetcher)
             .await

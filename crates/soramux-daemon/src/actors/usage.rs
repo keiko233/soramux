@@ -612,6 +612,9 @@ async fn scan_once(
     };
     let mut written = 0u64;
     for profile in profiles {
+        if !profile.enabled || !profile.usage_access_enabled {
+            continue;
+        }
         let Some(provider) = profile.provider.as_known() else {
             continue;
         };

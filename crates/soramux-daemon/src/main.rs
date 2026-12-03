@@ -80,6 +80,10 @@ struct Args {
     /// Defaults to the user's home directory, or `SORAMUXD_BROWSE_ROOTS` (PATH-separated).
     #[arg(long = "browse-root", value_name = "DIR", action = clap::ArgAction::Append)]
     browse_roots: Vec<PathBuf>,
+
+    /// Do not import detected local built-in providers when no account profiles exist.
+    #[arg(long)]
+    no_import_local_providers: bool,
 }
 
 #[tokio::main]
@@ -113,6 +117,9 @@ async fn main() -> anyhow::Result<()> {
     config.peer_probe_interval = Duration::from_secs(args.peer_probe_interval.max(1));
     if !args.browse_roots.is_empty() {
         config.browse_roots = args.browse_roots;
+    }
+    if args.no_import_local_providers {
+        config.auto_import_local_providers = false;
     }
     soramux_daemon::run(config).await
 }

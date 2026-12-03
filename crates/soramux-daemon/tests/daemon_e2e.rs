@@ -27,17 +27,18 @@ use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload
 use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
 use soramux_proto::v1::{
     AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
-    BrowseHostDirectoryRequest, CancelPromptRequest, CapabilitySource, CreateAccountProfileRequest,
-    CreateSessionRequest, DeleteAccountProfileRequest, Empty, GetAttachmentRequest,
-    GetGitStatusRequest, GetPrStatusRequest, GetProfileCapabilitiesRequest,
-    GetQuotaSnapshotsRequest, GetSessionRequest, InstallAgentAdapterRequest, ListAccountsRequest,
+    BrowseHostDirectoryRequest, CancelPromptRequest, CapabilitySource, CheckAccountStatusRequest,
+    CheckAllAccountStatusesRequest, CreateAccountProfileRequest, CreateSessionRequest,
+    DeleteAccountProfileRequest, Empty, GetAttachmentRequest, GetGitStatusRequest,
+    GetPrStatusRequest, GetProfileCapabilitiesRequest, GetQuotaSnapshotsRequest, GetSessionRequest,
+    ImportLocalProvidersRequest, InstallAgentAdapterRequest, ListAccountsRequest,
     ListAcpRegistryRequest, ListMessagesRequest, ListSessionsRequest, PingRequest, PtyKind,
     PtyResize, RefreshAgentCapabilitiesRequest, RefreshQuotaRequest, RegisterPeerRequest,
     RegisterProjectRequest, RemoveCustomAgentRequest, ReportTaskStatusRequest, ResolveAskRequest,
     RuntimeKind, SearchWorkspaceFilesRequest, SendMessageRequest, SendPromptRequest, Session,
     SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-    SwitchSessionAccountRequest, UploadAttachmentRequest, UpsertCustomAgentRequest,
-    WatchEventsRequest, WsClientFrame, WsServerFrame,
+    SwitchSessionAccountRequest, UpdateAccountProfileRequest, UploadAttachmentRequest,
+    UpsertCustomAgentRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -389,6 +390,142 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         .into_owned();
     assert!(listed.accounts.is_empty());
 
+    // ADR 0012: profile update, status probing and provider-id/enabled filters.
+    let updated = daemon
+        .account(None)
+        .update_account_profile(UpdateAccountProfileRequest {
+            profile_id: profile.profile_id.clone(),
+            name: Some("work-2".to_owned()),
+            short_badge: Some("w2".to_owned()),
+            executable_path: Some("/opt/claude".to_owned()),
+            replace_launch_args: true,
+            launch_args: vec!["--verbose".to_owned()],
+            ..Default::default()
+        })
+        .await
+        .expect("UpdateAccountProfile")
+        .into_owned();
+    assert_eq!(updated.name, "work-2");
+    assert_eq!(updated.short_badge, "W2");
+    assert_eq!(updated.executable_path, "/opt/claude");
+    assert_eq!(updated.launch_args, vec!["--verbose"]);
+    let by_provider_id = daemon
+        .account(None)
+        .list_accounts(ListAccountsRequest {
+            provider_id_filter: "claude_code".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(by_provider_id.accounts.len(), 1);
+    assert_eq!(by_provider_id.accounts[0].profile_id, profile.profile_id);
+    let disabled = daemon
+        .account(None)
+        .update_account_profile(UpdateAccountProfileRequest {
+            profile_id: profile.profile_id.clone(),
+            enabled: Some(false),
+            ..Default::default()
+        })
+        .await
+        .expect("disable profile")
+        .into_owned();
+    assert!(!disabled.enabled);
+    assert!(
+        daemon
+            .account(None)
+            .list_accounts(ListAccountsRequest {
+                enabled_only: true,
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned()
+            .accounts
+            .iter()
+            .all(|account| account.profile_id != profile.profile_id)
+    );
+    assert_code(
+        daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "disabled profile".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+                profile_id: profile.profile_id.clone(),
+                custom_command: "cat".to_owned(),
+                transport: AgentTransport::AGENT_TRANSPORT_PTY.into(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::FailedPrecondition,
+    );
+    let restored = daemon
+        .account(None)
+        .update_account_profile(UpdateAccountProfileRequest {
+            profile_id: profile.profile_id.clone(),
+            enabled: Some(true),
+            name: Some("work".to_owned()),
+            replace_launch_args: true,
+            ..Default::default()
+        })
+        .await
+        .expect("re-enable profile")
+        .into_owned();
+    assert!(restored.enabled);
+    let status = daemon
+        .account(None)
+        .check_account_status(CheckAccountStatusRequest {
+            profile_id: profile.profile_id.clone(),
+            force: true,
+            ..Default::default()
+        })
+        .await
+        .expect("CheckAccountStatus")
+        .into_owned();
+    assert_eq!(status.profile_id, profile.profile_id);
+    assert_eq!(
+        status.auth_state.as_known(),
+        Some(soramux_proto::v1::AccountAuthState::ACCOUNT_AUTH_STATE_UNAUTHENTICATED)
+    );
+    let all = daemon
+        .account(None)
+        .check_all_account_statuses(CheckAllAccountStatusesRequest {
+            force: true,
+            ..Default::default()
+        })
+        .await
+        .expect("CheckAllAccountStatuses")
+        .into_owned();
+    assert_eq!(all.statuses.len(), 2);
+    let after = daemon
+        .account(None)
+        .list_accounts(ListAccountsRequest::default())
+        .await
+        .unwrap()
+        .into_owned();
+    let stored_profile = after
+        .accounts
+        .iter()
+        .find(|account| account.profile_id == profile.profile_id)
+        .expect("profile listed");
+    assert_eq!(
+        stored_profile
+            .status
+            .as_option()
+            .map(|status| status.profile_id.as_str()),
+        Some(profile.profile_id.as_str())
+    );
+    let import = daemon
+        .account(None)
+        .import_local_providers(ImportLocalProvidersRequest {
+            dry_run: true,
+            ..Default::default()
+        })
+        .await
+        .expect("ImportLocalProviders")
+        .into_owned();
+    assert!(import.skipped_provider_ids.is_empty() || !import.imported.is_empty());
+
     // Quota: first refresh probes, a forced refresh inside 60 s hits the hard floor, an
     // unforced one is served from the 300 s cache.
     let refresh = |force| RefreshQuotaRequest {
@@ -420,7 +557,12 @@ async fn project_account_profile_and_worktree_auto_exclude() {
         .await
         .unwrap()
         .into_owned();
-    assert_eq!(snapshots.snapshots.len(), 1);
+    assert!(
+        snapshots
+            .snapshots
+            .iter()
+            .any(|snapshot| snapshot.profile_id == profile.profile_id)
+    );
 
     // A worktree session: `<repo>/.worktree/<slug>` exists and never dirties the main tree.
     let session = pty_session(&daemon, &project.project_id, true).await;

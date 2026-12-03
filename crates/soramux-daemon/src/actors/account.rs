@@ -7,22 +7,31 @@
 //! Probes go through the injectable [`QuotaProbe`] abstraction so provider-specific probing
 //! (and deterministic tests) never leaks into the actor's cache/backoff state machine.
 
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
-use buffa::Message as _;
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+use buffa::{Message as _, MessageField};
+use futures::{StreamExt as _, stream};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
+use soramux_core::agent::{ProviderId, builtin_provider_id};
 use soramux_core::capability::CapabilityCacheStore as _;
 use soramux_core::ids::ProfileId;
 use soramux_core::proto::{
-    AccountProfile, AgentProvider, CreateAccountProfileRequest, QuotaSnapshot, QuotaWindow,
+    AccountAuthState, AccountProfile, AccountStatus, AgentProvider, CreateAccountProfileRequest,
+    ImportLocalProvidersResponse, QuotaSnapshot, QuotaWindow, UpdateAccountProfileRequest,
     UsageSummaryResponse,
 };
+use soramux_core::runtime::{default_provider_home_rel_path, normalize_short_badge};
 use soramux_core::storage::{
-    AccountStore as _, QuotaCacheEntry, QuotaCacheStore as _, SessionStore as _, UsageStore as _,
+    AccountStatusCacheStore as _, AccountStore as _, QuotaCacheEntry, QuotaCacheStore as _,
+    SessionStore as _, UsageStore as _,
 };
 use soramux_storage::{HotStore, SqliteStore};
 
@@ -41,6 +50,10 @@ pub const QUOTA_BACKOFF_MAX_MS: i64 = 1_800_000;
 pub const PROFILES_DIR: &str = "profiles";
 /// Local marker a provider hook may write to signal a rate limit without a probe.
 pub const RATE_LIMIT_MARKER_FILE: &str = ".soramux-rate-limit.json";
+/// Upper bound for a single binary `--version` probe.
+pub const STATUS_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Maximum number of concurrent status probes in [`AccountQuotaMsg::CheckAllStatuses`].
+pub const STATUS_PROBE_CONCURRENCY: usize = 4;
 
 /// Outcome of one provider quota probe.
 #[derive(Debug, Clone, PartialEq)]
@@ -84,6 +97,70 @@ pub trait QuotaProbe: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = QuotaProbeOutcome> + Send + 'a>>;
 }
 
+/// Async provider-instance status probe.
+///
+/// Implementations inspect the isolated config directory and `extra_env` only; they must never
+/// return or log raw credential material. The default local implementation is intentionally
+/// self-contained in the daemon so Slice B can land before the runtime-level prober.
+pub trait AccountStatusProber: Send + Sync {
+    /// Probes `profile` at `now_unix_ms`.
+    fn probe<'a>(
+        &'a self,
+        profile: &'a AccountProfile,
+        now_unix_ms: i64,
+    ) -> Pin<Box<dyn Future<Output = AccountStatus> + Send + 'a>>;
+}
+
+/// One locally detected built-in provider instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetectedLocalProvider {
+    /// Built-in provider.
+    pub provider: AgentProvider,
+    /// Canonical provider id.
+    pub provider_id: String,
+    /// Default profile display name.
+    pub default_name: String,
+    /// Existing host provider home, when present.
+    pub provider_home_dir: Option<String>,
+    /// Detected CLI executable, when present.
+    pub executable_path: Option<String>,
+}
+
+/// Local built-in provider discovery used by startup bootstrap and `ImportLocalProviders`.
+pub trait LocalProviderDiscoverer: Send + Sync {
+    /// Returns built-in providers whose CLI is on `PATH` or whose default host dir exists.
+    fn discover(&self) -> Vec<DetectedLocalProvider>;
+}
+
+/// Production discovery over the host `PATH` and standard provider home directories.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LocalProviderDiscovererImpl;
+
+impl LocalProviderDiscoverer for LocalProviderDiscovererImpl {
+    fn discover(&self) -> Vec<DetectedLocalProvider> {
+        let home_dir = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+        discover_local_providers(
+            std::env::var_os("PATH").as_deref(),
+            std::env::var_os("PATHEXT").as_deref(),
+            home_dir.as_deref(),
+        )
+    }
+}
+
+/// Default local status probe.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LocalAccountStatusProber;
+
+impl AccountStatusProber for LocalAccountStatusProber {
+    fn probe<'a>(
+        &'a self,
+        profile: &'a AccountProfile,
+        now_unix_ms: i64,
+    ) -> Pin<Box<dyn Future<Output = AccountStatus> + Send + 'a>> {
+        Box::pin(local_account_status(profile, now_unix_ms))
+    }
+}
+
 /// Default probe: provider auth-artifact detection plus local-ledger aggregation.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LocalQuotaProbe;
@@ -107,6 +184,13 @@ pub enum AccountQuotaMsg {
         /// The request.
         request: CreateAccountProfileRequest,
         /// Reply with the stored profile.
+        reply: RpcReplyPort<DaemonResult<AccountProfile>>,
+    },
+    /// Update an existing profile.
+    UpdateProfile {
+        /// The update request.
+        request: UpdateAccountProfileRequest,
+        /// Reply with the stored profile plus its cached status.
         reply: RpcReplyPort<DaemonResult<AccountProfile>>,
     },
     /// Return the profile named `default` for `provider`, creating it if missing.
@@ -143,8 +227,37 @@ pub enum AccountQuotaMsg {
     ListProfiles {
         /// Optional provider filter.
         provider_filter: Option<AgentProvider>,
+        /// Optional canonical provider id filter.
+        provider_id_filter: Option<String>,
+        /// Return only enabled profiles.
+        enabled_only: bool,
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<Vec<AccountProfile>>>,
+    },
+    /// Probe (or serve the cached status of) one profile.
+    CheckStatus {
+        /// Profile id.
+        profile_id: String,
+        /// Bypass the cached status.
+        force: bool,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<AccountStatus>>,
+    },
+    /// Probe (or serve cached statuses for) several profiles with bounded concurrency.
+    CheckAllStatuses {
+        /// Profiles to check; empty means all profiles.
+        profile_ids: Vec<String>,
+        /// Bypass cached statuses.
+        force: bool,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<Vec<AccountStatus>>>,
+    },
+    /// Detect and import installed local built-in providers.
+    ImportLocalProviders {
+        /// Report detections without creating profiles.
+        dry_run: bool,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<ImportLocalProvidersResponse>>,
     },
     /// Cached snapshots (all profiles when `profile_ids` is empty).
     Snapshots {
@@ -178,6 +291,8 @@ pub enum AccountQuotaMsg {
 /// The account/quota actor.
 pub struct AccountQuotaActor {
     probe: Arc<dyn QuotaProbe>,
+    status_prober: Arc<dyn AccountStatusProber>,
+    discoverer: Arc<dyn LocalProviderDiscoverer>,
 }
 
 impl AccountQuotaActor {
@@ -188,7 +303,29 @@ impl AccountQuotaActor {
         reason = "injectable probe constructor for tests and future provider probes"
     )]
     pub fn with_probe(probe: Arc<dyn QuotaProbe>) -> Self {
-        Self { probe }
+        Self {
+            probe,
+            status_prober: Arc::new(LocalAccountStatusProber),
+            discoverer: Arc::new(LocalProviderDiscovererImpl),
+        }
+    }
+
+    /// Builds an actor with explicit quota/status probes and local provider discovery.
+    #[must_use]
+    #[allow(
+        dead_code,
+        reason = "injectable dependency constructor for actor tests"
+    )]
+    pub fn with_test_dependencies(
+        probe: Arc<dyn QuotaProbe>,
+        status_prober: Arc<dyn AccountStatusProber>,
+        discoverer: Arc<dyn LocalProviderDiscoverer>,
+    ) -> Self {
+        Self {
+            probe,
+            status_prober,
+            discoverer,
+        }
     }
 }
 
@@ -196,6 +333,8 @@ impl Default for AccountQuotaActor {
     fn default() -> Self {
         Self {
             probe: Arc::new(LocalQuotaProbe),
+            status_prober: Arc::new(LocalAccountStatusProber),
+            discoverer: Arc::new(LocalProviderDiscovererImpl),
         }
     }
 }
@@ -226,6 +365,106 @@ async fn create_private_dir(path: &Path) -> DaemonResult<()> {
     Ok(())
 }
 
+fn expand_tilde(path: &str, home_dir: Option<&Path>) -> PathBuf {
+    if path == "~" {
+        return home_dir.map_or_else(|| PathBuf::from(path), Path::to_path_buf);
+    }
+    path.strip_prefix("~/")
+        .and_then(|rest| home_dir.map(|home| home.join(rest)))
+        .unwrap_or_else(|| PathBuf::from(path))
+}
+
+fn validate_profile_id(profile_id: &str) -> DaemonResult<()> {
+    ProfileId::parse(profile_id)?;
+    Ok(())
+}
+
+fn normalize_provider_id(raw: &str, provider: AgentProvider) -> DaemonResult<String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        // Legacy custom profiles may omit `provider_id`; keep them valid and let
+        // `resolve_profile_provider_id` fall back to their provider enum.
+        return Ok(builtin_provider_id(provider).unwrap_or_default().to_owned());
+    }
+    let parsed = ProviderId::parse(raw)?;
+    if parsed.is_terminal() {
+        return Err(DaemonError::invalid(
+            "terminal is not an account profile provider",
+        ));
+    }
+    let canonical = parsed.as_canonical();
+    if parsed.agent_provider() != provider {
+        return Err(DaemonError::invalid(format!(
+            "provider_id `{canonical}` does not belong to provider {provider:?}"
+        )));
+    }
+    Ok(canonical)
+}
+
+fn validate_launch_path(field: &'static str, value: &str) -> DaemonResult<()> {
+    if value.contains('\0') {
+        return Err(DaemonError::invalid(format!(
+            "{field} must not contain NUL bytes"
+        )));
+    }
+    Ok(())
+}
+
+fn set_trimmed(target: &mut String, value: &str, field: &'static str) -> DaemonResult<()> {
+    validate_launch_path(field, value)?;
+    value.trim().clone_into(target);
+    Ok(())
+}
+
+/// Applies a profile's `executable_path` / `launch_args` to a resolved argv (ADR 0012 §4.2).
+///
+/// `executable_path` replaces `argv[0]` only when an argv already exists; `launch_args` are
+/// appended in order. NUL bytes are rejected because they cannot be passed to a child process.
+pub fn apply_profile_launch(
+    profile: Option<&AccountProfile>,
+    argv: &mut Vec<String>,
+) -> DaemonResult<()> {
+    let Some(profile) = profile else {
+        return Ok(());
+    };
+    let executable = profile.executable_path.trim();
+    if !executable.is_empty() {
+        validate_launch_path("executable_path", executable)?;
+        if let Some(first) = argv.first_mut() {
+            executable.clone_into(first);
+        }
+    }
+    for arg in &profile.launch_args {
+        validate_launch_path("launch_args", arg)?;
+        if !arg.trim().is_empty() {
+            argv.push(arg.clone());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn ensure_profile_enabled(profile: &AccountProfile) -> DaemonResult<()> {
+    if profile.enabled {
+        Ok(())
+    } else {
+        Err(DaemonError::precondition("account profile is disabled"))
+    }
+}
+
+async fn prepare_profile_dir(
+    ctx: &SharedCtx,
+    profile_id: &str,
+    requested: &str,
+) -> DaemonResult<PathBuf> {
+    let dir = if requested.trim().is_empty() {
+        profiles_root(ctx).join(profile_id)
+    } else {
+        expand_tilde(requested.trim(), ctx.home_dir.as_deref())
+    };
+    create_private_dir(&dir).await?;
+    Ok(dir)
+}
+
 async fn create_profile(
     ctx: &SharedCtx,
     request: CreateAccountProfileRequest,
@@ -246,17 +485,24 @@ async fn create_profile(
         )));
     }
 
+    let provider_id = normalize_provider_id(&request.provider_id, provider)?;
+    validate_launch_path("executable_path", &request.executable_path)?;
+    validate_launch_path("provider_home_dir", &request.provider_home_dir)?;
+    validate_launch_path("isolated_config_dir", &request.isolated_config_dir)?;
+    for arg in &request.launch_args {
+        validate_launch_path("launch_args", arg)?;
+    }
+
     let profile_id = ProfileId::new().to_string();
-    let dir = profiles_root(ctx).join(&profile_id);
-    create_private_dir(&dir).await?;
+    let dir = prepare_profile_dir(ctx, &profile_id, &request.isolated_config_dir).await?;
     if provider == AgentProvider::AGENT_PROVIDER_CODEX {
-        // docs/SPEC.md §6.4: keep Codex credentials in the isolated CODEX_HOME.
-        tokio::fs::write(
-            dir.join("config.toml"),
-            "cli_auth_credentials_store = \"file\"\n",
-        )
-        .await
-        .map_err(|e| DaemonError::Internal(format!("write codex config.toml: {e}")))?;
+        let config_path = dir.join("config.toml");
+        if tokio::fs::metadata(&config_path).await.is_err() {
+            // docs/SPEC.md §6.4: keep Codex credentials in the isolated CODEX_HOME.
+            tokio::fs::write(&config_path, "cli_auth_credentials_store = \"file\"\n")
+                .await
+                .map_err(|e| DaemonError::Internal(format!("write codex config.toml: {e}")))?;
+        }
     }
 
     let now = now_ms();
@@ -269,10 +515,126 @@ async fn create_profile(
         extra_env: request.extra_env,
         auth_ready: false,
         created_unix_ms: now,
+        short_badge: normalize_short_badge(&request.short_badge),
+        provider_id,
+        enabled: request.enabled.unwrap_or(true),
+        usage_access_enabled: request.usage_access_enabled.unwrap_or(true),
+        executable_path: request.executable_path.trim().to_owned(),
+        provider_home_dir: request.provider_home_dir.trim().to_owned(),
+        launch_args: request
+            .launch_args
+            .into_iter()
+            .map(|arg| arg.trim().to_owned())
+            .filter(|arg| !arg.is_empty())
+            .collect(),
+        status: MessageField::none(),
         ..Default::default()
     };
     ctx.sqlite.upsert_profile(&profile, now).await?;
     tracing::info!(profile_id = %profile.profile_id, ?provider, "created account profile");
+    Ok(profile)
+}
+
+async fn update_profile(
+    ctx: &SharedCtx,
+    request: UpdateAccountProfileRequest,
+) -> DaemonResult<AccountProfile> {
+    validate_profile_id(&request.profile_id)?;
+    let mut profile = ctx
+        .sqlite
+        .get_profile(&request.profile_id)
+        .await?
+        .ok_or_else(|| {
+            DaemonError::not_found(format!("profile `{}` not found", request.profile_id))
+        })?;
+    let provider = profile
+        .provider
+        .as_known()
+        .filter(|p| *p != AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
+        .ok_or_else(|| DaemonError::invalid("profile has no provider"))?;
+
+    if let Some(name) = request.name {
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return Err(DaemonError::invalid("name must not be empty"));
+        }
+        if name != profile.name {
+            let existing = ctx.sqlite.list_profiles(Some(provider)).await?;
+            if existing
+                .iter()
+                .any(|p| p.profile_id != profile.profile_id && p.name == name)
+            {
+                return Err(DaemonError::AlreadyExists(format!(
+                    "a {provider:?} profile named `{name}` already exists"
+                )));
+            }
+        }
+        profile.name = name;
+    }
+    if let Some(short_badge) = request.short_badge {
+        profile.short_badge = normalize_short_badge(&short_badge);
+    }
+
+    let previous_enabled = profile.enabled;
+    let previous_isolated = profile.isolated_config_dir.clone();
+    let previous_home = profile.provider_home_dir.clone();
+    let previous_executable = profile.executable_path.clone();
+    let previous_launch_args = profile.launch_args.clone();
+    let previous_extra_env = profile.extra_env.clone();
+
+    if let Some(enabled) = request.enabled {
+        profile.enabled = enabled;
+    }
+    if let Some(usage_access_enabled) = request.usage_access_enabled {
+        profile.usage_access_enabled = usage_access_enabled;
+    }
+    if let Some(executable_path) = request.executable_path {
+        set_trimmed(
+            &mut profile.executable_path,
+            &executable_path,
+            "executable_path",
+        )?;
+    }
+    if let Some(provider_home_dir) = request.provider_home_dir {
+        set_trimmed(
+            &mut profile.provider_home_dir,
+            &provider_home_dir,
+            "provider_home_dir",
+        )?;
+    }
+    if let Some(isolated_config_dir) = request.isolated_config_dir {
+        validate_launch_path("isolated_config_dir", &isolated_config_dir)?;
+        let dir = prepare_profile_dir(ctx, &profile.profile_id, &isolated_config_dir).await?;
+        profile.isolated_config_dir = dir.to_string_lossy().into_owned();
+    }
+    if request.replace_launch_args {
+        for arg in &request.launch_args {
+            validate_launch_path("launch_args", arg)?;
+        }
+        profile.launch_args = request
+            .launch_args
+            .into_iter()
+            .map(|arg| arg.trim().to_owned())
+            .filter(|arg| !arg.is_empty())
+            .collect();
+    }
+    if request.replace_extra_env {
+        profile.extra_env = request.extra_env;
+    }
+
+    let now = now_ms();
+    ctx.sqlite.upsert_profile(&profile, now).await?;
+    let status_invalidated = previous_enabled != profile.enabled
+        || previous_isolated != profile.isolated_config_dir
+        || previous_home != profile.provider_home_dir
+        || previous_executable != profile.executable_path
+        || previous_launch_args != profile.launch_args
+        || previous_extra_env != profile.extra_env;
+    if status_invalidated {
+        ctx.hot.delete_account_status(&profile.profile_id).await?;
+    }
+    attach_cached_status(ctx, &mut profile).await?;
+    tracing::info!(profile_id = %profile.profile_id, "updated account profile");
     Ok(profile)
 }
 
@@ -325,10 +687,12 @@ async fn delete_profile_stores(
     hot.delete_quota_cache(profile_id).await?;
     hot.delete_capabilities_cache_for_profile(profile_id)
         .await?;
+    hot.delete_account_status(profile_id).await?;
     Ok(profile)
 }
 
 async fn delete_profile(ctx: &SharedCtx, profile_id: &str, wipe: bool) -> DaemonResult<()> {
+    validate_profile_id(profile_id)?;
     let profile = delete_profile_stores(&ctx.sqlite, &ctx.hot, profile_id).await?;
     if wipe {
         let dir = PathBuf::from(&profile.isolated_config_dir);
@@ -354,6 +718,549 @@ async fn delete_profile(ctx: &SharedCtx, profile_id: &str, wipe: bool) -> Daemon
 fn decode_snapshot(entry: &QuotaCacheEntry) -> DaemonResult<QuotaSnapshot> {
     QuotaSnapshot::decode_from_slice(&entry.encoded_snapshot)
         .map_err(|e| DaemonError::Internal(format!("corrupt quota cache entry: {e}")))
+}
+
+fn decode_account_status(encoded: &[u8]) -> DaemonResult<AccountStatus> {
+    AccountStatus::decode_from_slice(encoded)
+        .map_err(|e| DaemonError::Internal(format!("corrupt account status cache entry: {e}")))
+}
+
+async fn attach_cached_status(ctx: &SharedCtx, profile: &mut AccountProfile) -> DaemonResult<()> {
+    profile.status = match ctx
+        .hot
+        .get_account_status_bytes(&profile.profile_id)
+        .await?
+    {
+        Some(encoded) => MessageField::some(decode_account_status(&encoded)?),
+        None => MessageField::none(),
+    };
+    Ok(())
+}
+
+async fn attach_cached_statuses(
+    ctx: &SharedCtx,
+    mut profiles: Vec<AccountProfile>,
+) -> DaemonResult<Vec<AccountProfile>> {
+    for profile in &mut profiles {
+        attach_cached_status(ctx, profile).await?;
+    }
+    Ok(profiles)
+}
+
+async fn list_profiles(
+    ctx: &SharedCtx,
+    provider_filter: Option<AgentProvider>,
+    provider_id_filter: Option<&str>,
+    enabled_only: bool,
+) -> DaemonResult<Vec<AccountProfile>> {
+    let mut profiles = ctx.sqlite.list_profiles(provider_filter).await?;
+    if let Some(provider_id) = provider_id_filter
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        let provider_id = ProviderId::parse(provider_id)?.as_canonical();
+        profiles.retain(|profile| {
+            soramux_core::runtime::resolve_profile_provider_id(profile) == provider_id
+        });
+    }
+    if enabled_only {
+        profiles.retain(|profile| profile.enabled);
+    }
+    attach_cached_statuses(ctx, profiles).await
+}
+
+fn auth_state_is_authenticated(status: &AccountStatus) -> bool {
+    matches!(
+        status.auth_state.as_known(),
+        Some(AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED)
+    )
+}
+
+async fn persist_account_status(
+    sqlite: &SqliteStore,
+    hot: &HotStore,
+    profile: &AccountProfile,
+    status: &AccountStatus,
+    now_unix_ms: i64,
+) -> DaemonResult<()> {
+    hot.put_account_status_bytes(&profile.profile_id, &status.encode_to_vec())
+        .await?;
+    update_auth_ready(
+        sqlite,
+        profile,
+        auth_state_is_authenticated(status),
+        now_unix_ms,
+    )
+    .await
+}
+
+async fn check_status(
+    ctx: &SharedCtx,
+    prober: &dyn AccountStatusProber,
+    profile_id: &str,
+    force: bool,
+) -> DaemonResult<AccountStatus> {
+    validate_profile_id(profile_id)?;
+    let profile = ctx
+        .sqlite
+        .get_profile(profile_id)
+        .await?
+        .ok_or_else(|| DaemonError::not_found(format!("profile `{profile_id}` not found")))?;
+    if !force && let Some(encoded) = ctx.hot.get_account_status_bytes(profile_id).await? {
+        return decode_account_status(&encoded);
+    }
+    let now = now_ms();
+    let status = prober.probe(&profile, now).await;
+    persist_account_status(&ctx.sqlite, &ctx.hot, &profile, &status, now).await?;
+    ctx.publish(status.clone().into());
+    Ok(status)
+}
+
+async fn check_all_statuses(
+    ctx: &SharedCtx,
+    prober: &dyn AccountStatusProber,
+    profile_ids: Vec<String>,
+    force: bool,
+) -> DaemonResult<Vec<AccountStatus>> {
+    let ids = if profile_ids.is_empty() {
+        ctx.sqlite
+            .list_profiles(None)
+            .await?
+            .into_iter()
+            .map(|profile| profile.profile_id)
+            .collect::<Vec<_>>()
+    } else {
+        for profile_id in &profile_ids {
+            validate_profile_id(profile_id)?;
+        }
+        profile_ids
+    };
+    let results = stream::iter(ids)
+        .map(|profile_id| async move { check_status(ctx, prober, &profile_id, force).await })
+        .buffered(STATUS_PROBE_CONCURRENCY)
+        .collect::<Vec<_>>()
+        .await;
+    results.into_iter().collect()
+}
+
+fn find_env<'a>(env: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
+    env.iter()
+        .find(|(candidate, _)| candidate.eq_ignore_ascii_case(key))
+        .map(|(_, value)| value.as_str())
+        .filter(|value| !value.trim().is_empty())
+}
+
+fn status_base(
+    profile: &AccountProfile,
+    auth_state: AccountAuthState,
+    now_unix_ms: i64,
+) -> AccountStatus {
+    AccountStatus {
+        profile_id: profile.profile_id.clone(),
+        auth_state: auth_state.into(),
+        last_checked_unix_ms: now_unix_ms,
+        ..Default::default()
+    }
+}
+
+fn decode_jwt_claims(token: &str) -> Option<serde_json::Value> {
+    let payload = token.split('.').nth(1)?;
+    let bytes = [URL_SAFE_NO_PAD, URL_SAFE, STANDARD_NO_PAD, STANDARD]
+        .into_iter()
+        .find_map(|engine| engine.decode(payload.trim()).ok())?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn jwt_identity_and_tier(claims: &serde_json::Value) -> (String, String) {
+    let email = claims
+        .get("email")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let plan = claims
+        .pointer("/https:~1~1api.openai.com~1auth/chatgpt_plan_type")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            claims
+                .pointer("/https://api.openai.com/auth")
+                .and_then(|auth| auth.get("chatgpt_plan_type"))
+                .and_then(serde_json::Value::as_str)
+        })
+        .unwrap_or_default();
+    let tier = if plan.is_empty() {
+        String::new()
+    } else {
+        format!("ChatGPT {} Subscription", title_case(plan))
+    };
+    (email, tier)
+}
+
+fn title_case(value: &str) -> String {
+    let mut chars = value.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+fn codex_status_from_auth(
+    profile: &AccountProfile,
+    auth_json: &serde_json::Value,
+    now_unix_ms: i64,
+) -> AccountStatus {
+    let mut status = status_base(
+        profile,
+        AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED,
+        now_unix_ms,
+    );
+    "oauth".clone_into(&mut status.auth_source);
+    let tokens = auth_json.get("tokens").unwrap_or(auth_json);
+    let id_token = tokens
+        .get("id_token")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            auth_json
+                .get("id_token")
+                .and_then(serde_json::Value::as_str)
+        });
+    if let Some(claims) = id_token.and_then(decode_jwt_claims) {
+        let (email, tier) = jwt_identity_and_tier(&claims);
+        status.identity_label = email;
+        status.subscription_tier = tier;
+    }
+    if status.identity_label.is_empty() {
+        tokens
+            .get("email")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .clone_into(&mut status.identity_label);
+    }
+    if status.subscription_tier.is_empty() {
+        auth_json
+            .pointer("/tokens/account/plan_type")
+            .and_then(serde_json::Value::as_str)
+            .map_or_else(String::new, title_case)
+            .clone_into(&mut status.subscription_tier);
+    }
+    status
+}
+
+async fn read_json(path: &Path) -> Option<serde_json::Value> {
+    let bytes = tokio::fs::read(path).await.ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+async fn binary_version(profile: &AccountProfile) -> (String, String) {
+    let executable = if profile.executable_path.trim().is_empty() {
+        match profile.provider.as_known() {
+            Some(AgentProvider::AGENT_PROVIDER_CLAUDE_CODE) => "claude",
+            Some(AgentProvider::AGENT_PROVIDER_CODEX) => "codex",
+            Some(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY) => "agy",
+            Some(AgentProvider::AGENT_PROVIDER_OPENCODE) => "opencode",
+            Some(AgentProvider::AGENT_PROVIDER_CURSOR) => "cursor-agent",
+            _ => return (String::new(), String::new()),
+        }
+    } else {
+        profile.executable_path.trim()
+    };
+    let executable = executable.to_owned();
+    let mut command = tokio::process::Command::new(&executable);
+    command
+        .arg("--version")
+        .kill_on_drop(true)
+        .stdin(std::process::Stdio::null());
+    match tokio::time::timeout(STATUS_PROBE_TIMEOUT, command.output()).await {
+        Ok(Ok(output)) if output.status.success() => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let version = stdout
+                .lines()
+                .chain(stderr.lines())
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .unwrap_or_default()
+                .to_owned();
+            (version, String::new())
+        }
+        Ok(Ok(output)) => (
+            String::new(),
+            format!("`{executable} --version` exited with {}", output.status),
+        ),
+        Ok(Err(error)) => (
+            String::new(),
+            format!("run `{executable} --version`: {error}"),
+        ),
+        Err(_) => (String::new(), format!("`{executable} --version` timed out")),
+    }
+}
+
+async fn local_account_status(profile: &AccountProfile, now_unix_ms: i64) -> AccountStatus {
+    if !profile.enabled {
+        return status_base(
+            profile,
+            AccountAuthState::ACCOUNT_AUTH_STATE_DISABLED,
+            now_unix_ms,
+        );
+    }
+    let (binary_version, version_error) = binary_version(profile).await;
+    let mut status = local_auth_status(profile, now_unix_ms).await;
+    status.binary_version = binary_version;
+    if !version_error.is_empty() && status.error_message.is_empty() {
+        status.error_message = version_error;
+    }
+    status
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one exhaustive provider auth-artifact matrix kept together for auditability"
+)]
+async fn local_auth_status(profile: &AccountProfile, now_unix_ms: i64) -> AccountStatus {
+    let provider = profile.provider.as_known().unwrap_or_default();
+    let dir = PathBuf::from(&profile.isolated_config_dir);
+    let env = profile
+        .extra_env
+        .iter()
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect::<BTreeMap<_, _>>();
+    let mut status = status_base(
+        profile,
+        AccountAuthState::ACCOUNT_AUTH_STATE_UNAUTHENTICATED,
+        now_unix_ms,
+    );
+
+    let credential_env = match provider {
+        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => {
+            find_env(&env, "ANTHROPIC_API_KEY").or_else(|| find_env(&env, "ANTHROPIC_AUTH_TOKEN"))
+        }
+        AgentProvider::AGENT_PROVIDER_CODEX => {
+            find_env(&env, "OPENAI_API_KEY").or_else(|| find_env(&env, "CODEX_API_KEY"))
+        }
+        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY => {
+            find_env(&env, "GEMINI_API_KEY").or_else(|| find_env(&env, "GOOGLE_API_KEY"))
+        }
+        AgentProvider::AGENT_PROVIDER_OPENCODE => find_env(&env, "OPENCODE_API_KEY"),
+        AgentProvider::AGENT_PROVIDER_CURSOR => find_env(&env, "CURSOR_API_KEY"),
+        AgentProvider::AGENT_PROVIDER_CUSTOM | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => {
+            CREDENTIAL_ENV_KEYS
+                .iter()
+                .find_map(|key| find_env(&env, key))
+        }
+    };
+    if credential_env.is_some() {
+        status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
+        "api_key".clone_into(&mut status.auth_source);
+        "API Key".clone_into(&mut status.subscription_tier);
+        "API Key".clone_into(&mut status.identity_label);
+        return status;
+    }
+
+    match provider {
+        AgentProvider::AGENT_PROVIDER_CODEX => {
+            // Only auth.json (or an API-key env var) counts as authenticated; a freshly created
+            // profile with only config.toml must stay unauthenticated (ADR 0012 §4.1, §5).
+            if let Some(auth) = read_json(&dir.join("auth.json")).await {
+                return codex_status_from_auth(profile, &auth, now_unix_ms);
+            }
+        }
+        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => {
+            if let Some(creds) = read_json(&dir.join(".credentials.json"))
+                .await
+                .or(read_json(&dir.join(".claude.json")).await)
+            {
+                status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
+                "oauth".clone_into(&mut status.auth_source);
+                creds
+                    .pointer("/oauthAccount/emailAddress")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .clone_into(&mut status.identity_label);
+                creds
+                    .pointer("/claudeAiOauth/subscriptionType")
+                    .and_then(serde_json::Value::as_str)
+                    .or_else(|| {
+                        creds
+                            .pointer("/claudeAiOauth/rateLimitTier")
+                            .and_then(serde_json::Value::as_str)
+                    })
+                    .map_or_else(String::new, |tier| {
+                        format!("Claude {} Subscription", title_case(tier))
+                    })
+                    .clone_into(&mut status.subscription_tier);
+                return status;
+            }
+        }
+        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY => {
+            if let Some(creds) = read_json(&dir.join(".gemini/google_accounts.json"))
+                .await
+                .or(read_json(&dir.join(".gemini/oauth_creds.json")).await)
+                .or(read_json(&dir.join("antigravity-cli/credentials.json")).await)
+            {
+                status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
+                "oauth".clone_into(&mut status.auth_source);
+                creds
+                    .get("email")
+                    .or_else(|| creds.get("account"))
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .clone_into(&mut status.identity_label);
+                "Google account".clone_into(&mut status.subscription_tier);
+                return status;
+            }
+        }
+        AgentProvider::AGENT_PROVIDER_OPENCODE | AgentProvider::AGENT_PROVIDER_CURSOR => {
+            if read_json(&dir.join("auth.json")).await.is_some() {
+                status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
+                "cli_auth".clone_into(&mut status.auth_source);
+                return status;
+            }
+        }
+        AgentProvider::AGENT_PROVIDER_CUSTOM | AgentProvider::AGENT_PROVIDER_UNSPECIFIED => {
+            if any_entry(
+                &dir,
+                &[".credentials.json", "auth.json", "credentials.json"],
+                false,
+            )
+            .await
+            {
+                status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
+                "cli_auth".clone_into(&mut status.auth_source);
+                return status;
+            }
+        }
+    }
+
+    match tokio::fs::metadata(&dir).await {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => {
+            status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_ERROR.into();
+            status.error_message = format!("profile path `{}` is not a directory", dir.display());
+        }
+        Err(error) => {
+            status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_ERROR.into();
+            status.error_message = format!("profile dir `{}`: {error}", dir.display());
+        }
+    }
+    status
+}
+
+const LOCAL_PROVIDERS: [(AgentProvider, &str, &str, &str); 5] = [
+    (
+        AgentProvider::AGENT_PROVIDER_CLAUDE_CODE,
+        "claude_code",
+        "Claude",
+        "claude",
+    ),
+    (
+        AgentProvider::AGENT_PROVIDER_CODEX,
+        "codex",
+        "Codex",
+        "codex",
+    ),
+    (
+        AgentProvider::AGENT_PROVIDER_ANTIGRAVITY,
+        "antigravity",
+        "Antigravity",
+        "agy",
+    ),
+    (
+        AgentProvider::AGENT_PROVIDER_OPENCODE,
+        "opencode",
+        "OpenCode",
+        "opencode",
+    ),
+    (
+        AgentProvider::AGENT_PROVIDER_CURSOR,
+        "cursor",
+        "Cursor",
+        "cursor-agent",
+    ),
+];
+
+fn discover_local_providers(
+    path: Option<&std::ffi::OsStr>,
+    pathext: Option<&std::ffi::OsStr>,
+    home_dir: Option<&Path>,
+) -> Vec<DetectedLocalProvider> {
+    let mut detected = Vec::new();
+    for (provider, provider_id, display_name, executable) in LOCAL_PROVIDERS {
+        let executable_path = path
+            .and_then(|path| soramux_runtime::host::find_on_path(executable, path, pathext))
+            .map(|path| path.to_string_lossy().into_owned());
+        let provider_home_dir = home_dir.and_then(|home| {
+            default_provider_home_rel_path(provider).and_then(|rel| {
+                let dir = home.join(rel);
+                dir.is_dir().then(|| dir.to_string_lossy().into_owned())
+            })
+        });
+        if executable_path.is_some() || provider_home_dir.is_some() {
+            detected.push(DetectedLocalProvider {
+                provider,
+                provider_id: provider_id.to_owned(),
+                default_name: display_name.to_owned(),
+                provider_home_dir,
+                executable_path,
+            });
+        }
+    }
+    detected
+}
+
+pub(crate) async fn import_local_providers(
+    ctx: &SharedCtx,
+    discoverer: &dyn LocalProviderDiscoverer,
+    dry_run: bool,
+) -> DaemonResult<ImportLocalProvidersResponse> {
+    let detected = discoverer.discover();
+    let existing = ctx.sqlite.list_profiles(None).await?;
+    let mut existing_ids = existing
+        .iter()
+        .map(soramux_core::runtime::resolve_profile_provider_id)
+        .collect::<HashSet<_>>();
+    let mut imported = Vec::new();
+    let mut skipped_provider_ids = Vec::new();
+    for provider in detected {
+        if existing_ids.contains(&provider.provider_id) {
+            skipped_provider_ids.push(provider.provider_id);
+            continue;
+        }
+        if dry_run {
+            let profile_id = ProfileId::new().to_string();
+            imported.push(AccountProfile {
+                profile_id,
+                cluster_id: ctx.cluster.cluster_id.clone(),
+                name: provider.default_name,
+                provider: provider.provider.into(),
+                isolated_config_dir: String::new(),
+                provider_id: provider.provider_id,
+                enabled: true,
+                usage_access_enabled: true,
+                provider_home_dir: provider.provider_home_dir.unwrap_or_default(),
+                executable_path: provider.executable_path.unwrap_or_default(),
+                ..Default::default()
+            });
+            continue;
+        }
+        let profile = create_profile(
+            ctx,
+            CreateAccountProfileRequest {
+                name: provider.default_name,
+                provider: provider.provider.into(),
+                provider_id: provider.provider_id,
+                provider_home_dir: provider.provider_home_dir.unwrap_or_default(),
+                executable_path: provider.executable_path.unwrap_or_default(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        existing_ids.insert(profile.provider_id.clone());
+        imported.push(profile);
+    }
+    Ok(ImportLocalProvidersResponse {
+        imported,
+        skipped_provider_ids,
+        ..Default::default()
+    })
 }
 
 /// Exponential backoff for consecutive probe failures, capped at
@@ -558,6 +1465,10 @@ impl Actor for AccountQuotaActor {
         std::future::ready(Ok(ctx))
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per account/quota message keeps the state machine in one place"
+    )]
     async fn handle(
         &self,
         _myself: ActorRef<Self::Msg>,
@@ -570,6 +1481,12 @@ impl Actor for AccountQuotaActor {
                 reply: port,
             } => {
                 reply(port, create_profile(ctx, request).await);
+            }
+            AccountQuotaMsg::UpdateProfile {
+                request,
+                reply: port,
+            } => {
+                reply(port, update_profile(ctx, request).await);
             }
             AccountQuotaMsg::DefaultProfile {
                 provider,
@@ -603,14 +1520,50 @@ impl Actor for AccountQuotaActor {
             ),
             AccountQuotaMsg::ListProfiles {
                 provider_filter,
+                provider_id_filter,
+                enabled_only,
                 reply: port,
-            } => reply(
-                port,
-                ctx.sqlite
-                    .list_profiles(provider_filter)
-                    .await
-                    .map_err(Into::into),
-            ),
+            } => {
+                reply(
+                    port,
+                    list_profiles(
+                        ctx,
+                        provider_filter,
+                        provider_id_filter.as_deref(),
+                        enabled_only,
+                    )
+                    .await,
+                );
+            }
+            AccountQuotaMsg::CheckStatus {
+                profile_id,
+                force,
+                reply: port,
+            } => {
+                reply(
+                    port,
+                    check_status(ctx, self.status_prober.as_ref(), &profile_id, force).await,
+                );
+            }
+            AccountQuotaMsg::CheckAllStatuses {
+                profile_ids,
+                force,
+                reply: port,
+            } => {
+                reply(
+                    port,
+                    check_all_statuses(ctx, self.status_prober.as_ref(), profile_ids, force).await,
+                );
+            }
+            AccountQuotaMsg::ImportLocalProviders {
+                dry_run,
+                reply: port,
+            } => {
+                reply(
+                    port,
+                    import_local_providers(ctx, self.discoverer.as_ref(), dry_run).await,
+                );
+            }
             AccountQuotaMsg::Snapshots {
                 profile_ids,
                 reply: port,
@@ -726,9 +1679,7 @@ async fn detect_auth_ready(profile: &AccountProfile) -> bool {
             )
             .await
         }
-        Some(AgentProvider::AGENT_PROVIDER_CODEX) => {
-            any_entry(dir, &["auth.json", "config.toml"], false).await
-        }
+        Some(AgentProvider::AGENT_PROVIDER_CODEX) => any_entry(dir, &["auth.json"], false).await,
         Some(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY) => {
             any_entry(dir, &[".gemini", "antigravity-cli"], true).await
         }
@@ -832,11 +1783,13 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use ractor::Actor;
     use soramux_core::proto::ClusterRef;
     use soramux_core::storage::{ClusterRecord, ClusterStore as _};
     use tempfile::TempDir;
 
     use super::*;
+    use crate::test_support::test_ctx;
 
     struct Harness {
         dir: TempDir,
@@ -941,6 +1894,46 @@ mod tests {
         match result {
             Err(DaemonError::ResourceExhausted(_)) => {}
             other => panic!("expected ResourceExhausted, got {other:?}"),
+        }
+    }
+
+    struct FakeStatusProber {
+        calls: AtomicUsize,
+        state: AccountAuthState,
+    }
+
+    impl FakeStatusProber {
+        fn new(state: AccountAuthState) -> Self {
+            Self {
+                calls: AtomicUsize::new(0),
+                state,
+            }
+        }
+    }
+
+    impl AccountStatusProber for FakeStatusProber {
+        fn probe<'a>(
+            &'a self,
+            profile: &'a AccountProfile,
+            now_unix_ms: i64,
+        ) -> Pin<Box<dyn Future<Output = AccountStatus> + Send + 'a>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let status = AccountStatus {
+                profile_id: profile.profile_id.clone(),
+                auth_state: self.state.into(),
+                identity_label: "test@example.com".to_owned(),
+                last_checked_unix_ms: now_unix_ms,
+                ..Default::default()
+            };
+            Box::pin(async move { status })
+        }
+    }
+
+    struct FakeDiscoverer(Vec<DetectedLocalProvider>);
+
+    impl LocalProviderDiscoverer for FakeDiscoverer {
+        fn discover(&self) -> Vec<DetectedLocalProvider> {
+            self.0.clone()
         }
     }
 
@@ -1252,6 +2245,351 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(stored.auth_ready);
+    }
+
+    #[tokio::test]
+    async fn codex_config_toml_only_is_not_authenticated() {
+        let harness = harness().await;
+        let profile = AccountProfile {
+            profile_id: ProfileId::new().to_string(),
+            cluster_id: "local".to_owned(),
+            name: "codex".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+            provider_id: "codex".to_owned(),
+            isolated_config_dir: harness
+                .dir
+                .path()
+                .join(PROFILES_DIR)
+                .join("codex")
+                .to_string_lossy()
+                .into_owned(),
+            enabled: true,
+            usage_access_enabled: true,
+            ..Default::default()
+        };
+        tokio::fs::create_dir_all(&profile.isolated_config_dir)
+            .await
+            .unwrap();
+        tokio::fs::write(
+            PathBuf::from(&profile.isolated_config_dir).join("config.toml"),
+            "cli_auth_credentials_store = \"file\"\n",
+        )
+        .await
+        .unwrap();
+        assert!(!detect_auth_ready(&profile).await);
+
+        tokio::fs::write(
+            PathBuf::from(&profile.isolated_config_dir).join("auth.json"),
+            br#"{"tokens":{"id_token":"header.payload.signature"}}"#,
+        )
+        .await
+        .unwrap();
+        assert!(detect_auth_ready(&profile).await);
+    }
+
+    #[tokio::test]
+    async fn disabled_profile_reports_disabled_without_probing_binary() {
+        let harness = harness().await;
+        let mut profile = harness.profile.clone();
+        profile.enabled = false;
+        let status = LocalAccountStatusProber.probe(&profile, 1_000).await;
+        assert_eq!(
+            status.auth_state.as_known(),
+            Some(AccountAuthState::ACCOUNT_AUTH_STATE_DISABLED)
+        );
+        assert_eq!(status.binary_version, "");
+    }
+
+    #[tokio::test]
+    async fn update_profile_applies_fields_and_invalidates_status() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(tmp.path()).await;
+        let profile = create_profile(
+            &ctx,
+            CreateAccountProfileRequest {
+                name: "work".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let cached = AccountStatus {
+            profile_id: profile.profile_id.clone(),
+            auth_state: AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into(),
+            ..Default::default()
+        };
+        ctx.hot
+            .put_account_status_bytes(&profile.profile_id, &cached.encode_to_vec())
+            .await
+            .unwrap();
+        let updated = update_profile(
+            &ctx,
+            UpdateAccountProfileRequest {
+                profile_id: profile.profile_id.clone(),
+                name: Some("personal".to_owned()),
+                short_badge: Some("pl".to_owned()),
+                enabled: Some(false),
+                usage_access_enabled: Some(false),
+                executable_path: Some("/opt/claude".to_owned()),
+                provider_home_dir: Some("/home/test/.claude".to_owned()),
+                isolated_config_dir: Some("~/custom-claude".to_owned()),
+                replace_launch_args: true,
+                launch_args: vec!["--debug".to_owned()],
+                replace_extra_env: true,
+                extra_env: [("FOO".to_owned(), "bar".to_owned())].into_iter().collect(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(updated.name, "personal");
+        assert_eq!(updated.short_badge, "PL");
+        assert!(!updated.enabled);
+        assert!(!updated.usage_access_enabled);
+        assert_eq!(updated.executable_path, "/opt/claude");
+        assert_eq!(updated.provider_home_dir, "/home/test/.claude");
+        assert_eq!(
+            PathBuf::from(&updated.isolated_config_dir),
+            tmp.path().join("custom-claude")
+        );
+        assert_eq!(updated.launch_args, vec!["--debug"]);
+        assert_eq!(
+            updated.extra_env.get("FOO").map(String::as_str),
+            Some("bar")
+        );
+        assert!(
+            ctx.hot
+                .get_account_status_bytes(&profile.profile_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(updated.status.as_option().is_none());
+        assert!(
+            ctx.sqlite
+                .get_profile(&profile.profile_id)
+                .await
+                .unwrap()
+                .is_some_and(|stored| stored.name == "personal")
+        );
+    }
+
+    #[tokio::test]
+    async fn update_profile_rejects_duplicate_name_within_provider() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(tmp.path()).await;
+        let first = create_profile(
+            &ctx,
+            CreateAccountProfileRequest {
+                name: "one".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let second = create_profile(
+            &ctx,
+            CreateAccountProfileRequest {
+                name: "two".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CODEX.into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            update_profile(
+                &ctx,
+                UpdateAccountProfileRequest {
+                    profile_id: second.profile_id,
+                    name: Some(first.name),
+                    ..Default::default()
+                },
+            )
+            .await,
+            Err(DaemonError::AlreadyExists(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn check_status_caches_status_and_broadcasts_event() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(tmp.path()).await;
+        let profile = create_profile(
+            &ctx,
+            CreateAccountProfileRequest {
+                name: "claude".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CLAUDE_CODE.into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let prober = Arc::new(FakeStatusProber::new(
+            AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED,
+        ));
+        let (actor, _join) = Actor::spawn(
+            None,
+            AccountQuotaActor::with_test_dependencies(
+                Arc::new(LocalQuotaProbe),
+                prober.clone(),
+                Arc::new(FakeDiscoverer(Vec::new())),
+            ),
+            Arc::clone(&ctx),
+        )
+        .await
+        .unwrap();
+        let first = actor
+            .call(
+                |reply| AccountQuotaMsg::CheckStatus {
+                    profile_id: profile.profile_id.clone(),
+                    force: false,
+                    reply,
+                },
+                Some(Duration::from_secs(5)),
+            )
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            first.auth_state.as_known(),
+            Some(AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED)
+        );
+        assert_eq!(prober.calls.load(Ordering::SeqCst), 1);
+        assert!(
+            ctx.hot
+                .get_account_status_bytes(&profile.profile_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        let stored = ctx
+            .sqlite
+            .get_profile(&profile.profile_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(stored.auth_ready);
+
+        let cached = actor
+            .call(
+                |reply| AccountQuotaMsg::CheckStatus {
+                    profile_id: profile.profile_id.clone(),
+                    force: false,
+                    reply,
+                },
+                Some(Duration::from_secs(5)),
+            )
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(cached.last_checked_unix_ms, first.last_checked_unix_ms);
+        assert_eq!(prober.calls.load(Ordering::SeqCst), 1);
+        actor.stop(None);
+    }
+
+    #[tokio::test]
+    async fn check_all_statuses_probes_every_profile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(tmp.path()).await;
+        for (name, provider) in [
+            ("claude", AgentProvider::AGENT_PROVIDER_CLAUDE_CODE),
+            ("codex", AgentProvider::AGENT_PROVIDER_CODEX),
+            ("gemini", AgentProvider::AGENT_PROVIDER_ANTIGRAVITY),
+        ] {
+            create_profile(
+                &ctx,
+                CreateAccountProfileRequest {
+                    name: name.to_owned(),
+                    provider: provider.into(),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let prober = Arc::new(FakeStatusProber::new(
+            AccountAuthState::ACCOUNT_AUTH_STATE_UNAUTHENTICATED,
+        ));
+        let (actor, _join) = Actor::spawn(
+            None,
+            AccountQuotaActor::with_test_dependencies(
+                Arc::new(LocalQuotaProbe),
+                prober.clone(),
+                Arc::new(FakeDiscoverer(Vec::new())),
+            ),
+            Arc::clone(&ctx),
+        )
+        .await
+        .unwrap();
+        let statuses = actor
+            .call(
+                |reply| AccountQuotaMsg::CheckAllStatuses {
+                    profile_ids: Vec::new(),
+                    force: true,
+                    reply,
+                },
+                Some(Duration::from_secs(5)),
+            )
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(statuses.len(), 3);
+        assert_eq!(prober.calls.load(Ordering::SeqCst), 3);
+        actor.stop(None);
+    }
+
+    fn detected(provider: AgentProvider, provider_id: &str, name: &str) -> DetectedLocalProvider {
+        DetectedLocalProvider {
+            provider,
+            provider_id: provider_id.to_owned(),
+            default_name: name.to_owned(),
+            provider_home_dir: Some("/home/test/.codex".to_owned()),
+            executable_path: Some("/usr/local/bin/codex".to_owned()),
+        }
+    }
+
+    #[tokio::test]
+    async fn import_local_providers_is_dry_run_then_idempotent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = test_ctx(tmp.path()).await;
+        let discoverer = FakeDiscoverer(vec![detected(
+            AgentProvider::AGENT_PROVIDER_CODEX,
+            "codex",
+            "Codex",
+        )]);
+        let dry = import_local_providers(&ctx, &discoverer, true)
+            .await
+            .unwrap();
+        assert_eq!(dry.imported.len(), 1);
+        assert_eq!(dry.imported[0].name, "Codex");
+        assert_eq!(dry.imported[0].isolated_config_dir, "");
+        assert_eq!(ctx.sqlite.list_profiles(None).await.unwrap().len(), 0);
+
+        let imported = import_local_providers(&ctx, &discoverer, false)
+            .await
+            .unwrap();
+        assert_eq!(imported.imported.len(), 1);
+        assert_eq!(imported.skipped_provider_ids.len(), 0);
+        let profiles = ctx.sqlite.list_profiles(None).await.unwrap();
+        assert_eq!(profiles.len(), 1);
+        assert!(profiles[0].enabled);
+        assert!(profiles[0].usage_access_enabled);
+        assert_eq!(profiles[0].provider_id, "codex");
+        assert_eq!(profiles[0].provider_home_dir, "/home/test/.codex");
+        assert_eq!(profiles[0].executable_path, "/usr/local/bin/codex");
+
+        let again = import_local_providers(&ctx, &discoverer, false)
+            .await
+            .unwrap();
+        assert_eq!(again.imported.len(), 0);
+        assert_eq!(again.skipped_provider_ids, vec!["codex"]);
+        assert_eq!(ctx.sqlite.list_profiles(None).await.unwrap().len(), 1);
     }
 
     #[test]

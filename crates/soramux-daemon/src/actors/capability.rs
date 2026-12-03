@@ -1365,6 +1365,8 @@ impl CapabilityRegistryState {
             &accounts,
             |r| AccountQuotaMsg::ListProfiles {
                 provider_filter: None,
+                provider_id_filter: None,
+                enabled_only: false,
                 reply: r,
             },
             None,

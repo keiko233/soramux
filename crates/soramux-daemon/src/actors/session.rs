@@ -211,7 +211,7 @@ pub enum SessionMsg {
     /// Rebind the session to another account profile and restart its agent.
     SwitchAccount {
         /// The new profile.
-        profile: AccountProfile,
+        profile: Box<AccountProfile>,
         /// Resume the ACP session (`session/load`) when the agent supports it.
         auto_resume: bool,
         /// Reply with the updated session.
@@ -291,6 +291,8 @@ pub struct SessionArgs {
     pub session: Session,
     /// Resolved agent argv.
     pub argv: Vec<String>,
+    /// Argv before per-profile executable/launch-arg overrides (used when switching accounts).
+    pub base_argv: Vec<String>,
     /// Resolved environment layers (ADR 0010 §3.3.5).
     pub launch_env: LaunchEnv,
     /// Account profile (`None` is permitted only for standalone `AGENT_TRANSPORT_TERMINAL`
@@ -349,6 +351,7 @@ pub struct SessionState {
     ctx: SharedCtx,
     session: Session,
     argv: Vec<String>,
+    base_argv: Vec<String>,
     launch_env: LaunchEnv,
     profile: Option<AccountProfile>,
     project: Option<Project>,
@@ -807,6 +810,9 @@ impl SessionState {
         myself: &ActorRef<SessionMsg>,
         resume: Option<String>,
     ) -> DaemonResult<()> {
+        if let Some(profile) = &self.profile {
+            crate::actors::account::ensure_profile_enabled(profile)?;
+        }
         if let Some(launch) = self.launch.clone() {
             return match launch {
                 PlatformLaunch::Oci(container) => {
@@ -1966,6 +1972,7 @@ impl Actor for SessionActor {
             ctx: args.ctx,
             session: args.session,
             argv: args.argv,
+            base_argv: args.base_argv,
             launch_env: args.launch_env,
             profile: args.profile,
             project: args.project,
@@ -2269,6 +2276,17 @@ impl Actor for SessionActor {
                     );
                     return Ok(());
                 }
+                if let Err(error) = crate::actors::account::ensure_profile_enabled(&profile) {
+                    reply(port, Err(error));
+                    return Ok(());
+                }
+                let mut argv = state.base_argv.clone();
+                if let Err(error) =
+                    crate::actors::account::apply_profile_launch(Some(profile.as_ref()), &mut argv)
+                {
+                    reply(port, Err(error));
+                    return Ok(());
+                }
                 let resume = (auto_resume && !state.session.acp_session_id.is_empty())
                     .then(|| state.session.acp_session_id.clone());
                 // ADR 0010 §5.3.3: stop any operator terminal bound to the old container/profile.
@@ -2279,7 +2297,8 @@ impl Actor for SessionActor {
                 }
                 state.teardown_channel().await;
                 state.session.profile_id.clone_from(&profile.profile_id);
-                state.profile = Some(profile);
+                state.profile = Some(*profile);
+                state.argv = argv;
                 state
                     .set_status(SessionStatus::SESSION_STATUS_STARTING)
                     .await;

@@ -15,7 +15,7 @@ use common::TestDaemon;
 use connectrpc::ErrorCode;
 use soramux_proto::v1::{
     AccountProfile, AgentProvider, CreateAccountProfileRequest, GetUsageSummaryRequest,
-    ListAccountsRequest, RefreshQuotaRequest,
+    ListAccountsRequest, RefreshQuotaRequest, UpdateAccountProfileRequest,
 };
 
 use common::assert_code;
@@ -197,6 +197,62 @@ async fn paused_scanner_suppresses_scans_until_resumed() {
     assert!(!status.paused);
     assert_eq!(status.rows_written, 2);
 
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn usage_access_disabled_profiles_are_not_scanned() {
+    let daemon = TestDaemon::start().await;
+    let profile =
+        create_profile(&daemon, "claude", AgentProvider::AGENT_PROVIDER_CLAUDE_CODE).await;
+    let file = Path::new(&profile.isolated_config_dir)
+        .join("projects")
+        .join("p")
+        .join("session.jsonl");
+    append_lines(
+        &file,
+        &[
+            r#"{"timestamp":"2026-01-01T00:00:00Z","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":10,"output_tokens":5}}}"#,
+        ],
+    );
+    let _ = daemon
+        .account(None)
+        .update_account_profile(UpdateAccountProfileRequest {
+            profile_id: profile.profile_id.clone(),
+            usage_access_enabled: Some(false),
+            ..Default::default()
+        })
+        .await
+        .expect("disable usage access");
+    assert_eq!(daemon.handle().scan_usage_now().await.unwrap(), 0);
+
+    let _ = daemon
+        .account(None)
+        .update_account_profile(UpdateAccountProfileRequest {
+            profile_id: profile.profile_id.clone(),
+            usage_access_enabled: Some(true),
+            ..Default::default()
+        })
+        .await
+        .expect("enable usage access");
+    assert_eq!(daemon.handle().scan_usage_now().await.unwrap(), 1);
+
+    let _ = daemon
+        .account(None)
+        .update_account_profile(UpdateAccountProfileRequest {
+            profile_id: profile.profile_id.clone(),
+            enabled: Some(false),
+            ..Default::default()
+        })
+        .await
+        .expect("disable profile");
+    append_lines(
+        &file,
+        &[
+            r#"{"timestamp":"2026-01-01T00:01:00Z","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":20,"output_tokens":10}}}"#,
+        ],
+    );
+    assert_eq!(daemon.handle().scan_usage_now().await.unwrap(), 0);
     daemon.stop().await;
 }
 

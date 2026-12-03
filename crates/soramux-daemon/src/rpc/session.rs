@@ -385,7 +385,7 @@ impl SessionService for SessionRpc {
             call(
                 &session,
                 |r| SessionMsg::SwitchAccount {
-                    profile,
+                    profile: Box::new(profile),
                     auto_resume: request.auto_resume,
                     reply: r,
                 },
