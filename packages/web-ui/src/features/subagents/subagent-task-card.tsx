@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link } from "@tanstack/react-router";
-import { Square } from "lucide-react";
+import Square from "~icons/lucide/square";
 import type { DelegatedTask } from "@soramux/proto-ts";
 import { useCancelTask, useTaskStatus } from "../../api/coordination";
 import { describeConnectError } from "../../api/errors";

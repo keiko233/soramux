@@ -1,148 +1,134 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Session } from "@soramux/proto-ts";
-import Check from "~icons/lucide/check";
-import ChevronDown from "~icons/lucide/chevron-down";
-import { useState } from "react";
+import { SessionStatus, type Session } from "@soramux/proto-ts";
 import { describeConnectError } from "../../api/errors";
-import { useSetSessionModel } from "../../api/sessions";
-import { AgentLogo } from "../../components/agent-logo";
-import { cn } from "../../components/ui/cn";
-import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
+import {
+  useSetSessionMode,
+  useSetSessionModel,
+  useSetSessionRuntimeMode,
+} from "../../api/sessions";
+import { ModelEffortPicker } from "../model-picker/model-picker";
+import type { ModelChoice } from "../model-picker/model-picker-types";
+import {
+  InteractionModePill,
+  RuntimeModeSelect,
+  type InteractionMode,
+} from "../model-picker/composer-controls";
+import { useInteractionModeShortcut } from "../model-picker/use-interaction-mode-shortcut";
 import { m } from "../../paraglide/messages.js";
-import { describeSessionModel, parseSessionModelConfig } from "./session-model";
+import { parseSessionModes, parseSessionModelConfig } from "./session-model";
+import { buildSessionPickerData, type SessionPickerData } from "./session-model";
 
 /**
- * Composer chip showing `agent · model · effort` for a running session. When
- * the agent supports live switching (ADR 0008), it opens a popover that calls
- * `SetSessionModel`; otherwise it is a read-only label.
+ * Composer chip for a running session. Reuses the shared three-column
+ * `ModelEffortPicker`, backed strictly by the session's own ACP config options;
+ * it never consults the global capability cache (ADR 0009).
  */
 export function SessionModelPicker({
   session,
   providerName,
+  profileName = session.profileId.slice(0, 8),
+  badge = undefined,
   disabled,
 }: {
   readonly session: Session;
   readonly providerName: string;
+  readonly profileName?: string;
+  readonly badge?: string | undefined;
   readonly disabled: boolean;
 }) {
   const setModel = useSetSessionModel();
-  const [open, setOpen] = useState(false);
-  const config = parseSessionModelConfig(session.acpInitJson);
-  const chip = describeSessionModel(session);
-
-  const label = (
-    <>
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-primary text-[11px] font-semibold text-primary-foreground">
-        <AgentLogo
-          providerId={session.providerId}
-          provider={session.provider}
-          className="size-3.5"
-        />
-      </span>
-      <span className="max-w-32 truncate">{chip.modelName ?? providerName}</span>
-      {chip.effortName === undefined ? null : (
-        <>
-          <span className="text-muted-foreground/60">·</span>
-          <span className="text-muted-foreground">{chip.effortName}</span>
-        </>
-      )}
-    </>
+  const setMode = useSetSessionMode();
+  const setRuntimeMode = useSetSessionRuntimeMode();
+  const terminal =
+    session.status === SessionStatus.STOPPED ||
+    session.status === SessionStatus.COMPLETED ||
+    session.status === SessionStatus.FAILED;
+  const modes = parseSessionModes(session.acpInitJson);
+  const defaultAvailable = modes.modes.some((mode) => mode.id === "default");
+  const planAvailable = modes.modes.some((mode) => mode.id === "plan");
+  const interactionMode: InteractionMode =
+    (session.currentModeId || modes.currentModeId) === "plan" ? "plan" : "default";
+  const switchInteractionMode = (mode: InteractionMode) => {
+    if (!modes.modes.some((entry) => entry.id === mode)) {
+      return;
+    }
+    setMode.mutate({ sessionId: session.sessionId, modeId: mode });
+  };
+  useInteractionModeShortcut(
+    interactionMode,
+    switchInteractionMode,
+    !terminal && defaultAvailable && planAvailable,
   );
+  const config = parseSessionModelConfig(session.acpInitJson);
+  const data: SessionPickerData = buildSessionPickerData({
+    config,
+    session: {
+      provider: session.provider,
+      providerId: session.providerId,
+      profileId: session.profileId,
+      modelId: session.modelId,
+      reasoningEffort: session.reasoningEffort,
+    },
+    providerName,
+    profileName,
+    badge,
+  });
 
-  if (!chip.switchable) {
-    return (
-      <span className="flex h-8 items-center gap-2 rounded-md px-1.5 text-[13px] text-foreground/85">
-        {label}
-      </span>
-    );
-  }
-
-  const apply = (change: { modelId?: string; reasoningEffort?: string }) => {
+  const apply = (choice: ModelChoice) => {
     setModel.mutate({
       sessionId: session.sessionId,
-      modelId: change.modelId ?? "",
-      reasoningEffort: change.reasoningEffort ?? "",
+      modelId: choice.modelId,
+      reasoningEffort: choice.effort,
     });
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        disabled={disabled || setModel.isPending}
-        aria-label={m.inspector_change_model_effort()}
-        className="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-foreground/85 transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
-      >
-        {label}
-        <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
-      </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-72 p-1.5">
-        {(config.model?.choices.length ?? 0) > 0 ? (
-          <div role="listbox" aria-label={m.transcript_mode()} className="flex flex-col gap-0.5">
-            <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">
-              {m.transcript_mode()}
-            </div>
-            {config.model?.choices.map((model) => {
-              const selected = model.id === config.model?.currentValue;
-              return (
-                <button
-                  key={model.id}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  onClick={() => {
-                    if (!selected) {
-                      apply({ modelId: model.id });
-                    }
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    "flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted",
-                    selected && "bg-muted/70",
-                  )}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-[13px]">{model.name || model.id}</span>
-                    {model.description.length > 0 ? (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {model.description}
-                      </span>
-                    ) : null}
-                  </span>
-                  {selected ? <Check className="size-4" aria-hidden="true" /> : null}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-        {(config.effort?.choices.length ?? 0) > 0 ? (
-          <div className="mt-1 flex items-center gap-3 border-t border-border px-2 pt-2.5 pb-1">
-            <span className="text-xs text-muted-foreground">{m.transcript_effort()}</span>
-            <ToggleGroup
-              type="single"
-              aria-label={m.transcript_reasoning_effort()}
-              value={config.effort?.currentValue ?? ""}
-              onValueChange={(effort) => {
-                if (effort.length > 0 && effort !== config.effort?.currentValue) {
-                  apply({ reasoningEffort: effort });
-                }
-              }}
-            >
-              {config.effort?.choices.map((effort) => (
-                <ToggleGroupItem key={effort.id} value={effort.id}>
-                  {effort.name || effort.id}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-        ) : null}
-        {setModel.error ? (
-          <p role="alert" className="px-2 pt-2 pb-1 text-xs text-destructive">
-            {describeConnectError(setModel.error)}
-          </p>
-        ) : null}
-      </PopoverContent>
-    </Popover>
+    <span className="flex min-w-0 items-center gap-1">
+      <ModelEffortPicker
+        mode="session"
+        instances={data.instances}
+        selected={data.selected}
+        triggerProviderName={providerName}
+        triggerProviderId={session.providerId}
+        triggerProvider={session.provider}
+        triggerBadge={badge}
+        triggerModelName={data.modelName ?? m.composer_agent_default()}
+        triggerEffortName={data.effortName}
+        onSelect={apply}
+        disabled={disabled || setModel.isPending || data.instances.length === 0}
+        emptyHint={m.composer_model_list_hint()}
+      />
+      <InteractionModePill
+        value={interactionMode}
+        onChange={switchInteractionMode}
+        defaultAvailable={defaultAvailable}
+        planAvailable={planAvailable}
+        disabled={terminal || setMode.isPending || !(defaultAvailable && planAvailable)}
+      />
+      <RuntimeModeSelect
+        value={session.runtimeMode}
+        onChange={(mode) =>
+          setRuntimeMode.mutate({ sessionId: session.sessionId, runtimeMode: mode })
+        }
+        disabled={terminal}
+        pending={setRuntimeMode.isPending}
+      />
+      {setModel.error ? (
+        <span role="alert" className="px-1 text-[10px] text-destructive">
+          {describeConnectError(setModel.error)}
+        </span>
+      ) : null}
+      {setMode.error ? (
+        <span role="alert" className="px-1 text-[10px] text-destructive">
+          {describeConnectError(setMode.error)}
+        </span>
+      ) : null}
+      {setRuntimeMode.error ? (
+        <span role="alert" className="px-1 text-[10px] text-destructive">
+          {describeConnectError(setRuntimeMode.error)}
+        </span>
+      ) : null}
+    </span>
   );
 }

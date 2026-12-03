@@ -11,6 +11,7 @@ import {
   type SessionStatusPill,
 } from "../../../../features/sessions/session-status";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
+import { runtimeModeLabel } from "../../../../features/model-picker/runtime-mode";
 import { m } from "../../../../paraglide/messages.js";
 
 const PILL_STYLES: Record<SessionStatusPill, string> = {
@@ -108,6 +109,14 @@ export function SessionStrip({
           />
           {status.label}
         </span>
+        {runtimeModeLabel(session.runtimeMode) !== undefined ? (
+          <span
+            className="hidden shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground sm:inline-flex"
+            title={m.runtime_mode_aria()}
+          >
+            {runtimeModeLabel(session.runtimeMode)}
+          </span>
+        ) : null}
       </div>
       <Tooltip>
         <TooltipTrigger asChild>

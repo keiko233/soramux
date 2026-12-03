@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { describeSessionModel, parseSessionModelConfig } from "./session-model";
+import { AgentProvider } from "@soramux/proto-ts";
+import {
+  buildSessionPickerData,
+  describeSessionModel,
+  parseSessionModelConfig,
+} from "./session-model";
 
 const acpInitJson = JSON.stringify({
   configOptions: [
@@ -117,5 +122,54 @@ describe("describeSessionModel", () => {
     expect(
       describeSessionModel({ modelId: "", reasoningEffort: "", acpInitJson: "" }).switchable,
     ).toBe(false);
+  });
+});
+
+describe("buildSessionPickerData", () => {
+  it("maps the session's own config options without consulting global capabilities", () => {
+    const data = buildSessionPickerData({
+      config: parseSessionModelConfig(acpInitJson),
+      session: {
+        provider: AgentProvider.CLAUDE_CODE,
+        providerId: "claude_code",
+        profileId: "profile-an",
+        modelId: "sonnet",
+        reasoningEffort: "low",
+      },
+      providerName: "Claude Code",
+      profileName: "anthropic work",
+      badge: "AN",
+    });
+
+    expect(data.instances).toHaveLength(1);
+    expect(data.instances[0]?.models.map((model) => model.modelId)).toEqual(["opus", "sonnet"]);
+    expect(data.instances[0]?.badge).toBe("AN");
+    expect(data.selected).toEqual({
+      providerId: "claude_code",
+      profileId: "profile-an",
+      modelId: "sonnet",
+      effort: "low",
+    });
+    expect(data.modelName).toBe("Sonnet");
+    expect(data.effortName).toBe("Low");
+  });
+
+  it("keeps raw ids and renders no instances when the session advertises no models", () => {
+    const data = buildSessionPickerData({
+      config: parseSessionModelConfig(""),
+      session: {
+        provider: AgentProvider.CODEX,
+        providerId: "codex",
+        profileId: "",
+        modelId: "gpt-5-codex",
+        reasoningEffort: "medium",
+      },
+      providerName: "Codex",
+      profileName: "",
+      badge: undefined,
+    });
+    expect(data.instances).toEqual([]);
+    expect(data.modelName).toBeUndefined();
+    expect(data.effortName).toBe("medium");
   });
 });

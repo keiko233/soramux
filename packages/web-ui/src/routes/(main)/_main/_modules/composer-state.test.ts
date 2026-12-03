@@ -9,6 +9,7 @@ import {
   ModelOptionSchema,
   ProjectSchema,
   RuntimeKind,
+  RuntimeMode,
 } from "@soramux/proto-ts";
 import { describe, expect, it } from "vitest";
 import {
@@ -329,6 +330,8 @@ describe("buildCreateSessionInput", () => {
         reasoningEffort: "high",
         createWorktree: true,
         runtimeKind: RuntimeKind.PODMAN,
+        runtimeMode: RuntimeMode.AUTO_ACCEPT_EDITS,
+        modeId: "plan",
       }),
     ).toEqual({
       title: "Add inspector pane",
@@ -344,6 +347,8 @@ describe("buildCreateSessionInput", () => {
       initialAttachmentIds: [],
       initialResourcePaths: [],
       runtimeKind: RuntimeKind.PODMAN,
+      runtimeMode: RuntimeMode.AUTO_ACCEPT_EDITS,
+      modeId: "plan",
       customCommand: "",
     });
   });
@@ -429,6 +434,8 @@ describe("buildCreateSessionInput", () => {
       initialAttachmentIds: [],
       initialResourcePaths: [],
       runtimeKind: RuntimeKind.HOST,
+      runtimeMode: RuntimeMode.UNSPECIFIED,
+      modeId: "",
       customCommand: "",
     });
   });

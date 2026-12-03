@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AdapterInstallState, AgentProvider, AgentTransport, RuntimeKind } from "@soramux/proto-ts";
+import {
+  AdapterInstallState,
+  AgentProvider,
+  AgentTransport,
+  RuntimeKind,
+  RuntimeMode,
+} from "@soramux/proto-ts";
 import { useNavigate } from "@tanstack/react-router";
 import ArrowUp from "~icons/lucide/arrow-up";
 import ChevronDown from "~icons/lucide/chevron-down";
@@ -18,11 +24,14 @@ import {
   planAdapterPreflight,
   waitForAdapterInstallJob,
 } from "../../../../api/adapter-installs";
+import { useAccounts } from "../../../../api/accounts";
 import {
   useAgentCapabilities,
   useClusterInfo,
   useInstallAgentAdapter,
+  useListPeers,
   useProfileCapabilities,
+  useRefreshAgentCapabilities,
 } from "../../../../api/cluster";
 import { describeConnectError } from "../../../../api/errors";
 import { useCreateSession } from "../../../../api/sessions";
@@ -49,12 +58,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../../../components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
+import {
+  InteractionModePill,
+  RuntimeModeSelect,
+  type InteractionMode,
+} from "../../../../features/model-picker/composer-controls";
+import {
+  buildModelInstances,
+  resolveAccountProfileId,
+} from "../../../../features/model-picker/model-instances";
+import { ModelEffortPicker } from "../../../../features/model-picker/model-picker";
+import type { ModelChoice } from "../../../../features/model-picker/model-picker-types";
+import { useInteractionModeShortcut } from "../../../../features/model-picker/use-interaction-mode-shortcut";
 import {
   invalidateAcrossWindows,
   switchClusterAcrossWindows,
 } from "../../../../platform/use-window-lifecycle";
 import { useWindowHost } from "../../../../platform/window-host-provider";
-import { AgentModelPicker } from "./agent-model-picker";
 import {
   agentProviderId,
   buildCreateSessionInput,
@@ -65,7 +86,6 @@ import {
   isValidCustomModelId,
   loadComposerPreferences,
   resolveChoiceForAgent,
-  resolveEffortForModelChange,
   resolveProfileChoice,
   resolveInitialProviderId,
   resolveSelectedProject,
@@ -115,9 +135,12 @@ export function MainHome({
 
   const projects = useProjects();
   const cluster = useClusterInfo();
+  const peers = useListPeers();
   const capabilities = useAgentCapabilities();
   const createSession = useCreateSession();
   const installAdapter = useInstallAgentAdapter();
+  const accounts = useAccounts();
+  const refreshCapabilities = useRefreshAgentCapabilities();
 
   const agents = useMemo(() => capabilities.data?.agents ?? [], [capabilities.data?.agents]);
   const selectedProject = useMemo(
@@ -129,6 +152,7 @@ export function MainHome({
     cluster.data?.self?.clusterId ||
     selectedProject?.clusterDisplayName ||
     m.common_this_machine();
+  const hasRemotePeers = (peers.data?.peers.length ?? 0) > 0;
 
   const availableRuntimes = useMemo(() => {
     const reported = cluster.data?.availableRuntimes ?? [];
@@ -145,6 +169,8 @@ export function MainHome({
   const draft = useComposerAttachments(prompt, setPrompt);
   const [createWorktree, setCreateWorktree] = useState(true);
   const [explicitRuntime, setExplicitRuntime] = useState<RuntimeKind | undefined>(undefined);
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(RuntimeMode.APPROVAL_REQUIRED);
+  const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
   const [submitError, setSubmitError] = useState<string | undefined>(undefined);
 
   const editorRef = useRef<PromptEditorHandle>(null);
@@ -167,10 +193,19 @@ export function MainHome({
   const selectedProvider = activeAgent?.provider ?? AgentProvider.CUSTOM;
 
   const selectedProfileId = preferences.byProviderId[selectedProviderId]?.profileId ?? "";
+  const enabledAccounts = useMemo(
+    () => (accounts.data?.accounts ?? []).filter((account) => account.enabled),
+    [accounts.data?.accounts],
+  );
+  const accountProfiles = useMemo(
+    () => enabledAccounts.filter((account) => account.provider === selectedProvider),
+    [enabledAccounts, selectedProvider],
+  );
+  const effectiveSelectedProfileId = resolveAccountProfileId(accountProfiles, selectedProfileId);
   const profileCapabilities = useProfileCapabilities(
     selectedProvider,
     selectedProviderId,
-    selectedProfileId,
+    effectiveSelectedProfileId,
   );
   const profileCapability = useMemo(
     () =>
@@ -180,15 +215,47 @@ export function MainHome({
     [profileCapabilities.data?.agents, selectedProviderId],
   );
 
-  const activeChoice = useMemo(
-    () => resolveProfileChoice(profileCapability ?? activeAgent, preferences),
-    [activeAgent, preferences, profileCapability],
+  const activeChoice = useMemo(() => {
+    const resolved = resolveProfileChoice(profileCapability ?? activeAgent, preferences);
+    return resolved.profileId === effectiveSelectedProfileId
+      ? resolved
+      : { ...resolved, profileId: effectiveSelectedProfileId };
+  }, [activeAgent, effectiveSelectedProfileId, preferences, profileCapability]);
+  const modelInstances = useMemo(
+    () =>
+      buildModelInstances({
+        agents,
+        profileCapability,
+        accounts: enabledAccounts,
+        selectedProviderId,
+        selectedProfileId: activeChoice.profileId,
+      }),
+    [
+      activeChoice.profileId,
+      agents,
+      enabledAccounts,
+      profileCapability,
+      selectedProviderId,
+    ],
   );
+  const selectedInstance = modelInstances.find(
+    (instance) =>
+      instance.providerId === selectedProviderId && instance.profileId === activeChoice.profileId,
+  );
+  const selectedModelSource =
+    selectedInstance?.models.find((model) => model.modelId === activeChoice.modelId) ??
+    selectedInstance?.models[0] ??
+    modelInstances.flatMap((instance) => instance.models)[0];
+  const selectedEffortName = selectedModelSource?.efforts.find(
+    (effort) => effort.id === activeChoice.reasoningEffort,
+  )?.name;
 
   const customModelActive =
     customModelId.length > 0 &&
     isValidCustomModelId(customModelId) &&
     supportsCustomModelId(activeAgent);
+  const showCustomModelInput = supportsCustomModelId(activeAgent);
+  const customModelInvalid = customModelId.length > 0 && !isValidCustomModelId(customModelId);
   const effectiveModelId = customModelActive ? customModelId : activeChoice.modelId;
   const installJob = useAdapterInstallJob(selectedProviderId);
   const adapterPreflight = useMemo(
@@ -241,27 +308,32 @@ export function MainHome({
     persistChoice(providerId, nextChoice);
   };
 
-  const handleSelectModel = (modelId: string) => {
+  const handlePickerSelect = (choice: ModelChoice) => {
+    if (choice.providerId !== selectedProviderId) {
+      handleSelectProvider(choice.providerId);
+    }
     setCustomModelId("");
-    persistChoice(selectedProviderId, {
-      ...activeChoice,
-      modelId,
-      reasoningEffort: resolveEffortForModelChange(
-        profileCapability ?? activeAgent,
-        modelId,
-        activeChoice.reasoningEffort,
-      ),
+    persistChoice(choice.providerId, {
+      modelId: choice.modelId,
+      reasoningEffort: choice.effort,
+      profileId: choice.profileId,
     });
   };
 
-  const handleSelectEffort = (reasoningEffort: string) => {
-    persistChoice(selectedProviderId, { ...activeChoice, reasoningEffort });
+  const handleActivateInstance = (providerId: string, profileId: string) => {
+    setCustomModelId("");
+    if (providerId !== selectedProviderId) {
+      setExplicitProviderId(providerId);
+    }
+    const nextAgent = findAgentByProviderId(agents, providerId);
+    const baseChoice =
+      providerId === selectedProviderId
+        ? activeChoice
+        : resolveChoiceForAgent(nextAgent, preferences);
+    persistChoice(providerId, { ...baseChoice, profileId });
   };
 
-  const handleSelectProfile = (profileId: string) => {
-    setCustomModelId("");
-    persistChoice(selectedProviderId, { ...activeChoice, profileId });
-  };
+  useInteractionModeShortcut(interactionMode, setInteractionMode, true);
 
   const canSend =
     draft.canSubmit &&
@@ -310,6 +382,8 @@ export function MainHome({
       reasoningEffort: activeChoice.reasoningEffort,
       createWorktree,
       runtimeKind: selectedRuntime,
+      runtimeMode,
+      modeId: interactionMode === "plan" ? "plan" : "",
       customCommand,
       initialAttachmentIds: draft.attachmentIdsFor(prompt),
       initialResourcePaths: draft.resourcePathsFor(prompt),
@@ -339,6 +413,7 @@ export function MainHome({
       profileId: activeChoice.profileId,
       createWorktree,
       runtimeKind: selectedRuntime,
+      runtimeMode,
     });
     try {
       const created = await createSession.mutateAsync(input);
@@ -409,8 +484,12 @@ export function MainHome({
               <span>{m.home_build_suffix()}</span>
             </h1>
             <p className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
-              <span>{m.home_on()}</span>
-              <MachineChip name={machine} onClick={() => openProjectPicker("list")} />
+              {hasRemotePeers ? (
+                <>
+                  <span>{m.home_on()}</span>
+                  <MachineChip name={machine} onClick={() => openProjectPicker("list")} />
+                </>
+              ) : null}
               {selectedProject.repoRoot.length > 0 ? (
                 <span
                   className="max-w-md truncate font-mono text-xs text-muted-foreground/80"
@@ -454,27 +533,93 @@ export function MainHome({
             className="rounded-xl"
             footer={
               <>
-                <AgentModelPicker
-                  agents={agents}
-                  loading={capabilities.isPending}
-                  capability={profileCapability}
-                  capabilityLoading={profileCapabilities.isPending}
-                  selectedProviderId={selectedProviderId}
-                  selectedProvider={selectedProvider}
-                  selectedModelId={effectiveModelId}
-                  selectedEffort={activeChoice.reasoningEffort}
-                  selectedProfileId={activeChoice.profileId}
-                  customModelId={customModelId}
-                  customCommand={customCommand}
-                  onSelectProvider={handleSelectProvider}
-                  onSelectModel={handleSelectModel}
-                  onSelectEffort={handleSelectEffort}
-                  onSelectProfile={handleSelectProfile}
-                  onCustomModelIdChange={setCustomModelId}
-                  onCustomCommandChange={setCustomCommand}
+                <ModelEffortPicker
+                  mode="home"
+                  instances={modelInstances}
+                  selected={{
+                    providerId: selectedProviderId,
+                    profileId: activeChoice.profileId,
+                    modelId: effectiveModelId,
+                    effort: activeChoice.reasoningEffort,
+                  }}
+                  triggerProviderName={activeAgent?.displayName ?? m.composer_select_agent()}
+                  triggerProviderId={selectedProviderId}
+                  triggerProvider={selectedProvider}
+                  triggerBadge={selectedInstance?.badge}
+                  triggerModelName={
+                    isCustomCommand
+                      ? customCommand.trim() || m.composer_custom_command()
+                      : (selectedModelSource?.modelName ?? m.composer_agent_default())
+                  }
+                  triggerEffortName={isCustomCommand ? undefined : selectedEffortName}
+                  onSelect={handlePickerSelect}
+                  onActivateInstance={handleActivateInstance}
+                  onRefresh={() => {
+                    refreshCapabilities.mutate({
+                      provider: selectedProvider,
+                      providerId: selectedProviderId,
+                      profileId: activeChoice.profileId,
+                      force: true,
+                    });
+                  }}
+                  refreshing={
+                    refreshCapabilities.isPending || (profileCapability?.inFlight ?? false)
+                  }
+                  loading={capabilities.isPending || profileCapabilities.isPending}
+                  authHint={
+                    profileCapability?.authRequired === true
+                      ? m.composer_sign_in_hint()
+                      : undefined
+                  }
+                  emptyHint={
+                    profileCapability?.errorMessage.length
+                      ? profileCapability.errorMessage
+                      : undefined
+                  }
+                  terminalEntry={
+                    canUseTerminalMode
+                      ? { active: false, onSelect: () => void handleStartTerminal() }
+                      : undefined
+                  }
+                  customEntry={{
+                    active: isCustomCommand,
+                    onSelect: () => handleSelectProvider(CUSTOM_COMMAND_PROVIDER_ID),
+                  }}
+                  customCommandEditor={{
+                    value: customCommand,
+                    onChange: setCustomCommand,
+                    label: m.composer_custom_command_label(),
+                    placeholder: m.composer_custom_command_placeholder(),
+                    hint: m.composer_custom_command_hint(),
+                  }}
+                  customModelEditor={
+                    showCustomModelInput
+                      ? {
+                          value: customModelId,
+                          onChange: setCustomModelId,
+                          label: m.composer_custom_model_label(),
+                          placeholder: m.composer_custom_model_placeholder(),
+                          hint: m.composer_custom_model_hint(),
+                          invalid: customModelInvalid,
+                          invalidMessage: m.composer_custom_model_invalid(),
+                        }
+                      : undefined
+                  }
                 />
 
                 <span className="flex-1" />
+                <InteractionModePill
+                  value={interactionMode}
+                  onChange={setInteractionMode}
+                  defaultAvailable
+                  planAvailable
+                  disabled={createSession.isPending}
+                />
+                <RuntimeModeSelect
+                  value={runtimeMode}
+                  onChange={setRuntimeMode}
+                  disabled={createSession.isPending}
+                />
                 {adapterInstallPending && installJob !== undefined ? (
                   <span className="mr-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Loader2 className="size-3 animate-spin" />

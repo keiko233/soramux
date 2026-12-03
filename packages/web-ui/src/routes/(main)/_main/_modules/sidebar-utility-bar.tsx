@@ -47,6 +47,7 @@ export function SidebarUtilityBar({
   const machine =
     cluster.data?.self?.displayName || cluster.data?.self?.clusterId || m.sidebar_cluster();
   const peerRows = peers.data?.peers ?? [];
+  const hasRemotePeers = peerRows.length > 0;
 
   return (
     <div className={cn("flex items-center gap-0.5", className)}>
@@ -85,56 +86,54 @@ export function SidebarUtilityBar({
         <TooltipContent>{m.sidebar_usage_quota()}</TooltipContent>
       </Tooltip>
 
-      <Popover>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="flex h-7 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                aria-label={
-                  onlinePeers === undefined
-                    ? m.sidebar_cluster_aria({ machine })
-                    : m.sidebar_peers_online_aria({ machine, count: onlinePeers })
-                }
-              >
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    cluster.isError || peers.isError ? "bg-destructive" : "bg-success",
-                  )}
-                  aria-hidden="true"
-                />
-                <span className="max-w-36 truncate">
-                  {machine}
-                  {onlinePeers === undefined
-                    ? ""
-                    : onlinePeers === 1
-                      ? m.sidebar_peer_count_one({ count: onlinePeers })
-                      : m.sidebar_peer_count_other({ count: onlinePeers })}
-                </span>
-              </button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent>
-            {cluster.isError ? m.sidebar_daemon_offline() : m.sidebar_cluster_status()}
-          </TooltipContent>
-        </Tooltip>
-        <PopoverContent align="start" side="top" className="w-72 p-3">
-          <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
-            {m.sidebar_cluster()}
-          </p>
-          <p className="mt-1 truncate text-sm font-medium">{machine}</p>
-          {cluster.data?.self?.clusterId ? (
-            <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
-              {cluster.data.self.clusterId}
+      {hasRemotePeers ? (
+        <Popover>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="flex h-7 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label={
+                    onlinePeers === undefined
+                      ? m.sidebar_cluster_aria({ machine })
+                      : m.sidebar_peers_online_aria({ machine, count: onlinePeers })
+                  }
+                >
+                  <span
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      cluster.isError || peers.isError ? "bg-destructive" : "bg-success",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className="max-w-36 truncate">
+                    {machine}
+                    {onlinePeers === undefined
+                      ? ""
+                      : onlinePeers === 1
+                        ? m.sidebar_peer_count_one({ count: onlinePeers })
+                        : m.sidebar_peer_count_other({ count: onlinePeers })}
+                  </span>
+                </button>
+              </PopoverTrigger>
+            </TooltipTrigger>
+            <TooltipContent>
+              {cluster.isError ? m.sidebar_daemon_offline() : m.sidebar_cluster_status()}
+            </TooltipContent>
+          </Tooltip>
+          <PopoverContent align="start" side="top" className="w-72 p-3">
+            <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
+              {m.sidebar_cluster()}
             </p>
-          ) : null}
-          <div className="mt-3 space-y-1.5">
-            {peerRows.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{m.sidebar_no_peers()}</p>
-            ) : (
-              peerRows.map((peer) => (
+            <p className="mt-1 truncate text-sm font-medium">{machine}</p>
+            {cluster.data?.self?.clusterId ? (
+              <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+                {cluster.data.self.clusterId}
+              </p>
+            ) : null}
+            <div className="mt-3 space-y-1.5">
+              {peerRows.map((peer) => (
                 <div
                   key={`${peer.ref?.clusterId ?? peer.endpointUrl}-${peer.endpointUrl}`}
                   className="flex items-center gap-2 text-xs"
@@ -153,11 +152,11 @@ export function SidebarUtilityBar({
                     {peer.online ? `${peer.rttMs} ms` : m.common_offline()}
                   </span>
                 </div>
-              ))
-            )}
-          </div>
-        </PopoverContent>
-      </Popover>
+              ))}
+            </div>
+          </PopoverContent>
+        </Popover>
+      ) : null}
     </div>
   );
 }

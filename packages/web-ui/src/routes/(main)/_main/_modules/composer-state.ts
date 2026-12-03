@@ -4,6 +4,7 @@ import {
   AgentProvider,
   AgentTransport,
   RuntimeKind,
+  RuntimeMode,
   type AgentCapability,
   type EffortOption,
   type Project,
@@ -54,6 +55,8 @@ export interface CreateSessionInput {
   readonly initialAttachmentIds: string[];
   readonly initialResourcePaths: string[];
   readonly runtimeKind: RuntimeKind;
+  readonly runtimeMode: RuntimeMode;
+  readonly modeId: string;
   readonly customCommand: string;
 }
 
@@ -468,6 +471,8 @@ export function buildCreateSessionInput(args: {
   readonly reasoningEffort: string;
   readonly createWorktree: boolean;
   readonly runtimeKind: RuntimeKind;
+  readonly runtimeMode?: RuntimeMode;
+  readonly modeId?: string;
   readonly customCommand?: string;
   readonly initialAttachmentIds?: readonly string[];
   readonly initialResourcePaths?: readonly string[];
@@ -489,6 +494,8 @@ export function buildCreateSessionInput(args: {
     initialAttachmentIds: [...(args.initialAttachmentIds ?? [])],
     initialResourcePaths: [...(args.initialResourcePaths ?? [])],
     runtimeKind: args.runtimeKind,
+    runtimeMode: args.runtimeMode ?? RuntimeMode.UNSPECIFIED,
+    modeId: args.modeId ?? "",
     customCommand: isCustom ? (args.customCommand ?? "").trim() : "",
   };
 }
@@ -504,6 +511,8 @@ export function buildTerminalSessionInput(args: {
   readonly profileId: string;
   readonly createWorktree: boolean;
   readonly runtimeKind: RuntimeKind;
+  readonly runtimeMode?: RuntimeMode;
+  readonly modeId?: string;
 }): CreateSessionInput {
   return {
     title: "",
@@ -519,6 +528,8 @@ export function buildTerminalSessionInput(args: {
     initialAttachmentIds: [],
     initialResourcePaths: [],
     runtimeKind: args.runtimeKind,
+    runtimeMode: args.runtimeMode ?? RuntimeMode.UNSPECIFIED,
+    modeId: args.modeId ?? "",
     customCommand: "",
   };
 }

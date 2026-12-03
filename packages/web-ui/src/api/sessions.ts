@@ -76,6 +76,17 @@ export function useSetSessionMode() {
   return useMutation(SessionService.method.setSessionMode, { transport });
 }
 
+/** Live permission-policy switch (ADR 0011); patches the cached session. */
+export function useSetSessionRuntimeMode() {
+  const transport = useClusterTransport();
+  return useMutation(SessionService.method.setSessionRuntimeMode, {
+    transport,
+    onSuccess: (session) => {
+      queryClient.setQueryData(sessionQueryOptions(session.sessionId).queryKey, session);
+    },
+  });
+}
+
 export function useTranscript(sessionId: string | undefined) {
   const transport = useClusterTransport();
   return useQuery(

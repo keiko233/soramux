@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Session } from "@soramux/proto-ts";
+import { AgentProvider, type Session } from "@soramux/proto-ts";
+import type {
+  ModelChoice,
+  ModelInstance,
+  ModelListEntry,
+} from "../model-picker/model-picker-types";
 
 interface SessionModelChoice {
   readonly id: string;
@@ -160,4 +165,106 @@ export function describeSessionModel(
       : (config.effort?.choices.find((choice) => choice.id === effortId)?.name ?? effortId);
   const switchable = config.model !== undefined || config.effort !== undefined;
   return { modelName, effortName, switchable };
+}
+
+export interface SessionPickerData {
+  readonly instances: readonly ModelInstance[];
+  readonly selected: ModelChoice;
+  readonly modelName: string | undefined;
+  readonly effortName: string | undefined;
+}
+
+export interface SessionModes {
+  readonly currentModeId: string;
+  readonly modes: readonly { readonly id: string; readonly name: string }[];
+}
+
+/** Parses the ACP `modes` block stored verbatim in `acp_init_json`. */
+export function parseSessionModes(acpInitJson: string): SessionModes {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(acpInitJson);
+  } catch {
+    return { currentModeId: "", modes: [] };
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.modes)) {
+    return { currentModeId: "", modes: [] };
+  }
+  const state = parsed.modes;
+  const currentModeId = typeof state.currentModeId === "string" ? state.currentModeId : "";
+  const available = Array.isArray(state.availableModes) ? state.availableModes : [];
+  const modes: { id: string; name: string }[] = [];
+  for (const entry of available) {
+    if (isRecord(entry) && typeof entry.id === "string" && typeof entry.name === "string") {
+      modes.push({ id: entry.id, name: entry.name });
+    }
+  }
+  return { currentModeId, modes };
+}
+
+/**
+ * Maps the running session's verbatim ACP `configOptions` into picker rows.
+ * This never consults the global capability cache: live switching must reflect
+ * exactly what the session negotiated (ADR 0009).
+ */
+export function buildSessionPickerData(args: {
+  readonly config: SessionModelConfig;
+  readonly session: {
+    readonly provider: AgentProvider;
+    readonly providerId: string;
+    readonly profileId: string;
+    readonly modelId: string;
+    readonly reasoningEffort: string;
+  };
+  readonly providerName: string;
+  readonly profileName: string;
+  readonly badge: string | undefined;
+}): SessionPickerData {
+  const choices = args.config.model?.choices ?? [];
+  const effortChoices = args.config.effort?.choices ?? [];
+  const models: readonly ModelListEntry[] = choices.map((choice) => ({
+    providerId: args.session.providerId,
+    provider: args.session.provider,
+    providerName: args.providerName,
+    profileId: args.session.profileId,
+    profileName: args.profileName,
+    badge: args.badge,
+    modelId: choice.id,
+    modelName: choice.name.length > 0 ? choice.name : choice.id,
+    modelShortName: choice.name.length > 0 ? choice.name : choice.id,
+    description: choice.description,
+    efforts: effortChoices.map((effort) => ({
+      id: effort.id,
+      name: effort.name.length > 0 ? effort.name : effort.id,
+      description: effort.description,
+    })),
+    defaultEffort: effortChoices[0]?.id ?? "",
+  }));
+  const instance: ModelInstance = {
+    providerId: args.session.providerId,
+    provider: args.session.provider,
+    providerName: args.providerName,
+    profileId: args.session.profileId,
+    profileName: args.profileName,
+    badge: args.badge,
+    authRequired: false,
+    installHint: "",
+    models,
+  };
+  const selectedModel = models.find((model) => model.modelId === args.session.modelId);
+  return {
+    instances: models.length === 0 ? [] : [instance],
+    selected: {
+      providerId: args.session.providerId,
+      profileId: args.session.profileId,
+      modelId: args.session.modelId,
+      effort: args.session.reasoningEffort,
+    },
+    modelName: selectedModel?.modelName,
+    effortName:
+      args.session.reasoningEffort.length === 0
+        ? undefined
+        : (effortChoices.find((effort) => effort.id === args.session.reasoningEffort)?.name ??
+          args.session.reasoningEffort),
+  };
 }
