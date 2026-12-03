@@ -82,7 +82,8 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
   Map session state to `Running`, `Needs approval` (amber, pulsing), `Stopped`, or `Error`; keep the
   composer's Stop control available while a turn is in flight, including `WAITING_ASK`.
 - **Session inspector**: scoped to the session surface and toggled per window by
-  `useSessionInspector` (`localStorage` with `try/catch`, ⌘I). It occupies a bordered right column;
+  `useSessionInspector` (`localStorage` with `try/catch`, ⌘I). It occupies a fill-separated right
+  column (no border);
   `SessionInspectorSlot({ sessionId })` hosts the embedded Inspector iframe with
   Changes/Context/Terminal/Files. Its Terminal tab always connects `/ws/pty` with
   `PTY_KIND_TERMINAL` (ADR 0010 §5.3), including on ACP and legacy PTY sessions.
@@ -122,9 +123,13 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
 ## Styling
 
 - Tailwind v4 utilities driven by `@soramux/tokens` (`@theme inline` shadcn CSS variables:
-  `--background`, `--card`, `--sidebar-*`, `--warning`, `--success`, `--diff-*`, …). shadcn/ui
-  conventions (new-york), zinc palette, dark by default, Geist / Geist Mono self-hosted via
-  `@fontsource-variable/*`. No hard-coded colors or spacing outside tokens.
+  `--background`, `--card`, `--sidebar-*`, `--warning`, `--success`, `--diff-*`, …) and the
+  **Sora / Zinc** design language: dark-only zinc surfaces separated by fill steps
+  (`--bg`, `--side`, `--s1`–`--s4`) instead of outlines or hairlines, text steps `--tx`/`--tx2`/
+  `--tx3`, a single zinc accent (`--ac`), and `--ok`/`--warn`/`--err` reserved for state. Radius
+  is `0` everywhere; the only visible outline is the 2px focus ring. Spacing follows the 4px
+  scale (4·8·12·16·24·32·48); Geist / Geist Mono are self-hosted via `@fontsource-variable/*`.
+  No hard-coded colors or spacing outside tokens.
 - Shared primitives live in `components/ui/` with kebab-case filenames (`button.tsx`,
   `dropdown-menu.tsx`); prefer canonical shadcn APIs and `class-variance-authority` variants over
   bespoke component APIs.
