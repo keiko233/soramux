@@ -64,6 +64,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::actors::account::AccountQuotaMsg;
 use crate::actors::capability::CapabilityRegistryMsg;
 use crate::actors::coordination::CoordinationMsg;
 use crate::actors::pty_io::{PtyIoActor, PtyIoArgs, PtyIoMsg, PtyOwner};
@@ -2101,7 +2102,27 @@ impl SessionState {
             });
         }
         self.deliver_pending_wakeups().await;
-        // ADR0011-GLUE: post-turn quota refresh
+        self.maybe_refresh_quota_after_turn();
+    }
+
+    /// Asks the account actor to refresh this session's quota if its snapshot is older than the
+    /// post-turn TTL (ADR 0011 §3.2). Fire-and-forget: throttling lives in `AccountQuotaActor`.
+    fn maybe_refresh_quota_after_turn(&self) {
+        if self.session.profile_id.is_empty() {
+            return;
+        }
+        let Ok(accounts) = self.ctx.accounts() else {
+            return;
+        };
+        if let Err(error) = accounts.send_message(AccountQuotaMsg::MaybeRefreshAfterTurn {
+            profile_id: self.session.profile_id.clone(),
+        }) {
+            tracing::debug!(
+                session_id = %self.session.session_id,
+                %error,
+                "post-turn quota refresh not delivered"
+            );
+        }
     }
 
     /// Queues a delegated-child notification, delivering immediately when the parent is idle.
