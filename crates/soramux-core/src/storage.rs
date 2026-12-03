@@ -392,11 +392,35 @@ pub trait SessionStore: Send + Sync {
         session_id: &str,
     ) -> impl Future<Output = Result<Option<Session>, Self::Error>> + Send;
 
-    /// Lists sessions, optionally including terminal (`STOPPED`, `COMPLETED`, `FAILED`) ones.
+    /// Lists sessions, optionally including terminal (`STOPPED`, `COMPLETED`, `FAILED`) ones and
+    /// archived ones.
     fn list_sessions(
         &self,
         include_stopped: bool,
+        include_archived: bool,
     ) -> impl Future<Output = Result<Vec<Session>, Self::Error>> + Send;
+
+    /// Replaces a session's title. Fails with `NotFound` for unknown sessions.
+    fn rename_session(
+        &self,
+        session_id: &str,
+        title: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Sets or clears the archived flag. Fails with `NotFound` for unknown sessions.
+    fn set_session_archived(
+        &self,
+        session_id: &str,
+        archived: bool,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Hard-deletes a session together with its transcript, asks and task reports. Child sessions
+    /// are detached (their parent link is cleared) and worktree bindings are released. Fails with
+    /// `NotFound` for unknown sessions.
+    fn delete_session(
+        &self,
+        session_id: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
     /// Updates a session's status and timestamps.
     fn update_session_status(

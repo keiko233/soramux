@@ -22,6 +22,18 @@ pub type OwnedGetSessionRequestView = ::buffa::view::OwnedView<
 pub type OwnedStopSessionRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::StopSessionRequestView<'static>,
 >;
+///Shorthand for `OwnedView<RenameSessionRequestView<'static>>`.
+pub type OwnedRenameSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RenameSessionRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ArchiveSessionRequestView<'static>>`.
+pub type OwnedArchiveSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ArchiveSessionRequestView<'static>,
+>;
+///Shorthand for `OwnedView<DeleteSessionRequestView<'static>>`.
+pub type OwnedDeleteSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::DeleteSessionRequestView<'static>,
+>;
 ///Shorthand for `OwnedView<SendPromptRequestView<'static>>`.
 pub type OwnedSendPromptRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::SendPromptRequestView<'static>,
@@ -308,6 +320,24 @@ pub const SESSION_SERVICE_STOP_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RenameSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_RENAME_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/RenameSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ArchiveSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_ARCHIVE_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/ArchiveSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `DeleteSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_DELETE_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/DeleteSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `SendPrompt` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const SESSION_SERVICE_SEND_PROMPT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.SessionService/SendPrompt",
@@ -503,6 +533,78 @@ pub trait SessionService: Send + Sync + 'static {
         request: ::connectrpc::ServiceRequest<
             '_,
             crate::proto::soramux::v1::StopSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Empty,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Session records management. RenameSession is allowed while running (the live actor
+    /// persists the title); ArchiveSession requires a stopped session and hides it from the
+    /// default ListSessions; DeleteSession stops a live session and hard-deletes its record and
+    /// transcript (worktrees are never removed by it; use StopSession with cleanup_worktree first).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn rename_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::RenameSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Session,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ArchiveSession RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn archive_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ArchiveSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Session,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the DeleteSession RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn delete_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::DeleteSessionRequest,
         >,
     ) -> impl ::std::future::Future<
         Output = ::connectrpc::ServiceResult<
@@ -886,6 +988,87 @@ impl<S: SessionService> SessionServiceExt for S {
             .with_spec(SESSION_SERVICE_STOP_SESSION_SPEC)
             .route_view(
                 SESSION_SERVICE_SERVICE_NAME,
+                "RenameSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::RenameSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::RenameSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.rename_session(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Session>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_RENAME_SESSION_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "ArchiveSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ArchiveSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ArchiveSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.archive_session(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Session>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_ARCHIVE_SESSION_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "DeleteSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::DeleteSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::DeleteSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.delete_session(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Empty>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_DELETE_SESSION_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
                 "SendPrompt",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -1237,6 +1420,24 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                         .with_spec(SESSION_SERVICE_STOP_SESSION_SPEC),
                 )
             }
+            "RenameSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_RENAME_SESSION_SPEC),
+                )
+            }
+            "ArchiveSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_ARCHIVE_SESSION_SPEC),
+                )
+            }
+            "DeleteSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_DELETE_SESSION_SPEC),
+                )
+            }
             "SendPrompt" => {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -1390,6 +1591,66 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                         crate::proto::soramux::v1::StopSessionRequest,
                     >::from_parts(&req, &body);
                     svc.stop_session(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Empty>(format)
+                })
+            }
+            "RenameSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::RenameSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::RenameSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::RenameSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.rename_session(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Session>(format)
+                })
+            }
+            "ArchiveSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ArchiveSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ArchiveSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ArchiveSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.archive_session(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Session>(format)
+                })
+            }
+            "DeleteSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::DeleteSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::DeleteSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::DeleteSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.delete_session(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::Empty>(format)
                 })
@@ -1894,6 +2155,129 @@ where
                 &self.transport,
                 &self.config,
                 SESSION_SERVICE_STOP_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RenameSession RPC. Sends a request to /soramux.v1.SessionService/RenameSession.
+    pub async fn rename_session(
+        &self,
+        request: crate::proto::soramux::v1::RenameSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.rename_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RenameSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn rename_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::RenameSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_RENAME_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ArchiveSession RPC. Sends a request to /soramux.v1.SessionService/ArchiveSession.
+    pub async fn archive_session(
+        &self,
+        request: crate::proto::soramux::v1::ArchiveSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.archive_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ArchiveSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn archive_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ArchiveSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_ARCHIVE_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the DeleteSession RPC. Sends a request to /soramux.v1.SessionService/DeleteSession.
+    pub async fn delete_session(
+        &self,
+        request: crate::proto::soramux::v1::DeleteSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.delete_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the DeleteSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn delete_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::DeleteSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_DELETE_SESSION_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

@@ -425,6 +425,7 @@ fn session_from_row(row: &SqliteRow) -> Result<Session, StorageError> {
         model_id: optional_text(row, "model_id")?.unwrap_or_default(),
         reasoning_effort: optional_text(row, "reasoning_effort")?.unwrap_or_default(),
         runtime_mode: runtime_mode_from_row(row)?.into(),
+        archived: required_bool(row, "archived")?,
         ..Default::default()
     })
 }
@@ -1046,23 +1047,128 @@ impl SessionStore for SqliteStore {
         row.as_ref().map(session_from_row).transpose()
     }
 
-    async fn list_sessions(&self, include_stopped: bool) -> Result<Vec<Session>, Self::Error> {
-        let rows = if include_stopped {
-            sqlx::query("SELECT * FROM sessions ORDER BY updated_unix_ms DESC, session_id DESC")
+    async fn list_sessions(
+        &self,
+        include_stopped: bool,
+        include_archived: bool,
+    ) -> Result<Vec<Session>, Self::Error> {
+        // Static SQL per filter combination; the `archived` / `status` predicates are literal.
+        let rows = match (include_stopped, include_archived) {
+            (true, true) => {
+                sqlx::query("SELECT * FROM sessions ORDER BY updated_unix_ms DESC, session_id DESC")
+                    .fetch_all(&self.pool)
+                    .await?
+            }
+            (true, false) => {
+                sqlx::query(
+                    "SELECT * FROM sessions WHERE archived = 0
+                     ORDER BY updated_unix_ms DESC, session_id DESC",
+                )
                 .fetch_all(&self.pool)
                 .await?
-        } else {
-            sqlx::query(
-                "SELECT * FROM sessions
-                 WHERE status NOT IN (
-                    'SESSION_STATUS_COMPLETED', 'SESSION_STATUS_FAILED', 'SESSION_STATUS_STOPPED'
-                 )
-                 ORDER BY updated_unix_ms DESC, session_id DESC",
-            )
-            .fetch_all(&self.pool)
-            .await?
+            }
+            (false, true) => {
+                sqlx::query(
+                    "SELECT * FROM sessions
+                     WHERE status NOT IN (
+                        'SESSION_STATUS_COMPLETED', 'SESSION_STATUS_FAILED', 'SESSION_STATUS_STOPPED'
+                     )
+                     ORDER BY updated_unix_ms DESC, session_id DESC",
+                )
+                .fetch_all(&self.pool)
+                .await?
+            }
+            (false, false) => {
+                sqlx::query(
+                    "SELECT * FROM sessions
+                     WHERE archived = 0 AND status NOT IN (
+                        'SESSION_STATUS_COMPLETED', 'SESSION_STATUS_FAILED', 'SESSION_STATUS_STOPPED'
+                     )
+                     ORDER BY updated_unix_ms DESC, session_id DESC",
+                )
+                .fetch_all(&self.pool)
+                .await?
+            }
         };
         rows.iter().map(session_from_row).collect()
+    }
+
+    async fn rename_session(&self, session_id: &str, title: &str) -> Result<(), Self::Error> {
+        let result = sqlx::query("UPDATE sessions SET title = ? WHERE session_id = ?")
+            .bind(title)
+            .bind(session_id)
+            .execute(&self.pool)
+            .await?;
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound {
+                entity: "session",
+                id: session_id.to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    async fn set_session_archived(
+        &self,
+        session_id: &str,
+        archived: bool,
+    ) -> Result<(), Self::Error> {
+        let result = sqlx::query("UPDATE sessions SET archived = ? WHERE session_id = ?")
+            .bind(archived)
+            .bind(session_id)
+            .execute(&self.pool)
+            .await?;
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound {
+                entity: "session",
+                id: session_id.to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    async fn delete_session(&self, session_id: &str) -> Result<(), Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM transcript_items WHERE session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM asks WHERE session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM task_reports WHERE session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE worktrees SET bound_session_id = NULL WHERE bound_session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM delegated_tasks WHERE parent_session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE delegated_tasks SET child_session_id = '' WHERE child_session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE sessions SET parent_session_id = NULL WHERE parent_session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        let result = sqlx::query("DELETE FROM sessions WHERE session_id = ?")
+            .bind(session_id)
+            .execute(&mut *tx)
+            .await?;
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound {
+                entity: "session",
+                id: session_id.to_owned(),
+            });
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn update_session_status(
@@ -2466,6 +2572,74 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn session_rename_archive_and_delete() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+        let mut child = session.clone();
+        child.session_id = "session-child".to_owned();
+        child.parent_session_id = "session-1".to_owned();
+        store.upsert_session(&child, None, None).await.unwrap();
+
+        store.rename_session("session-1", "Renamed").await.unwrap();
+        assert_eq!(
+            store.get_session("session-1").await.unwrap().unwrap().title,
+            "Renamed"
+        );
+        assert!(matches!(
+            store.rename_session("missing", "x").await,
+            Err(StorageError::NotFound { .. })
+        ));
+
+        store.set_session_archived("session-1", true).await.unwrap();
+        assert!(
+            store
+                .get_session("session-1")
+                .await
+                .unwrap()
+                .unwrap()
+                .archived
+        );
+        assert!(
+            store
+                .list_sessions(true, false)
+                .await
+                .unwrap()
+                .iter()
+                .all(|s| s.session_id != "session-1")
+        );
+        assert!(
+            store
+                .list_sessions(true, true)
+                .await
+                .unwrap()
+                .iter()
+                .any(|s| s.session_id == "session-1")
+        );
+
+        // Upserting a live snapshot must not clear the archived flag.
+        store.upsert_session(&session, None, None).await.unwrap();
+        assert!(
+            store
+                .get_session("session-1")
+                .await
+                .unwrap()
+                .unwrap()
+                .archived
+        );
+
+        store.delete_session("session-1").await.unwrap();
+        assert!(store.get_session("session-1").await.unwrap().is_none());
+        let orphan = store.get_session("session-child").await.unwrap().unwrap();
+        assert!(orphan.parent_session_id.is_empty());
+        assert!(matches!(
+            store.delete_session("session-1").await,
+            Err(StorageError::NotFound { .. })
+        ));
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn session_store_round_trip_and_status_filtering() {
         let dir = TempDir::new().unwrap();
         let store = open_store(&dir).await;
@@ -2476,11 +2650,11 @@ mod tests {
             Some(session.clone())
         );
         assert_eq!(
-            store.list_sessions(false).await.unwrap(),
+            store.list_sessions(false, true).await.unwrap(),
             vec![session.clone()]
         );
         assert_eq!(
-            store.list_sessions(true).await.unwrap(),
+            store.list_sessions(true, true).await.unwrap(),
             vec![session.clone()]
         );
 
@@ -2497,8 +2671,8 @@ mod tests {
         let stored = store.get_session("session-1").await.unwrap().unwrap();
         assert_eq!(stored.status, SessionStatus::SESSION_STATUS_COMPLETED);
         assert_eq!(stored.updated_unix_ms, 40_000);
-        assert!(store.list_sessions(false).await.unwrap().is_empty());
-        assert_eq!(store.list_sessions(true).await.unwrap().len(), 1);
+        assert!(store.list_sessions(false, true).await.unwrap().is_empty());
+        assert_eq!(store.list_sessions(true, true).await.unwrap().len(), 1);
 
         store
             .update_session_status(
@@ -3033,7 +3207,7 @@ mod tests {
         let store = SqliteStore::open(&path).await.unwrap();
 
         // Every row in all five FK-referencing tables survived the rebuild.
-        let sessions = store.list_sessions(true).await.unwrap();
+        let sessions = store.list_sessions(true, true).await.unwrap();
         assert_eq!(
             sessions
                 .iter()

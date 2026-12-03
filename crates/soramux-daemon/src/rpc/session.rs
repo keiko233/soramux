@@ -13,10 +13,11 @@ use soramux_core::attachment::{
     MAX_ATTACHMENT_BYTES, is_image_mime_type, is_valid_attachment_id, new_attachment_id,
 };
 use soramux_core::proto::{
-    AgentTransport, Attachment, CancelPromptRequest, CreateSessionRequest, DaemonEvent, Empty,
-    GetAttachmentRequest, GetAttachmentResponse, GetSessionRequest, GetTranscriptRequest,
-    GetTranscriptResponse, ListSessionsRequest, ListSessionsResponse, SendPromptRequest, Session,
-    SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest, SwitchSessionAccountRequest,
+    AgentTransport, ArchiveSessionRequest, Attachment, CancelPromptRequest, CreateSessionRequest,
+    DaemonEvent, DeleteSessionRequest, Empty, GetAttachmentRequest, GetAttachmentResponse,
+    GetSessionRequest, GetTranscriptRequest, GetTranscriptResponse, ListSessionsRequest,
+    ListSessionsResponse, RenameSessionRequest, SendPromptRequest, Session, SetSessionModeRequest,
+    SetSessionModelRequest, StopSessionRequest, SwitchSessionAccountRequest,
     UploadAttachmentRequest, WatchEventsRequest,
 };
 use soramux_core::storage::{
@@ -41,6 +42,22 @@ const EVENT_SINK_CAPACITY: usize = 4_096;
 /// Default / maximum `GetTranscript` page size.
 const TRANSCRIPT_DEFAULT_LIMIT: u32 = 200;
 const TRANSCRIPT_MAX_LIMIT: u32 = 1_000;
+/// Longest accepted session title, in characters.
+const SESSION_TITLE_MAX_CHARS: usize = 200;
+
+/// Trims and validates a user-supplied session title.
+fn validate_title(title: &str) -> DaemonResult<String> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err(DaemonError::invalid("title is required"));
+    }
+    if trimmed.chars().count() > SESSION_TITLE_MAX_CHARS {
+        return Err(DaemonError::invalid(format!(
+            "title exceeds {SESSION_TITLE_MAX_CHARS} characters"
+        )));
+    }
+    Ok(trimmed.to_owned())
+}
 
 /// `SessionService` implementation.
 #[derive(Debug)]
@@ -125,6 +142,86 @@ impl SessionRpc {
             Some(timeout),
         )
         .await
+    }
+
+    /// Whether a live actor is registered for `session_id`.
+    async fn is_live(&self, session_id: &str) -> DaemonResult<bool> {
+        let supervisor = self.ctx.sessions()?;
+        let found = call_infallible(
+            &supervisor,
+            |r| SessionSupervisorMsg::Lookup {
+                session_id: session_id.to_owned(),
+                reply: r,
+            },
+            None,
+        )
+        .await?;
+        Ok(found.is_some())
+    }
+
+    async fn stored_session(&self, session_id: &str) -> DaemonResult<Session> {
+        self.ctx
+            .sqlite
+            .get_session(session_id)
+            .await?
+            .ok_or_else(|| DaemonError::not_found(format!("session `{session_id}` not found")))
+    }
+
+    async fn rename(&self, request: RenameSessionRequest) -> DaemonResult<Session> {
+        if request.session_id.is_empty() {
+            return Err(DaemonError::invalid("session_id is required"));
+        }
+        let title = validate_title(&request.title)?;
+        if self.is_live(&request.session_id).await? {
+            let session = live_session(&self.ctx, &request.session_id).await?;
+            return call(&session, |r| SessionMsg::Rename { title, reply: r }, None).await;
+        }
+        self.ctx
+            .sqlite
+            .rename_session(&request.session_id, &title)
+            .await?;
+        self.stored_session(&request.session_id).await
+    }
+
+    async fn archive(&self, request: ArchiveSessionRequest) -> DaemonResult<Session> {
+        if request.session_id.is_empty() {
+            return Err(DaemonError::invalid("session_id is required"));
+        }
+        if self.is_live(&request.session_id).await? {
+            return Err(DaemonError::precondition(format!(
+                "session `{}` is running; stop it before archiving",
+                request.session_id
+            )));
+        }
+        self.ctx
+            .sqlite
+            .set_session_archived(&request.session_id, request.archived)
+            .await?;
+        self.stored_session(&request.session_id).await
+    }
+
+    async fn delete(&self, request: DeleteSessionRequest) -> DaemonResult<()> {
+        if request.session_id.is_empty() {
+            return Err(DaemonError::invalid("session_id is required"));
+        }
+        if self.is_live(&request.session_id).await? {
+            let supervisor = self.ctx.sessions()?;
+            let timeout = self.ctx.tunables.shutdown_grace + Duration::from_secs(30);
+            let session_id = request.session_id.clone();
+            call(
+                &supervisor,
+                |r| SessionSupervisorMsg::Stop {
+                    session_id,
+                    force_kill: true,
+                    cleanup_worktree: false,
+                    reply: r,
+                },
+                Some(timeout),
+            )
+            .await?;
+        }
+        self.ctx.sqlite.delete_session(&request.session_id).await?;
+        Ok(())
     }
 
     async fn transcript(
@@ -270,11 +367,11 @@ impl SessionService for SessionRpc {
         _ctx: RequestContext,
         request: ServiceRequest<'_, ListSessionsRequest>,
     ) -> ServiceResult<ListSessionsResponse> {
-        let include_stopped = request.to_owned_message().include_stopped;
+        let request = request.to_owned_message();
         let result = self
             .ctx
             .sqlite
-            .list_sessions(include_stopped)
+            .list_sessions(request.include_stopped, request.include_archived)
             .await
             .map(|sessions| ListSessionsResponse {
                 sessions,
@@ -328,6 +425,33 @@ impl SessionService for SessionRpc {
         }
         .await;
         rpc(result)
+    }
+
+    async fn rename_session(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, RenameSessionRequest>,
+    ) -> ServiceResult<Session> {
+        rpc(self.rename(request.to_owned_message()).await)
+    }
+
+    async fn archive_session(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, ArchiveSessionRequest>,
+    ) -> ServiceResult<Session> {
+        rpc(self.archive(request.to_owned_message()).await)
+    }
+
+    async fn delete_session(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, DeleteSessionRequest>,
+    ) -> ServiceResult<Empty> {
+        rpc(self
+            .delete(request.to_owned_message())
+            .await
+            .map(|()| Empty::default()))
     }
 
     async fn send_prompt(

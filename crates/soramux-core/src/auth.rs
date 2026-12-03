@@ -130,5 +130,15 @@ mod tests {
         assert!(!is_procedure_allowed_for_agent(
             "/soramux.v1.SessionService/SetSessionModel"
         ));
+        for procedure in [
+            "/soramux.v1.SessionService/RenameSession",
+            "/soramux.v1.SessionService/ArchiveSession",
+            "/soramux.v1.SessionService/DeleteSession",
+        ] {
+            assert!(
+                !is_procedure_allowed_for_agent(procedure),
+                "agent token must be refused for operator RPC {procedure}"
+            );
+        }
     }
 }

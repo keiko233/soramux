@@ -712,7 +712,7 @@ async fn delete_profile_stores(
         .await?
         .ok_or_else(|| DaemonError::not_found(format!("profile `{profile_id}` not found")))?;
     let referenced = sqlite
-        .list_sessions(false)
+        .list_sessions(false, true)
         .await?
         .iter()
         .any(|s| s.profile_id == profile_id);

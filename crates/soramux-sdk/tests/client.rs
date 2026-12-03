@@ -442,6 +442,30 @@ struct TestSessions {
     reason = "test handlers return owned messages and stay async for trait parity"
 )]
 impl SessionService for TestSessions {
+    async fn rename_session(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RenameSessionRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Ok(Response::new(soramux_proto::v1::Session::default()))
+    }
+
+    async fn archive_session(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ArchiveSessionRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Ok(Response::new(soramux_proto::v1::Session::default()))
+    }
+
+    async fn delete_session(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::DeleteSessionRequest>,
+    ) -> ServiceResult<Empty> {
+        Ok(Response::new(Empty::default()))
+    }
+
     async fn create_session(
         &self,
         _context: RequestContext,

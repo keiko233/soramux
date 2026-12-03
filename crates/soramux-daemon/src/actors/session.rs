@@ -222,6 +222,14 @@ pub enum SessionMsg {
         /// Reply with the updated session.
         reply: RpcReplyPort<DaemonResult<Session>>,
     },
+    /// Renames a running session. The actor owns the in-memory snapshot it upserts on every
+    /// status change, so a live rename must go through it or the old title would be written back.
+    Rename {
+        /// Validated, trimmed title.
+        title: String,
+        /// Reply with the updated session.
+        reply: RpcReplyPort<DaemonResult<Session>>,
+    },
     /// Stop the agent and the session.
     Stop {
         /// Kill without a graceful close.
@@ -2587,6 +2595,11 @@ impl Actor for SessionActor {
                         myself.stop(None);
                     }
                 }
+            }
+            SessionMsg::Rename { title, reply: port } => {
+                state.session.title = title;
+                state.persist_and_publish(None).await;
+                reply(port, Ok(state.session.clone()));
             }
             SessionMsg::Stop {
                 force_kill,

@@ -123,6 +123,7 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 | `model_id`          | `TEXT`                       | Active/requested model identifier (migration `0003`)                                                                                                                     |
 | `reasoning_effort`  | `TEXT`                       | Active/requested reasoning-effort level (migration `0003`)                                                                                                               |
 | `created_unix_ms`   | `INTEGER NOT NULL`           | Creation time                                                                                                                                                            |
+| `archived`          | `INTEGER NOT NULL DEFAULT 0` | Archived sessions are hidden from the default `ListSessions` (migration `0008`); `DeleteSession` hard-deletes the row, its transcript, asks and task reports             |
 | `updated_unix_ms`   | `INTEGER NOT NULL`           | Last transition                                                                                                                                                          |
 | `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                                                                                                                            |
 

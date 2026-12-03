@@ -1602,7 +1602,7 @@ impl Actor for SessionSupervisor {
 pub async fn recover_stale_sessions(ctx: &SharedCtx) -> DaemonResult<usize> {
     let stale: Vec<Session> = ctx
         .sqlite
-        .list_sessions(false)
+        .list_sessions(false, true)
         .await?
         .into_iter()
         .filter(|s| !is_terminal(s))

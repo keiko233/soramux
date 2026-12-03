@@ -551,6 +551,30 @@ impl SessionService for MockDaemon {
         accepted(Empty::default())
     }
 
+    async fn rename_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::RenameSessionRequest>,
+    ) -> ServiceResult<Session> {
+        accepted(self.state.session())
+    }
+
+    async fn archive_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::ArchiveSessionRequest>,
+    ) -> ServiceResult<Session> {
+        accepted(self.state.session())
+    }
+
+    async fn delete_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::DeleteSessionRequest>,
+    ) -> ServiceResult<Empty> {
+        accepted(Empty::default())
+    }
+
     async fn send_prompt(
         &self,
         _ctx: RequestContext,

@@ -729,7 +729,7 @@ impl CoordinationService for CoordinationRpc {
             let sessions = self
                 .ctx
                 .sqlite
-                .list_sessions(request.include_stopped)
+                .list_sessions(request.include_stopped, false)
                 .await?;
             let coordination = self.ctx.coordination()?;
             let mut out = Vec::new();

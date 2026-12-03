@@ -18,6 +18,13 @@ service SessionService {
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   rpc GetSession(GetSessionRequest) returns (Session);
   rpc StopSession(StopSessionRequest) returns (Empty);
+  // Session records management. RenameSession is allowed while running (the live actor
+  // persists the title); ArchiveSession requires a stopped session and hides it from the
+  // default ListSessions; DeleteSession stops a live session and hard-deletes its record and
+  // transcript (worktrees are never removed by it; use StopSession with cleanup_worktree first).
+  rpc RenameSession(RenameSessionRequest) returns (Session);
+  rpc ArchiveSession(ArchiveSessionRequest) returns (Session);
+  rpc DeleteSession(DeleteSessionRequest) returns (Empty);
   rpc SendPrompt(SendPromptRequest) returns (Empty);
   rpc SwitchSessionAccount(SwitchSessionAccountRequest) returns (Session);
 
@@ -61,6 +68,7 @@ message Session {
   string reasoning_effort = 21; // Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
   string provider_id = 22; // Canonical provider id ("claude_code", "registry:<id>", "custom:<slug>", "terminal")
   RuntimeMode runtime_mode = 23; // Effective permission policy (never UNSPECIFIED once created)
+  bool archived = 24; // Hidden from the default ListSessions; restored by ArchiveSession(archived=false)
 }
 
 message CreateSessionRequest {
@@ -88,6 +96,7 @@ message CreateSessionRequest {
 
 message ListSessionsRequest {
   bool include_stopped = 1;
+  bool include_archived = 2; // Archived sessions are excluded unless set
 }
 
 message ListSessionsResponse {
@@ -142,6 +151,20 @@ message GetTranscriptResponse {
   repeated AcpUpdate updates = 1;
   uint64 next_index = 2;
   bool has_more = 3;
+}
+
+message RenameSessionRequest {
+  string session_id = 1;
+  string title = 2; // Trimmed by the daemon; must be non-empty and at most 200 characters
+}
+
+message ArchiveSessionRequest {
+  string session_id = 1;
+  bool archived = 2; // true archives, false restores
+}
+
+message DeleteSessionRequest {
+  string session_id = 1;
 }
 
 message SwitchSessionAccountRequest {

@@ -146,6 +146,9 @@ pub mod __buffa {
         reg.register_json_any(super::__SET_SESSION_RUNTIME_MODE_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_TRANSCRIPT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_TRANSCRIPT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__RENAME_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ARCHIVE_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DELETE_SESSION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__SWITCH_SESSION_ACCOUNT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__ATTACHMENT_JSON_ANY);
         reg.register_json_any(super::__UPLOAD_ATTACHMENT_REQUEST_JSON_ANY);
@@ -575,6 +578,18 @@ pub use self::__buffa::view::GetTranscriptRequestOwnedView;
 pub use self::__buffa::view::GetTranscriptResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::GetTranscriptResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RenameSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RenameSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ArchiveSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ArchiveSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteSessionRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::SwitchSessionAccountRequestView;
 #[doc(inline)]
