@@ -9,9 +9,8 @@ import GitBranch from "~icons/lucide/git-branch";
 import HardDrive from "~icons/lucide/hard-drive";
 import Loader2 from "~icons/lucide/loader-2";
 import Monitor from "~icons/lucide/monitor";
-import Plus from "~icons/lucide/plus";
 import X from "~icons/lucide/x";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useAdapterInstallJob,
   adapterInstallStateLabel,
@@ -28,6 +27,13 @@ import {
 import { describeConnectError } from "../../../../api/errors";
 import { useCreateSession } from "../../../../api/sessions";
 import { useProjects } from "../../../../api/workspace";
+import { AttachmentPreviewDialog } from "../../../../features/composer/attachment-preview-dialog";
+import {
+  ComposerAttachmentTray,
+  type DraftAttachment,
+} from "../../../../features/composer/composer-attachment-tray";
+import { PromptEditor, type PromptEditorHandle } from "../../../../features/composer/prompt-editor";
+import { useComposerAttachments } from "../../../../features/composer/use-composer-attachments";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
 import {
@@ -43,7 +49,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../../../components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
 import {
   invalidateAcrossWindows,
   switchClusterAcrossWindows,
@@ -137,20 +142,12 @@ export function MainHome({
   const [customCommand, setCustomCommand] = useState("");
   const [customModelId, setCustomModelId] = useState("");
   const [prompt, setPrompt] = useState("");
+  const draft = useComposerAttachments(prompt, setPrompt);
   const [createWorktree, setCreateWorktree] = useState(true);
   const [explicitRuntime, setExplicitRuntime] = useState<RuntimeKind | undefined>(undefined);
   const [submitError, setSubmitError] = useState<string | undefined>(undefined);
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const composingRef = useRef(false);
-
-  const resizeTextarea = (element: HTMLTextAreaElement | null) => {
-    if (element === null) {
-      return;
-    }
-    element.style.height = "auto";
-    element.style.height = `${Math.min(240, Math.max(96, element.scrollHeight))}px`;
-  };
+  const editorRef = useRef<PromptEditorHandle>(null);
 
   const selectedProviderId = useMemo(() => {
     if (explicitProviderId !== undefined) {
@@ -267,7 +264,8 @@ export function MainHome({
   };
 
   const canSend =
-    prompt.trim().length > 0 &&
+    draft.canSubmit &&
+    !draft.attachments.some((attachment) => attachment.status === "uploading") &&
     !createSession.isPending &&
     !adapterInstallPending &&
     (activeAgent === undefined || isAgentAvailable(activeAgent)) &&
@@ -313,13 +311,13 @@ export function MainHome({
       createWorktree,
       runtimeKind: selectedRuntime,
       customCommand,
+      initialAttachmentIds: draft.attachmentIdsFor(prompt),
+      initialResourcePaths: draft.resourcePathsFor(prompt),
     });
     try {
       const created = await createSession.mutateAsync(input);
       setPrompt("");
-      if (textareaRef.current !== null) {
-        textareaRef.current.style.height = "96px";
-      }
+      draft.reset();
       invalidateAcrossWindows("sessions");
       invalidateAcrossWindows("cluster");
       void navigate({
@@ -352,22 +350,6 @@ export function MainHome({
       });
     } catch (error) {
       setSubmitError(describeConnectError(error));
-    }
-  };
-
-  const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !composingRef.current &&
-      !event.nativeEvent.isComposing &&
-      event.keyCode !== 229
-    ) {
-      event.preventDefault();
-      void handleSubmit();
     }
   };
 
@@ -442,98 +424,93 @@ export function MainHome({
         )}
 
         <div className="mt-6 w-full rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.25)] transition-colors focus-within:border-ring/60">
-          <label htmlFor="main-prompt" className="sr-only">
+          <span id="main-prompt-label" className="sr-only">
             {m.home_task_prompt_label()}
-          </label>
-          <textarea
-            ref={textareaRef}
-            id="main-prompt"
-            rows={3}
-            value={prompt}
-            onChange={(event) => {
-              setPrompt(event.target.value);
-              resizeTextarea(event.currentTarget);
-            }}
-            onKeyDown={handleTextareaKeyDown}
-            onCompositionStart={() => {
-              composingRef.current = true;
-            }}
-            onCompositionEnd={() => {
-              composingRef.current = false;
-            }}
+          </span>
+          <ComposerAttachmentTray
+            attachments={draft.attachments}
+            onPreview={draft.setPreview}
+            onInsertRef={(attachment: DraftAttachment) =>
+              editorRef.current?.insertAttachment(attachment)
+            }
+            onRemove={draft.removeAttachment}
             disabled={createSession.isPending}
+          />
+          <PromptEditor
+            ref={editorRef}
+            value={prompt}
+            onChange={setPrompt}
+            attachments={draft.attachments}
+            onAttachmentsChange={draft.setAttachments}
+            onSubmit={() => void handleSubmit()}
+            disabled={createSession.isPending}
+            labelledBy="main-prompt-label"
             placeholder={
               selectedProject === undefined
                 ? m.home_prompt_scratch_placeholder()
                 : m.home_prompt_project_placeholder()
             }
-            className="block min-h-20 max-h-60 w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
-          />
-          <div className="flex items-center gap-1 px-2.5 pt-2 pb-2.5">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={m.home_attach_files_aria()}
-                    disabled
-                    className="text-muted-foreground"
-                  >
-                    <Plus className="size-4" />
-                  </Button>
+            {...(selectedProject === undefined ? {} : { projectId: selectedProject.projectId })}
+            className="rounded-xl"
+            footer={
+              <>
+                <AgentModelPicker
+                  agents={agents}
+                  loading={capabilities.isPending}
+                  capability={profileCapability}
+                  capabilityLoading={profileCapabilities.isPending}
+                  selectedProviderId={selectedProviderId}
+                  selectedProvider={selectedProvider}
+                  selectedModelId={effectiveModelId}
+                  selectedEffort={activeChoice.reasoningEffort}
+                  selectedProfileId={activeChoice.profileId}
+                  customModelId={customModelId}
+                  customCommand={customCommand}
+                  onSelectProvider={handleSelectProvider}
+                  onSelectModel={handleSelectModel}
+                  onSelectEffort={handleSelectEffort}
+                  onSelectProfile={handleSelectProfile}
+                  onCustomModelIdChange={setCustomModelId}
+                  onCustomCommandChange={setCustomCommand}
+                />
+
+                <span className="flex-1" />
+                {adapterInstallPending && installJob !== undefined ? (
+                  <span className="mr-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Loader2 className="size-3 animate-spin" />
+                    <span>{adapterInstallStateLabel(installJob.state)}</span>
+                  </span>
+                ) : null}
+                <span className="mr-2 hidden text-xs text-muted-foreground/70 sm:inline">
+                  {m.home_send_hint()}
                 </span>
-              </TooltipTrigger>
-              <TooltipContent>{m.home_attachments_soon()}</TooltipContent>
-            </Tooltip>
-
-            <AgentModelPicker
-              agents={agents}
-              loading={capabilities.isPending}
-              capability={profileCapability}
-              capabilityLoading={profileCapabilities.isPending}
-              selectedProviderId={selectedProviderId}
-              selectedProvider={selectedProvider}
-              selectedModelId={effectiveModelId}
-              selectedEffort={activeChoice.reasoningEffort}
-              selectedProfileId={activeChoice.profileId}
-              customModelId={customModelId}
-              customCommand={customCommand}
-              onSelectProvider={handleSelectProvider}
-              onSelectModel={handleSelectModel}
-              onSelectEffort={handleSelectEffort}
-              onSelectProfile={handleSelectProfile}
-              onCustomModelIdChange={setCustomModelId}
-              onCustomCommandChange={setCustomCommand}
-            />
-
-            <span className="flex-1" />
-            {adapterInstallPending && installJob !== undefined ? (
-              <span className="mr-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Loader2 className="size-3 animate-spin" />
-                <span>{adapterInstallStateLabel(installJob.state)}</span>
-              </span>
-            ) : null}
-            <span className="mr-2 hidden text-xs text-muted-foreground/70 sm:inline">
-              {m.home_send_hint()}
-            </span>
-            <Button
-              type="button"
-              size="icon-sm"
-              aria-label={m.home_send_aria()}
-              disabled={!canSend}
-              onClick={() => void handleSubmit()}
-              className="rounded-full"
-            >
-              {createSession.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <ArrowUp className="size-4" />
-              )}
-            </Button>
-          </div>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  aria-label={m.home_send_aria()}
+                  disabled={!canSend}
+                  onClick={() => void handleSubmit()}
+                  className="rounded-full"
+                >
+                  {createSession.isPending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <ArrowUp className="size-4" />
+                  )}
+                </Button>
+              </>
+            }
+          />
         </div>
+        <AttachmentPreviewDialog
+          preview={draft.preview}
+          open={draft.preview !== undefined}
+          onOpenChange={(open) => {
+            if (!open) {
+              draft.setPreview(undefined);
+            }
+          }}
+        />
 
         {submitError !== undefined ? (
           <div

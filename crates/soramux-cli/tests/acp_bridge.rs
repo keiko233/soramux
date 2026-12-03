@@ -483,9 +483,33 @@ impl WorkspaceService for MockDaemon {
     ) -> ServiceResult<BrowseHostDirectoryResponse> {
         accepted(BrowseHostDirectoryResponse::default())
     }
+
+    async fn search_workspace_files(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::SearchWorkspaceFilesRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::SearchWorkspaceFilesResponse> {
+        accepted(soramux_sdk::v1::SearchWorkspaceFilesResponse::default())
+    }
 }
 
 impl SessionService for MockDaemon {
+    async fn upload_attachment(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::UploadAttachmentRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::Attachment> {
+        accepted(soramux_sdk::v1::Attachment::default())
+    }
+
+    async fn get_attachment(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::GetAttachmentRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::GetAttachmentResponse> {
+        accepted(soramux_sdk::v1::GetAttachmentResponse::default())
+    }
+
     async fn create_session(
         &self,
         _ctx: RequestContext,

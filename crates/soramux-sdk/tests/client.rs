@@ -459,6 +459,24 @@ impl SessionService for TestSessions {
         ))
     }
 
+    async fn upload_attachment(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::UploadAttachmentRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Attachment> {
+        Ok(Response::new(soramux_proto::v1::Attachment::default()))
+    }
+
+    async fn get_attachment(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetAttachmentRequest>,
+    ) -> ServiceResult<soramux_proto::v1::GetAttachmentResponse> {
+        Ok(Response::new(
+            soramux_proto::v1::GetAttachmentResponse::default(),
+        ))
+    }
+
     async fn watch_events(
         &self,
         _context: RequestContext,

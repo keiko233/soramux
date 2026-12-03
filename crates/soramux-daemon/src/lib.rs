@@ -23,6 +23,7 @@
 mod actors;
 pub mod adapter_installer;
 pub mod agent_config;
+pub mod attachment_store;
 mod context;
 pub mod error;
 pub mod registry;

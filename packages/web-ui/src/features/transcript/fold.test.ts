@@ -117,6 +117,79 @@ describe("foldTranscript", () => {
     expect(items[1]).toMatchObject({ kind: "message", text: "On it" });
   });
 
+  it("collects soramux attachment and workspace resource links onto the user item", () => {
+    const id = "att_0199c0de-0000-7000-8000-000000000001";
+    const items = foldTranscript([
+      update(1, {
+        sessionUpdate: "user_message_chunk",
+        messageId: "u1",
+        content: { type: "text", text: "Inspect these" },
+      }),
+      update(2, {
+        sessionUpdate: "user_message_chunk",
+        messageId: "u1",
+        content: {
+          type: "resource_link",
+          uri: `soramux-attachment://${id}`,
+          name: "screen.png",
+          mimeType: "image/png",
+          size: 2048,
+        },
+      }),
+      update(3, {
+        sessionUpdate: "user_message_chunk",
+        messageId: "u1",
+        content: {
+          type: "resource_link",
+          uri: "soramux-workspace://src/main.rs",
+          name: "main.rs",
+        },
+      }),
+    ]);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      kind: "user",
+      text: "Inspect these",
+      attachments: [
+        {
+          kind: "attachment",
+          id,
+          uri: `soramux-attachment://${id}`,
+          name: "screen.png",
+          mimeType: "image/png",
+          sizeBytes: 2048,
+        },
+        {
+          kind: "workspace",
+          id: "src/main.rs",
+          uri: "soramux-workspace://src/main.rs",
+          name: "main.rs",
+        },
+      ],
+    });
+  });
+
+  it("creates an attachment-only user item when the daemon sent no text chunk", () => {
+    const id = "att_0199c0de-0000-7000-8000-000000000002";
+    const items = foldTranscript([
+      update(1, {
+        sessionUpdate: "user_message_chunk",
+        messageId: "u2",
+        content: {
+          type: "resource_link",
+          uri: `soramux-attachment://${id}`,
+          name: "spec.pdf",
+          mimeType: "application/pdf",
+        },
+      }),
+    ]);
+    expect(items[0]).toMatchObject({
+      kind: "user",
+      text: "",
+      attachments: [{ kind: "attachment", id, name: "spec.pdf" }],
+    });
+  });
+
   it("handles a tool_call_update arriving before its tool_call", () => {
     const items = foldTranscript([
       update(1, {

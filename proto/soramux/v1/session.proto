@@ -27,6 +27,11 @@ service SessionService {
   rpc SetSessionModel(SetSessionModelRequest) returns (Session); // ACP `session/set_config_option` (model / thought_level)
   rpc GetTranscript(GetTranscriptRequest) returns (GetTranscriptResponse);
 
+  // Prompt attachments (operator only): immutable files under <data_dir>/attachments/.
+  // Uploads are capped at 16 MiB and rejected with INVALID_ARGUMENT when empty/oversized.
+  rpc UploadAttachment(UploadAttachmentRequest) returns (Attachment);
+  rpc GetAttachment(GetAttachmentRequest) returns (GetAttachmentResponse);
+
   // ConnectRPC Server Streaming: replaces SSE with cursor-resumable typed events
   rpc WatchEvents(WatchEventsRequest) returns (stream DaemonEvent);
 }
@@ -74,6 +79,9 @@ message CreateSessionRequest {
   string model_id = 15; // Optional initial model id; empty = agent default
   string reasoning_effort = 16; // Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
   string provider_id = 17; // Optional canonical provider id; takes precedence over provider when set
+  // Reserved by docs/architecture/t3code-ux-and-orchestration.md §7: RuntimeMode runtime_mode = 18.
+  repeated string initial_attachment_ids = 20; // Uploaded attachment ids delivered with the first prompt
+  repeated string initial_resource_paths = 21; // Workspace-relative paths delivered as resource links
 }
 
 message ListSessionsRequest {
@@ -99,6 +107,7 @@ message SendPromptRequest {
   string text = 2; // ACP: text content block; PTY: written to stdin
   repeated string resource_paths = 3; // ACP only: resource_link blocks, relative to working_dir
   string content_json = 4; // ACP only: verbatim ContentBlock[] JSON; overrides text/resource_paths
+  repeated string attachment_ids = 5; // ACP only: uploaded attachments resolved and delivered with this prompt
 }
 
 message CancelPromptRequest {
@@ -132,6 +141,31 @@ message SwitchSessionAccountRequest {
   string session_id = 1;
   string new_profile_id = 2;
   bool auto_resume = 3;
+}
+
+// Immutable uploaded prompt file metadata. Bytes live under <data_dir>/attachments/.
+message Attachment {
+  string attachment_id = 1;
+  string name = 2; // Sanitized basename
+  string mime_type = 3; // Sniffed/declared MIME type
+  uint64 size_bytes = 4;
+  int64 created_unix_ms = 5;
+  bool is_image = 6;
+}
+
+message UploadAttachmentRequest {
+  string name = 1;
+  string mime_type = 2;
+  bytes data = 3;
+}
+
+message GetAttachmentRequest {
+  string attachment_id = 1;
+}
+
+message GetAttachmentResponse {
+  Attachment attachment = 1;
+  bytes data = 2;
 }
 
 message WatchEventsRequest {

@@ -180,3 +180,29 @@ export function useReadFile(
     { transport },
   );
 }
+
+export function useSearchWorkspaceFiles(args: {
+  readonly sessionId?: string;
+  readonly projectId?: string;
+  readonly query: string;
+  readonly enabled?: boolean;
+}) {
+  const transport = useClusterTransport();
+  const query = args.query.trim();
+  const enabled =
+    (args.enabled ?? true) &&
+    query.length > 0 &&
+    ((args.sessionId?.length ?? 0) > 0 || (args.projectId?.length ?? 0) > 0);
+  return useQuery(
+    WorkspaceService.method.searchWorkspaceFiles,
+    enabled
+      ? {
+          sessionId: args.sessionId ?? "",
+          projectId: args.projectId ?? "",
+          query,
+          limit: 50,
+        }
+      : skipToken,
+    { transport, staleTime: 30_000 },
+  );
+}

@@ -59,6 +59,9 @@ use soramux_proto::connect::soramux::v1::{
 use soramux_transport::peer::SignedPeerHeaders;
 use soramux_transport::{PeerPublicKey, PeerTlsIdentity, TransportKind};
 
+/// Request body cap for every ConnectRPC route: 16 MiB attachments plus protobuf framing.
+pub(crate) const CONNECT_MAX_BODY_BYTES: usize = 24 * 1024 * 1024;
+
 use crate::actors::peer::PeerRegistryMsg;
 use crate::context::{SharedCtx, call_infallible, now_ms};
 use crate::error::{DaemonError, DaemonResult};
@@ -332,7 +335,13 @@ pub(crate) fn connect_services(ctx: &SharedCtx) -> ConnectRpcService {
     let connect = Arc::new(session::SessionRpc::new(ctx)).register(connect);
     let connect = Arc::new(coordination::CoordinationRpc::new(ctx)).register(connect);
     let connect = Arc::new(workspace::WorkspaceRpc::new(ctx)).register(connect);
-    ConnectRpcService::new(connect)
+    // Attachment uploads carry a 16 MiB payload plus protobuf framing; the connect-rust
+    // default (4 MiB) would reject legitimate uploads before the handler can validate them.
+    ConnectRpcService::new(connect).with_limits(
+        connectrpc::Limits::default()
+            .with_max_request_body_size(CONNECT_MAX_BODY_BYTES)
+            .with_max_message_size(CONNECT_MAX_BODY_BYTES),
+    )
 }
 
 /// Verifies the bearer token in `Authorization` (`None` when the header is absent).
@@ -370,6 +379,8 @@ fn routes(ctx: &SharedCtx) -> axum::Router<SharedCtx> {
     axum::Router::new()
         .route("/ws/pty", get(ws_pty::upgrade))
         .fallback_service(connect_services(ctx))
+        // 16 MiB attachment uploads plus protobuf framing overhead.
+        .layer(axum::extract::DefaultBodyLimit::max(CONNECT_MAX_BODY_BYTES))
 }
 
 /// The daemon's HTTP application for the local IPC listener (and the federation listener):

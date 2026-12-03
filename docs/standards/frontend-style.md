@@ -97,8 +97,13 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
   elicitation/custom answers as form controls). The composer supports Enter to send and
   Shift+Enter for a newline, disables sending for stopped sessions, shows a provider chip, exposes
   ACP modes from `session.acpInitJson` via `SetSessionMode`, and swaps its round Send button for
-  Stop (`CancelPrompt`) while the agent is running. The attachment control is a placeholder until
-  the daemon exposes an upload/attachment RPC.
+  Stop (`CancelPrompt`) while the agent is running. The `+` attachment control uploads through
+  `UploadAttachment`; pasted/dropped files and `@` workspace
+  mentions insert atomic inline pills (`[Image: …; ref=att_…]`, `[File: …; ref=att_…]`,
+  `@relative/path`) into the rich `contentEditable` prompt editor. Attachment previews use
+  `GetAttachment` (images via cached object URLs) and the transcript renders folded
+  `soramux-attachment://` / `soramux-workspace://` resource links as preview strips. All
+  composer/attachment API access stays in `src/api/` (`attachments.ts`, `workspace.ts`).
 - **Session bodies**: ACP sessions render `AcpTranscriptPanel` plus the composer; standalone
   `AGENT_TRANSPORT_TERMINAL` sessions render `PtyTerminalPanel` (`PTY_KIND_TERMINAL`); legacy
   explicit `AGENT_TRANSPORT_PTY` sessions render `PtyTerminalPanel` (`PTY_KIND_AGENT`).

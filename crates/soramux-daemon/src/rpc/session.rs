@@ -9,13 +9,19 @@ use connectrpc::{
 };
 use futures::StreamExt as _;
 use ractor::ActorRef;
-use soramux_core::proto::{
-    AgentTransport, CancelPromptRequest, CreateSessionRequest, DaemonEvent, Empty,
-    GetSessionRequest, GetTranscriptRequest, GetTranscriptResponse, ListSessionsRequest,
-    ListSessionsResponse, SendPromptRequest, Session, SetSessionModeRequest,
-    SetSessionModelRequest, StopSessionRequest, SwitchSessionAccountRequest, WatchEventsRequest,
+use soramux_core::attachment::{
+    MAX_ATTACHMENT_BYTES, is_image_mime_type, is_valid_attachment_id, new_attachment_id,
 };
-use soramux_core::storage::{AccountStore as _, SessionStore as _, TranscriptStore as _};
+use soramux_core::proto::{
+    AgentTransport, Attachment, CancelPromptRequest, CreateSessionRequest, DaemonEvent, Empty,
+    GetAttachmentRequest, GetAttachmentResponse, GetSessionRequest, GetTranscriptRequest,
+    GetTranscriptResponse, ListSessionsRequest, ListSessionsResponse, SendPromptRequest, Session,
+    SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest, SwitchSessionAccountRequest,
+    UploadAttachmentRequest, WatchEventsRequest,
+};
+use soramux_core::storage::{
+    AccountStore as _, AttachmentStore as _, SessionStore as _, TranscriptStore as _,
+};
 use soramux_proto::connect::soramux::v1::SessionService;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -23,6 +29,9 @@ use tokio_util::sync::CancellationToken;
 use crate::actors::event_bus::EventBusMsg;
 use crate::actors::session::SessionMsg;
 use crate::actors::session_supervisor::SessionSupervisorMsg;
+use crate::attachment_store::{
+    attachments_root, read_payload, sha256_hex, validate_storage_rel_path, write_upload,
+};
 use crate::context::{SharedCtx, call, call_infallible};
 use crate::error::{DaemonError, DaemonResult};
 use crate::rpc::rpc;
@@ -173,6 +182,73 @@ impl SessionRpc {
         .await?;
         let replay = futures::stream::iter(replay.into_iter().map(Ok));
         Ok(replay.chain(live_tail(rx, lagged, self.ctx.shutdown.clone())))
+    }
+
+    async fn upload_attachment(
+        &self,
+        request: UploadAttachmentRequest,
+    ) -> DaemonResult<Attachment> {
+        if request.data.is_empty() {
+            return Err(DaemonError::invalid("attachment data is empty"));
+        }
+        if request.data.len() > MAX_ATTACHMENT_BYTES {
+            return Err(DaemonError::invalid(format!(
+                "attachment exceeds the {} MiB limit",
+                MAX_ATTACHMENT_BYTES / (1024 * 1024)
+            )));
+        }
+        let attachment_id = new_attachment_id();
+        let root = attachments_root(&self.ctx.data_dir);
+        let (name, mime_type, storage_rel_path) = write_upload(
+            &root,
+            &request.name,
+            &request.mime_type,
+            &attachment_id,
+            &request.data,
+        )
+        .await?;
+        validate_storage_rel_path(&storage_rel_path)?;
+        let record = soramux_core::attachment::AttachmentRecord {
+            attachment_id: attachment_id.clone(),
+            name,
+            size_bytes: u64::try_from(request.data.len()).map_err(|_| {
+                DaemonError::invalid("attachment is too large to represent in metadata")
+            })?,
+            sha256: sha256_hex(&request.data),
+            storage_rel_path,
+            is_image: is_image_mime_type(&mime_type),
+            mime_type,
+            created_unix_ms: crate::context::now_ms(),
+        };
+        self.ctx.sqlite.insert_attachment(&record).await?;
+        Ok(record.to_proto())
+    }
+
+    async fn get_attachment(
+        &self,
+        request: GetAttachmentRequest,
+    ) -> DaemonResult<GetAttachmentResponse> {
+        if !is_valid_attachment_id(&request.attachment_id) {
+            return Err(DaemonError::invalid("invalid attachment_id"));
+        }
+        let record = self
+            .ctx
+            .sqlite
+            .get_attachment(&request.attachment_id)
+            .await?
+            .ok_or_else(|| {
+                DaemonError::not_found(format!("attachment `{}` not found", request.attachment_id))
+            })?;
+        let data = read_payload(
+            &attachments_root(&self.ctx.data_dir),
+            &record.storage_rel_path,
+        )
+        .await?;
+        Ok(GetAttachmentResponse {
+            attachment: Some(record.to_proto()).into(),
+            data,
+            ..Default::default()
+        })
     }
 }
 
@@ -388,6 +464,22 @@ impl SessionService for SessionRpc {
         request: ServiceRequest<'_, GetTranscriptRequest>,
     ) -> ServiceResult<GetTranscriptResponse> {
         rpc(self.transcript(request.to_owned_message()).await)
+    }
+
+    async fn upload_attachment(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, UploadAttachmentRequest>,
+    ) -> ServiceResult<Attachment> {
+        rpc(self.upload_attachment(request.to_owned_message()).await)
+    }
+
+    async fn get_attachment(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, GetAttachmentRequest>,
+    ) -> ServiceResult<GetAttachmentResponse> {
+        rpc(self.get_attachment(request.to_owned_message()).await)
     }
 
     async fn watch_events(
