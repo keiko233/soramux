@@ -53,14 +53,6 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
-}
-
 ::selection {
   background: var(--s4);
   color: var(--tx);
