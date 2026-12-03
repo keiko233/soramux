@@ -1,23 +1,43 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type ITheme } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 import { PtyKind, type Session } from "@soramux/proto-ts";
 import { getActiveClusterId, subscribeActiveCluster } from "../../api/cluster-selection";
 import { PtyClient, sessionClusterId } from "../../api/pty-client";
-import { StatusDot } from "../../components/ui/status-dot";
+import { cn } from "../../components/ui/cn";
 import { m } from "../../paraglide/messages.js";
 
 type PtyStatus = "connecting" | "connected" | "closed";
 
-function terminalTheme(): { background?: string; foreground?: string } {
+function cssValue(styles: CSSStyleDeclaration, name: string, fallback: string): string {
+  const value = styles.getPropertyValue(name).trim();
+  return value.length > 0 ? value : fallback;
+}
+
+function terminalTheme(): ITheme {
   const styles = getComputedStyle(document.documentElement);
-  const background = styles.getPropertyValue("--color-terminal-background").trim();
-  const foreground = styles.getPropertyValue("--color-terminal-foreground").trim();
+  const background = cssValue(styles, "--terminal-background", "#050506");
+  const ok = cssValue(styles, "--ok", "#7FBF9E");
+  const warn = cssValue(styles, "--warn", "#D6B36E");
+  const err = cssValue(styles, "--err", "#E0867D");
   return {
-    ...(background.length > 0 ? { background } : {}),
-    ...(foreground.length > 0 ? { foreground } : {}),
+    background,
+    foreground: cssValue(styles, "--terminal-foreground", "#D4D4D8"),
+    cursor: cssValue(styles, "--tx2", "#A1A1AA"),
+    cursorAccent: background,
+    selectionBackground: cssValue(styles, "--s4", "#3F3F46"),
+    black: cssValue(styles, "--s1", "#18181B"),
+    red: err,
+    green: ok,
+    yellow: warn,
+    white: cssValue(styles, "--tx", "#F4F4F5"),
+    brightBlack: cssValue(styles, "--s3", "#27272A"),
+    brightRed: err,
+    brightGreen: ok,
+    brightYellow: warn,
+    brightWhite: cssValue(styles, "--tx", "#F4F4F5"),
   };
 }
 
@@ -29,6 +49,23 @@ function statusLabel(status: PtyStatus): string {
       return m.terminal_status_connected();
     case "closed":
       return m.terminal_status_disconnected();
+  }
+}
+
+function statusTone(
+  status: PtyStatus,
+  exitCode: number | undefined,
+): { readonly dot: string; readonly text: string; readonly pulse: boolean } {
+  if (exitCode !== undefined) {
+    return { dot: "bg-err", text: "text-err", pulse: false };
+  }
+  switch (status) {
+    case "connected":
+      return { dot: "bg-ok", text: "text-ok", pulse: false };
+    case "connecting":
+      return { dot: "bg-warn", text: "text-warn", pulse: true };
+    case "closed":
+      return { dot: "bg-status-idle", text: "text-tx2", pulse: false };
   }
 }
 
@@ -48,6 +85,9 @@ export function PtyTerminalPanel({
   const [status, setStatus] = useState<PtyStatus>("connecting");
   const [exitCode, setExitCode] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [size, setSize] = useState<{ readonly cols: number; readonly rows: number } | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -55,14 +95,13 @@ export function PtyTerminalPanel({
       return;
     }
     const styles = getComputedStyle(document.documentElement);
-    const fontSize = Number.parseFloat(styles.getPropertyValue("--font-size-base")) || 12;
     const terminal = new Terminal({
       cursorBlink: true,
       fontFamily:
         styles.getPropertyValue("--font-mono").trim() ||
         "Geist Mono Variable, ui-monospace, monospace",
-      fontSize: Number.isFinite(fontSize) ? fontSize : 12,
-      lineHeight: 1.2,
+      fontSize: 12.5,
+      lineHeight: 1.6,
       scrollback: 10_000,
       theme: terminalTheme(),
     });
@@ -70,6 +109,7 @@ export function PtyTerminalPanel({
     terminal.loadAddon(fit);
     terminal.open(container);
     fit.fit();
+    setSize({ cols: terminal.cols, rows: terminal.rows });
     let connectedBefore = false;
 
     const client = new PtyClient({
@@ -98,7 +138,10 @@ export function PtyTerminalPanel({
     client.resize(terminal.cols, terminal.rows);
 
     const dataSubscription = terminal.onData((data) => client.sendStdin(data));
-    const resizeSubscription = terminal.onResize(({ cols, rows }) => client.resize(cols, rows));
+    const resizeSubscription = terminal.onResize(({ cols, rows }) => {
+      setSize({ cols, rows });
+      client.resize(cols, rows);
+    });
     const observer = new ResizeObserver(() => {
       fit.fit();
       client.resize(terminal.cols, terminal.rows);
@@ -115,33 +158,49 @@ export function PtyTerminalPanel({
     };
   }, [session.sessionId, session.clusterId, ptyKind]);
 
+  const tone = statusTone(status, exitCode);
+  const providerId = session.providerId.trim();
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <StatusDot
-            tone={status === "connected" ? "running" : "idle"}
-            label={statusLabel(status)}
+    <div className="flex h-full min-h-0 flex-col bg-terminal-background">
+      <div className="flex h-8 shrink-0 items-center gap-3 px-3">
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-2 text-[12px] leading-4 font-medium",
+            tone.text,
+          )}
+        >
+          <span
+            className={cn("size-1.5", tone.dot, tone.pulse && "pulse-dot")}
+            aria-hidden="true"
           />
-          <span>{statusLabel(status)}</span>
-        </div>
-        {exitCode !== undefined ? (
-          <span className="text-[10px] text-muted-foreground">
-            {m.terminal_exited_code({ code: exitCode })}
-          </span>
-        ) : null}
+          {exitCode === undefined
+            ? statusLabel(status)
+            : m.terminal_exited_code({ code: exitCode })}
+        </span>
+        <span className="min-w-0 truncate font-mono text-[12px] text-tx3">
+          {ptyKind === PtyKind.AGENT ? "agent" : "pty"}
+          {providerId.length > 0 ? ` · ${providerId}` : ""}
+          {size === undefined ? "" : ` · ${size.cols}×${size.rows}`}
+        </span>
       </div>
       {error ? (
-        <p className="border-b border-border bg-destructive/10 px-3 py-1.5 text-[10px] text-destructive">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex items-center gap-2 bg-s2 px-3 py-1.5 text-[12px] text-err"
+        >
+          <span className="min-w-0 flex-1 truncate">{error}</span>
+        </div>
       ) : null}
+      <div className="min-h-0 flex-1 bg-terminal-background p-4">
+        <div ref={containerRef} className="h-full w-full" />
+      </div>
       {exitCode !== undefined ? (
-        <p className="border-b border-border bg-muted px-3 py-1.5 text-[10px] text-warning">
-          {m.terminal_exited_hint()}
-        </p>
+        <div className="flex shrink-0 items-center gap-3 bg-side px-3 py-2.5">
+          <span className="min-w-0 flex-1 text-[13px] leading-5 text-tx2">
+            {m.terminal_exited_hint()}
+          </span>
+        </div>
       ) : null}
-      <div ref={containerRef} className="min-h-0 flex-1 bg-terminal-background p-2" />
     </div>
   );
 }
