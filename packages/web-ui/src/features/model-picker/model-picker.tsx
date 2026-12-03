@@ -580,6 +580,7 @@ export function ModelEffortPicker({
                         onFocus={() => setPreviewModel(key)}
                         className={cn(
                           "group flex min-h-7 items-center gap-2 px-2 text-[13px] transition-colors",
+                          isCurrent && "bg-s3",
                           index === highlighted && "bg-s4",
                         )}
                       >
@@ -598,7 +599,10 @@ export function ModelEffortPicker({
                           className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         >
                           <span
-                            className="min-w-0 flex-1 truncate text-foreground"
+                            className={cn(
+                              "min-w-0 flex-1 truncate text-foreground",
+                              isCurrent && "font-medium",
+                            )}
                             title={entry.description.length > 0 ? entry.description : undefined}
                           >
                             {entry.modelName}
