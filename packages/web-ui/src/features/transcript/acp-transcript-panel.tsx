@@ -21,6 +21,7 @@ import { ComposerAttachmentTray, type DraftAttachment } from "../composer/compos
 import { PromptEditor, type PromptEditorHandle } from "../composer/prompt-editor";
 import { useComposerAttachments } from "../composer/use-composer-attachments";
 import { usePendingAsks, useResolveAsk } from "../../api/asks";
+import { useSubagents } from "../../api/coordination";
 import { describeConnectError } from "../../api/errors";
 import {
   useCancelPrompt,
@@ -46,6 +47,7 @@ import { SessionModelPicker } from "./session-model-picker";
 import { groupToolCalls, type ToolGroupCategory } from "./tool-groups";
 import { useScrollFollow } from "./use-scroll-follow";
 import { TranscriptAttachmentStrip, UserPromptText } from "./transcript-attachments";
+import { SubagentTaskCard } from "../subagents/subagent-task-card";
 
 interface ModeOption {
   readonly id: string;
@@ -696,6 +698,7 @@ interface AcpTranscriptPanelProps {
 export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
   const transcriptQuery = useTranscript(session.sessionId);
   const asks = usePendingAsks();
+  const subagents = useSubagents(session.sessionId, true);
   const items = useMemo(
     () => foldTranscript(transcriptQuery.data?.updates ?? []),
     [transcriptQuery.data?.updates],
@@ -705,6 +708,8 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
     () => (asks.data?.asks ?? []).filter((ask) => ask.sessionId === session.sessionId),
     [asks.data?.asks, session.sessionId],
   );
+  const subagentTasks = subagents.data?.tasks ?? [];
+  const hasSubagents = subagentTasks.length > 0;
   const scroll = useScrollFollow();
 
   return (
@@ -724,7 +729,10 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
                 {describeConnectError(transcriptQuery.error)}
               </p>
             ) : null}
-            {rows.length === 0 && sessionAsks.length === 0 && !transcriptQuery.isPending ? (
+            {rows.length === 0 &&
+            sessionAsks.length === 0 &&
+            !hasSubagents &&
+            !transcriptQuery.isPending ? (
               <EmptyState
                 title={m.transcript_empty_title()}
                 description={m.transcript_empty_description()}
@@ -742,6 +750,17 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
               ) : (
                 <AssistantRow key={row.item.id} item={row.item} />
               ),
+            )}
+
+            {!hasSubagents ? null : (
+              <div className="space-y-2">
+                <p className="text-[10px] font-medium tracking-wide text-muted-foreground">
+                  {m.subagent_section_title()}
+                </p>
+                {subagentTasks.map((task) => (
+                  <SubagentTaskCard key={task.taskId} task={task} />
+                ))}
+              </div>
             )}
 
             {sessionAsks.map((ask) => (

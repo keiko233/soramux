@@ -14,6 +14,7 @@ import {
   AskRequestSchema,
   AdapterInstallState,
   DaemonEventSchema,
+  DelegatedTaskSchema,
   GetTranscriptResponseSchema,
   ListPendingAsksResponseSchema,
   ListAccountsResponseSchema,
@@ -22,6 +23,7 @@ import {
   QuotaSnapshotSchema,
   SessionSchema,
   SessionStatus,
+  TaskWorkState,
 } from "@soramux/proto-ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCAL_CLUSTER_ID, clusterTransportKey, setActiveClusterId } from "./cluster-selection";
@@ -274,6 +276,116 @@ describe("patchQueryCache", () => {
     expect(
       client.getQueryData<{ snapshots: { profileId: string }[] }>(key)?.snapshots[0]?.profileId,
     ).toBe("p1");
+  });
+
+  it("patches only quota caches whose profile filter includes the snapshot", () => {
+    const client = queryClient();
+    const allKey = queryKey("soramux.v1.AccountService", "GetQuotaSnapshots");
+    const p1Key = queryKey("soramux.v1.AccountService", "GetQuotaSnapshots", {
+      profileIds: ["p1"],
+    });
+    const p2Key = queryKey("soramux.v1.AccountService", "GetQuotaSnapshots", {
+      profileIds: ["p2"],
+    });
+    client.setQueryData(allKey, { snapshots: [] });
+    client.setQueryData(p1Key, { snapshots: [] });
+    client.setQueryData(p2Key, { snapshots: [] });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 2n,
+        payload: {
+          case: "quotaUpdated",
+          value: create(QuotaSnapshotSchema, { profileId: "p1", source: "claude-oauth" }),
+        },
+      }),
+    );
+
+    expect(client.getQueryData<{ snapshots: unknown[] }>(allKey)?.snapshots).toHaveLength(1);
+    expect(client.getQueryData<{ snapshots: unknown[] }>(p1Key)?.snapshots).toHaveLength(1);
+    expect(client.getQueryData<{ snapshots: unknown[] }>(p2Key)?.snapshots).toHaveLength(0);
+  });
+
+  it("upserts delegated tasks in the matching parent subagent cache", () => {
+    const client = queryClient();
+    const matchingKey = queryKey("soramux.v1.CoordinationService", "ListSubagents", {
+      sessionId: "s1",
+      includeFinished: true,
+    });
+    const otherKey = queryKey("soramux.v1.CoordinationService", "ListSubagents", {
+      sessionId: "s2",
+      includeFinished: true,
+    });
+    client.setQueryData(matchingKey, { tasks: [] });
+    client.setQueryData(otherKey, { tasks: [] });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 3n,
+        payload: {
+          case: "delegatedTaskUpdated",
+          value: create(DelegatedTaskSchema, {
+            taskId: "t1",
+            parentSessionId: "s1",
+            childSessionId: "c1",
+            workState: TaskWorkState.WORKING,
+          }),
+        },
+      }),
+    );
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 4n,
+        payload: {
+          case: "delegatedTaskUpdated",
+          value: create(DelegatedTaskSchema, {
+            taskId: "t1",
+            parentSessionId: "s1",
+            childSessionId: "c1",
+            workState: TaskWorkState.RESULT_AVAILABLE,
+            summary: "done",
+          }),
+        },
+      }),
+    );
+
+    const tasks = client.getQueryData<{ tasks: { taskId: string; summary: string }[] }>(
+      matchingKey,
+    )?.tasks;
+    expect(tasks).toHaveLength(1);
+    expect(tasks?.[0]?.summary).toBe("done");
+    expect(client.getQueryData<{ tasks: unknown[] }>(otherKey)?.tasks).toHaveLength(0);
+  });
+
+  it("removes terminal delegated tasks from unfiltered subagent caches", () => {
+    const client = queryClient();
+    const key = queryKey("soramux.v1.CoordinationService", "ListSubagents", {
+      sessionId: "s1",
+      includeFinished: false,
+    });
+    client.setQueryData(key, {
+      tasks: [{ taskId: "t1", parentSessionId: "s1", workState: TaskWorkState.WORKING }],
+    });
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 5n,
+        payload: {
+          case: "delegatedTaskUpdated",
+          value: create(DelegatedTaskSchema, {
+            taskId: "t1",
+            parentSessionId: "s1",
+            workState: TaskWorkState.FAILED,
+          }),
+        },
+      }),
+    );
+
+    expect(client.getQueryData<{ tasks: unknown[] }>(key)?.tasks).toHaveLength(0);
   });
 
   it("patches profile-scoped capabilities by provider and profile", () => {

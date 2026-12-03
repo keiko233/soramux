@@ -37,7 +37,7 @@ import {
 import { ScrollArea } from "../../../../components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
 import { m } from "../../../../paraglide/messages.js";
-import { buildSessionTree, type SessionVisualStatus } from "./session-tree";
+import { buildSessionTree, type SessionTreeEntry, type SessionVisualStatus } from "./session-tree";
 import { SidebarUtilityBar } from "./sidebar-utility-bar";
 
 const STATUS_DOT: Record<SessionVisualStatus, string> = {
@@ -45,6 +45,13 @@ const STATUS_DOT: Record<SessionVisualStatus, string> = {
   attention: "bg-warning",
   stopped: "bg-status-idle",
 };
+
+function sessionTreeMatches(entry: SessionTreeEntry, query: string): boolean {
+  return (
+    entry.session.title.toLowerCase().includes(query) ||
+    entry.children.some((child) => sessionTreeMatches(child, query))
+  );
+}
 
 function SplitButton({
   label,
@@ -77,6 +84,97 @@ function SplitButton({
   );
 }
 
+function SessionRow({
+  entry,
+  depth,
+  selectedSessionId,
+  collapsedSessions,
+  onToggleSession,
+}: {
+  readonly entry: SessionTreeEntry;
+  readonly depth: number;
+  readonly selectedSessionId?: string;
+  readonly collapsedSessions: ReadonlySet<string>;
+  readonly onToggleSession: (sessionId: string) => void;
+}) {
+  const active = entry.session.sessionId === selectedSessionId;
+  const hasChildren = entry.children.length > 0;
+  const collapsed = collapsedSessions.has(entry.session.sessionId);
+  const paddingLeft = 36 + depth * 14;
+  return (
+    <>
+      <div className="flex items-center">
+        {hasChildren ? (
+          <button
+            type="button"
+            aria-label={m.subagent_toggle_children({
+              count: entry.descendantCount,
+            })}
+            aria-expanded={!collapsed}
+            onClick={() => onToggleSession(entry.session.sessionId)}
+            className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+            style={{ marginLeft: paddingLeft - 20 }}
+          >
+            <ChevronRight
+              className={cn("size-3 transition-transform", !collapsed && "rotate-90")}
+            />
+          </button>
+        ) : (
+          <span className="size-5 shrink-0" style={{ marginLeft: paddingLeft - 20 }} />
+        )}
+        <Link
+          to="/session/$sessionId"
+          params={{ sessionId: entry.session.sessionId }}
+          className={cn(
+            "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md pr-2 text-[13px] text-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
+            active && "bg-sidebar-accent text-foreground",
+          )}
+          style={{ paddingLeft }}
+          title={entry.session.title || entry.session.sessionId}
+        >
+          <span
+            className={cn(
+              "size-1.5 shrink-0 rounded-full",
+              STATUS_DOT[entry.status],
+              entry.status === "running" && "pulse-dot",
+            )}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 flex-1 truncate">
+            {entry.session.title || m.session_untitled()}
+          </span>
+          {entry.runningChildCount > 0 ? (
+            <Badge
+              variant="success"
+              aria-label={m.subagent_running_children({
+                count: entry.runningChildCount,
+              })}
+              className="h-4 px-1.5 text-[10px]"
+            >
+              {entry.runningChildCount}
+            </Badge>
+          ) : null}
+          {entry.status === "attention" ? (
+            <span className="text-[10px] text-warning">{m.session_needs_input()}</span>
+          ) : null}
+        </Link>
+      </div>
+      {hasChildren && !collapsed
+        ? entry.children.map((child) => (
+            <SessionRow
+              key={child.session.sessionId}
+              entry={child}
+              depth={depth + 1}
+              {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
+              collapsedSessions={collapsedSessions}
+              onToggleSession={onToggleSession}
+            />
+          ))
+        : null}
+    </>
+  );
+}
+
 export function ProjectSidebar({
   collapsed,
   onToggle,
@@ -97,6 +195,7 @@ export function ProjectSidebar({
   const asks = usePendingAsks();
   const [filter, setFilter] = useState("");
   const [collapsedProjects, setCollapsedProjects] = useState<ReadonlySet<string>>(new Set());
+  const [collapsedSessions, setCollapsedSessions] = useState<ReadonlySet<string>>(new Set());
 
   const pendingAskSessionIds = useMemo(
     () => new Set((asks.data?.asks ?? []).map((ask) => ask.sessionId)),
@@ -122,9 +221,7 @@ export function ProjectSidebar({
       .map((group) => ({
         ...group,
         nameMatch: group.name.toLowerCase().includes(query),
-        sessions: group.sessions.filter((entry) =>
-          entry.session.title.toLowerCase().includes(query),
-        ),
+        sessions: group.sessions.filter((entry) => sessionTreeMatches(entry, query)),
       }))
       .filter((group) => group.nameMatch || group.sessions.length > 0);
   }, [filter, groups]);
@@ -136,6 +233,18 @@ export function ProjectSidebar({
         next.delete(projectId);
       } else {
         next.add(projectId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSession = (sessionId: string) => {
+    setCollapsedSessions((current) => {
+      const next = new Set(current);
+      if (next.has(sessionId)) {
+        next.delete(sessionId);
+      } else {
+        next.add(sessionId);
       }
       return next;
     });
@@ -317,38 +426,16 @@ export function ProjectSidebar({
                           {m.sidebar_no_sessions()}
                         </p>
                       ) : null}
-                      {group.sessions.map((entry) => {
-                        const active = entry.session.sessionId === selectedSessionId;
-                        return (
-                          <Link
-                            key={entry.session.sessionId}
-                            to="/session/$sessionId"
-                            params={{ sessionId: entry.session.sessionId }}
-                            className={cn(
-                              "flex h-7 items-center gap-2 rounded-md pr-2 pl-9 text-[13px] text-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                              active && "bg-sidebar-accent text-foreground",
-                            )}
-                            title={entry.session.title || entry.session.sessionId}
-                          >
-                            <span
-                              className={cn(
-                                "size-1.5 shrink-0 rounded-full",
-                                STATUS_DOT[entry.status],
-                                entry.status === "running" && "pulse-dot",
-                              )}
-                              aria-hidden="true"
-                            />
-                            <span className="min-w-0 flex-1 truncate">
-                              {entry.session.title || m.session_untitled()}
-                            </span>
-                            {entry.status === "attention" ? (
-                              <span className="text-[10px] text-warning">
-                                {m.session_needs_input()}
-                              </span>
-                            ) : null}
-                          </Link>
-                        );
-                      })}
+                      {group.sessions.map((entry) => (
+                        <SessionRow
+                          key={entry.session.sessionId}
+                          entry={entry}
+                          depth={0}
+                          {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
+                          collapsedSessions={collapsedSessions}
+                          onToggleSession={toggleSession}
+                        />
+                      ))}
                       {!projectMissing ? (
                         <button
                           type="button"

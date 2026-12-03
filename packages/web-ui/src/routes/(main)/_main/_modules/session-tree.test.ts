@@ -23,6 +23,24 @@ function session(id: string, projectId: string, status: SessionStatus, updatedUn
   });
 }
 
+function childSession(
+  id: string,
+  projectId: string,
+  parentSessionId: string,
+  status: SessionStatus,
+  updatedUnixMs: bigint,
+) {
+  return create(SessionSchema, {
+    sessionId: id,
+    projectId,
+    parentSessionId,
+    status,
+    updatedUnixMs,
+    provider: AgentProvider.CLAUDE_CODE,
+    transport: AgentTransport.ACP,
+  });
+}
+
 describe("sessionVisualStatus", () => {
   it("marks pending asks as attention even when the session reports running", () => {
     expect(sessionVisualStatus(session("a", "p", SessionStatus.RUNNING, 1n), new Set(["a"]))).toBe(
@@ -78,5 +96,71 @@ describe("buildSessionTree", () => {
       sessions: [session("a", "unknown", SessionStatus.RUNNING, 1n)],
     });
     expect(groups.map((group) => group.name)).toEqual(["无项目"]);
+  });
+
+  it("nests child sessions under their parent and counts running children", () => {
+    const groups = buildSessionTree({
+      projects: [create(ProjectSchema, { projectId: "p1", name: "soramux", repoRoot: "/repo" })],
+      sessions: [
+        session("parent", "p1", SessionStatus.RUNNING, 10n),
+        childSession("child-a", "p1", "parent", SessionStatus.RUNNING, 20n),
+        childSession("child-b", "p1", "parent", SessionStatus.IDLE, 30n),
+        session("top", "p1", SessionStatus.IDLE, 5n),
+      ],
+    });
+
+    expect(groups[0]?.sessions.map((entry) => entry.session.sessionId)).toEqual(["parent", "top"]);
+    const parent = groups[0]?.sessions[0];
+    expect(parent?.children.map((entry) => entry.session.sessionId)).toEqual([
+      "child-b",
+      "child-a",
+    ]);
+    expect(parent?.runningChildCount).toBe(1);
+  });
+
+  it("keeps an orphaned child at the top level", () => {
+    const groups = buildSessionTree({
+      projects: [create(ProjectSchema, { projectId: "p1", name: "soramux", repoRoot: "/repo" })],
+      sessions: [childSession("orphan", "p1", "missing-parent", SessionStatus.RUNNING, 1n)],
+    });
+
+    expect(groups[0]?.sessions.map((entry) => entry.session.sessionId)).toEqual(["orphan"]);
+    expect(groups[0]?.sessions[0]?.children).toEqual([]);
+  });
+
+  it("does not hide a child whose parent belongs to another project", () => {
+    const groups = buildSessionTree({
+      projects: [
+        create(ProjectSchema, { projectId: "p1", name: "one", repoRoot: "/one" }),
+        create(ProjectSchema, { projectId: "p2", name: "two", repoRoot: "/two" }),
+      ],
+      sessions: [
+        session("parent", "p1", SessionStatus.RUNNING, 10n),
+        childSession("child", "p2", "parent", SessionStatus.IDLE, 20n),
+      ],
+    });
+
+    expect(groups[0]?.sessions[0]?.children.map((entry) => entry.session.sessionId)).toEqual([
+      "child",
+    ]);
+    expect(groups[1]?.sessions).toEqual([]);
+  });
+
+  it("counts only direct running children in the live badge", () => {
+    const groups = buildSessionTree({
+      projects: [create(ProjectSchema, { projectId: "p1", name: "soramux", repoRoot: "/repo" })],
+      sessions: [
+        session("parent", "p1", SessionStatus.RUNNING, 10n),
+        childSession("child", "p1", "parent", SessionStatus.RUNNING, 20n),
+        childSession("grandchild", "p1", "child", SessionStatus.RUNNING, 30n),
+      ],
+    });
+
+    const parent = groups[0]?.sessions[0];
+    expect(parent?.children[0]?.session.sessionId).toBe("child");
+    expect(parent?.children[0]?.children.map((entry) => entry.session.sessionId)).toEqual([
+      "grandchild",
+    ]);
+    expect(parent?.runningChildCount).toBe(1);
   });
 });

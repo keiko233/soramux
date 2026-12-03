@@ -5,10 +5,12 @@ import {
   PromptStopReason,
   SessionService,
   SessionStatus,
+  TaskWorkState,
   type AcpUpdate,
   type AgentCapability,
   type AskRequest,
   type DaemonEvent,
+  type DelegatedTask,
   type GetTranscriptResponse,
   type ListPendingAsksResponse,
   type ListSessionsResponse,
@@ -191,6 +193,42 @@ function patchQuotaUpdated(
   }
 }
 
+function patchDelegatedTaskUpdated(
+  queryClient: QueryClient,
+  task: DelegatedTask,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(queryClient, COORDINATION_SERVICE, "ListSubagents", clusterId)) {
+    const input = queryInput(query.queryKey);
+    if (input.sessionId !== task.parentSessionId) {
+      continue;
+    }
+    const includeFinished = input.includeFinished === true;
+    queryClient.setQueryData(query.queryKey, (previous: unknown) => {
+      if (!isRecord(previous) || !Array.isArray(previous.tasks)) {
+        return previous;
+      }
+      const response = previous as unknown as { tasks: DelegatedTask[] };
+      const terminal =
+        task.workState === TaskWorkState.RESULT_AVAILABLE ||
+        task.workState === TaskWorkState.FAILED ||
+        task.workState === TaskWorkState.CANCELLED;
+      if (!includeFinished && terminal) {
+        return {
+          ...response,
+          tasks: response.tasks.filter((item) => item.taskId !== task.taskId),
+        };
+      }
+      const index = response.tasks.findIndex((item) => item.taskId === task.taskId);
+      const tasks =
+        index === -1
+          ? [...response.tasks, task]
+          : response.tasks.map((item, itemIndex) => (itemIndex === index ? task : item));
+      return { ...response, tasks };
+    });
+  }
+}
+
 function capabilityMatchesProvider(
   input: Record<string, unknown>,
   capability: AgentCapability,
@@ -366,6 +404,9 @@ export function patchQueryCache(
       break;
     case "quotaUpdated":
       patchQuotaUpdated(queryClient, event.payload.value, clusterId);
+      break;
+    case "delegatedTaskUpdated":
+      patchDelegatedTaskUpdated(queryClient, event.payload.value, clusterId);
       break;
     case "acpUpdate":
       patchTranscriptUpdate(queryClient, event.payload.value, clusterId);
