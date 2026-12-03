@@ -469,6 +469,8 @@
   "settings_providers_home_claude": "CLAUDE_CONFIG_DIR 路径",
   "settings_providers_home_codex": "CODEX_HOME 路径",
   "settings_providers_home_gemini": "GEMINI_HOME 路径",
+  "settings_providers_host_mode_hint": "直接使用服务商自身的主目录，沿用其配置、模型和登录状态。凭据不隔离，删除实例时也不会被清除。",
+  "settings_providers_host_mode_label": "直接使用宿主主目录（不隔离）",
   "settings_providers_home_hint": "共享的基础服务商主目录。非凭据文件会链接到独立主目录中。",
   "settings_providers_home_xdg": "XDG_CONFIG_HOME 路径",
   "settings_providers_identity": "已认证身份：{identity}",

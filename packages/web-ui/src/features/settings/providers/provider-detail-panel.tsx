@@ -68,6 +68,7 @@ import {
   formatRelativeCheck,
   homeDirLabel,
   homeDirPlaceholder,
+  isHostHomeMode,
   profileProviderId,
   profileVersion,
   providerStatusView,
@@ -86,6 +87,7 @@ interface ProfileForm {
   readonly executablePath: string;
   readonly providerHomeDir: string;
   readonly isolatedConfigDir: string;
+  readonly useHostHome: boolean;
   readonly launchArgs: string;
   readonly usageAccessEnabled: boolean;
   readonly envRows: readonly EnvRow[];
@@ -105,6 +107,7 @@ function formFromProfile(profile: AccountProfile): ProfileForm {
     executablePath: profile.executablePath,
     providerHomeDir: profile.providerHomeDir,
     isolatedConfigDir: profile.isolatedConfigDir,
+    useHostHome: isHostHomeMode(profile.isolatedConfigDir, profile.providerHomeDir),
     launchArgs: profile.launchArgs.join(" "),
     usageAccessEnabled: profile.usageAccessEnabled,
     envRows: Object.entries(profile.extraEnv)
@@ -147,6 +150,7 @@ function isDirtyForm(form: ProfileForm, baseline: ProfileForm): boolean {
     form.executablePath.trim() !== baseline.executablePath.trim() ||
     form.providerHomeDir.trim() !== baseline.providerHomeDir.trim() ||
     form.isolatedConfigDir.trim() !== baseline.isolatedConfigDir.trim() ||
+    form.useHostHome !== baseline.useHostHome ||
     form.launchArgs.trim() !== baseline.launchArgs.trim() ||
     form.usageAccessEnabled !== baseline.usageAccessEnabled ||
     JSON.stringify(formEnv) !== JSON.stringify(baselineEnv)
@@ -517,6 +521,9 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
     if (!dirty || nameInvalid || badgeTooLong || updateProfile.isPending) {
       return;
     }
+    const hostHome = form.useHostHome
+      ? form.providerHomeDir.trim() || homeDirPlaceholder(providerId)
+      : undefined;
     updateProfile.mutate(
       create(UpdateAccountProfileRequestSchema, {
         profileId: profile.profileId,
@@ -524,8 +531,9 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
         shortBadge: form.shortBadge.trim(),
         usageAccessEnabled: form.usageAccessEnabled,
         executablePath: form.executablePath.trim(),
-        providerHomeDir: form.providerHomeDir.trim(),
-        isolatedConfigDir: form.isolatedConfigDir.trim(),
+        providerHomeDir: hostHome ?? form.providerHomeDir.trim(),
+        // Leaving host mode resets to the daemon-managed isolated dir.
+        isolatedConfigDir: hostHome ?? (baseline.useHostHome ? "" : form.isolatedConfigDir.trim()),
         replaceLaunchArgs: true,
         launchArgs: splitArgs(form.launchArgs),
         replaceExtraEnv: true,
@@ -705,19 +713,38 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
                   className="h-7 font-mono text-[12px]"
                 />
               </Field>
-              <Field
-                label={m.settings_providers_isolated_label()}
-                htmlFor="provider-detail-isolated"
-                hint={m.settings_providers_isolated_hint()}
-              >
-                <TextInput
-                  id="provider-detail-isolated"
-                  value={form.isolatedConfigDir}
-                  onChange={(event) => setForm({ ...form, isolatedConfigDir: event.target.value })}
-                  placeholder={m.settings_providers_isolated_placeholder()}
-                  className="h-7 font-mono text-[12px]"
+              <label className="flex items-start justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-[13px] leading-5 font-medium text-foreground">
+                    {m.settings_providers_host_mode_label()}
+                  </span>
+                  <span className="block text-[12px] leading-4 text-tx3">
+                    {m.settings_providers_host_mode_hint()}
+                  </span>
+                </span>
+                <Switch
+                  checked={form.useHostHome}
+                  aria-label={m.settings_providers_host_mode_label()}
+                  onCheckedChange={(checked) => setForm({ ...form, useHostHome: checked })}
                 />
-              </Field>
+              </label>
+              {!form.useHostHome && (
+                <Field
+                  label={m.settings_providers_isolated_label()}
+                  htmlFor="provider-detail-isolated"
+                  hint={m.settings_providers_isolated_hint()}
+                >
+                  <TextInput
+                    id="provider-detail-isolated"
+                    value={form.isolatedConfigDir}
+                    onChange={(event) =>
+                      setForm({ ...form, isolatedConfigDir: event.target.value })
+                    }
+                    placeholder={m.settings_providers_isolated_placeholder()}
+                    className="h-7 font-mono text-[12px]"
+                  />
+                </Field>
+              )}
               <Field
                 label={homeDirLabel(providerId)}
                 htmlFor="provider-detail-home"

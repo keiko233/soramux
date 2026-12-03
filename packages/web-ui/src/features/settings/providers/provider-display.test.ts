@@ -9,6 +9,7 @@ import {
 } from "@soramux/proto-ts";
 import { describe, expect, it } from "vitest";
 import {
+  isHostHomeMode,
   homeDirLabel,
   latestStatusCheckedUnixMs,
   profileProviderId,
@@ -146,5 +147,15 @@ describe("profile ordering and metadata", () => {
     expect(homeDirLabel("claude_code")).toBe("CLAUDE_CONFIG_DIR path");
     expect(homeDirLabel("antigravity")).toBe("GEMINI_HOME path");
     expect(homeDirLabel("opencode")).toBe("XDG_CONFIG_HOME path");
+  });
+});
+
+describe("isHostHomeMode", () => {
+  it("detects an isolated dir equal to the (tilde-expanded) provider home", () => {
+    expect(isHostHomeMode("/home/a/.codex", "~/.codex")).toBe(true);
+    expect(isHostHomeMode("/home/a/.codex/", "/home/a/.codex")).toBe(true);
+    expect(isHostHomeMode("/data/profiles/x", "~/.codex")).toBe(false);
+    expect(isHostHomeMode("", "~/.codex")).toBe(false);
+    expect(isHostHomeMode("/home/a/.codex", "")).toBe(false);
   });
 });

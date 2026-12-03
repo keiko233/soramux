@@ -469,6 +469,8 @@
   "settings_providers_home_claude": "CLAUDE_CONFIG_DIR path",
   "settings_providers_home_codex": "CODEX_HOME path",
   "settings_providers_home_gemini": "GEMINI_HOME path",
+  "settings_providers_host_mode_hint": "Run with the provider's own home so its config, models and login are used as-is. Credentials are not isolated and are never deleted with the profile.",
+  "settings_providers_host_mode_label": "Use host home directly (no isolation)",
   "settings_providers_home_hint": "Shared base provider home. Non-credential files are linked into the isolated home.",
   "settings_providers_home_xdg": "XDG_CONFIG_HOME path",
   "settings_providers_identity": "Signed-in identity: {identity}",

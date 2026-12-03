@@ -46,6 +46,7 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { Field, TextInput } from "../../../components/ui/form";
+import { Switch } from "../../../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../components/ui/tabs";
 import { m } from "../../../paraglide/messages.js";
 import { invalidateAcrossWindows } from "../../../platform/use-window-lifecycle";
@@ -101,6 +102,7 @@ function BuiltinInstanceForm({
   const [shortBadge, setShortBadge] = useState("");
   const [providerHomeDir, setProviderHomeDir] = useState("");
   const [isolatedConfigDir, setIsolatedConfigDir] = useState("");
+  const [useHostHome, setUseHostHome] = useState(false);
   const [executablePath, setExecutablePath] = useState("");
 
   const trimmedName = name.trim();
@@ -112,14 +114,17 @@ function BuiltinInstanceForm({
     if (nameInvalid || badgeTooLong || busy) {
       return;
     }
+    const hostHome = useHostHome
+      ? providerHomeDir.trim() || homeDirPlaceholder(builtinProviderId(provider))
+      : undefined;
     createProfile.mutate(
       create(CreateAccountProfileRequestSchema, {
         name: trimmedName,
         provider,
         providerId: builtinProviderId(provider),
         shortBadge: shortBadge.trim(),
-        providerHomeDir: providerHomeDir.trim(),
-        isolatedConfigDir: isolatedConfigDir.trim(),
+        providerHomeDir: hostHome ?? providerHomeDir.trim(),
+        isolatedConfigDir: hostHome ?? isolatedConfigDir.trim(),
         executablePath: executablePath.trim(),
         launchArgs: [],
         extraEnv: {},
@@ -231,19 +236,36 @@ function BuiltinInstanceForm({
         </div>
 
         <div className="flex flex-col gap-3 bg-s1 p-3">
-          <Field
-            label={m.settings_providers_isolated_label()}
-            htmlFor="add-provider-builtin-isolated"
-            hint={m.settings_providers_isolated_hint()}
-          >
-            <TextInput
-              id="add-provider-builtin-isolated"
-              value={isolatedConfigDir}
-              onChange={(event) => setIsolatedConfigDir(event.target.value)}
-              placeholder={m.settings_providers_isolated_placeholder()}
-              className="h-7 font-mono text-[12px]"
+          <label className="flex items-start justify-between gap-3">
+            <span className="min-w-0">
+              <span className="block text-[13px] leading-5 font-medium text-foreground">
+                {m.settings_providers_host_mode_label()}
+              </span>
+              <span className="block text-[12px] leading-4 text-tx3">
+                {m.settings_providers_host_mode_hint()}
+              </span>
+            </span>
+            <Switch
+              checked={useHostHome}
+              aria-label={m.settings_providers_host_mode_label()}
+              onCheckedChange={setUseHostHome}
             />
-          </Field>
+          </label>
+          {!useHostHome && (
+            <Field
+              label={m.settings_providers_isolated_label()}
+              htmlFor="add-provider-builtin-isolated"
+              hint={m.settings_providers_isolated_hint()}
+            >
+              <TextInput
+                id="add-provider-builtin-isolated"
+                value={isolatedConfigDir}
+                onChange={(event) => setIsolatedConfigDir(event.target.value)}
+                placeholder={m.settings_providers_isolated_placeholder()}
+                className="h-7 font-mono text-[12px]"
+              />
+            </Field>
+          )}
           <Field
             label={homeDirLabel(builtinProviderId(provider))}
             htmlFor="add-provider-builtin-home"

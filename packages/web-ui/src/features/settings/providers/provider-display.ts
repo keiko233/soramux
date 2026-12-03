@@ -186,3 +186,19 @@ export function homeDirPlaceholder(providerId: string): string {
       return "~/.config";
   }
 }
+
+/**
+ * Host mode: the profile's config dir *is* the provider's own home (no isolation). The daemon
+ * stores the expanded isolated dir, while `providerHomeDir` may keep a leading `~`.
+ */
+export function isHostHomeMode(isolatedConfigDir: string, providerHomeDir: string): boolean {
+  const isolated = isolatedConfigDir.trim().replace(/\/+$/, "");
+  const home = providerHomeDir.trim().replace(/\/+$/, "");
+  if (isolated === "" || home === "") {
+    return false;
+  }
+  if (isolated === home) {
+    return true;
+  }
+  return home.startsWith("~/") && isolated.endsWith(home.slice(1));
+}
