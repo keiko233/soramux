@@ -6,7 +6,8 @@
   },
   "workspaces": {
     "packages/web-ui": {
-      "entry": ["project.inlang/paraglide.config.ts"]
+      "entry": ["project.inlang/paraglide.config.ts"],
+      "ignoreDependencies": ["@svgr/plugin-jsx"]
     },
     "packages/tokens": {},
     "packages/proto-ts": {}

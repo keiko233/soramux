@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { X } from "lucide-react";
 import { useState } from "react";
+import XIcon from "~icons/lucide/x";
 import { Button } from "../components/ui/button";
 import { m } from "../paraglide/messages.js";
 import { useLocale } from "./locale";
@@ -75,7 +75,7 @@ export function WindowDialog({ target, onClose }: WindowDialogProps) {
             </div>
             <DialogPrimitive.Close asChild>
               <Button variant="ghost" size="sm" aria-label={m.window_close()}>
-                <X className="size-4" />
+                <XIcon className="size-4" />
               </Button>
             </DialogPrimitive.Close>
           </header>

@@ -6,10 +6,14 @@ import {
   type AgentCapability,
   type EffortOption,
 } from "@soramux/proto-ts";
-import { Check, ChevronDown, Loader2, RefreshCw } from "lucide-react";
+import Check from "~icons/lucide/check";
+import ChevronDown from "~icons/lucide/chevron-down";
+import Loader2 from "~icons/lucide/loader-2";
+import RefreshCw from "~icons/lucide/refresh-cw";
 import { useMemo, useState } from "react";
 import { useAccounts, useQuotaSnapshots } from "../../../../api/accounts";
 import { useRefreshAgentCapabilities } from "../../../../api/cluster";
+import { AgentLogo } from "../../../../components/agent-logo";
 import { cn } from "../../../../components/ui/cn";
 import { Input } from "../../../../components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../components/ui/popover";
@@ -27,7 +31,6 @@ import {
   CUSTOM_COMMAND_PROVIDER_ID,
   isValidCustomModelId,
   isAgentAvailable,
-  providerMonogram,
   resolveEffortsForChoice,
   resolvedTransport,
   supportsCustomModelId,
@@ -182,7 +185,11 @@ export function AgentModelPicker({
           className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md px-2 pl-1.5 text-xs text-foreground/90 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-primary text-[10px] font-semibold text-primary-foreground">
-            {providerMonogram(selectedProvider)}
+            <AgentLogo
+              providerId={selectedProviderId}
+              provider={selectedProvider}
+              className="size-3"
+            />
           </span>
           <span className="truncate">{providerDisplayName}</span>
           <span className="text-muted-foreground/50">·</span>
@@ -248,7 +255,11 @@ export function AgentModelPicker({
                     )}
                   >
                     <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] font-semibold text-foreground/90">
-                      {providerMonogram(agent.provider)}
+                      <AgentLogo
+                        providerId={providerId}
+                        provider={agent.provider}
+                        className="size-3"
+                      />
                     </span>
                     <span className="min-w-0 flex-1 truncate">{agent.displayName}</span>
                     <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
@@ -269,7 +280,11 @@ export function AgentModelPicker({
                 )}
               >
                 <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] font-semibold text-foreground/90">
-                  {providerMonogram(AgentProvider.CUSTOM)}
+                  <AgentLogo
+                    providerId={CUSTOM_COMMAND_PROVIDER_ID}
+                    provider={AgentProvider.CUSTOM}
+                    className="size-3"
+                  />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{m.composer_custom_command()}</span>
                 <span className="shrink-0 font-mono text-[10px] text-muted-foreground">

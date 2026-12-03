@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Session } from "@soramux/proto-ts";
-import { Check, ChevronDown } from "lucide-react";
+import Check from "~icons/lucide/check";
+import ChevronDown from "~icons/lucide/chevron-down";
 import { useState } from "react";
 import { describeConnectError } from "../../api/errors";
 import { useSetSessionModel } from "../../api/sessions";
+import { AgentLogo } from "../../components/agent-logo";
 import { cn } from "../../components/ui/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
@@ -32,8 +34,12 @@ export function SessionModelPicker({
 
   const label = (
     <>
-      <span className="flex size-5 items-center justify-center rounded-[5px] bg-primary text-[11px] font-semibold text-primary-foreground">
-        {providerName.slice(0, 1)}
+      <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-primary text-[11px] font-semibold text-primary-foreground">
+        <AgentLogo
+          providerId={session.providerId}
+          provider={session.provider}
+          className="size-3.5"
+        />
       </span>
       <span className="max-w-32 truncate">{chip.modelName ?? providerName}</span>
       {chip.effortName === undefined ? null : (

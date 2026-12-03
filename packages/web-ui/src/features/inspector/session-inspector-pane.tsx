@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { X } from "lucide-react";
 import { useCallback, useState } from "react";
+import X from "~icons/lucide/x";
 import { describeConnectError } from "../../api/errors";
 import { useSendPrompt } from "../../api/sessions";
 import { Button } from "../../components/ui/button";

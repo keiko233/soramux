@@ -9,8 +9,11 @@ import {
   UpsertCustomAgentRequestSchema,
   type AgentCapability,
 } from "@soramux/proto-ts";
-import { Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import Loader2 from "~icons/lucide/loader-2";
+import Plus from "~icons/lucide/plus";
+import RefreshCw from "~icons/lucide/refresh-cw";
+import Trash2 from "~icons/lucide/trash-2";
 import {
   adapterInstallRequest,
   adapterInstallStateLabel,
@@ -27,6 +30,7 @@ import {
   useUpsertCustomAgent,
 } from "../../api/cluster";
 import { describeConnectError } from "../../api/errors";
+import { AgentLogo } from "../../components/agent-logo";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
@@ -40,7 +44,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { Field, TextInput } from "../../components/ui/form";
 import { m } from "../../paraglide/messages.js";
 import { invalidateAcrossWindows } from "../../platform/use-window-lifecycle";
-import { SETTINGS_PROVIDER_LABEL, settingsAgentLabel } from "./labels";
+import { settingsAgentLabel } from "./labels";
 
 /** Mirrors `ProviderId::parse` so the daemon never sees an invalid slug. */
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
@@ -184,8 +188,12 @@ function CatalogRows() {
             const isCustom = agent.providerId.startsWith("custom:");
             return (
               <div key={agent.providerId} className="flex items-start gap-3 px-5 py-4">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted font-mono text-[10px] uppercase text-muted-foreground">
-                  {SETTINGS_PROVIDER_LABEL[agent.provider].slice(0, 2)}
+                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+                  <AgentLogo
+                    providerId={agent.providerId}
+                    provider={agent.provider}
+                    className="size-4"
+                  />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

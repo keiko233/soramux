@@ -2,17 +2,15 @@
 
 import { AdapterInstallState, AgentProvider, AgentTransport, RuntimeKind } from "@soramux/proto-ts";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  ArrowUp,
-  ChevronDown,
-  Folder,
-  GitBranch,
-  HardDrive,
-  Loader2,
-  Monitor,
-  Plus,
-  X,
-} from "lucide-react";
+import ArrowUp from "~icons/lucide/arrow-up";
+import ChevronDown from "~icons/lucide/chevron-down";
+import Folder from "~icons/lucide/folder";
+import GitBranch from "~icons/lucide/git-branch";
+import HardDrive from "~icons/lucide/hard-drive";
+import Loader2 from "~icons/lucide/loader-2";
+import Monitor from "~icons/lucide/monitor";
+import Plus from "~icons/lucide/plus";
+import X from "~icons/lucide/x";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   useAdapterInstallJob,

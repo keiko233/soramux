@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Gauge } from "lucide-react";
 import { useMemo } from "react";
+import Gauge from "~icons/lucide/gauge";
 import { useSession, useTranscript } from "../../../../api/sessions";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { Progress } from "../../../../components/ui/progress";

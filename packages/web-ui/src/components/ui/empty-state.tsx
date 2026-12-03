@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
+import InboxIcon from "~icons/lucide/inbox";
 import { cn } from "./cn";
 
 export interface EmptyStateProps {
@@ -21,7 +21,7 @@ export function EmptyState({ title, description, action, className, icon }: Empt
       )}
     >
       <span className="flex size-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-        {icon ?? <Inbox className="size-4" />}
+        {icon ?? <InboxIcon className="size-4" />}
       </span>
       <p className="text-sm font-medium text-foreground">{title}</p>
       {description ? (

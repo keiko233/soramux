@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Gauge, Settings2 } from "lucide-react";
+import Gauge from "~icons/lucide/gauge";
+import Settings2 from "~icons/lucide/settings-2";
 import { useAccounts, useQuotaSnapshots } from "../../../../api/accounts";
 import { useClusterInfo, useListPeers } from "../../../../api/cluster";
 import { Button } from "../../../../components/ui/button";

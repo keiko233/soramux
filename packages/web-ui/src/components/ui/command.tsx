@@ -11,7 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { m } from "@/paraglide/messages.js";
-import { SearchIcon, CheckIcon } from "lucide-react";
+import SearchIcon from "~icons/lucide/search";
+import CheckIcon from "~icons/lucide/check";
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { PanelRight, SquarePen } from "lucide-react";
 import type { Session } from "@soramux/proto-ts";
+import PanelLeft from "~icons/lucide/panel-left";
+import PanelRight from "~icons/lucide/panel-right";
+import SquarePen from "~icons/lucide/square-pen";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
 import {
@@ -55,7 +57,7 @@ export function SessionStrip({
               onClick={onToggleSidebar}
               className="text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <SidebarToggleIcon />
+              <PanelLeft className="size-[18px]" aria-hidden="true" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>
@@ -129,24 +131,5 @@ export function SessionStrip({
         </TooltipContent>
       </Tooltip>
     </header>
-  );
-}
-
-function SidebarToggleIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect width="18" height="18" x="3" y="3" rx="2" />
-      <path d="M9 3v18" />
-    </svg>
   );
 }

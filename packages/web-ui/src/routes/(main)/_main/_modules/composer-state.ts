@@ -189,25 +189,6 @@ export function isValidCustomModelId(value: string): boolean {
   );
 }
 
-export function providerMonogram(provider: AgentProvider): string {
-  switch (provider) {
-    case AgentProvider.CLAUDE_CODE:
-      return "C";
-    case AgentProvider.CODEX:
-      return "X";
-    case AgentProvider.ANTIGRAVITY:
-      return "A";
-    case AgentProvider.OPENCODE:
-      return "O";
-    case AgentProvider.CURSOR:
-      return "Cu";
-    case AgentProvider.CUSTOM:
-      return ">";
-    default:
-      return "?";
-  }
-}
-
 export function runtimeLabel(runtime: RuntimeKind): string {
   switch (runtime) {
     case RuntimeKind.HOST:

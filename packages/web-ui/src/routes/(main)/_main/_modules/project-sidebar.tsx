@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Folder, FolderPlus, Plus, Search, SquarePen } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import ChevronRight from "~icons/lucide/chevron-right";
+import Folder from "~icons/lucide/folder";
+import FolderPlus from "~icons/lucide/folder-plus";
+import PanelLeft from "~icons/lucide/panel-left";
+import Plus from "~icons/lucide/plus";
+import Search from "~icons/lucide/search";
+import SquarePen from "~icons/lucide/square-pen";
 import { usePendingAsks } from "../../../../api/asks";
 import { describeConnectError } from "../../../../api/errors";
 import { useSessions } from "../../../../api/sessions";
@@ -149,7 +155,7 @@ export function ProjectSidebar({
                   onClick={onToggle}
                   className="text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <PanelToggleIcon />
+                  <PanelLeft className="size-[18px]" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
@@ -172,7 +178,7 @@ export function ProjectSidebar({
       <SidebarHeader className="justify-between px-3">
         <SplitButton
           label={m.sidebar_projects_shortcut()}
-          icon={<PanelToggleIcon />}
+          icon={<PanelLeft className="size-[18px]" aria-hidden="true" />}
           onClick={onToggle}
         />
         <div className="flex items-center gap-0.5">
@@ -368,24 +374,5 @@ export function ProjectSidebar({
         <SidebarUtilityBar onOpenQuota={onOpenQuota} />
       </SidebarFooter>
     </Sidebar>
-  );
-}
-
-function PanelToggleIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect width="18" height="18" x="3" y="3" rx="2" />
-      <path d="M9 3v18" />
-    </svg>
   );
 }

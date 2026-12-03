@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link, Outlet } from "@tanstack/react-router";
-import { Boxes, Cpu, FolderGit2, Server, UserCog } from "lucide-react";
 import type { ComponentType } from "react";
+import Boxes from "~icons/lucide/boxes";
+import Cpu from "~icons/lucide/cpu";
+import FolderGit2 from "~icons/lucide/folder-git-2";
+import Server from "~icons/lucide/server";
+import UserCog from "~icons/lucide/user-cog";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
 import { Badge } from "../../../../components/ui/badge";
 import { cn } from "../../../../components/ui/cn";

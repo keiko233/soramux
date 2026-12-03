@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
+import Icons from "unplugin-icons/vite";
 
 const apiTarget = process.env.SORAMUX_DEV_API_TARGET ?? "http://127.0.0.1:17443";
 const devPort = Number(process.env.SORAMUX_DEV_WEB_PORT ?? 5173);
@@ -59,6 +60,10 @@ export default defineConfig({
       routeFileIgnorePattern: "_modules",
     }),
     react(),
+    Icons({
+      compiler: "jsx",
+      jsx: "react",
+    }),
     tailwindcss(),
   ],
   server: {

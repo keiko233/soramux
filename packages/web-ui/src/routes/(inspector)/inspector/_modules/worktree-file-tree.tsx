@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { GitFileChange } from "@soramux/proto-ts";
-import { ChevronDown, ChevronRight, FileText, Folder, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
+import ChevronDown from "~icons/lucide/chevron-down";
+import ChevronRight from "~icons/lucide/chevron-right";
+import FileText from "~icons/lucide/file-text";
+import Folder from "~icons/lucide/folder";
+import RefreshCw from "~icons/lucide/refresh-cw";
 import { describeConnectError } from "../../../../api/errors";
 import {
   invalidateSessionWorkspace,

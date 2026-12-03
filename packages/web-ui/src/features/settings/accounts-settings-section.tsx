@@ -2,12 +2,13 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import { useForm } from "react-hook-form";
+import Plus from "~icons/lucide/plus";
 import { z } from "zod";
 import { AgentProvider } from "@soramux/proto-ts";
 import { useAccounts, useCreateAccountProfile } from "../../api/accounts";
 import { describeConnectError } from "../../api/errors";
+import { AgentLogo } from "../../components/agent-logo";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
@@ -99,6 +100,9 @@ export function AccountsListSection() {
               key={account.profileId}
               className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
             >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+                <AgentLogo provider={account.provider} className="size-4" />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{account.name}</p>
                 <p className="truncate font-mono text-[10px] text-muted-foreground">

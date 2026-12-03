@@ -4,7 +4,7 @@ import { Dialog as SheetPrimitive } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { m } from "@/paraglide/messages.js";
-import { XIcon } from "lucide-react";
+import XIcon from "~icons/lucide/x";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;

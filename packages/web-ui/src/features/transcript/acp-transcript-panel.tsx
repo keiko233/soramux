@@ -9,7 +9,12 @@ import {
   type AskRequest,
   type Session,
 } from "@soramux/proto-ts";
-import { ArrowDown, ChevronRight, CornerDownLeft, Plus, Square } from "lucide-react";
+import ArrowDown from "~icons/lucide/arrow-down";
+import ChevronRight from "~icons/lucide/chevron-right";
+import CornerDownLeft from "~icons/lucide/corner-down-left";
+import Plus from "~icons/lucide/plus";
+import Square from "~icons/lucide/square";
+import Shield from "~icons/lucide/shield";
 import { useMemo, useState } from "react";
 import { usePendingAsks, useResolveAsk } from "../../api/asks";
 import { describeConnectError } from "../../api/errors";
@@ -393,7 +398,7 @@ function AskCard({ ask }: { readonly ask: AskRequest }) {
       className="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/5 p-3.5"
     >
       <div className="flex items-start gap-2.5">
-        <ShieldIcon />
+        <Shield className="mt-0.5 size-[18px] shrink-0 text-warning" aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="text-sm font-medium text-foreground">
             {ask.question || m.transcript_approval_needed()}
@@ -478,25 +483,6 @@ function toolCallTitle(rawJson: string): string {
     // Fall through to the generic label.
   }
   return m.inspector_tool_details();
-}
-
-function ShieldIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="mt-0.5 shrink-0 text-warning"
-      aria-hidden="true"
-    >
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-    </svg>
-  );
 }
 
 function AssistantRow({ item }: { readonly item: TranscriptItem }) {

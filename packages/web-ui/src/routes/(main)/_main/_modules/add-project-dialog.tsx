@@ -2,22 +2,20 @@
 
 import { SessionStatus } from "@soramux/proto-ts";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  BookOpen,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  Folder,
-  FolderOpen,
-  GitBranch,
-  Loader2,
-  Search,
-  X,
-} from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import ArrowLeft from "~icons/lucide/arrow-left";
+import BookOpen from "~icons/lucide/book-open";
+import Check from "~icons/lucide/check";
+import ChevronDown from "~icons/lucide/chevron-down";
+import ChevronRight from "~icons/lucide/chevron-right";
+import Eye from "~icons/lucide/eye";
+import EyeOff from "~icons/lucide/eye-off";
+import Folder from "~icons/lucide/folder";
+import FolderOpen from "~icons/lucide/folder-open";
+import GitBranch from "~icons/lucide/git-branch";
+import Loader2 from "~icons/lucide/loader-2";
+import Search from "~icons/lucide/search";
+import X from "~icons/lucide/x";
 import { useClusterInfo, useLocalPeers } from "../../../../api/cluster";
 import { LOCAL_CLUSTER_ID, useActiveClusterId } from "../../../../api/cluster-selection";
 import { describeConnectError } from "../../../../api/errors";
