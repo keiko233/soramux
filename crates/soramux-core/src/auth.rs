@@ -23,6 +23,16 @@ const AGENT_ALLOWED_PROCEDURES: &[&str] = &[
     "/soramux.v1.CoordinationService/ListMessages",
     "/soramux.v1.CoordinationService/DelegateTask",
     "/soramux.v1.CoordinationService/ReportTaskStatus",
+    // ADR 0011 orchestration (scoped to the caller's own children / launched sessions).
+    "/soramux.v1.CoordinationService/GetOrchestratorCapabilities",
+    "/soramux.v1.CoordinationService/GetTaskStatus",
+    "/soramux.v1.CoordinationService/CancelTask",
+    "/soramux.v1.CoordinationService/ListSubagents",
+    "/soramux.v1.CoordinationService/LaunchSession",
+    "/soramux.v1.CoordinationService/ListManagedSessions",
+    "/soramux.v1.CoordinationService/ReadSession",
+    "/soramux.v1.CoordinationService/SendToSession",
+    "/soramux.v1.CoordinationService/CancelManagedSession",
     "/soramux.v1.WorkspaceService/AnalyzeWorktrees",
     "/soramux.v1.WorkspaceService/PruneWorktrees",
     "/soramux.v1.WorkspaceService/LockWorktree",
@@ -56,6 +66,12 @@ mod tests {
         ));
         assert!(is_procedure_allowed_for_agent(
             "/soramux.v1.WorkspaceService/SearchWorkspaceFiles"
+        ));
+        assert!(is_procedure_allowed_for_agent(
+            "/soramux.v1.CoordinationService/GetOrchestratorCapabilities"
+        ));
+        assert!(is_procedure_allowed_for_agent(
+            "/soramux.v1.CoordinationService/LaunchSession"
         ));
         // Human-only and admin RPCs must be denied.
         assert!(!is_procedure_allowed_for_agent(

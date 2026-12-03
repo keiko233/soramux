@@ -358,6 +358,507 @@ impl ::buffa::Enumeration for PermissionOptionKind {
         ]
     }
 }
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum TaskWorkState {
+    TASK_WORK_STATE_UNSPECIFIED = 0i32,
+    TASK_WORK_STATE_WORKING = 1i32,
+    TASK_WORK_STATE_WAITING_ASK = 2i32,
+    TASK_WORK_STATE_WAITING_FOR_CHILDREN = 3i32,
+    TASK_WORK_STATE_RESULT_AVAILABLE = 4i32,
+    TASK_WORK_STATE_FAILED = 5i32,
+    TASK_WORK_STATE_CANCELLED = 6i32,
+}
+impl TaskWorkState {
+    ///Idiomatic alias for [`Self::TASK_WORK_STATE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::TASK_WORK_STATE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::TASK_WORK_STATE_WORKING`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Working: Self = Self::TASK_WORK_STATE_WORKING;
+    ///Idiomatic alias for [`Self::TASK_WORK_STATE_WAITING_ASK`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const WaitingAsk: Self = Self::TASK_WORK_STATE_WAITING_ASK;
+    ///Idiomatic alias for [`Self::TASK_WORK_STATE_WAITING_FOR_CHILDREN`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const WaitingForChildren: Self = Self::TASK_WORK_STATE_WAITING_FOR_CHILDREN;
+    ///Idiomatic alias for [`Self::TASK_WORK_STATE_RESULT_AVAILABLE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const ResultAvailable: Self = Self::TASK_WORK_STATE_RESULT_AVAILABLE;
+    ///Idiomatic alias for [`Self::TASK_WORK_STATE_FAILED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Failed: Self = Self::TASK_WORK_STATE_FAILED;
+    ///Idiomatic alias for [`Self::TASK_WORK_STATE_CANCELLED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Cancelled: Self = Self::TASK_WORK_STATE_CANCELLED;
+}
+impl ::core::default::Default for TaskWorkState {
+    fn default() -> Self {
+        Self::TASK_WORK_STATE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for TaskWorkState {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TaskWorkState {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = TaskWorkState;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!("a string, integer, or null for ", stringify!(TaskWorkState)),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<TaskWorkState, E> {
+                <TaskWorkState as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<TaskWorkState, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <TaskWorkState as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<TaskWorkState, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <TaskWorkState as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<TaskWorkState, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for TaskWorkState {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for TaskWorkState {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::TASK_WORK_STATE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::TASK_WORK_STATE_WORKING),
+            2i32 => ::core::option::Option::Some(Self::TASK_WORK_STATE_WAITING_ASK),
+            3i32 => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_WAITING_FOR_CHILDREN)
+            }
+            4i32 => ::core::option::Option::Some(Self::TASK_WORK_STATE_RESULT_AVAILABLE),
+            5i32 => ::core::option::Option::Some(Self::TASK_WORK_STATE_FAILED),
+            6i32 => ::core::option::Option::Some(Self::TASK_WORK_STATE_CANCELLED),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::TASK_WORK_STATE_UNSPECIFIED => "TASK_WORK_STATE_UNSPECIFIED",
+            Self::TASK_WORK_STATE_WORKING => "TASK_WORK_STATE_WORKING",
+            Self::TASK_WORK_STATE_WAITING_ASK => "TASK_WORK_STATE_WAITING_ASK",
+            Self::TASK_WORK_STATE_WAITING_FOR_CHILDREN => {
+                "TASK_WORK_STATE_WAITING_FOR_CHILDREN"
+            }
+            Self::TASK_WORK_STATE_RESULT_AVAILABLE => "TASK_WORK_STATE_RESULT_AVAILABLE",
+            Self::TASK_WORK_STATE_FAILED => "TASK_WORK_STATE_FAILED",
+            Self::TASK_WORK_STATE_CANCELLED => "TASK_WORK_STATE_CANCELLED",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "TASK_WORK_STATE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_UNSPECIFIED)
+            }
+            "TASK_WORK_STATE_WORKING" => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_WORKING)
+            }
+            "TASK_WORK_STATE_WAITING_ASK" => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_WAITING_ASK)
+            }
+            "TASK_WORK_STATE_WAITING_FOR_CHILDREN" => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_WAITING_FOR_CHILDREN)
+            }
+            "TASK_WORK_STATE_RESULT_AVAILABLE" => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_RESULT_AVAILABLE)
+            }
+            "TASK_WORK_STATE_FAILED" => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_FAILED)
+            }
+            "TASK_WORK_STATE_CANCELLED" => {
+                ::core::option::Option::Some(Self::TASK_WORK_STATE_CANCELLED)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::TASK_WORK_STATE_UNSPECIFIED,
+            Self::TASK_WORK_STATE_WORKING,
+            Self::TASK_WORK_STATE_WAITING_ASK,
+            Self::TASK_WORK_STATE_WAITING_FOR_CHILDREN,
+            Self::TASK_WORK_STATE_RESULT_AVAILABLE,
+            Self::TASK_WORK_STATE_FAILED,
+            Self::TASK_WORK_STATE_CANCELLED,
+        ]
+    }
+}
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum TaskIsolation {
+    TASK_ISOLATION_UNSPECIFIED = 0i32,
+    /// Child shares the parent's working_dir
+    TASK_ISOLATION_SHARED = 1i32,
+    /// Child gets \<repo\>/.worktree/\<slug\>
+    TASK_ISOLATION_WORKTREE = 2i32,
+}
+impl TaskIsolation {
+    ///Idiomatic alias for [`Self::TASK_ISOLATION_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::TASK_ISOLATION_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::TASK_ISOLATION_SHARED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Shared: Self = Self::TASK_ISOLATION_SHARED;
+    ///Idiomatic alias for [`Self::TASK_ISOLATION_WORKTREE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Worktree: Self = Self::TASK_ISOLATION_WORKTREE;
+}
+impl ::core::default::Default for TaskIsolation {
+    fn default() -> Self {
+        Self::TASK_ISOLATION_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for TaskIsolation {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TaskIsolation {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = TaskIsolation;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!("a string, integer, or null for ", stringify!(TaskIsolation)),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<TaskIsolation, E> {
+                <TaskIsolation as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<TaskIsolation, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <TaskIsolation as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<TaskIsolation, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <TaskIsolation as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<TaskIsolation, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for TaskIsolation {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for TaskIsolation {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::TASK_ISOLATION_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::TASK_ISOLATION_SHARED),
+            2i32 => ::core::option::Option::Some(Self::TASK_ISOLATION_WORKTREE),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::TASK_ISOLATION_UNSPECIFIED => "TASK_ISOLATION_UNSPECIFIED",
+            Self::TASK_ISOLATION_SHARED => "TASK_ISOLATION_SHARED",
+            Self::TASK_ISOLATION_WORKTREE => "TASK_ISOLATION_WORKTREE",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "TASK_ISOLATION_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::TASK_ISOLATION_UNSPECIFIED)
+            }
+            "TASK_ISOLATION_SHARED" => {
+                ::core::option::Option::Some(Self::TASK_ISOLATION_SHARED)
+            }
+            "TASK_ISOLATION_WORKTREE" => {
+                ::core::option::Option::Some(Self::TASK_ISOLATION_WORKTREE)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::TASK_ISOLATION_UNSPECIFIED,
+            Self::TASK_ISOLATION_SHARED,
+            Self::TASK_ISOLATION_WORKTREE,
+        ]
+    }
+}
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum DelegateMode {
+    DELEGATE_MODE_UNSPECIFIED = 0i32,
+    /// Return immediately; parent is woken on completion
+    DELEGATE_MODE_ASYNC = 1i32,
+    /// Block up to timeout_ms for completion / failure / blocking ask
+    DELEGATE_MODE_WAIT = 2i32,
+}
+impl DelegateMode {
+    ///Idiomatic alias for [`Self::DELEGATE_MODE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::DELEGATE_MODE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::DELEGATE_MODE_ASYNC`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Async: Self = Self::DELEGATE_MODE_ASYNC;
+    ///Idiomatic alias for [`Self::DELEGATE_MODE_WAIT`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Wait: Self = Self::DELEGATE_MODE_WAIT;
+}
+impl ::core::default::Default for DelegateMode {
+    fn default() -> Self {
+        Self::DELEGATE_MODE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for DelegateMode {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DelegateMode {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = DelegateMode;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!("a string, integer, or null for ", stringify!(DelegateMode)),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<DelegateMode, E> {
+                <DelegateMode as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<DelegateMode, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <DelegateMode as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<DelegateMode, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <DelegateMode as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<DelegateMode, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for DelegateMode {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for DelegateMode {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::DELEGATE_MODE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::DELEGATE_MODE_ASYNC),
+            2i32 => ::core::option::Option::Some(Self::DELEGATE_MODE_WAIT),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::DELEGATE_MODE_UNSPECIFIED => "DELEGATE_MODE_UNSPECIFIED",
+            Self::DELEGATE_MODE_ASYNC => "DELEGATE_MODE_ASYNC",
+            Self::DELEGATE_MODE_WAIT => "DELEGATE_MODE_WAIT",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "DELEGATE_MODE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::DELEGATE_MODE_UNSPECIFIED)
+            }
+            "DELEGATE_MODE_ASYNC" => {
+                ::core::option::Option::Some(Self::DELEGATE_MODE_ASYNC)
+            }
+            "DELEGATE_MODE_WAIT" => {
+                ::core::option::Option::Some(Self::DELEGATE_MODE_WAIT)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::DELEGATE_MODE_UNSPECIFIED,
+            Self::DELEGATE_MODE_ASYNC,
+            Self::DELEGATE_MODE_WAIT,
+        ]
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -2644,6 +3145,100 @@ pub struct DelegateTaskRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub provider_id: ::buffa::alloc::string::String,
+    /// Empty = target model default
+    ///
+    /// Field 10: `model_id`
+    #[serde(
+        rename = "modelId",
+        alias = "model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub model_id: ::buffa::alloc::string::String,
+    /// Empty = target model default_effort from the capability cache
+    ///
+    /// Field 11: `reasoning_effort`
+    #[serde(
+        rename = "reasoningEffort",
+        alias = "reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reasoning_effort: ::buffa::alloc::string::String,
+    /// "implementation", "research", "review", "design", "test", "general"
+    ///
+    /// Field 12: `role`
+    #[serde(
+        rename = "role",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub role: ::buffa::alloc::string::String,
+    /// UNSPECIFIED = SHARED (overridden by create_worktree)
+    ///
+    /// Field 13: `isolation`
+    #[serde(
+        rename = "isolation",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub isolation: ::buffa::EnumValue<TaskIsolation>,
+    /// UNSPECIFIED = ASYNC
+    ///
+    /// Field 14: `mode`
+    #[serde(
+        rename = "mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub mode: ::buffa::EnumValue<DelegateMode>,
+    /// WAIT only; capped at 60_000
+    ///
+    /// Field 15: `timeout_ms`
+    #[serde(
+        rename = "timeoutMs",
+        alias = "timeout_ms",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub timeout_ms: u32,
+    /// UNSPECIFIED = inherit parent; must not exceed parent
+    ///
+    /// Field 16: `runtime_mode`
+    #[serde(
+        rename = "runtimeMode",
+        alias = "runtime_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub runtime_mode: ::buffa::EnumValue<RuntimeMode>,
+    /// "" / "inherit", "default", "plan"
+    ///
+    /// Field 17: `interaction_mode`
+    #[serde(
+        rename = "interactionMode",
+        alias = "interaction_mode",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub interaction_mode: ::buffa::alloc::string::String,
+    /// Field 18: `title`
+    #[serde(
+        rename = "title",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub title: ::buffa::alloc::string::String,
+    /// Idempotency key, unique per parent session
+    ///
+    /// Field 19: `client_request_id`
+    #[serde(
+        rename = "clientRequestId",
+        alias = "client_request_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub client_request_id: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -2660,6 +3255,16 @@ impl ::core::fmt::Debug for DelegateTaskRequest {
             .field("prompt", &self.prompt)
             .field("create_worktree", &self.create_worktree)
             .field("provider_id", &self.provider_id)
+            .field("model_id", &self.model_id)
+            .field("reasoning_effort", &self.reasoning_effort)
+            .field("role", &self.role)
+            .field("isolation", &self.isolation)
+            .field("mode", &self.mode)
+            .field("timeout_ms", &self.timeout_ms)
+            .field("runtime_mode", &self.runtime_mode)
+            .field("interaction_mode", &self.interaction_mode)
+            .field("title", &self.title)
+            .field("client_request_id", &self.client_request_id)
             .finish()
     }
 }
@@ -2727,6 +3332,51 @@ impl ::buffa::Message for DelegateTaskRequest {
         if !self.provider_id.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
         }
+        if !self.model_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
+        if !self.role.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.role) as u64;
+        }
+        {
+            let val = self.isolation.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if self.timeout_ms != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.timeout_ms) as u64;
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.interaction_mode.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.interaction_mode) as u64;
+        }
+        if !self.title.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.title) as u64;
+        }
+        if !self.client_request_id.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.client_request_id) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2769,6 +3419,45 @@ impl ::buffa::Message for DelegateTaskRequest {
         }
         if !self.provider_id.is_empty() {
             ::buffa::types::put_string_field(9u32, &self.provider_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(10u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(11u32, &self.reasoning_effort, buf);
+        }
+        if !self.role.is_empty() {
+            ::buffa::types::put_string_field(12u32, &self.role, buf);
+        }
+        {
+            let val = self.isolation.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(13u32, val, buf);
+            }
+        }
+        {
+            let val = self.mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(14u32, val, buf);
+            }
+        }
+        if self.timeout_ms != 0u32 {
+            ::buffa::types::put_uint32_field(15u32, self.timeout_ms, buf);
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(16u32, val, buf);
+            }
+        }
+        if !self.interaction_mode.is_empty() {
+            ::buffa::types::put_string_field(17u32, &self.interaction_mode, buf);
+        }
+        if !self.title.is_empty() {
+            ::buffa::types::put_string_field(18u32, &self.title, buf);
+        }
+        if !self.client_request_id.is_empty() {
+            ::buffa::types::put_string_field(19u32, &self.client_request_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -2850,6 +3539,80 @@ impl ::buffa::Message for DelegateTaskRequest {
                 )?;
                 ::buffa::types::merge_string(&mut self.provider_id, buf)?;
             }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.model_id, buf)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
+            }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.role, buf)?;
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.isolation = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            14u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.mode = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
+            }
+            15u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.timeout_ms = ::buffa::types::decode_uint32(buf)?;
+            }
+            16u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.runtime_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            17u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.interaction_mode, buf)?;
+            }
+            18u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.title, buf)?;
+            }
+            19u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.client_request_id, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -2867,6 +3630,16 @@ impl ::buffa::Message for DelegateTaskRequest {
         self.prompt.clear();
         self.create_worktree = false;
         self.provider_id.clear();
+        self.model_id.clear();
+        self.reasoning_effort.clear();
+        self.role.clear();
+        self.isolation = ::buffa::EnumValue::from(0);
+        self.mode = ::buffa::EnumValue::from(0);
+        self.timeout_ms = 0u32;
+        self.runtime_mode = ::buffa::EnumValue::from(0);
+        self.interaction_mode.clear();
+        self.title.clear();
+        self.client_request_id.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -2919,6 +3692,41 @@ pub struct DelegateTaskResponse {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub target_cluster_id: ::buffa::alloc::string::String,
+    /// Field 3: `task_id`
+    #[serde(
+        rename = "taskId",
+        alias = "task_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub task_id: ::buffa::alloc::string::String,
+    /// Field 4: `work_state`
+    #[serde(
+        rename = "workState",
+        alias = "work_state",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub work_state: ::buffa::EnumValue<TaskWorkState>,
+    /// Set when WAIT returned a finished result
+    ///
+    /// Field 5: `summary`
+    #[serde(
+        rename = "summary",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub summary: ::buffa::alloc::string::String,
+    /// Agent-facing guidance (e.g. "you will be woken when the task finishes")
+    ///
+    /// Field 6: `next_hint`
+    #[serde(
+        rename = "nextHint",
+        alias = "next_hint",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub next_hint: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -2928,6 +3736,10 @@ impl ::core::fmt::Debug for DelegateTaskResponse {
         f.debug_struct("DelegateTaskResponse")
             .field("child_session_id", &self.child_session_id)
             .field("target_cluster_id", &self.target_cluster_id)
+            .field("task_id", &self.task_id)
+            .field("work_state", &self.work_state)
+            .field("summary", &self.summary)
+            .field("next_hint", &self.next_hint)
             .finish()
     }
 }
@@ -2968,6 +3780,21 @@ impl ::buffa::Message for DelegateTaskResponse {
                 += 1u64
                     + ::buffa::types::string_encoded_len(&self.target_cluster_id) as u64;
         }
+        if !self.task_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.task_id) as u64;
+        }
+        {
+            let val = self.work_state.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.summary.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.summary) as u64;
+        }
+        if !self.next_hint.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.next_hint) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2983,6 +3810,21 @@ impl ::buffa::Message for DelegateTaskResponse {
         }
         if !self.target_cluster_id.is_empty() {
             ::buffa::types::put_string_field(2u32, &self.target_cluster_id, buf);
+        }
+        if !self.task_id.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.task_id, buf);
+        }
+        {
+            let val = self.work_state.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        if !self.summary.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.summary, buf);
+        }
+        if !self.next_hint.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.next_hint, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -3011,6 +3853,36 @@ impl ::buffa::Message for DelegateTaskResponse {
                 )?;
                 ::buffa::types::merge_string(&mut self.target_cluster_id, buf)?;
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.task_id, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.work_state = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.summary, buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.next_hint, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -3021,6 +3893,10 @@ impl ::buffa::Message for DelegateTaskResponse {
     fn clear(&mut self) {
         self.child_session_id.clear();
         self.target_cluster_id.clear();
+        self.task_id.clear();
+        self.work_state = ::buffa::EnumValue::from(0);
+        self.summary.clear();
+        self.next_hint.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -3051,6 +3927,4541 @@ pub const __DELEGATE_TASK_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntr
     type_url: "type.googleapis.com/soramux.v1.DelegateTaskResponse",
     to_json: ::buffa::type_registry::any_to_json::<DelegateTaskResponse>,
     from_json: ::buffa::type_registry::any_from_json::<DelegateTaskResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DelegatedTask {
+    /// Field 1: `task_id`
+    #[serde(
+        rename = "taskId",
+        alias = "task_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub task_id: ::buffa::alloc::string::String,
+    /// Field 2: `cluster_id`
+    #[serde(
+        rename = "clusterId",
+        alias = "cluster_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub cluster_id: ::buffa::alloc::string::String,
+    /// Field 3: `parent_session_id`
+    #[serde(
+        rename = "parentSessionId",
+        alias = "parent_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub parent_session_id: ::buffa::alloc::string::String,
+    /// Field 4: `child_session_id`
+    #[serde(
+        rename = "childSessionId",
+        alias = "child_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub child_session_id: ::buffa::alloc::string::String,
+    /// Field 5: `client_request_id`
+    #[serde(
+        rename = "clientRequestId",
+        alias = "client_request_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub client_request_id: ::buffa::alloc::string::String,
+    /// Field 6: `role`
+    #[serde(
+        rename = "role",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub role: ::buffa::alloc::string::String,
+    /// Field 7: `title`
+    #[serde(
+        rename = "title",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub title: ::buffa::alloc::string::String,
+    /// Field 8: `isolation`
+    #[serde(
+        rename = "isolation",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub isolation: ::buffa::EnumValue<TaskIsolation>,
+    /// Field 9: `work_state`
+    #[serde(
+        rename = "workState",
+        alias = "work_state",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub work_state: ::buffa::EnumValue<TaskWorkState>,
+    /// Field 10: `summary`
+    #[serde(
+        rename = "summary",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub summary: ::buffa::alloc::string::String,
+    /// Field 11: `artifact_paths`
+    #[serde(
+        rename = "artifactPaths",
+        alias = "artifact_paths",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub artifact_paths: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Parent has read the final result
+    ///
+    /// Field 12: `delivered`
+    #[serde(
+        rename = "delivered",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub delivered: bool,
+    /// Field 13: `created_unix_ms`
+    #[serde(
+        rename = "createdUnixMs",
+        alias = "created_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub created_unix_ms: i64,
+    /// Field 14: `updated_unix_ms`
+    #[serde(
+        rename = "updatedUnixMs",
+        alias = "updated_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub updated_unix_ms: i64,
+    /// 0 while not terminal
+    ///
+    /// Field 15: `completed_unix_ms`
+    #[serde(
+        rename = "completedUnixMs",
+        alias = "completed_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub completed_unix_ms: i64,
+    /// Field 16: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 17: `model_id`
+    #[serde(
+        rename = "modelId",
+        alias = "model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub model_id: ::buffa::alloc::string::String,
+    /// Field 18: `reasoning_effort`
+    #[serde(
+        rename = "reasoningEffort",
+        alias = "reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reasoning_effort: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for DelegatedTask {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("DelegatedTask")
+            .field("task_id", &self.task_id)
+            .field("cluster_id", &self.cluster_id)
+            .field("parent_session_id", &self.parent_session_id)
+            .field("child_session_id", &self.child_session_id)
+            .field("client_request_id", &self.client_request_id)
+            .field("role", &self.role)
+            .field("title", &self.title)
+            .field("isolation", &self.isolation)
+            .field("work_state", &self.work_state)
+            .field("summary", &self.summary)
+            .field("artifact_paths", &self.artifact_paths)
+            .field("delivered", &self.delivered)
+            .field("created_unix_ms", &self.created_unix_ms)
+            .field("updated_unix_ms", &self.updated_unix_ms)
+            .field("completed_unix_ms", &self.completed_unix_ms)
+            .field("provider_id", &self.provider_id)
+            .field("model_id", &self.model_id)
+            .field("reasoning_effort", &self.reasoning_effort)
+            .finish()
+    }
+}
+impl DelegatedTask {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.DelegatedTask";
+}
+::buffa::impl_default_instance!(DelegatedTask);
+impl ::buffa::MessageName for DelegatedTask {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "DelegatedTask";
+    const FULL_NAME: &'static str = "soramux.v1.DelegatedTask";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.DelegatedTask";
+}
+impl ::buffa::Message for DelegatedTask {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.task_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.task_id) as u64;
+        }
+        if !self.cluster_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.cluster_id) as u64;
+        }
+        if !self.parent_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.parent_session_id) as u64;
+        }
+        if !self.child_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.child_session_id) as u64;
+        }
+        if !self.client_request_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.client_request_id) as u64;
+        }
+        if !self.role.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.role) as u64;
+        }
+        if !self.title.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.title) as u64;
+        }
+        {
+            let val = self.isolation.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.work_state.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.summary.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.summary) as u64;
+        }
+        for v in &self.artifact_paths {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        if self.delivered {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.created_unix_ms != 0i64 {
+            size
+                += 1u64 + ::buffa::types::int64_encoded_len(self.created_unix_ms) as u64;
+        }
+        if self.updated_unix_ms != 0i64 {
+            size
+                += 1u64 + ::buffa::types::int64_encoded_len(self.updated_unix_ms) as u64;
+        }
+        if self.completed_unix_ms != 0i64 {
+            size
+                += 1u64
+                    + ::buffa::types::int64_encoded_len(self.completed_unix_ms) as u64;
+        }
+        if !self.provider_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        if !self.model_id.is_empty() {
+            size += 2u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.task_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.task_id, buf);
+        }
+        if !self.cluster_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.cluster_id, buf);
+        }
+        if !self.parent_session_id.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.parent_session_id, buf);
+        }
+        if !self.child_session_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.child_session_id, buf);
+        }
+        if !self.client_request_id.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.client_request_id, buf);
+        }
+        if !self.role.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.role, buf);
+        }
+        if !self.title.is_empty() {
+            ::buffa::types::put_string_field(7u32, &self.title, buf);
+        }
+        {
+            let val = self.isolation.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(8u32, val, buf);
+            }
+        }
+        {
+            let val = self.work_state.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(9u32, val, buf);
+            }
+        }
+        if !self.summary.is_empty() {
+            ::buffa::types::put_string_field(10u32, &self.summary, buf);
+        }
+        for v in &self.artifact_paths {
+            ::buffa::types::put_string_field(11u32, v, buf);
+        }
+        if self.delivered {
+            ::buffa::types::put_bool_field(12u32, self.delivered, buf);
+        }
+        if self.created_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(13u32, self.created_unix_ms, buf);
+        }
+        if self.updated_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(14u32, self.updated_unix_ms, buf);
+        }
+        if self.completed_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(15u32, self.completed_unix_ms, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(16u32, &self.provider_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(17u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(18u32, &self.reasoning_effort, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.task_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.cluster_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.parent_session_id, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.child_session_id, buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.client_request_id, buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.role, buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.title, buf)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.isolation = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.work_state = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.summary, buf)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.artifact_paths.push(__elem);
+            }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.delivered = ::buffa::types::decode_bool(buf)?;
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.created_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            14u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.updated_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            15u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.completed_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            16u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            17u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.model_id, buf)?;
+            }
+            18u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.task_id.clear();
+        self.cluster_id.clear();
+        self.parent_session_id.clear();
+        self.child_session_id.clear();
+        self.client_request_id.clear();
+        self.role.clear();
+        self.title.clear();
+        self.isolation = ::buffa::EnumValue::from(0);
+        self.work_state = ::buffa::EnumValue::from(0);
+        self.summary.clear();
+        self.artifact_paths.clear();
+        self.delivered = false;
+        self.created_unix_ms = 0i64;
+        self.updated_unix_ms = 0i64;
+        self.completed_unix_ms = 0i64;
+        self.provider_id.clear();
+        self.model_id.clear();
+        self.reasoning_effort.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for DelegatedTask {
+    const PROTO_FQN: &'static str = "soramux.v1.DelegatedTask";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for DelegatedTask {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __DELEGATED_TASK_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.DelegatedTask",
+    to_json: ::buffa::type_registry::any_to_json::<DelegatedTask>,
+    from_json: ::buffa::type_registry::any_from_json::<DelegatedTask>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GetOrchestratorCapabilitiesRequest {
+    /// Caller session; scopes runtime-mode ceiling
+    ///
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Optional case-insensitive filter on provider / model
+    ///
+    /// Field 2: `search`
+    #[serde(
+        rename = "search",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub search: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GetOrchestratorCapabilitiesRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GetOrchestratorCapabilitiesRequest")
+            .field("session_id", &self.session_id)
+            .field("search", &self.search)
+            .finish()
+    }
+}
+impl GetOrchestratorCapabilitiesRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetOrchestratorCapabilitiesRequest";
+}
+::buffa::impl_default_instance!(GetOrchestratorCapabilitiesRequest);
+impl ::buffa::MessageName for GetOrchestratorCapabilitiesRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetOrchestratorCapabilitiesRequest";
+    const FULL_NAME: &'static str = "soramux.v1.GetOrchestratorCapabilitiesRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetOrchestratorCapabilitiesRequest";
+}
+impl ::buffa::Message for GetOrchestratorCapabilitiesRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.search.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.search) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.search.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.search, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.search, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.search.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GetOrchestratorCapabilitiesRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.GetOrchestratorCapabilitiesRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GetOrchestratorCapabilitiesRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GET_ORCHESTRATOR_CAPABILITIES_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GetOrchestratorCapabilitiesRequest",
+    to_json: ::buffa::type_registry::any_to_json::<GetOrchestratorCapabilitiesRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<
+        GetOrchestratorCapabilitiesRequest,
+    >,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OrchestratorModelOption {
+    /// Field 1: `id`
+    #[serde(
+        rename = "id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub id: ::buffa::alloc::string::String,
+    /// Field 2: `name`
+    #[serde(
+        rename = "name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub name: ::buffa::alloc::string::String,
+    /// Field 3: `short_name`
+    #[serde(
+        rename = "shortName",
+        alias = "short_name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub short_name: ::buffa::alloc::string::String,
+    /// Field 4: `efforts`
+    #[serde(
+        rename = "efforts",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub efforts: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Field 5: `default_effort`
+    #[serde(
+        rename = "defaultEffort",
+        alias = "default_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub default_effort: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for OrchestratorModelOption {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("OrchestratorModelOption")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("short_name", &self.short_name)
+            .field("efforts", &self.efforts)
+            .field("default_effort", &self.default_effort)
+            .finish()
+    }
+}
+impl OrchestratorModelOption {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.OrchestratorModelOption";
+}
+::buffa::impl_default_instance!(OrchestratorModelOption);
+impl ::buffa::MessageName for OrchestratorModelOption {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "OrchestratorModelOption";
+    const FULL_NAME: &'static str = "soramux.v1.OrchestratorModelOption";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.OrchestratorModelOption";
+}
+impl ::buffa::Message for OrchestratorModelOption {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.id) as u64;
+        }
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.short_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.short_name) as u64;
+        }
+        for v in &self.efforts {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        if !self.default_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.default_effort) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.id, buf);
+        }
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.name, buf);
+        }
+        if !self.short_name.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.short_name, buf);
+        }
+        for v in &self.efforts {
+            ::buffa::types::put_string_field(4u32, v, buf);
+        }
+        if !self.default_effort.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.default_effort, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.name, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.short_name, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.efforts.push(__elem);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.default_effort, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.id.clear();
+        self.name.clear();
+        self.short_name.clear();
+        self.efforts.clear();
+        self.default_effort.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for OrchestratorModelOption {
+    const PROTO_FQN: &'static str = "soramux.v1.OrchestratorModelOption";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for OrchestratorModelOption {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ORCHESTRATOR_MODEL_OPTION_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.OrchestratorModelOption",
+    to_json: ::buffa::type_registry::any_to_json::<OrchestratorModelOption>,
+    from_json: ::buffa::type_registry::any_from_json::<OrchestratorModelOption>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OrchestratorProfile {
+    /// Field 1: `profile_id`
+    #[serde(
+        rename = "profileId",
+        alias = "profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub profile_id: ::buffa::alloc::string::String,
+    /// Field 2: `name`
+    #[serde(
+        rename = "name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub name: ::buffa::alloc::string::String,
+    /// Field 3: `short_badge`
+    #[serde(
+        rename = "shortBadge",
+        alias = "short_badge",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub short_badge: ::buffa::alloc::string::String,
+    /// Field 4: `auth_ready`
+    #[serde(
+        rename = "authReady",
+        alias = "auth_ready",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub auth_ready: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for OrchestratorProfile {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("OrchestratorProfile")
+            .field("profile_id", &self.profile_id)
+            .field("name", &self.name)
+            .field("short_badge", &self.short_badge)
+            .field("auth_ready", &self.auth_ready)
+            .finish()
+    }
+}
+impl OrchestratorProfile {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.OrchestratorProfile";
+}
+::buffa::impl_default_instance!(OrchestratorProfile);
+impl ::buffa::MessageName for OrchestratorProfile {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "OrchestratorProfile";
+    const FULL_NAME: &'static str = "soramux.v1.OrchestratorProfile";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.OrchestratorProfile";
+}
+impl ::buffa::Message for OrchestratorProfile {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.short_badge.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.short_badge) as u64;
+        }
+        if self.auth_ready {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.profile_id, buf);
+        }
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.name, buf);
+        }
+        if !self.short_badge.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.short_badge, buf);
+        }
+        if self.auth_ready {
+            ::buffa::types::put_bool_field(4u32, self.auth_ready, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.profile_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.name, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.short_badge, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.auth_ready = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.profile_id.clear();
+        self.name.clear();
+        self.short_badge.clear();
+        self.auth_ready = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for OrchestratorProfile {
+    const PROTO_FQN: &'static str = "soramux.v1.OrchestratorProfile";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for OrchestratorProfile {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ORCHESTRATOR_PROFILE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.OrchestratorProfile",
+    to_json: ::buffa::type_registry::any_to_json::<OrchestratorProfile>,
+    from_json: ::buffa::type_registry::any_from_json::<OrchestratorProfile>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OrchestratorProviderInstance {
+    /// Field 1: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 2: `provider`
+    #[serde(
+        rename = "provider",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub provider: ::buffa::EnumValue<AgentProvider>,
+    /// Field 3: `display_name`
+    #[serde(
+        rename = "displayName",
+        alias = "display_name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub display_name: ::buffa::alloc::string::String,
+    /// Field 4: `profiles`
+    #[serde(
+        rename = "profiles",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub profiles: ::buffa::alloc::vec::Vec<OrchestratorProfile>,
+    /// Field 5: `models`
+    #[serde(
+        rename = "models",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub models: ::buffa::alloc::vec::Vec<OrchestratorModelOption>,
+    /// Field 6: `can_run_child_task`
+    #[serde(
+        rename = "canRunChildTask",
+        alias = "can_run_child_task",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub can_run_child_task: bool,
+    /// Field 7: `constraints`
+    #[serde(
+        rename = "constraints",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub constraints: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for OrchestratorProviderInstance {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("OrchestratorProviderInstance")
+            .field("provider_id", &self.provider_id)
+            .field("provider", &self.provider)
+            .field("display_name", &self.display_name)
+            .field("profiles", &self.profiles)
+            .field("models", &self.models)
+            .field("can_run_child_task", &self.can_run_child_task)
+            .field("constraints", &self.constraints)
+            .finish()
+    }
+}
+impl OrchestratorProviderInstance {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.OrchestratorProviderInstance";
+}
+::buffa::impl_default_instance!(OrchestratorProviderInstance);
+impl ::buffa::MessageName for OrchestratorProviderInstance {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "OrchestratorProviderInstance";
+    const FULL_NAME: &'static str = "soramux.v1.OrchestratorProviderInstance";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.OrchestratorProviderInstance";
+}
+impl ::buffa::Message for OrchestratorProviderInstance {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        {
+            let val = self.provider.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.display_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.display_name) as u64;
+        }
+        for v in &self.profiles {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        for v in &self.models {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if self.can_run_child_task {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        for v in &self.constraints {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.provider_id, buf);
+        }
+        {
+            let val = self.provider.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(2u32, val, buf);
+            }
+        }
+        if !self.display_name.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.display_name, buf);
+        }
+        for v in &self.profiles {
+            ::buffa::types::put_len_delimited_header(
+                4u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        for v in &self.models {
+            ::buffa::types::put_len_delimited_header(
+                5u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        if self.can_run_child_task {
+            ::buffa::types::put_bool_field(6u32, self.can_run_child_task, buf);
+        }
+        for v in &self.constraints {
+            ::buffa::types::put_string_field(7u32, v, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.provider = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.display_name, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.profiles.push(elem);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.models.push(elem);
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.can_run_child_task = ::buffa::types::decode_bool(buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.constraints.push(__elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.provider_id.clear();
+        self.provider = ::buffa::EnumValue::from(0);
+        self.display_name.clear();
+        self.profiles.clear();
+        self.models.clear();
+        self.can_run_child_task = false;
+        self.constraints.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for OrchestratorProviderInstance {
+    const PROTO_FQN: &'static str = "soramux.v1.OrchestratorProviderInstance";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for OrchestratorProviderInstance {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ORCHESTRATOR_PROVIDER_INSTANCE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.OrchestratorProviderInstance",
+    to_json: ::buffa::type_registry::any_to_json::<OrchestratorProviderInstance>,
+    from_json: ::buffa::type_registry::any_from_json::<OrchestratorProviderInstance>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GetOrchestratorCapabilitiesResponse {
+    /// Field 1: `caller_session_id`
+    #[serde(
+        rename = "callerSessionId",
+        alias = "caller_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub caller_session_id: ::buffa::alloc::string::String,
+    /// Field 2: `inherited_provider_id`
+    #[serde(
+        rename = "inheritedProviderId",
+        alias = "inherited_provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub inherited_provider_id: ::buffa::alloc::string::String,
+    /// Field 3: `inherited_profile_id`
+    #[serde(
+        rename = "inheritedProfileId",
+        alias = "inherited_profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub inherited_profile_id: ::buffa::alloc::string::String,
+    /// Field 4: `inherited_model_id`
+    #[serde(
+        rename = "inheritedModelId",
+        alias = "inherited_model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub inherited_model_id: ::buffa::alloc::string::String,
+    /// Field 5: `inherited_reasoning_effort`
+    #[serde(
+        rename = "inheritedReasoningEffort",
+        alias = "inherited_reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub inherited_reasoning_effort: ::buffa::alloc::string::String,
+    /// Caller's ceiling
+    ///
+    /// Field 6: `runtime_mode`
+    #[serde(
+        rename = "runtimeMode",
+        alias = "runtime_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub runtime_mode: ::buffa::EnumValue<RuntimeMode>,
+    /// Field 7: `allowed_runtime_modes`
+    #[serde(
+        rename = "allowedRuntimeModes",
+        alias = "allowed_runtime_modes",
+        with = "::buffa::json_helpers::repeated_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec"
+    )]
+    pub allowed_runtime_modes: ::buffa::alloc::vec::Vec<::buffa::EnumValue<RuntimeMode>>,
+    /// Field 8: `providers`
+    #[serde(
+        rename = "providers",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub providers: ::buffa::alloc::vec::Vec<OrchestratorProviderInstance>,
+    /// Field 9: `max_depth`
+    #[serde(
+        rename = "maxDepth",
+        alias = "max_depth",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub max_depth: u32,
+    /// Field 10: `max_concurrent_children`
+    #[serde(
+        rename = "maxConcurrentChildren",
+        alias = "max_concurrent_children",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub max_concurrent_children: u32,
+    /// Field 11: `caller_depth`
+    #[serde(
+        rename = "callerDepth",
+        alias = "caller_depth",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub caller_depth: u32,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GetOrchestratorCapabilitiesResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GetOrchestratorCapabilitiesResponse")
+            .field("caller_session_id", &self.caller_session_id)
+            .field("inherited_provider_id", &self.inherited_provider_id)
+            .field("inherited_profile_id", &self.inherited_profile_id)
+            .field("inherited_model_id", &self.inherited_model_id)
+            .field("inherited_reasoning_effort", &self.inherited_reasoning_effort)
+            .field("runtime_mode", &self.runtime_mode)
+            .field("allowed_runtime_modes", &self.allowed_runtime_modes)
+            .field("providers", &self.providers)
+            .field("max_depth", &self.max_depth)
+            .field("max_concurrent_children", &self.max_concurrent_children)
+            .field("caller_depth", &self.caller_depth)
+            .finish()
+    }
+}
+impl GetOrchestratorCapabilitiesResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetOrchestratorCapabilitiesResponse";
+}
+::buffa::impl_default_instance!(GetOrchestratorCapabilitiesResponse);
+impl ::buffa::MessageName for GetOrchestratorCapabilitiesResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetOrchestratorCapabilitiesResponse";
+    const FULL_NAME: &'static str = "soramux.v1.GetOrchestratorCapabilitiesResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetOrchestratorCapabilitiesResponse";
+}
+impl ::buffa::Message for GetOrchestratorCapabilitiesResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.caller_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.caller_session_id) as u64;
+        }
+        if !self.inherited_provider_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.inherited_provider_id)
+                        as u64;
+        }
+        if !self.inherited_profile_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.inherited_profile_id)
+                        as u64;
+        }
+        if !self.inherited_model_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.inherited_model_id)
+                        as u64;
+        }
+        if !self.inherited_reasoning_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(
+                        &self.inherited_reasoning_effort,
+                    ) as u64;
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.allowed_runtime_modes.is_empty() {
+            let payload: u64 = self
+                .allowed_runtime_modes
+                .iter()
+                .map(|v| ::buffa::types::int32_encoded_len(v.to_i32()) as u64)
+                .sum::<u64>();
+            size += 1u64 + ::buffa::encoding::varint_len(payload) as u64 + payload;
+        }
+        for v in &self.providers {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if self.max_depth != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.max_depth) as u64;
+        }
+        if self.max_concurrent_children != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.max_concurrent_children)
+                        as u64;
+        }
+        if self.caller_depth != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.caller_depth) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.caller_session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.caller_session_id, buf);
+        }
+        if !self.inherited_provider_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.inherited_provider_id, buf);
+        }
+        if !self.inherited_profile_id.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.inherited_profile_id, buf);
+        }
+        if !self.inherited_model_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.inherited_model_id, buf);
+        }
+        if !self.inherited_reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(
+                5u32,
+                &self.inherited_reasoning_effort,
+                buf,
+            );
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(6u32, val, buf);
+            }
+        }
+        if !self.allowed_runtime_modes.is_empty() {
+            let payload: u64 = self
+                .allowed_runtime_modes
+                .iter()
+                .map(|v| ::buffa::types::int32_encoded_len(v.to_i32()) as u64)
+                .sum::<u64>();
+            ::buffa::types::put_len_delimited_header(7u32, payload, buf);
+            for v in &self.allowed_runtime_modes {
+                ::buffa::types::encode_int32(v.to_i32(), buf);
+            }
+        }
+        for v in &self.providers {
+            ::buffa::types::put_len_delimited_header(
+                8u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        if self.max_depth != 0u32 {
+            ::buffa::types::put_uint32_field(9u32, self.max_depth, buf);
+        }
+        if self.max_concurrent_children != 0u32 {
+            ::buffa::types::put_uint32_field(10u32, self.max_concurrent_children, buf);
+        }
+        if self.caller_depth != 0u32 {
+            ::buffa::types::put_uint32_field(11u32, self.caller_depth, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.caller_session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.inherited_provider_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.inherited_profile_id, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.inherited_model_id, buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.inherited_reasoning_effort, buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.runtime_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            7u32 => {
+                if tag.wire_type() == ::buffa::encoding::WireType::LengthDelimited {
+                    let len = ::buffa::encoding::decode_varint(buf)?;
+                    let len = usize::try_from(len)
+                        .map_err(|_| ::buffa::DecodeError::MessageTooLarge)?;
+                    if buf.remaining() < len {
+                        return ::core::result::Result::Err(
+                            ::buffa::DecodeError::UnexpectedEof,
+                        );
+                    }
+                    self.allowed_runtime_modes.reserve(len);
+                    let mut limited = buf.take(len);
+                    while limited.has_remaining() {
+                        self.allowed_runtime_modes
+                            .push(
+                                ::buffa::EnumValue::from(
+                                    ::buffa::types::decode_int32_packed(&mut limited)?,
+                                ),
+                            );
+                    }
+                    let leftover = limited.remaining();
+                    if leftover > 0 {
+                        limited.advance(leftover);
+                    }
+                } else if tag.wire_type() == ::buffa::encoding::WireType::Varint {
+                    self.allowed_runtime_modes
+                        .push(
+                            ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?),
+                        );
+                } else {
+                    return ::core::result::Result::Err(
+                        ::buffa::encoding::wire_type_mismatch(
+                            tag,
+                            ::buffa::encoding::WireType::LengthDelimited,
+                        ),
+                    );
+                }
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.providers.push(elem);
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.max_depth = ::buffa::types::decode_uint32(buf)?;
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.max_concurrent_children = ::buffa::types::decode_uint32(buf)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.caller_depth = ::buffa::types::decode_uint32(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.caller_session_id.clear();
+        self.inherited_provider_id.clear();
+        self.inherited_profile_id.clear();
+        self.inherited_model_id.clear();
+        self.inherited_reasoning_effort.clear();
+        self.runtime_mode = ::buffa::EnumValue::from(0);
+        self.allowed_runtime_modes.clear();
+        self.providers.clear();
+        self.max_depth = 0u32;
+        self.max_concurrent_children = 0u32;
+        self.caller_depth = 0u32;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GetOrchestratorCapabilitiesResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.GetOrchestratorCapabilitiesResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GetOrchestratorCapabilitiesResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GET_ORCHESTRATOR_CAPABILITIES_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GetOrchestratorCapabilitiesResponse",
+    to_json: ::buffa::type_registry::any_to_json::<GetOrchestratorCapabilitiesResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<
+        GetOrchestratorCapabilitiesResponse,
+    >,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GetTaskStatusRequest {
+    /// Caller (must be the parent)
+    ///
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Field 2: `task_id`
+    #[serde(
+        rename = "taskId",
+        alias = "task_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub task_id: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GetTaskStatusRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GetTaskStatusRequest")
+            .field("session_id", &self.session_id)
+            .field("task_id", &self.task_id)
+            .finish()
+    }
+}
+impl GetTaskStatusRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetTaskStatusRequest";
+}
+::buffa::impl_default_instance!(GetTaskStatusRequest);
+impl ::buffa::MessageName for GetTaskStatusRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetTaskStatusRequest";
+    const FULL_NAME: &'static str = "soramux.v1.GetTaskStatusRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetTaskStatusRequest";
+}
+impl ::buffa::Message for GetTaskStatusRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.task_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.task_id) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.task_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.task_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.task_id, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.task_id.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GetTaskStatusRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.GetTaskStatusRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GetTaskStatusRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GET_TASK_STATUS_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GetTaskStatusRequest",
+    to_json: ::buffa::type_registry::any_to_json::<GetTaskStatusRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<GetTaskStatusRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CancelTaskRequest {
+    /// Caller (must be the parent)
+    ///
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Field 2: `task_id`
+    #[serde(
+        rename = "taskId",
+        alias = "task_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub task_id: ::buffa::alloc::string::String,
+    /// Field 3: `reason`
+    #[serde(
+        rename = "reason",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reason: ::buffa::alloc::string::String,
+    /// Field 4: `cleanup_worktree`
+    #[serde(
+        rename = "cleanupWorktree",
+        alias = "cleanup_worktree",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub cleanup_worktree: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for CancelTaskRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("CancelTaskRequest")
+            .field("session_id", &self.session_id)
+            .field("task_id", &self.task_id)
+            .field("reason", &self.reason)
+            .field("cleanup_worktree", &self.cleanup_worktree)
+            .finish()
+    }
+}
+impl CancelTaskRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.CancelTaskRequest";
+}
+::buffa::impl_default_instance!(CancelTaskRequest);
+impl ::buffa::MessageName for CancelTaskRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "CancelTaskRequest";
+    const FULL_NAME: &'static str = "soramux.v1.CancelTaskRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.CancelTaskRequest";
+}
+impl ::buffa::Message for CancelTaskRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.task_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.task_id) as u64;
+        }
+        if !self.reason.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.reason) as u64;
+        }
+        if self.cleanup_worktree {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.task_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.task_id, buf);
+        }
+        if !self.reason.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.reason, buf);
+        }
+        if self.cleanup_worktree {
+            ::buffa::types::put_bool_field(4u32, self.cleanup_worktree, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.task_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reason, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.cleanup_worktree = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.task_id.clear();
+        self.reason.clear();
+        self.cleanup_worktree = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for CancelTaskRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.CancelTaskRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for CancelTaskRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __CANCEL_TASK_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.CancelTaskRequest",
+    to_json: ::buffa::type_registry::any_to_json::<CancelTaskRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<CancelTaskRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ListSubagentsRequest {
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Field 2: `include_finished`
+    #[serde(
+        rename = "includeFinished",
+        alias = "include_finished",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub include_finished: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ListSubagentsRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ListSubagentsRequest")
+            .field("session_id", &self.session_id)
+            .field("include_finished", &self.include_finished)
+            .finish()
+    }
+}
+impl ListSubagentsRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListSubagentsRequest";
+}
+::buffa::impl_default_instance!(ListSubagentsRequest);
+impl ::buffa::MessageName for ListSubagentsRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListSubagentsRequest";
+    const FULL_NAME: &'static str = "soramux.v1.ListSubagentsRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListSubagentsRequest";
+}
+impl ::buffa::Message for ListSubagentsRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if self.include_finished {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if self.include_finished {
+            ::buffa::types::put_bool_field(2u32, self.include_finished, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.include_finished = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.include_finished = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ListSubagentsRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.ListSubagentsRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ListSubagentsRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LIST_SUBAGENTS_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ListSubagentsRequest",
+    to_json: ::buffa::type_registry::any_to_json::<ListSubagentsRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<ListSubagentsRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ListSubagentsResponse {
+    /// Field 1: `tasks`
+    #[serde(
+        rename = "tasks",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub tasks: ::buffa::alloc::vec::Vec<DelegatedTask>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ListSubagentsResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ListSubagentsResponse").field("tasks", &self.tasks).finish()
+    }
+}
+impl ListSubagentsResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListSubagentsResponse";
+}
+::buffa::impl_default_instance!(ListSubagentsResponse);
+impl ::buffa::MessageName for ListSubagentsResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListSubagentsResponse";
+    const FULL_NAME: &'static str = "soramux.v1.ListSubagentsResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListSubagentsResponse";
+}
+impl ::buffa::Message for ListSubagentsResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.tasks {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.tasks {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.tasks.push(elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.tasks.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ListSubagentsResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.ListSubagentsResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ListSubagentsResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LIST_SUBAGENTS_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ListSubagentsResponse",
+    to_json: ::buffa::type_registry::any_to_json::<ListSubagentsResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<ListSubagentsResponse>,
+    is_wkt: false,
+};
+/// Lean session view for agent-facing tools; avoids importing session.proto (import cycle).
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ManagedSessionSummary {
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Field 2: `cluster_id`
+    #[serde(
+        rename = "clusterId",
+        alias = "cluster_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub cluster_id: ::buffa::alloc::string::String,
+    /// Field 3: `title`
+    #[serde(
+        rename = "title",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub title: ::buffa::alloc::string::String,
+    /// Field 4: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 5: `profile_id`
+    #[serde(
+        rename = "profileId",
+        alias = "profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub profile_id: ::buffa::alloc::string::String,
+    /// Field 6: `model_id`
+    #[serde(
+        rename = "modelId",
+        alias = "model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub model_id: ::buffa::alloc::string::String,
+    /// Field 7: `reasoning_effort`
+    #[serde(
+        rename = "reasoningEffort",
+        alias = "reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reasoning_effort: ::buffa::alloc::string::String,
+    /// Field 8: `project_id`
+    #[serde(
+        rename = "projectId",
+        alias = "project_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub project_id: ::buffa::alloc::string::String,
+    /// Field 9: `working_dir`
+    #[serde(
+        rename = "workingDir",
+        alias = "working_dir",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub working_dir: ::buffa::alloc::string::String,
+    /// Field 10: `git_branch`
+    #[serde(
+        rename = "gitBranch",
+        alias = "git_branch",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub git_branch: ::buffa::alloc::string::String,
+    /// Field 11: `status`
+    #[serde(
+        rename = "status",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub status: ::buffa::EnumValue<SessionStatus>,
+    /// Field 12: `parent_session_id`
+    #[serde(
+        rename = "parentSessionId",
+        alias = "parent_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub parent_session_id: ::buffa::alloc::string::String,
+    /// Field 13: `runtime_mode`
+    #[serde(
+        rename = "runtimeMode",
+        alias = "runtime_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub runtime_mode: ::buffa::EnumValue<RuntimeMode>,
+    /// Field 14: `created_unix_ms`
+    #[serde(
+        rename = "createdUnixMs",
+        alias = "created_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub created_unix_ms: i64,
+    /// Field 15: `updated_unix_ms`
+    #[serde(
+        rename = "updatedUnixMs",
+        alias = "updated_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub updated_unix_ms: i64,
+    /// Field 16: `launched_by_session_id`
+    #[serde(
+        rename = "launchedBySessionId",
+        alias = "launched_by_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub launched_by_session_id: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ManagedSessionSummary {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ManagedSessionSummary")
+            .field("session_id", &self.session_id)
+            .field("cluster_id", &self.cluster_id)
+            .field("title", &self.title)
+            .field("provider_id", &self.provider_id)
+            .field("profile_id", &self.profile_id)
+            .field("model_id", &self.model_id)
+            .field("reasoning_effort", &self.reasoning_effort)
+            .field("project_id", &self.project_id)
+            .field("working_dir", &self.working_dir)
+            .field("git_branch", &self.git_branch)
+            .field("status", &self.status)
+            .field("parent_session_id", &self.parent_session_id)
+            .field("runtime_mode", &self.runtime_mode)
+            .field("created_unix_ms", &self.created_unix_ms)
+            .field("updated_unix_ms", &self.updated_unix_ms)
+            .field("launched_by_session_id", &self.launched_by_session_id)
+            .finish()
+    }
+}
+impl ManagedSessionSummary {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ManagedSessionSummary";
+}
+::buffa::impl_default_instance!(ManagedSessionSummary);
+impl ::buffa::MessageName for ManagedSessionSummary {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ManagedSessionSummary";
+    const FULL_NAME: &'static str = "soramux.v1.ManagedSessionSummary";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ManagedSessionSummary";
+}
+impl ::buffa::Message for ManagedSessionSummary {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.cluster_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.cluster_id) as u64;
+        }
+        if !self.title.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.title) as u64;
+        }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        if !self.model_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
+        if !self.project_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.project_id) as u64;
+        }
+        if !self.working_dir.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.working_dir) as u64;
+        }
+        if !self.git_branch.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.git_branch) as u64;
+        }
+        {
+            let val = self.status.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.parent_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.parent_session_id) as u64;
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if self.created_unix_ms != 0i64 {
+            size
+                += 1u64 + ::buffa::types::int64_encoded_len(self.created_unix_ms) as u64;
+        }
+        if self.updated_unix_ms != 0i64 {
+            size
+                += 1u64 + ::buffa::types::int64_encoded_len(self.updated_unix_ms) as u64;
+        }
+        if !self.launched_by_session_id.is_empty() {
+            size
+                += 2u64
+                    + ::buffa::types::string_encoded_len(&self.launched_by_session_id)
+                        as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.cluster_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.cluster_id, buf);
+        }
+        if !self.title.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.title, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.provider_id, buf);
+        }
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.profile_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(7u32, &self.reasoning_effort, buf);
+        }
+        if !self.project_id.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.project_id, buf);
+        }
+        if !self.working_dir.is_empty() {
+            ::buffa::types::put_string_field(9u32, &self.working_dir, buf);
+        }
+        if !self.git_branch.is_empty() {
+            ::buffa::types::put_string_field(10u32, &self.git_branch, buf);
+        }
+        {
+            let val = self.status.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(11u32, val, buf);
+            }
+        }
+        if !self.parent_session_id.is_empty() {
+            ::buffa::types::put_string_field(12u32, &self.parent_session_id, buf);
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(13u32, val, buf);
+            }
+        }
+        if self.created_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(14u32, self.created_unix_ms, buf);
+        }
+        if self.updated_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(15u32, self.updated_unix_ms, buf);
+        }
+        if !self.launched_by_session_id.is_empty() {
+            ::buffa::types::put_string_field(16u32, &self.launched_by_session_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.cluster_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.title, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.profile_id, buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.model_id, buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.project_id, buf)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.working_dir, buf)?;
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.git_branch, buf)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.status = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.parent_session_id, buf)?;
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.runtime_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            14u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.created_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            15u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.updated_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            16u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.launched_by_session_id, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.cluster_id.clear();
+        self.title.clear();
+        self.provider_id.clear();
+        self.profile_id.clear();
+        self.model_id.clear();
+        self.reasoning_effort.clear();
+        self.project_id.clear();
+        self.working_dir.clear();
+        self.git_branch.clear();
+        self.status = ::buffa::EnumValue::from(0);
+        self.parent_session_id.clear();
+        self.runtime_mode = ::buffa::EnumValue::from(0);
+        self.created_unix_ms = 0i64;
+        self.updated_unix_ms = 0i64;
+        self.launched_by_session_id.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ManagedSessionSummary {
+    const PROTO_FQN: &'static str = "soramux.v1.ManagedSessionSummary";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ManagedSessionSummary {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __MANAGED_SESSION_SUMMARY_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ManagedSessionSummary",
+    to_json: ::buffa::type_registry::any_to_json::<ManagedSessionSummary>,
+    from_json: ::buffa::type_registry::any_from_json::<ManagedSessionSummary>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct LaunchSessionRequest {
+    /// Field 1: `caller_session_id`
+    #[serde(
+        rename = "callerSessionId",
+        alias = "caller_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub caller_session_id: ::buffa::alloc::string::String,
+    /// Empty = caller's project
+    ///
+    /// Field 2: `project_id`
+    #[serde(
+        rename = "projectId",
+        alias = "project_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub project_id: ::buffa::alloc::string::String,
+    /// Empty = caller's provider
+    ///
+    /// Field 3: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 4: `profile_id`
+    #[serde(
+        rename = "profileId",
+        alias = "profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub profile_id: ::buffa::alloc::string::String,
+    /// Field 5: `model_id`
+    #[serde(
+        rename = "modelId",
+        alias = "model_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub model_id: ::buffa::alloc::string::String,
+    /// Field 6: `reasoning_effort`
+    #[serde(
+        rename = "reasoningEffort",
+        alias = "reasoning_effort",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reasoning_effort: ::buffa::alloc::string::String,
+    /// Must not exceed caller
+    ///
+    /// Field 7: `runtime_mode`
+    #[serde(
+        rename = "runtimeMode",
+        alias = "runtime_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub runtime_mode: ::buffa::EnumValue<RuntimeMode>,
+    /// Field 8: `interaction_mode`
+    #[serde(
+        rename = "interactionMode",
+        alias = "interaction_mode",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub interaction_mode: ::buffa::alloc::string::String,
+    /// "current" (default) or "worktree"
+    ///
+    /// Field 9: `workspace_strategy`
+    #[serde(
+        rename = "workspaceStrategy",
+        alias = "workspace_strategy",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub workspace_strategy: ::buffa::alloc::string::String,
+    /// Field 10: `base_branch`
+    #[serde(
+        rename = "baseBranch",
+        alias = "base_branch",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub base_branch: ::buffa::alloc::string::String,
+    /// Field 11: `title`
+    #[serde(
+        rename = "title",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub title: ::buffa::alloc::string::String,
+    /// Field 12: `prompt`
+    #[serde(
+        rename = "prompt",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub prompt: ::buffa::alloc::string::String,
+    /// Field 13: `client_request_id`
+    #[serde(
+        rename = "clientRequestId",
+        alias = "client_request_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub client_request_id: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for LaunchSessionRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("LaunchSessionRequest")
+            .field("caller_session_id", &self.caller_session_id)
+            .field("project_id", &self.project_id)
+            .field("provider_id", &self.provider_id)
+            .field("profile_id", &self.profile_id)
+            .field("model_id", &self.model_id)
+            .field("reasoning_effort", &self.reasoning_effort)
+            .field("runtime_mode", &self.runtime_mode)
+            .field("interaction_mode", &self.interaction_mode)
+            .field("workspace_strategy", &self.workspace_strategy)
+            .field("base_branch", &self.base_branch)
+            .field("title", &self.title)
+            .field("prompt", &self.prompt)
+            .field("client_request_id", &self.client_request_id)
+            .finish()
+    }
+}
+impl LaunchSessionRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.LaunchSessionRequest";
+}
+::buffa::impl_default_instance!(LaunchSessionRequest);
+impl ::buffa::MessageName for LaunchSessionRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "LaunchSessionRequest";
+    const FULL_NAME: &'static str = "soramux.v1.LaunchSessionRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.LaunchSessionRequest";
+}
+impl ::buffa::Message for LaunchSessionRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.caller_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.caller_session_id) as u64;
+        }
+        if !self.project_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.project_id) as u64;
+        }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        if !self.model_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.model_id) as u64;
+        }
+        if !self.reasoning_effort.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.reasoning_effort) as u64;
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.interaction_mode.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.interaction_mode) as u64;
+        }
+        if !self.workspace_strategy.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.workspace_strategy)
+                        as u64;
+        }
+        if !self.base_branch.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.base_branch) as u64;
+        }
+        if !self.title.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.title) as u64;
+        }
+        if !self.prompt.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.prompt) as u64;
+        }
+        if !self.client_request_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.client_request_id) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.caller_session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.caller_session_id, buf);
+        }
+        if !self.project_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.project_id, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.provider_id, buf);
+        }
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.profile_id, buf);
+        }
+        if !self.model_id.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.model_id, buf);
+        }
+        if !self.reasoning_effort.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.reasoning_effort, buf);
+        }
+        {
+            let val = self.runtime_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(7u32, val, buf);
+            }
+        }
+        if !self.interaction_mode.is_empty() {
+            ::buffa::types::put_string_field(8u32, &self.interaction_mode, buf);
+        }
+        if !self.workspace_strategy.is_empty() {
+            ::buffa::types::put_string_field(9u32, &self.workspace_strategy, buf);
+        }
+        if !self.base_branch.is_empty() {
+            ::buffa::types::put_string_field(10u32, &self.base_branch, buf);
+        }
+        if !self.title.is_empty() {
+            ::buffa::types::put_string_field(11u32, &self.title, buf);
+        }
+        if !self.prompt.is_empty() {
+            ::buffa::types::put_string_field(12u32, &self.prompt, buf);
+        }
+        if !self.client_request_id.is_empty() {
+            ::buffa::types::put_string_field(13u32, &self.client_request_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.caller_session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.project_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.profile_id, buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.model_id, buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reasoning_effort, buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.runtime_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.interaction_mode, buf)?;
+            }
+            9u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.workspace_strategy, buf)?;
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.base_branch, buf)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.title, buf)?;
+            }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.prompt, buf)?;
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.client_request_id, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.caller_session_id.clear();
+        self.project_id.clear();
+        self.provider_id.clear();
+        self.profile_id.clear();
+        self.model_id.clear();
+        self.reasoning_effort.clear();
+        self.runtime_mode = ::buffa::EnumValue::from(0);
+        self.interaction_mode.clear();
+        self.workspace_strategy.clear();
+        self.base_branch.clear();
+        self.title.clear();
+        self.prompt.clear();
+        self.client_request_id.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for LaunchSessionRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.LaunchSessionRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for LaunchSessionRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LAUNCH_SESSION_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.LaunchSessionRequest",
+    to_json: ::buffa::type_registry::any_to_json::<LaunchSessionRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<LaunchSessionRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ListManagedSessionsRequest {
+    /// Field 1: `caller_session_id`
+    #[serde(
+        rename = "callerSessionId",
+        alias = "caller_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub caller_session_id: ::buffa::alloc::string::String,
+    /// Field 2: `project_id`
+    #[serde(
+        rename = "projectId",
+        alias = "project_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub project_id: ::buffa::alloc::string::String,
+    /// Field 3: `include_stopped`
+    #[serde(
+        rename = "includeStopped",
+        alias = "include_stopped",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub include_stopped: bool,
+    /// Field 4: `include_subagents`
+    #[serde(
+        rename = "includeSubagents",
+        alias = "include_subagents",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub include_subagents: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ListManagedSessionsRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ListManagedSessionsRequest")
+            .field("caller_session_id", &self.caller_session_id)
+            .field("project_id", &self.project_id)
+            .field("include_stopped", &self.include_stopped)
+            .field("include_subagents", &self.include_subagents)
+            .finish()
+    }
+}
+impl ListManagedSessionsRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListManagedSessionsRequest";
+}
+::buffa::impl_default_instance!(ListManagedSessionsRequest);
+impl ::buffa::MessageName for ListManagedSessionsRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListManagedSessionsRequest";
+    const FULL_NAME: &'static str = "soramux.v1.ListManagedSessionsRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListManagedSessionsRequest";
+}
+impl ::buffa::Message for ListManagedSessionsRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.caller_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.caller_session_id) as u64;
+        }
+        if !self.project_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.project_id) as u64;
+        }
+        if self.include_stopped {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.include_subagents {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.caller_session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.caller_session_id, buf);
+        }
+        if !self.project_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.project_id, buf);
+        }
+        if self.include_stopped {
+            ::buffa::types::put_bool_field(3u32, self.include_stopped, buf);
+        }
+        if self.include_subagents {
+            ::buffa::types::put_bool_field(4u32, self.include_subagents, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.caller_session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.project_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.include_stopped = ::buffa::types::decode_bool(buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.include_subagents = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.caller_session_id.clear();
+        self.project_id.clear();
+        self.include_stopped = false;
+        self.include_subagents = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ListManagedSessionsRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.ListManagedSessionsRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ListManagedSessionsRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LIST_MANAGED_SESSIONS_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ListManagedSessionsRequest",
+    to_json: ::buffa::type_registry::any_to_json::<ListManagedSessionsRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<ListManagedSessionsRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ListManagedSessionsResponse {
+    /// Field 1: `sessions`
+    #[serde(
+        rename = "sessions",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub sessions: ::buffa::alloc::vec::Vec<ManagedSessionSummary>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ListManagedSessionsResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ListManagedSessionsResponse")
+            .field("sessions", &self.sessions)
+            .finish()
+    }
+}
+impl ListManagedSessionsResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListManagedSessionsResponse";
+}
+::buffa::impl_default_instance!(ListManagedSessionsResponse);
+impl ::buffa::MessageName for ListManagedSessionsResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListManagedSessionsResponse";
+    const FULL_NAME: &'static str = "soramux.v1.ListManagedSessionsResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListManagedSessionsResponse";
+}
+impl ::buffa::Message for ListManagedSessionsResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.sessions {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.sessions {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.sessions.push(elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.sessions.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ListManagedSessionsResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.ListManagedSessionsResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ListManagedSessionsResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __LIST_MANAGED_SESSIONS_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ListManagedSessionsResponse",
+    to_json: ::buffa::type_registry::any_to_json::<ListManagedSessionsResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<ListManagedSessionsResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ReadSessionRequest {
+    /// Field 1: `caller_session_id`
+    #[serde(
+        rename = "callerSessionId",
+        alias = "caller_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub caller_session_id: ::buffa::alloc::string::String,
+    /// Field 2: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// 0 = server default (4000)
+    ///
+    /// Field 3: `max_transcript_chars`
+    #[serde(
+        rename = "maxTranscriptChars",
+        alias = "max_transcript_chars",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub max_transcript_chars: u32,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ReadSessionRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ReadSessionRequest")
+            .field("caller_session_id", &self.caller_session_id)
+            .field("session_id", &self.session_id)
+            .field("max_transcript_chars", &self.max_transcript_chars)
+            .finish()
+    }
+}
+impl ReadSessionRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ReadSessionRequest";
+}
+::buffa::impl_default_instance!(ReadSessionRequest);
+impl ::buffa::MessageName for ReadSessionRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ReadSessionRequest";
+    const FULL_NAME: &'static str = "soramux.v1.ReadSessionRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ReadSessionRequest";
+}
+impl ::buffa::Message for ReadSessionRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.caller_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.caller_session_id) as u64;
+        }
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if self.max_transcript_chars != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.max_transcript_chars)
+                        as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.caller_session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.caller_session_id, buf);
+        }
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.session_id, buf);
+        }
+        if self.max_transcript_chars != 0u32 {
+            ::buffa::types::put_uint32_field(3u32, self.max_transcript_chars, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.caller_session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.max_transcript_chars = ::buffa::types::decode_uint32(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.caller_session_id.clear();
+        self.session_id.clear();
+        self.max_transcript_chars = 0u32;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ReadSessionRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.ReadSessionRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ReadSessionRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __READ_SESSION_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ReadSessionRequest",
+    to_json: ::buffa::type_registry::any_to_json::<ReadSessionRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<ReadSessionRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ReadSessionResponse {
+    /// Field 1: `session`
+    #[serde(
+        rename = "session",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
+    )]
+    pub session: ::buffa::MessageField<
+        ManagedSessionSummary,
+        ::buffa::Inline<ManagedSessionSummary>,
+    >,
+    /// Recent assistant text excerpt
+    ///
+    /// Field 2: `last_assistant_text`
+    #[serde(
+        rename = "lastAssistantText",
+        alias = "last_assistant_text",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub last_assistant_text: ::buffa::alloc::string::String,
+    /// Field 3: `transcript_len`
+    #[serde(
+        rename = "transcriptLen",
+        alias = "transcript_len",
+        with = "::buffa::json_helpers::uint64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u64"
+    )]
+    pub transcript_len: u64,
+    /// Field 4: `subagents`
+    #[serde(
+        rename = "subagents",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub subagents: ::buffa::alloc::vec::Vec<DelegatedTask>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ReadSessionResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ReadSessionResponse")
+            .field("session", &self.session)
+            .field("last_assistant_text", &self.last_assistant_text)
+            .field("transcript_len", &self.transcript_len)
+            .field("subagents", &self.subagents)
+            .finish()
+    }
+}
+impl ReadSessionResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ReadSessionResponse";
+}
+::buffa::impl_default_instance!(ReadSessionResponse);
+impl ::buffa::MessageName for ReadSessionResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ReadSessionResponse";
+    const FULL_NAME: &'static str = "soramux.v1.ReadSessionResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ReadSessionResponse";
+}
+impl ::buffa::Message for ReadSessionResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.session.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.session.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        if !self.last_assistant_text.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.last_assistant_text)
+                        as u64;
+        }
+        if self.transcript_len != 0u64 {
+            size
+                += 1u64 + ::buffa::types::uint64_encoded_len(self.transcript_len) as u64;
+        }
+        for v in &self.subagents {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.session.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.session.write_to(__cache, buf);
+        }
+        if !self.last_assistant_text.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.last_assistant_text, buf);
+        }
+        if self.transcript_len != 0u64 {
+            ::buffa::types::put_uint64_field(3u32, self.transcript_len, buf);
+        }
+        for v in &self.subagents {
+            ::buffa::types::put_len_delimited_header(
+                4u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::Message::merge_length_delimited(
+                    self.session.get_or_insert_default(),
+                    buf,
+                    ctx,
+                )?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.last_assistant_text, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.transcript_len = ::buffa::types::decode_uint64(buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.subagents.push(elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session = ::buffa::MessageField::none();
+        self.last_assistant_text.clear();
+        self.transcript_len = 0u64;
+        self.subagents.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ReadSessionResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.ReadSessionResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ReadSessionResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __READ_SESSION_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ReadSessionResponse",
+    to_json: ::buffa::type_registry::any_to_json::<ReadSessionResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<ReadSessionResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SendToSessionRequest {
+    /// Field 1: `caller_session_id`
+    #[serde(
+        rename = "callerSessionId",
+        alias = "caller_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub caller_session_id: ::buffa::alloc::string::String,
+    /// Field 2: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Field 3: `text`
+    #[serde(
+        rename = "text",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub text: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for SendToSessionRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("SendToSessionRequest")
+            .field("caller_session_id", &self.caller_session_id)
+            .field("session_id", &self.session_id)
+            .field("text", &self.text)
+            .finish()
+    }
+}
+impl SendToSessionRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.SendToSessionRequest";
+}
+::buffa::impl_default_instance!(SendToSessionRequest);
+impl ::buffa::MessageName for SendToSessionRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "SendToSessionRequest";
+    const FULL_NAME: &'static str = "soramux.v1.SendToSessionRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.SendToSessionRequest";
+}
+impl ::buffa::Message for SendToSessionRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.caller_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.caller_session_id) as u64;
+        }
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.text.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.text) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.caller_session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.caller_session_id, buf);
+        }
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.session_id, buf);
+        }
+        if !self.text.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.text, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.caller_session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.text, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.caller_session_id.clear();
+        self.session_id.clear();
+        self.text.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for SendToSessionRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.SendToSessionRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for SendToSessionRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __SEND_TO_SESSION_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.SendToSessionRequest",
+    to_json: ::buffa::type_registry::any_to_json::<SendToSessionRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<SendToSessionRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CancelManagedSessionRequest {
+    /// Field 1: `caller_session_id`
+    #[serde(
+        rename = "callerSessionId",
+        alias = "caller_session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub caller_session_id: ::buffa::alloc::string::String,
+    /// Field 2: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// false = cancel the active turn; true = stop the session
+    ///
+    /// Field 3: `stop`
+    #[serde(
+        rename = "stop",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub stop: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for CancelManagedSessionRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("CancelManagedSessionRequest")
+            .field("caller_session_id", &self.caller_session_id)
+            .field("session_id", &self.session_id)
+            .field("stop", &self.stop)
+            .finish()
+    }
+}
+impl CancelManagedSessionRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.CancelManagedSessionRequest";
+}
+::buffa::impl_default_instance!(CancelManagedSessionRequest);
+impl ::buffa::MessageName for CancelManagedSessionRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "CancelManagedSessionRequest";
+    const FULL_NAME: &'static str = "soramux.v1.CancelManagedSessionRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.CancelManagedSessionRequest";
+}
+impl ::buffa::Message for CancelManagedSessionRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.caller_session_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.caller_session_id) as u64;
+        }
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if self.stop {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.caller_session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.caller_session_id, buf);
+        }
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.session_id, buf);
+        }
+        if self.stop {
+            ::buffa::types::put_bool_field(3u32, self.stop, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.caller_session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.stop = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.caller_session_id.clear();
+        self.session_id.clear();
+        self.stop = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for CancelManagedSessionRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.CancelManagedSessionRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for CancelManagedSessionRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __CANCEL_MANAGED_SESSION_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.CancelManagedSessionRequest",
+    to_json: ::buffa::type_registry::any_to_json::<CancelManagedSessionRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<CancelManagedSessionRequest>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]

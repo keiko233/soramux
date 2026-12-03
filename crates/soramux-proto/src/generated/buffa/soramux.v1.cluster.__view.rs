@@ -1250,6 +1250,14 @@ pub struct ModelOptionView<'a> {
     ///
     /// Field 5: `default_effort`
     pub default_effort: &'a str,
+    /// Compact label for the Thinking Level header (e.g. "4 Neon"); empty = derive from name
+    ///
+    /// Field 6: `short_name`
+    pub short_name: &'a str,
+    /// Provider sort hint (ascending); 0 = unspecified
+    ///
+    /// Field 7: `priority`
+    pub priority: i32,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for ModelOptionView<'a> {
@@ -1310,6 +1318,20 @@ impl<'a> ::buffa::MessageView<'a> for ModelOptionView<'a> {
                 )?;
                 view.default_effort = ::buffa::types::borrow_str(&mut cur)?;
             }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.short_name = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.priority = ::buffa::types::decode_int32(&mut cur)?;
+            }
             4u32 => {
                 ::buffa::encoding::check_wire_type(
                     tag,
@@ -1361,6 +1383,8 @@ impl<'a> ::buffa::MessageView<'a> for ModelOptionView<'a> {
                 .map(|v| v.to_owned_from_source(__buffa_src))
                 .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
             default_effort: self.default_effort.to_string(),
+            short_name: self.short_name.to_string(),
+            priority: self.priority,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1394,6 +1418,12 @@ impl<'a> ::buffa::ViewEncode<'a> for ModelOptionView<'a> {
                 += 1u64
                     + ::buffa::types::string_encoded_len(&self.default_effort) as u64;
         }
+        if !self.short_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.short_name) as u64;
+        }
+        if self.priority != 0i32 {
+            size += 1u64 + ::buffa::types::int32_encoded_len(self.priority) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1424,6 +1454,12 @@ impl<'a> ::buffa::ViewEncode<'a> for ModelOptionView<'a> {
         }
         if !self.default_effort.is_empty() {
             ::buffa::types::put_string_field(5u32, &self.default_effort, buf);
+        }
+        if !self.short_name.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.short_name, buf);
+        }
+        if self.priority != 0i32 {
+            ::buffa::types::put_int32_field(7u32, self.priority, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1460,6 +1496,16 @@ impl<'__a> ::serde::Serialize for ModelOptionView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.default_effort) {
             __map.serialize_entry("defaultEffort", self.default_effort)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.short_name) {
+            __map.serialize_entry("shortName", self.short_name)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_i32(&self.priority) {
+            __map
+                .serialize_entry(
+                    "priority",
+                    &::buffa::json_helpers::ProtoJson(&self.priority),
+                )?;
         }
         __map.end()
     }
@@ -1588,6 +1634,20 @@ impl ModelOptionOwnedView {
     #[must_use]
     pub fn default_effort(&self) -> &'_ str {
         self.0.reborrow().default_effort
+    }
+    /// Compact label for the Thinking Level header (e.g. "4 Neon"); empty = derive from name
+    ///
+    /// Field 6: `short_name`
+    #[must_use]
+    pub fn short_name(&self) -> &'_ str {
+        self.0.reborrow().short_name
+    }
+    /// Provider sort hint (ascending); 0 = unspecified
+    ///
+    /// Field 7: `priority`
+    #[must_use]
+    pub fn priority(&self) -> i32 {
+        self.0.reborrow().priority
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<ModelOptionView<'static>>>

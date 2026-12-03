@@ -19,6 +19,7 @@ service AccountService {
   rpc ImportLocalProviders(ImportLocalProvidersRequest) returns (ImportLocalProvidersResponse);
   rpc GetQuotaSnapshots(GetQuotaSnapshotsRequest) returns (GetQuotaSnapshotsResponse);
   rpc RefreshQuota(RefreshQuotaRequest) returns (QuotaSnapshot);
+  rpc RefreshAllQuotas(RefreshAllQuotasRequest) returns (GetQuotaSnapshotsResponse);
   rpc GetUsageSummary(GetUsageSummaryRequest) returns (UsageSummaryResponse);
 }
 
@@ -145,6 +146,7 @@ message QuotaSnapshot {
   string source = 6; // "statusline_hook", "oauth_cached", "cli_probe"
   bool rate_limited = 7;
   string error_message = 8;
+  int64 next_allowed_probe_unix_ms = 9; // Earliest time an active probe may run again (floor / 429 backoff); 0 = now
 }
 
 message GetQuotaSnapshotsRequest {
@@ -158,6 +160,11 @@ message GetQuotaSnapshotsResponse {
 message RefreshQuotaRequest {
   string profile_id = 1;
   bool force = 2; // Hard floor >= 60s; default cache TTL 300s to avoid 429
+}
+
+message RefreshAllQuotasRequest {
+  bool force = 1; // true = manual (60s floor); false = passive (provider TTL)
+  repeated string profile_ids = 2; // Empty = every profile
 }
 
 message GetUsageSummaryRequest {

@@ -364,4 +364,130 @@ impl CoordinationService for CoordinationRpc {
         .await;
         rpc(result)
     }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn get_orchestrator_capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::GetOrchestratorCapabilitiesRequest>,
+    ) -> ServiceResult<soramux_core::proto::GetOrchestratorCapabilitiesResponse> {
+        Err(ConnectError::unimplemented(
+            "get_orchestrator_capabilities: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn get_task_status(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::GetTaskStatusRequest>,
+    ) -> ServiceResult<soramux_core::proto::DelegatedTask> {
+        Err(ConnectError::unimplemented(
+            "get_task_status: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn cancel_task(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::CancelTaskRequest>,
+    ) -> ServiceResult<soramux_core::proto::DelegatedTask> {
+        Err(ConnectError::unimplemented(
+            "cancel_task: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn list_subagents(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::ListSubagentsRequest>,
+    ) -> ServiceResult<soramux_core::proto::ListSubagentsResponse> {
+        Err(ConnectError::unimplemented(
+            "list_subagents: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn launch_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::LaunchSessionRequest>,
+    ) -> ServiceResult<soramux_core::proto::ManagedSessionSummary> {
+        Err(ConnectError::unimplemented(
+            "launch_session: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn list_managed_sessions(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::ListManagedSessionsRequest>,
+    ) -> ServiceResult<soramux_core::proto::ListManagedSessionsResponse> {
+        Err(ConnectError::unimplemented(
+            "list_managed_sessions: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn read_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::ReadSessionRequest>,
+    ) -> ServiceResult<soramux_core::proto::ReadSessionResponse> {
+        Err(ConnectError::unimplemented(
+            "read_session: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn send_to_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::SendToSessionRequest>,
+    ) -> ServiceResult<soramux_core::proto::ManagedSessionSummary> {
+        Err(ConnectError::unimplemented(
+            "send_to_session: TODO(adr-0011 wave 1C)",
+        ))
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn cancel_managed_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::CancelManagedSessionRequest>,
+    ) -> ServiceResult<soramux_core::proto::ManagedSessionSummary> {
+        Err(ConnectError::unimplemented(
+            "cancel_managed_session: TODO(adr-0011 wave 1C)",
+        ))
+    }
 }

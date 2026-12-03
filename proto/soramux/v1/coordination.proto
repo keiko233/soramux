@@ -19,6 +19,19 @@ service CoordinationService {
 
   rpc DelegateTask(DelegateTaskRequest) returns (DelegateTaskResponse);
   rpc ReportTaskStatus(ReportTaskStatusRequest) returns (TaskReport);
+
+  // Multi-agent orchestration (ADR 0011). Subagents are linked to a parent session.
+  rpc GetOrchestratorCapabilities(GetOrchestratorCapabilitiesRequest) returns (GetOrchestratorCapabilitiesResponse);
+  rpc GetTaskStatus(GetTaskStatusRequest) returns (DelegatedTask);
+  rpc CancelTask(CancelTaskRequest) returns (DelegatedTask);
+  rpc ListSubagents(ListSubagentsRequest) returns (ListSubagentsResponse);
+
+  // Independent top-level sessions (parent_session_id = "").
+  rpc LaunchSession(LaunchSessionRequest) returns (ManagedSessionSummary);
+  rpc ListManagedSessions(ListManagedSessionsRequest) returns (ListManagedSessionsResponse);
+  rpc ReadSession(ReadSessionRequest) returns (ReadSessionResponse);
+  rpc SendToSession(SendToSessionRequest) returns (ManagedSessionSummary);
+  rpc CancelManagedSession(CancelManagedSessionRequest) returns (ManagedSessionSummary);
 }
 
 message AskHumanRequest {
@@ -125,11 +138,205 @@ message DelegateTaskRequest {
   string prompt = 7;
   bool create_worktree = 8;
   string provider_id = 9; // Optional canonical provider id; takes precedence over provider when set
+  string model_id = 10; // Empty = target model default
+  string reasoning_effort = 11; // Empty = target model default_effort from the capability cache
+  string role = 12; // "implementation", "research", "review", "design", "test", "general"
+  TaskIsolation isolation = 13; // UNSPECIFIED = SHARED (overridden by create_worktree)
+  DelegateMode mode = 14; // UNSPECIFIED = ASYNC
+  uint32 timeout_ms = 15; // WAIT only; capped at 60_000
+  RuntimeMode runtime_mode = 16; // UNSPECIFIED = inherit parent; must not exceed parent
+  string interaction_mode = 17; // "" / "inherit", "default", "plan"
+  string title = 18;
+  string client_request_id = 19; // Idempotency key, unique per parent session
 }
 
 message DelegateTaskResponse {
   string child_session_id = 1;
   string target_cluster_id = 2;
+  string task_id = 3;
+  TaskWorkState work_state = 4;
+  string summary = 5; // Set when WAIT returned a finished result
+  string next_hint = 6; // Agent-facing guidance (e.g. "you will be woken when the task finishes")
+}
+
+enum TaskWorkState {
+  TASK_WORK_STATE_UNSPECIFIED = 0;
+  TASK_WORK_STATE_WORKING = 1;
+  TASK_WORK_STATE_WAITING_ASK = 2;
+  TASK_WORK_STATE_WAITING_FOR_CHILDREN = 3;
+  TASK_WORK_STATE_RESULT_AVAILABLE = 4;
+  TASK_WORK_STATE_FAILED = 5;
+  TASK_WORK_STATE_CANCELLED = 6;
+}
+
+enum TaskIsolation {
+  TASK_ISOLATION_UNSPECIFIED = 0;
+  TASK_ISOLATION_SHARED = 1; // Child shares the parent's working_dir
+  TASK_ISOLATION_WORKTREE = 2; // Child gets <repo>/.worktree/<slug>
+}
+
+enum DelegateMode {
+  DELEGATE_MODE_UNSPECIFIED = 0;
+  DELEGATE_MODE_ASYNC = 1; // Return immediately; parent is woken on completion
+  DELEGATE_MODE_WAIT = 2; // Block up to timeout_ms for completion / failure / blocking ask
+}
+
+message DelegatedTask {
+  string task_id = 1;
+  string cluster_id = 2;
+  string parent_session_id = 3;
+  string child_session_id = 4;
+  string client_request_id = 5;
+  string role = 6;
+  string title = 7;
+  TaskIsolation isolation = 8;
+  TaskWorkState work_state = 9;
+  string summary = 10;
+  repeated string artifact_paths = 11;
+  bool delivered = 12; // Parent has read the final result
+  int64 created_unix_ms = 13;
+  int64 updated_unix_ms = 14;
+  int64 completed_unix_ms = 15; // 0 while not terminal
+  string provider_id = 16;
+  string model_id = 17;
+  string reasoning_effort = 18;
+}
+
+message GetOrchestratorCapabilitiesRequest {
+  string session_id = 1; // Caller session; scopes runtime-mode ceiling
+  string search = 2; // Optional case-insensitive filter on provider / model
+}
+
+message OrchestratorModelOption {
+  string id = 1;
+  string name = 2;
+  string short_name = 3;
+  repeated string efforts = 4;
+  string default_effort = 5;
+}
+
+message OrchestratorProfile {
+  string profile_id = 1;
+  string name = 2;
+  string short_badge = 3;
+  bool auth_ready = 4;
+}
+
+message OrchestratorProviderInstance {
+  string provider_id = 1;
+  AgentProvider provider = 2;
+  string display_name = 3;
+  repeated OrchestratorProfile profiles = 4;
+  repeated OrchestratorModelOption models = 5;
+  bool can_run_child_task = 6;
+  repeated string constraints = 7;
+}
+
+message GetOrchestratorCapabilitiesResponse {
+  string caller_session_id = 1;
+  string inherited_provider_id = 2;
+  string inherited_profile_id = 3;
+  string inherited_model_id = 4;
+  string inherited_reasoning_effort = 5;
+  RuntimeMode runtime_mode = 6; // Caller's ceiling
+  repeated RuntimeMode allowed_runtime_modes = 7;
+  repeated OrchestratorProviderInstance providers = 8;
+  uint32 max_depth = 9;
+  uint32 max_concurrent_children = 10;
+  uint32 caller_depth = 11;
+}
+
+message GetTaskStatusRequest {
+  string session_id = 1; // Caller (must be the parent)
+  string task_id = 2;
+}
+
+message CancelTaskRequest {
+  string session_id = 1; // Caller (must be the parent)
+  string task_id = 2;
+  string reason = 3;
+  bool cleanup_worktree = 4;
+}
+
+message ListSubagentsRequest {
+  string session_id = 1;
+  bool include_finished = 2;
+}
+
+message ListSubagentsResponse {
+  repeated DelegatedTask tasks = 1;
+}
+
+// Lean session view for agent-facing tools; avoids importing session.proto (import cycle).
+message ManagedSessionSummary {
+  string session_id = 1;
+  string cluster_id = 2;
+  string title = 3;
+  string provider_id = 4;
+  string profile_id = 5;
+  string model_id = 6;
+  string reasoning_effort = 7;
+  string project_id = 8;
+  string working_dir = 9;
+  string git_branch = 10;
+  SessionStatus status = 11;
+  string parent_session_id = 12;
+  RuntimeMode runtime_mode = 13;
+  int64 created_unix_ms = 14;
+  int64 updated_unix_ms = 15;
+  string launched_by_session_id = 16;
+}
+
+message LaunchSessionRequest {
+  string caller_session_id = 1;
+  string project_id = 2; // Empty = caller's project
+  string provider_id = 3; // Empty = caller's provider
+  string profile_id = 4;
+  string model_id = 5;
+  string reasoning_effort = 6;
+  RuntimeMode runtime_mode = 7; // Must not exceed caller
+  string interaction_mode = 8;
+  string workspace_strategy = 9; // "current" (default) or "worktree"
+  string base_branch = 10;
+  string title = 11;
+  string prompt = 12;
+  string client_request_id = 13;
+}
+
+message ListManagedSessionsRequest {
+  string caller_session_id = 1;
+  string project_id = 2;
+  bool include_stopped = 3;
+  bool include_subagents = 4;
+}
+
+message ListManagedSessionsResponse {
+  repeated ManagedSessionSummary sessions = 1;
+}
+
+message ReadSessionRequest {
+  string caller_session_id = 1;
+  string session_id = 2;
+  uint32 max_transcript_chars = 3; // 0 = server default (4000)
+}
+
+message ReadSessionResponse {
+  ManagedSessionSummary session = 1;
+  string last_assistant_text = 2; // Recent assistant text excerpt
+  uint64 transcript_len = 3;
+  repeated DelegatedTask subagents = 4;
+}
+
+message SendToSessionRequest {
+  string caller_session_id = 1;
+  string session_id = 2;
+  string text = 3;
+}
+
+message CancelManagedSessionRequest {
+  string caller_session_id = 1;
+  string session_id = 2;
+  bool stop = 3; // false = cancel the active turn; true = stop the session
 }
 
 message ReportTaskStatusRequest {

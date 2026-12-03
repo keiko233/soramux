@@ -25,6 +25,7 @@ service SessionService {
   rpc CancelPrompt(CancelPromptRequest) returns (Empty); // ACP `session/cancel`
   rpc SetSessionMode(SetSessionModeRequest) returns (Session); // ACP `session/set_mode`
   rpc SetSessionModel(SetSessionModelRequest) returns (Session); // ACP `session/set_config_option` (model / thought_level)
+  rpc SetSessionRuntimeMode(SetSessionRuntimeModeRequest) returns (Session); // Live permission policy switch (ADR 0011)
   rpc GetTranscript(GetTranscriptRequest) returns (GetTranscriptResponse);
 
   // Prompt attachments (operator only): immutable files under <data_dir>/attachments/.
@@ -59,6 +60,7 @@ message Session {
   string model_id = 20; // Effective model id (ACP `model` config option or PTY CLI flag); empty = agent default
   string reasoning_effort = 21; // Effective reasoning/thought effort (ACP `thought_level` or PTY CLI flag); empty = agent default
   string provider_id = 22; // Canonical provider id ("claude_code", "registry:<id>", "custom:<slug>", "terminal")
+  RuntimeMode runtime_mode = 23; // Effective permission policy (never UNSPECIFIED once created)
 }
 
 message CreateSessionRequest {
@@ -79,7 +81,7 @@ message CreateSessionRequest {
   string model_id = 15; // Optional initial model id; empty = agent default
   string reasoning_effort = 16; // Optional initial reasoning/thought effort (e.g. "low", "medium", "high", "max")
   string provider_id = 17; // Optional canonical provider id; takes precedence over provider when set
-  // Reserved by docs/architecture/t3code-ux-and-orchestration.md §7: RuntimeMode runtime_mode = 18.
+  RuntimeMode runtime_mode = 18; // UNSPECIFIED = daemon/project default
   repeated string initial_attachment_ids = 20; // Uploaded attachment ids delivered with the first prompt
   repeated string initial_resource_paths = 21; // Workspace-relative paths delivered as resource links
 }
@@ -123,6 +125,11 @@ message SetSessionModelRequest {
   string session_id = 1;
   string model_id = 2; // Optional; empty leaves current model unchanged
   string reasoning_effort = 3; // Optional; empty leaves current reasoning effort unchanged
+}
+
+message SetSessionRuntimeModeRequest {
+  string session_id = 1;
+  RuntimeMode runtime_mode = 2;
 }
 
 message GetTranscriptRequest {
@@ -189,7 +196,7 @@ message DaemonEvent {
     PromptTurnEnded turn_ended = 18;
     AgentCapability capability_updated = 19;
     AdapterInstallEvent adapter_install_updated = 20;
-    // Field 21 reserved for ADR 0011 (delegated_task_updated).
+    DelegatedTask delegated_task_updated = 21;
     AccountStatus account_status_updated = 22;
   }
 }

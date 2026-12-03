@@ -10,7 +10,8 @@ use crate::agent::{CustomAgentConfig, InstalledAdapterRecord};
 use crate::attachment::AttachmentRecord;
 use crate::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AskRequest, AskResolution, ClusterRef,
-    PeerNode, Project, Session, SessionStatus, TaskReport, UsageSummaryResponse, WorktreeInfo,
+    DelegatedTask, PeerNode, Project, Session, SessionStatus, TaskReport, UsageSummaryResponse,
+    WorktreeInfo,
 };
 
 /// `(seq, encoded DaemonEvent)` pairs, oldest first.
@@ -406,6 +407,58 @@ pub trait SessionStore: Send + Sync {
         updated_unix_ms: i64,
         stopped_unix_ms: Option<i64>,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+/// Persisted delegated subagent task (`delegated_tasks`, ADR 0011 §6.2).
+///
+/// The wire [`DelegatedTask`] is stored as-is; `client_request_id` is unique per parent session
+/// when non-empty (idempotent `DelegateTask` retries).
+pub type DelegatedTaskRecord = DelegatedTask;
+
+/// Relational store for delegated subagent tasks (`delegated_tasks`).
+pub trait DelegatedTaskStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Inserts or replaces a delegated task keyed by `task_id`.
+    fn upsert_delegated_task(
+        &self,
+        task: &DelegatedTaskRecord,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Fetches a delegated task by `task_id`.
+    fn get_delegated_task(
+        &self,
+        task_id: &str,
+    ) -> impl Future<Output = Result<Option<DelegatedTaskRecord>, Self::Error>> + Send;
+
+    /// Fetches the task a parent created with `client_request_id` (idempotency lookup).
+    fn get_delegated_task_by_client_request(
+        &self,
+        parent_session_id: &str,
+        client_request_id: &str,
+    ) -> impl Future<Output = Result<Option<DelegatedTaskRecord>, Self::Error>> + Send;
+
+    /// Fetches the task whose child session is `child_session_id`, if any.
+    fn get_delegated_task_by_child(
+        &self,
+        child_session_id: &str,
+    ) -> impl Future<Output = Result<Option<DelegatedTaskRecord>, Self::Error>> + Send;
+
+    /// Lists tasks spawned by `parent_session_id`, oldest first. With `include_finished = false`
+    /// only non-terminal tasks (`WORKING`, `WAITING_ASK`, `WAITING_FOR_CHILDREN`) are returned.
+    fn list_delegated_tasks(
+        &self,
+        parent_session_id: &str,
+        include_finished: bool,
+    ) -> impl Future<Output = Result<Vec<DelegatedTaskRecord>, Self::Error>> + Send;
+
+    /// Marks a task's final result as delivered to its parent. Returns `true` if a row changed.
+    fn mark_delegated_task_delivered(
+        &self,
+        task_id: &str,
+        updated_unix_ms: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }
 
 /// Page of persisted ACP transcript updates.

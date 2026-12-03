@@ -69,3 +69,13 @@ enum SessionStatus {
   SESSION_STATUS_STOPPED = 8;
   SESSION_STATUS_IDLE = 9; // ACP: agent connected, no prompt turn in flight
 }
+
+// Session-level permission policy for ACP `session/request_permission` (ADR 0011).
+// Orthogonal to the ACP interaction mode (`Session.current_mode_id`: default / plan).
+enum RuntimeMode {
+  RUNTIME_MODE_UNSPECIFIED = 0; // Resolves to the daemon/project default
+  RUNTIME_MODE_APPROVAL_REQUIRED = 1; // Every permission request becomes an Ask
+  RUNTIME_MODE_AUTO_ACCEPT_EDITS = 2; // Auto-approve edits inside the working dir; commands still ask
+  RUNTIME_MODE_AUTO = 3; // Auto-approve reads, edits and workspace commands; destructive ops ask
+  RUNTIME_MODE_FULL_ACCESS = 4; // Auto-approve every permission request (fs sandbox still applies)
+}

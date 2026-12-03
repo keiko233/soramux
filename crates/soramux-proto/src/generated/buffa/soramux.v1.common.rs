@@ -979,6 +979,182 @@ impl ::buffa::Enumeration for SessionStatus {
         ]
     }
 }
+/// Session-level permission policy for ACP `session/request_permission` (ADR 0011).
+/// Orthogonal to the ACP interaction mode (`Session.current_mode_id`: default / plan).
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum RuntimeMode {
+    /// Resolves to the daemon/project default
+    RUNTIME_MODE_UNSPECIFIED = 0i32,
+    /// Every permission request becomes an Ask
+    RUNTIME_MODE_APPROVAL_REQUIRED = 1i32,
+    /// Auto-approve edits inside the working dir; commands still ask
+    RUNTIME_MODE_AUTO_ACCEPT_EDITS = 2i32,
+    /// Auto-approve reads, edits and workspace commands; destructive ops ask
+    RUNTIME_MODE_AUTO = 3i32,
+    /// Auto-approve every permission request (fs sandbox still applies)
+    RUNTIME_MODE_FULL_ACCESS = 4i32,
+}
+impl RuntimeMode {
+    ///Idiomatic alias for [`Self::RUNTIME_MODE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::RUNTIME_MODE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::RUNTIME_MODE_APPROVAL_REQUIRED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const ApprovalRequired: Self = Self::RUNTIME_MODE_APPROVAL_REQUIRED;
+    ///Idiomatic alias for [`Self::RUNTIME_MODE_AUTO_ACCEPT_EDITS`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const AutoAcceptEdits: Self = Self::RUNTIME_MODE_AUTO_ACCEPT_EDITS;
+    ///Idiomatic alias for [`Self::RUNTIME_MODE_AUTO`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Auto: Self = Self::RUNTIME_MODE_AUTO;
+    ///Idiomatic alias for [`Self::RUNTIME_MODE_FULL_ACCESS`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const FullAccess: Self = Self::RUNTIME_MODE_FULL_ACCESS;
+}
+impl ::core::default::Default for RuntimeMode {
+    fn default() -> Self {
+        Self::RUNTIME_MODE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for RuntimeMode {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RuntimeMode {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = RuntimeMode;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!("a string, integer, or null for ", stringify!(RuntimeMode)),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<RuntimeMode, E> {
+                <RuntimeMode as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<RuntimeMode, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <RuntimeMode as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<RuntimeMode, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <RuntimeMode as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<RuntimeMode, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for RuntimeMode {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for RuntimeMode {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::RUNTIME_MODE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::RUNTIME_MODE_APPROVAL_REQUIRED),
+            2i32 => ::core::option::Option::Some(Self::RUNTIME_MODE_AUTO_ACCEPT_EDITS),
+            3i32 => ::core::option::Option::Some(Self::RUNTIME_MODE_AUTO),
+            4i32 => ::core::option::Option::Some(Self::RUNTIME_MODE_FULL_ACCESS),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::RUNTIME_MODE_UNSPECIFIED => "RUNTIME_MODE_UNSPECIFIED",
+            Self::RUNTIME_MODE_APPROVAL_REQUIRED => "RUNTIME_MODE_APPROVAL_REQUIRED",
+            Self::RUNTIME_MODE_AUTO_ACCEPT_EDITS => "RUNTIME_MODE_AUTO_ACCEPT_EDITS",
+            Self::RUNTIME_MODE_AUTO => "RUNTIME_MODE_AUTO",
+            Self::RUNTIME_MODE_FULL_ACCESS => "RUNTIME_MODE_FULL_ACCESS",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "RUNTIME_MODE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::RUNTIME_MODE_UNSPECIFIED)
+            }
+            "RUNTIME_MODE_APPROVAL_REQUIRED" => {
+                ::core::option::Option::Some(Self::RUNTIME_MODE_APPROVAL_REQUIRED)
+            }
+            "RUNTIME_MODE_AUTO_ACCEPT_EDITS" => {
+                ::core::option::Option::Some(Self::RUNTIME_MODE_AUTO_ACCEPT_EDITS)
+            }
+            "RUNTIME_MODE_AUTO" => ::core::option::Option::Some(Self::RUNTIME_MODE_AUTO),
+            "RUNTIME_MODE_FULL_ACCESS" => {
+                ::core::option::Option::Some(Self::RUNTIME_MODE_FULL_ACCESS)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::RUNTIME_MODE_UNSPECIFIED,
+            Self::RUNTIME_MODE_APPROVAL_REQUIRED,
+            Self::RUNTIME_MODE_AUTO_ACCEPT_EDITS,
+            Self::RUNTIME_MODE_AUTO,
+            Self::RUNTIME_MODE_FULL_ACCESS,
+        ]
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

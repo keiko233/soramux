@@ -660,6 +660,16 @@ impl SessionService for MockDaemon {
         let events = stream::iter(prompt_events().into_iter().map(Ok::<_, ConnectError>));
         Ok(Response::stream(events))
     }
+
+    async fn set_session_runtime_mode(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::SetSessionRuntimeModeRequest>,
+    ) -> ServiceResult<Session> {
+        Err(ConnectError::unimplemented(
+            "set_session_runtime_mode: not mocked",
+        ))
+    }
 }
 
 impl CoordinationService for MockDaemon {
@@ -729,6 +739,84 @@ impl CoordinationService for MockDaemon {
         _request: ServiceRequest<'_, ReportTaskStatusRequest>,
     ) -> ServiceResult<TaskReport> {
         accepted(TaskReport::default())
+    }
+
+    async fn get_orchestrator_capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::GetOrchestratorCapabilitiesRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::GetOrchestratorCapabilitiesResponse> {
+        Err(ConnectError::unimplemented(
+            "get_orchestrator_capabilities: not mocked",
+        ))
+    }
+
+    async fn get_task_status(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::GetTaskStatusRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::DelegatedTask> {
+        Err(ConnectError::unimplemented("get_task_status: not mocked"))
+    }
+
+    async fn cancel_task(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::CancelTaskRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::DelegatedTask> {
+        Err(ConnectError::unimplemented("cancel_task: not mocked"))
+    }
+
+    async fn list_subagents(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::ListSubagentsRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ListSubagentsResponse> {
+        Err(ConnectError::unimplemented("list_subagents: not mocked"))
+    }
+
+    async fn launch_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::LaunchSessionRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ManagedSessionSummary> {
+        Err(ConnectError::unimplemented("launch_session: not mocked"))
+    }
+
+    async fn list_managed_sessions(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::ListManagedSessionsRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ListManagedSessionsResponse> {
+        Err(ConnectError::unimplemented(
+            "list_managed_sessions: not mocked",
+        ))
+    }
+
+    async fn read_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::ReadSessionRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ReadSessionResponse> {
+        Err(ConnectError::unimplemented("read_session: not mocked"))
+    }
+
+    async fn send_to_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::SendToSessionRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ManagedSessionSummary> {
+        Err(ConnectError::unimplemented("send_to_session: not mocked"))
+    }
+
+    async fn cancel_managed_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::CancelManagedSessionRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ManagedSessionSummary> {
+        Err(ConnectError::unimplemented(
+            "cancel_managed_session: not mocked",
+        ))
     }
 }
 

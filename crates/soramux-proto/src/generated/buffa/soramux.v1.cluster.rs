@@ -1330,6 +1330,25 @@ pub struct ModelOption {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub default_effort: ::buffa::alloc::string::String,
+    /// Compact label for the Thinking Level header (e.g. "4 Neon"); empty = derive from name
+    ///
+    /// Field 6: `short_name`
+    #[serde(
+        rename = "shortName",
+        alias = "short_name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub short_name: ::buffa::alloc::string::String,
+    /// Provider sort hint (ascending); 0 = unspecified
+    ///
+    /// Field 7: `priority`
+    #[serde(
+        rename = "priority",
+        with = "::buffa::json_helpers::int32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i32"
+    )]
+    pub priority: i32,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1342,6 +1361,8 @@ impl ::core::fmt::Debug for ModelOption {
             .field("description", &self.description)
             .field("supported_efforts", &self.supported_efforts)
             .field("default_effort", &self.default_effort)
+            .field("short_name", &self.short_name)
+            .field("priority", &self.priority)
             .finish()
     }
 }
@@ -1394,6 +1415,12 @@ impl ::buffa::Message for ModelOption {
                 += 1u64
                     + ::buffa::types::string_encoded_len(&self.default_effort) as u64;
         }
+        if !self.short_name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.short_name) as u64;
+        }
+        if self.priority != 0i32 {
+            size += 1u64 + ::buffa::types::int32_encoded_len(self.priority) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1423,6 +1450,12 @@ impl ::buffa::Message for ModelOption {
         }
         if !self.default_effort.is_empty() {
             ::buffa::types::put_string_field(5u32, &self.default_effort, buf);
+        }
+        if !self.short_name.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.short_name, buf);
+        }
+        if self.priority != 0i32 {
+            ::buffa::types::put_int32_field(7u32, self.priority, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1477,6 +1510,20 @@ impl ::buffa::Message for ModelOption {
                 )?;
                 ::buffa::types::merge_string(&mut self.default_effort, buf)?;
             }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.short_name, buf)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.priority = ::buffa::types::decode_int32(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1490,6 +1537,8 @@ impl ::buffa::Message for ModelOption {
         self.description.clear();
         self.supported_efforts.clear();
         self.default_effort.clear();
+        self.short_name.clear();
+        self.priority = 0i32;
         self.__buffa_unknown_fields.clear();
     }
 }

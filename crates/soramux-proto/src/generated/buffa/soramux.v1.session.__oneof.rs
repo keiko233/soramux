@@ -21,6 +21,9 @@ pub mod daemon_event {
         AdapterInstallUpdated(
             ::buffa::alloc::boxed::Box<super::super::super::AdapterInstallEvent>,
         ),
+        DelegatedTaskUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::DelegatedTask>,
+        ),
         AccountStatusUpdated(
             ::buffa::alloc::boxed::Box<super::super::super::AccountStatus>,
         ),
@@ -127,6 +130,16 @@ pub mod daemon_event {
             Self::Some(Payload::from(v))
         }
     }
+    impl From<super::super::super::DelegatedTask> for Payload {
+        fn from(v: super::super::super::DelegatedTask) -> Self {
+            Self::DelegatedTaskUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::DelegatedTask> for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::DelegatedTask) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
     impl From<super::super::super::AccountStatus> for Payload {
         fn from(v: super::super::super::AccountStatus) -> Self {
             Self::AccountStatusUpdated(::buffa::alloc::boxed::Box::new(v))
@@ -177,6 +190,9 @@ pub mod daemon_event {
                 }
                 Self::AdapterInstallUpdated(v) => {
                     map.serialize_entry("adapterInstallUpdated", &**v)?;
+                }
+                Self::DelegatedTaskUpdated(v) => {
+                    map.serialize_entry("delegatedTaskUpdated", &**v)?;
                 }
                 Self::AccountStatusUpdated(v) => {
                     map.serialize_entry("accountStatusUpdated", &**v)?;

@@ -10,7 +10,7 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { AgentProvider, EmptySchema, RuntimeKind } from "./common_pb.js";
+import type { AgentProvider, EmptySchema, RuntimeKind, RuntimeMode, SessionStatus } from "./common_pb.js";
 import { file_soramux_v1_common } from "./common_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/coordination.proto.
  */
 export const file_soramux_v1_coordination: GenFile = /*@__PURE__*/
-  fileDesc("Ch1zb3JhbXV4L3YxL2Nvb3JkaW5hdGlvbi5wcm90bxIKc29yYW11eC52MSJkCg9Bc2tIdW1hblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghxdWVzdGlvbhgCIAEoCRIZChFzdWdnZXN0ZWRfb3B0aW9ucxgDIAMoCRIQCghibG9ja2luZxgEIAEoCCJoCglBc2tPcHRpb24SEQoJb3B0aW9uX2lkGAEgASgJEg0KBWxhYmVsGAIgASgJEjkKD3Blcm1pc3Npb25fa2luZBgDIAEoDjIgLnNvcmFtdXgudjEuUGVybWlzc2lvbk9wdGlvbktpbmQiywIKCkFza1JlcXVlc3QSDgoGYXNrX2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSEgoKc2Vzc2lvbl9pZBgDIAEoCRIQCghxdWVzdGlvbhgEIAEoCRIZChFzdWdnZXN0ZWRfb3B0aW9ucxgFIAMoCRIXCg9jcmVhdGVkX3VuaXhfbXMYBiABKAMSEAoIcmVzb2x2ZWQYByABKAgSIQoEa2luZBgIIAEoDjITLnNvcmFtdXgudjEuQXNrS2luZBImCgdvcHRpb25zGAkgAygLMhUuc29yYW11eC52MS5Bc2tPcHRpb24SGgoSYWNwX3Rvb2xfY2FsbF9qc29uGAogASgJEhcKD2FjcF9zY2hlbWFfanNvbhgLIAEoCRItCgpyZXNvbHV0aW9uGAwgASgLMhkuc29yYW11eC52MS5Bc2tSZXNvbHV0aW9uIn4KEVJlc29sdmVBc2tSZXF1ZXN0Eg4KBmFza19pZBgBIAEoCRIOCgZhbnN3ZXIYAiABKAkSGgoScmVzb2x2ZWRfYnlfY2xpZW50GAMgASgJEhoKEnNlbGVjdGVkX29wdGlvbl9pZBgEIAEoCRIRCgljYW5jZWxsZWQYBSABKAgieAoNQXNrUmVzb2x1dGlvbhIOCgZhc2tfaWQYASABKAkSDgoGYW5zd2VyGAIgASgJEhgKEHJlc29sdmVkX3VuaXhfbXMYAyABKAMSGgoSc2VsZWN0ZWRfb3B0aW9uX2lkGAQgASgJEhEKCWNhbmNlbGxlZBgFIAEoCCI/ChdMaXN0UGVuZGluZ0Fza3NSZXNwb25zZRIkCgRhc2tzGAEgAygLMhYuc29yYW11eC52MS5Bc2tSZXF1ZXN0IoEBChJTZW5kTWVzc2FnZVJlcXVlc3QSFwoPZnJvbV9zZXNzaW9uX2lkGAEgASgJEhUKDXRvX3Nlc3Npb25faWQYAiABKAkSFQoNdG9fY2x1c3Rlcl9pZBgDIAEoCRIMCgRib2R5GAQgASgJEhYKDmFydGlmYWN0X3BhdGhzGAUgAygJIrkBCgxBZ2VudE1lc3NhZ2USEgoKbWVzc2FnZV9pZBgBIAEoCRIXCg9mcm9tX2NsdXN0ZXJfaWQYAiABKAkSFwoPZnJvbV9zZXNzaW9uX2lkGAMgASgJEhUKDXRvX2NsdXN0ZXJfaWQYBCABKAkSFQoNdG9fc2Vzc2lvbl9pZBgFIAEoCRIMCgRib2R5GAYgASgJEhYKDmFydGlmYWN0X3BhdGhzGAcgAygJEg8KB3VuaXhfbXMYCCABKAMiOAoTTGlzdE1lc3NhZ2VzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIkIKFExpc3RNZXNzYWdlc1Jlc3BvbnNlEioKCG1lc3NhZ2VzGAEgAygLMhguc29yYW11eC52MS5BZ2VudE1lc3NhZ2UijQIKE0RlbGVnYXRlVGFza1JlcXVlc3QSGQoRcGFyZW50X3Nlc3Npb25faWQYASABKAkSGQoRdGFyZ2V0X2NsdXN0ZXJfaWQYAiABKAkSKwoIcHJvdmlkZXIYAyABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISEgoKcHJvZmlsZV9pZBgEIAEoCRItCgxydW50aW1lX2tpbmQYBSABKA4yFy5zb3JhbXV4LnYxLlJ1bnRpbWVLaW5kEhIKCnByb2plY3RfaWQYBiABKAkSDgoGcHJvbXB0GAcgASgJEhcKD2NyZWF0ZV93b3JrdHJlZRgIIAEoCBITCgtwcm92aWRlcl9pZBgJIAEoCSJLChREZWxlZ2F0ZVRhc2tSZXNwb25zZRIYChBjaGlsZF9zZXNzaW9uX2lkGAEgASgJEhkKEXRhcmdldF9jbHVzdGVyX2lkGAIgASgJImUKF1JlcG9ydFRhc2tTdGF0dXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDQoFc3RhdGUYAiABKAkSDwoHc3VtbWFyeRgDIAEoCRIWCg5hcnRpZmFjdF9wYXRocxgEIAMoCSKQAQoKVGFza1JlcG9ydBIRCglyZXBvcnRfaWQYASABKAkSEgoKY2x1c3Rlcl9pZBgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEg0KBXN0YXRlGAQgASgJEg8KB3N1bW1hcnkYBSABKAkSFgoOYXJ0aWZhY3RfcGF0aHMYBiADKAkSDwoHdW5peF9tcxgHIAEoAyptCgdBc2tLaW5kEhgKFEFTS19LSU5EX1VOU1BFQ0lGSUVEEAASFQoRQVNLX0tJTkRfUVVFU1RJT04QARIXChNBU0tfS0lORF9QRVJNSVNTSU9OEAISGAoUQVNLX0tJTkRfRUxJQ0lUQVRJT04QAyrgAQoUUGVybWlzc2lvbk9wdGlvbktpbmQSJgoiUEVSTUlTU0lPTl9PUFRJT05fS0lORF9VTlNQRUNJRklFRBAAEiUKIVBFUk1JU1NJT05fT1BUSU9OX0tJTkRfQUxMT1dfT05DRRABEicKI1BFUk1JU1NJT05fT1BUSU9OX0tJTkRfQUxMT1dfQUxXQVlTEAISJgoiUEVSTUlTU0lPTl9PUFRJT05fS0lORF9SRUpFQ1RfT05DRRADEigKJFBFUk1JU1NJT05fT1BUSU9OX0tJTkRfUkVKRUNUX0FMV0FZUxAEMqkEChNDb29yZGluYXRpb25TZXJ2aWNlEj8KCEFza0h1bWFuEhsuc29yYW11eC52MS5Bc2tIdW1hblJlcXVlc3QaFi5zb3JhbXV4LnYxLkFza1JlcXVlc3QSRgoKUmVzb2x2ZUFzaxIdLnNvcmFtdXgudjEuUmVzb2x2ZUFza1JlcXVlc3QaGS5zb3JhbXV4LnYxLkFza1Jlc29sdXRpb24SSQoPTGlzdFBlbmRpbmdBc2tzEhEuc29yYW11eC52MS5FbXB0eRojLnNvcmFtdXgudjEuTGlzdFBlbmRpbmdBc2tzUmVzcG9uc2USRwoLU2VuZE1lc3NhZ2USHi5zb3JhbXV4LnYxLlNlbmRNZXNzYWdlUmVxdWVzdBoYLnNvcmFtdXgudjEuQWdlbnRNZXNzYWdlElEKDExpc3RNZXNzYWdlcxIfLnNvcmFtdXgudjEuTGlzdE1lc3NhZ2VzUmVxdWVzdBogLnNvcmFtdXgudjEuTGlzdE1lc3NhZ2VzUmVzcG9uc2USUQoMRGVsZWdhdGVUYXNrEh8uc29yYW11eC52MS5EZWxlZ2F0ZVRhc2tSZXF1ZXN0GiAuc29yYW11eC52MS5EZWxlZ2F0ZVRhc2tSZXNwb25zZRJPChBSZXBvcnRUYXNrU3RhdHVzEiMuc29yYW11eC52MS5SZXBvcnRUYXNrU3RhdHVzUmVxdWVzdBoWLnNvcmFtdXgudjEuVGFza1JlcG9ydGIGcHJvdG8z", [file_soramux_v1_common]);
+  fileDesc("Ch1zb3JhbXV4L3YxL2Nvb3JkaW5hdGlvbi5wcm90bxIKc29yYW11eC52MSJkCg9Bc2tIdW1hblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghxdWVzdGlvbhgCIAEoCRIZChFzdWdnZXN0ZWRfb3B0aW9ucxgDIAMoCRIQCghibG9ja2luZxgEIAEoCCJoCglBc2tPcHRpb24SEQoJb3B0aW9uX2lkGAEgASgJEg0KBWxhYmVsGAIgASgJEjkKD3Blcm1pc3Npb25fa2luZBgDIAEoDjIgLnNvcmFtdXgudjEuUGVybWlzc2lvbk9wdGlvbktpbmQiywIKCkFza1JlcXVlc3QSDgoGYXNrX2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSEgoKc2Vzc2lvbl9pZBgDIAEoCRIQCghxdWVzdGlvbhgEIAEoCRIZChFzdWdnZXN0ZWRfb3B0aW9ucxgFIAMoCRIXCg9jcmVhdGVkX3VuaXhfbXMYBiABKAMSEAoIcmVzb2x2ZWQYByABKAgSIQoEa2luZBgIIAEoDjITLnNvcmFtdXgudjEuQXNrS2luZBImCgdvcHRpb25zGAkgAygLMhUuc29yYW11eC52MS5Bc2tPcHRpb24SGgoSYWNwX3Rvb2xfY2FsbF9qc29uGAogASgJEhcKD2FjcF9zY2hlbWFfanNvbhgLIAEoCRItCgpyZXNvbHV0aW9uGAwgASgLMhkuc29yYW11eC52MS5Bc2tSZXNvbHV0aW9uIn4KEVJlc29sdmVBc2tSZXF1ZXN0Eg4KBmFza19pZBgBIAEoCRIOCgZhbnN3ZXIYAiABKAkSGgoScmVzb2x2ZWRfYnlfY2xpZW50GAMgASgJEhoKEnNlbGVjdGVkX29wdGlvbl9pZBgEIAEoCRIRCgljYW5jZWxsZWQYBSABKAgieAoNQXNrUmVzb2x1dGlvbhIOCgZhc2tfaWQYASABKAkSDgoGYW5zd2VyGAIgASgJEhgKEHJlc29sdmVkX3VuaXhfbXMYAyABKAMSGgoSc2VsZWN0ZWRfb3B0aW9uX2lkGAQgASgJEhEKCWNhbmNlbGxlZBgFIAEoCCI/ChdMaXN0UGVuZGluZ0Fza3NSZXNwb25zZRIkCgRhc2tzGAEgAygLMhYuc29yYW11eC52MS5Bc2tSZXF1ZXN0IoEBChJTZW5kTWVzc2FnZVJlcXVlc3QSFwoPZnJvbV9zZXNzaW9uX2lkGAEgASgJEhUKDXRvX3Nlc3Npb25faWQYAiABKAkSFQoNdG9fY2x1c3Rlcl9pZBgDIAEoCRIMCgRib2R5GAQgASgJEhYKDmFydGlmYWN0X3BhdGhzGAUgAygJIrkBCgxBZ2VudE1lc3NhZ2USEgoKbWVzc2FnZV9pZBgBIAEoCRIXCg9mcm9tX2NsdXN0ZXJfaWQYAiABKAkSFwoPZnJvbV9zZXNzaW9uX2lkGAMgASgJEhUKDXRvX2NsdXN0ZXJfaWQYBCABKAkSFQoNdG9fc2Vzc2lvbl9pZBgFIAEoCRIMCgRib2R5GAYgASgJEhYKDmFydGlmYWN0X3BhdGhzGAcgAygJEg8KB3VuaXhfbXMYCCABKAMiOAoTTGlzdE1lc3NhZ2VzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIkIKFExpc3RNZXNzYWdlc1Jlc3BvbnNlEioKCG1lc3NhZ2VzGAEgAygLMhguc29yYW11eC52MS5BZ2VudE1lc3NhZ2UipAQKE0RlbGVnYXRlVGFza1JlcXVlc3QSGQoRcGFyZW50X3Nlc3Npb25faWQYASABKAkSGQoRdGFyZ2V0X2NsdXN0ZXJfaWQYAiABKAkSKwoIcHJvdmlkZXIYAyABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISEgoKcHJvZmlsZV9pZBgEIAEoCRItCgxydW50aW1lX2tpbmQYBSABKA4yFy5zb3JhbXV4LnYxLlJ1bnRpbWVLaW5kEhIKCnByb2plY3RfaWQYBiABKAkSDgoGcHJvbXB0GAcgASgJEhcKD2NyZWF0ZV93b3JrdHJlZRgIIAEoCBITCgtwcm92aWRlcl9pZBgJIAEoCRIQCghtb2RlbF9pZBgKIAEoCRIYChByZWFzb25pbmdfZWZmb3J0GAsgASgJEgwKBHJvbGUYDCABKAkSLAoJaXNvbGF0aW9uGA0gASgOMhkuc29yYW11eC52MS5UYXNrSXNvbGF0aW9uEiYKBG1vZGUYDiABKA4yGC5zb3JhbXV4LnYxLkRlbGVnYXRlTW9kZRISCgp0aW1lb3V0X21zGA8gASgNEi0KDHJ1bnRpbWVfbW9kZRgQIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZU1vZGUSGAoQaW50ZXJhY3Rpb25fbW9kZRgRIAEoCRINCgV0aXRsZRgSIAEoCRIZChFjbGllbnRfcmVxdWVzdF9pZBgTIAEoCSKvAQoURGVsZWdhdGVUYXNrUmVzcG9uc2USGAoQY2hpbGRfc2Vzc2lvbl9pZBgBIAEoCRIZChF0YXJnZXRfY2x1c3Rlcl9pZBgCIAEoCRIPCgd0YXNrX2lkGAMgASgJEi0KCndvcmtfc3RhdGUYBCABKA4yGS5zb3JhbXV4LnYxLlRhc2tXb3JrU3RhdGUSDwoHc3VtbWFyeRgFIAEoCRIRCgluZXh0X2hpbnQYBiABKAkiyAMKDURlbGVnYXRlZFRhc2sSDwoHdGFza19pZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEhkKEXBhcmVudF9zZXNzaW9uX2lkGAMgASgJEhgKEGNoaWxkX3Nlc3Npb25faWQYBCABKAkSGQoRY2xpZW50X3JlcXVlc3RfaWQYBSABKAkSDAoEcm9sZRgGIAEoCRINCgV0aXRsZRgHIAEoCRIsCglpc29sYXRpb24YCCABKA4yGS5zb3JhbXV4LnYxLlRhc2tJc29sYXRpb24SLQoKd29ya19zdGF0ZRgJIAEoDjIZLnNvcmFtdXgudjEuVGFza1dvcmtTdGF0ZRIPCgdzdW1tYXJ5GAogASgJEhYKDmFydGlmYWN0X3BhdGhzGAsgAygJEhEKCWRlbGl2ZXJlZBgMIAEoCBIXCg9jcmVhdGVkX3VuaXhfbXMYDSABKAMSFwoPdXBkYXRlZF91bml4X21zGA4gASgDEhkKEWNvbXBsZXRlZF91bml4X21zGA8gASgDEhMKC3Byb3ZpZGVyX2lkGBAgASgJEhAKCG1vZGVsX2lkGBEgASgJEhgKEHJlYXNvbmluZ19lZmZvcnQYEiABKAkiSAoiR2V0T3JjaGVzdHJhdG9yQ2FwYWJpbGl0aWVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnNlYXJjaBgCIAEoCSJwChdPcmNoZXN0cmF0b3JNb2RlbE9wdGlvbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhIKCnNob3J0X25hbWUYAyABKAkSDwoHZWZmb3J0cxgEIAMoCRIWCg5kZWZhdWx0X2VmZm9ydBgFIAEoCSJgChNPcmNoZXN0cmF0b3JQcm9maWxlEhIKCnByb2ZpbGVfaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtzaG9ydF9iYWRnZRgDIAEoCRISCgphdXRoX3JlYWR5GAQgASgIIo8CChxPcmNoZXN0cmF0b3JQcm92aWRlckluc3RhbmNlEhMKC3Byb3ZpZGVyX2lkGAEgASgJEisKCHByb3ZpZGVyGAIgASgOMhkuc29yYW11eC52MS5BZ2VudFByb3ZpZGVyEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRIxCghwcm9maWxlcxgEIAMoCzIfLnNvcmFtdXgudjEuT3JjaGVzdHJhdG9yUHJvZmlsZRIzCgZtb2RlbHMYBSADKAsyIy5zb3JhbXV4LnYxLk9yY2hlc3RyYXRvck1vZGVsT3B0aW9uEhoKEmNhbl9ydW5fY2hpbGRfdGFzaxgGIAEoCBITCgtjb25zdHJhaW50cxgHIAMoCSKrAwojR2V0T3JjaGVzdHJhdG9yQ2FwYWJpbGl0aWVzUmVzcG9uc2USGQoRY2FsbGVyX3Nlc3Npb25faWQYASABKAkSHQoVaW5oZXJpdGVkX3Byb3ZpZGVyX2lkGAIgASgJEhwKFGluaGVyaXRlZF9wcm9maWxlX2lkGAMgASgJEhoKEmluaGVyaXRlZF9tb2RlbF9pZBgEIAEoCRIiChppbmhlcml0ZWRfcmVhc29uaW5nX2VmZm9ydBgFIAEoCRItCgxydW50aW1lX21vZGUYBiABKA4yFy5zb3JhbXV4LnYxLlJ1bnRpbWVNb2RlEjYKFWFsbG93ZWRfcnVudGltZV9tb2RlcxgHIAMoDjIXLnNvcmFtdXgudjEuUnVudGltZU1vZGUSOwoJcHJvdmlkZXJzGAggAygLMiguc29yYW11eC52MS5PcmNoZXN0cmF0b3JQcm92aWRlckluc3RhbmNlEhEKCW1heF9kZXB0aBgJIAEoDRIfChdtYXhfY29uY3VycmVudF9jaGlsZHJlbhgKIAEoDRIUCgxjYWxsZXJfZGVwdGgYCyABKA0iOwoUR2V0VGFza1N0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIPCgd0YXNrX2lkGAIgASgJImIKEUNhbmNlbFRhc2tSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDwoHdGFza19pZBgCIAEoCRIOCgZyZWFzb24YAyABKAkSGAoQY2xlYW51cF93b3JrdHJlZRgEIAEoCCJEChRMaXN0U3ViYWdlbnRzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhgKEGluY2x1ZGVfZmluaXNoZWQYAiABKAgiQQoVTGlzdFN1YmFnZW50c1Jlc3BvbnNlEigKBXRhc2tzGAEgAygLMhkuc29yYW11eC52MS5EZWxlZ2F0ZWRUYXNrIqcDChVNYW5hZ2VkU2Vzc2lvblN1bW1hcnkSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEg0KBXRpdGxlGAMgASgJEhMKC3Byb3ZpZGVyX2lkGAQgASgJEhIKCnByb2ZpbGVfaWQYBSABKAkSEAoIbW9kZWxfaWQYBiABKAkSGAoQcmVhc29uaW5nX2VmZm9ydBgHIAEoCRISCgpwcm9qZWN0X2lkGAggASgJEhMKC3dvcmtpbmdfZGlyGAkgASgJEhIKCmdpdF9icmFuY2gYCiABKAkSKQoGc3RhdHVzGAsgASgOMhkuc29yYW11eC52MS5TZXNzaW9uU3RhdHVzEhkKEXBhcmVudF9zZXNzaW9uX2lkGAwgASgJEi0KDHJ1bnRpbWVfbW9kZRgNIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZU1vZGUSFwoPY3JlYXRlZF91bml4X21zGA4gASgDEhcKD3VwZGF0ZWRfdW5peF9tcxgPIAEoAxIeChZsYXVuY2hlZF9ieV9zZXNzaW9uX2lkGBAgASgJIs4CChRMYXVuY2hTZXNzaW9uUmVxdWVzdBIZChFjYWxsZXJfc2Vzc2lvbl9pZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEhMKC3Byb3ZpZGVyX2lkGAMgASgJEhIKCnByb2ZpbGVfaWQYBCABKAkSEAoIbW9kZWxfaWQYBSABKAkSGAoQcmVhc29uaW5nX2VmZm9ydBgGIAEoCRItCgxydW50aW1lX21vZGUYByABKA4yFy5zb3JhbXV4LnYxLlJ1bnRpbWVNb2RlEhgKEGludGVyYWN0aW9uX21vZGUYCCABKAkSGgoSd29ya3NwYWNlX3N0cmF0ZWd5GAkgASgJEhMKC2Jhc2VfYnJhbmNoGAogASgJEg0KBXRpdGxlGAsgASgJEg4KBnByb21wdBgMIAEoCRIZChFjbGllbnRfcmVxdWVzdF9pZBgNIAEoCSJ/ChpMaXN0TWFuYWdlZFNlc3Npb25zUmVxdWVzdBIZChFjYWxsZXJfc2Vzc2lvbl9pZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEhcKD2luY2x1ZGVfc3RvcHBlZBgDIAEoCBIZChFpbmNsdWRlX3N1YmFnZW50cxgEIAEoCCJSChtMaXN0TWFuYWdlZFNlc3Npb25zUmVzcG9uc2USMwoIc2Vzc2lvbnMYASADKAsyIS5zb3JhbXV4LnYxLk1hbmFnZWRTZXNzaW9uU3VtbWFyeSJhChJSZWFkU2Vzc2lvblJlcXVlc3QSGQoRY2FsbGVyX3Nlc3Npb25faWQYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCRIcChRtYXhfdHJhbnNjcmlwdF9jaGFycxgDIAEoDSKsAQoTUmVhZFNlc3Npb25SZXNwb25zZRIyCgdzZXNzaW9uGAEgASgLMiEuc29yYW11eC52MS5NYW5hZ2VkU2Vzc2lvblN1bW1hcnkSGwoTbGFzdF9hc3Npc3RhbnRfdGV4dBgCIAEoCRIWCg50cmFuc2NyaXB0X2xlbhgDIAEoBBIsCglzdWJhZ2VudHMYBCADKAsyGS5zb3JhbXV4LnYxLkRlbGVnYXRlZFRhc2siUwoUU2VuZFRvU2Vzc2lvblJlcXVlc3QSGQoRY2FsbGVyX3Nlc3Npb25faWQYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCRIMCgR0ZXh0GAMgASgJIloKG0NhbmNlbE1hbmFnZWRTZXNzaW9uUmVxdWVzdBIZChFjYWxsZXJfc2Vzc2lvbl9pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEgwKBHN0b3AYAyABKAgiZQoXUmVwb3J0VGFza1N0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRINCgVzdGF0ZRgCIAEoCRIPCgdzdW1tYXJ5GAMgASgJEhYKDmFydGlmYWN0X3BhdGhzGAQgAygJIpABCgpUYXNrUmVwb3J0EhEKCXJlcG9ydF9pZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSDQoFc3RhdGUYBCABKAkSDwoHc3VtbWFyeRgFIAEoCRIWCg5hcnRpZmFjdF9wYXRocxgGIAMoCRIPCgd1bml4X21zGAcgASgDKm0KB0Fza0tpbmQSGAoUQVNLX0tJTkRfVU5TUEVDSUZJRUQQABIVChFBU0tfS0lORF9RVUVTVElPThABEhcKE0FTS19LSU5EX1BFUk1JU1NJT04QAhIYChRBU0tfS0lORF9FTElDSVRBVElPThADKuABChRQZXJtaXNzaW9uT3B0aW9uS2luZBImCiJQRVJNSVNTSU9OX09QVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASJQohUEVSTUlTU0lPTl9PUFRJT05fS0lORF9BTExPV19PTkNFEAESJwojUEVSTUlTU0lPTl9PUFRJT05fS0lORF9BTExPV19BTFdBWVMQAhImCiJQRVJNSVNTSU9OX09QVElPTl9LSU5EX1JFSkVDVF9PTkNFEAMSKAokUEVSTUlTU0lPTl9PUFRJT05fS0lORF9SRUpFQ1RfQUxXQVlTEAQq+QEKDVRhc2tXb3JrU3RhdGUSHwobVEFTS19XT1JLX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXVEFTS19XT1JLX1NUQVRFX1dPUktJTkcQARIfChtUQVNLX1dPUktfU1RBVEVfV0FJVElOR19BU0sQAhIoCiRUQVNLX1dPUktfU1RBVEVfV0FJVElOR19GT1JfQ0hJTERSRU4QAxIkCiBUQVNLX1dPUktfU1RBVEVfUkVTVUxUX0FWQUlMQUJMRRAEEhoKFlRBU0tfV09SS19TVEFURV9GQUlMRUQQBRIdChlUQVNLX1dPUktfU1RBVEVfQ0FOQ0VMTEVEEAYqZwoNVGFza0lzb2xhdGlvbhIeChpUQVNLX0lTT0xBVElPTl9VTlNQRUNJRklFRBAAEhkKFVRBU0tfSVNPTEFUSU9OX1NIQVJFRBABEhsKF1RBU0tfSVNPTEFUSU9OX1dPUktUUkVFEAIqXgoMRGVsZWdhdGVNb2RlEh0KGURFTEVHQVRFX01PREVfVU5TUEVDSUZJRUQQABIXChNERUxFR0FURV9NT0RFX0FTWU5DEAESFgoSREVMRUdBVEVfTU9ERV9XQUlUEAIy3QoKE0Nvb3JkaW5hdGlvblNlcnZpY2USPwoIQXNrSHVtYW4SGy5zb3JhbXV4LnYxLkFza0h1bWFuUmVxdWVzdBoWLnNvcmFtdXgudjEuQXNrUmVxdWVzdBJGCgpSZXNvbHZlQXNrEh0uc29yYW11eC52MS5SZXNvbHZlQXNrUmVxdWVzdBoZLnNvcmFtdXgudjEuQXNrUmVzb2x1dGlvbhJJCg9MaXN0UGVuZGluZ0Fza3MSES5zb3JhbXV4LnYxLkVtcHR5GiMuc29yYW11eC52MS5MaXN0UGVuZGluZ0Fza3NSZXNwb25zZRJHCgtTZW5kTWVzc2FnZRIeLnNvcmFtdXgudjEuU2VuZE1lc3NhZ2VSZXF1ZXN0Ghguc29yYW11eC52MS5BZ2VudE1lc3NhZ2USUQoMTGlzdE1lc3NhZ2VzEh8uc29yYW11eC52MS5MaXN0TWVzc2FnZXNSZXF1ZXN0GiAuc29yYW11eC52MS5MaXN0TWVzc2FnZXNSZXNwb25zZRJRCgxEZWxlZ2F0ZVRhc2sSHy5zb3JhbXV4LnYxLkRlbGVnYXRlVGFza1JlcXVlc3QaIC5zb3JhbXV4LnYxLkRlbGVnYXRlVGFza1Jlc3BvbnNlEk8KEFJlcG9ydFRhc2tTdGF0dXMSIy5zb3JhbXV4LnYxLlJlcG9ydFRhc2tTdGF0dXNSZXF1ZXN0GhYuc29yYW11eC52MS5UYXNrUmVwb3J0En4KG0dldE9yY2hlc3RyYXRvckNhcGFiaWxpdGllcxIuLnNvcmFtdXgudjEuR2V0T3JjaGVzdHJhdG9yQ2FwYWJpbGl0aWVzUmVxdWVzdBovLnNvcmFtdXgudjEuR2V0T3JjaGVzdHJhdG9yQ2FwYWJpbGl0aWVzUmVzcG9uc2USTAoNR2V0VGFza1N0YXR1cxIgLnNvcmFtdXgudjEuR2V0VGFza1N0YXR1c1JlcXVlc3QaGS5zb3JhbXV4LnYxLkRlbGVnYXRlZFRhc2sSRgoKQ2FuY2VsVGFzaxIdLnNvcmFtdXgudjEuQ2FuY2VsVGFza1JlcXVlc3QaGS5zb3JhbXV4LnYxLkRlbGVnYXRlZFRhc2sSVAoNTGlzdFN1YmFnZW50cxIgLnNvcmFtdXgudjEuTGlzdFN1YmFnZW50c1JlcXVlc3QaIS5zb3JhbXV4LnYxLkxpc3RTdWJhZ2VudHNSZXNwb25zZRJUCg1MYXVuY2hTZXNzaW9uEiAuc29yYW11eC52MS5MYXVuY2hTZXNzaW9uUmVxdWVzdBohLnNvcmFtdXgudjEuTWFuYWdlZFNlc3Npb25TdW1tYXJ5EmYKE0xpc3RNYW5hZ2VkU2Vzc2lvbnMSJi5zb3JhbXV4LnYxLkxpc3RNYW5hZ2VkU2Vzc2lvbnNSZXF1ZXN0Gicuc29yYW11eC52MS5MaXN0TWFuYWdlZFNlc3Npb25zUmVzcG9uc2USTgoLUmVhZFNlc3Npb24SHi5zb3JhbXV4LnYxLlJlYWRTZXNzaW9uUmVxdWVzdBofLnNvcmFtdXgudjEuUmVhZFNlc3Npb25SZXNwb25zZRJUCg1TZW5kVG9TZXNzaW9uEiAuc29yYW11eC52MS5TZW5kVG9TZXNzaW9uUmVxdWVzdBohLnNvcmFtdXgudjEuTWFuYWdlZFNlc3Npb25TdW1tYXJ5EmIKFENhbmNlbE1hbmFnZWRTZXNzaW9uEicuc29yYW11eC52MS5DYW5jZWxNYW5hZ2VkU2Vzc2lvblJlcXVlc3QaIS5zb3JhbXV4LnYxLk1hbmFnZWRTZXNzaW9uU3VtbWFyeWIGcHJvdG8z", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.AskHumanRequest
@@ -438,6 +438,74 @@ export type DelegateTaskRequest = Message<"soramux.v1.DelegateTaskRequest"> & {
    * @generated from field: string provider_id = 9;
    */
   providerId: string;
+
+  /**
+   * Empty = target model default
+   *
+   * @generated from field: string model_id = 10;
+   */
+  modelId: string;
+
+  /**
+   * Empty = target model default_effort from the capability cache
+   *
+   * @generated from field: string reasoning_effort = 11;
+   */
+  reasoningEffort: string;
+
+  /**
+   * "implementation", "research", "review", "design", "test", "general"
+   *
+   * @generated from field: string role = 12;
+   */
+  role: string;
+
+  /**
+   * UNSPECIFIED = SHARED (overridden by create_worktree)
+   *
+   * @generated from field: soramux.v1.TaskIsolation isolation = 13;
+   */
+  isolation: TaskIsolation;
+
+  /**
+   * UNSPECIFIED = ASYNC
+   *
+   * @generated from field: soramux.v1.DelegateMode mode = 14;
+   */
+  mode: DelegateMode;
+
+  /**
+   * WAIT only; capped at 60_000
+   *
+   * @generated from field: uint32 timeout_ms = 15;
+   */
+  timeoutMs: number;
+
+  /**
+   * UNSPECIFIED = inherit parent; must not exceed parent
+   *
+   * @generated from field: soramux.v1.RuntimeMode runtime_mode = 16;
+   */
+  runtimeMode: RuntimeMode;
+
+  /**
+   * "" / "inherit", "default", "plan"
+   *
+   * @generated from field: string interaction_mode = 17;
+   */
+  interactionMode: string;
+
+  /**
+   * @generated from field: string title = 18;
+   */
+  title: string;
+
+  /**
+   * Idempotency key, unique per parent session
+   *
+   * @generated from field: string client_request_id = 19;
+   */
+  clientRequestId: string;
 };
 
 /**
@@ -460,6 +528,30 @@ export type DelegateTaskResponse = Message<"soramux.v1.DelegateTaskResponse"> & 
    * @generated from field: string target_cluster_id = 2;
    */
   targetClusterId: string;
+
+  /**
+   * @generated from field: string task_id = 3;
+   */
+  taskId: string;
+
+  /**
+   * @generated from field: soramux.v1.TaskWorkState work_state = 4;
+   */
+  workState: TaskWorkState;
+
+  /**
+   * Set when WAIT returned a finished result
+   *
+   * @generated from field: string summary = 5;
+   */
+  summary: string;
+
+  /**
+   * Agent-facing guidance (e.g. "you will be woken when the task finishes")
+   *
+   * @generated from field: string next_hint = 6;
+   */
+  nextHint: string;
 };
 
 /**
@@ -468,6 +560,767 @@ export type DelegateTaskResponse = Message<"soramux.v1.DelegateTaskResponse"> & 
  */
 export const DelegateTaskResponseSchema: GenMessage<DelegateTaskResponse> = /*@__PURE__*/
   messageDesc(file_soramux_v1_coordination, 11);
+
+/**
+ * @generated from message soramux.v1.DelegatedTask
+ */
+export type DelegatedTask = Message<"soramux.v1.DelegatedTask"> & {
+  /**
+   * @generated from field: string task_id = 1;
+   */
+  taskId: string;
+
+  /**
+   * @generated from field: string cluster_id = 2;
+   */
+  clusterId: string;
+
+  /**
+   * @generated from field: string parent_session_id = 3;
+   */
+  parentSessionId: string;
+
+  /**
+   * @generated from field: string child_session_id = 4;
+   */
+  childSessionId: string;
+
+  /**
+   * @generated from field: string client_request_id = 5;
+   */
+  clientRequestId: string;
+
+  /**
+   * @generated from field: string role = 6;
+   */
+  role: string;
+
+  /**
+   * @generated from field: string title = 7;
+   */
+  title: string;
+
+  /**
+   * @generated from field: soramux.v1.TaskIsolation isolation = 8;
+   */
+  isolation: TaskIsolation;
+
+  /**
+   * @generated from field: soramux.v1.TaskWorkState work_state = 9;
+   */
+  workState: TaskWorkState;
+
+  /**
+   * @generated from field: string summary = 10;
+   */
+  summary: string;
+
+  /**
+   * @generated from field: repeated string artifact_paths = 11;
+   */
+  artifactPaths: string[];
+
+  /**
+   * Parent has read the final result
+   *
+   * @generated from field: bool delivered = 12;
+   */
+  delivered: boolean;
+
+  /**
+   * @generated from field: int64 created_unix_ms = 13;
+   */
+  createdUnixMs: bigint;
+
+  /**
+   * @generated from field: int64 updated_unix_ms = 14;
+   */
+  updatedUnixMs: bigint;
+
+  /**
+   * 0 while not terminal
+   *
+   * @generated from field: int64 completed_unix_ms = 15;
+   */
+  completedUnixMs: bigint;
+
+  /**
+   * @generated from field: string provider_id = 16;
+   */
+  providerId: string;
+
+  /**
+   * @generated from field: string model_id = 17;
+   */
+  modelId: string;
+
+  /**
+   * @generated from field: string reasoning_effort = 18;
+   */
+  reasoningEffort: string;
+};
+
+/**
+ * Describes the message soramux.v1.DelegatedTask.
+ * Use `create(DelegatedTaskSchema)` to create a new message.
+ */
+export const DelegatedTaskSchema: GenMessage<DelegatedTask> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 12);
+
+/**
+ * @generated from message soramux.v1.GetOrchestratorCapabilitiesRequest
+ */
+export type GetOrchestratorCapabilitiesRequest = Message<"soramux.v1.GetOrchestratorCapabilitiesRequest"> & {
+  /**
+   * Caller session; scopes runtime-mode ceiling
+   *
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * Optional case-insensitive filter on provider / model
+   *
+   * @generated from field: string search = 2;
+   */
+  search: string;
+};
+
+/**
+ * Describes the message soramux.v1.GetOrchestratorCapabilitiesRequest.
+ * Use `create(GetOrchestratorCapabilitiesRequestSchema)` to create a new message.
+ */
+export const GetOrchestratorCapabilitiesRequestSchema: GenMessage<GetOrchestratorCapabilitiesRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 13);
+
+/**
+ * @generated from message soramux.v1.OrchestratorModelOption
+ */
+export type OrchestratorModelOption = Message<"soramux.v1.OrchestratorModelOption"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string short_name = 3;
+   */
+  shortName: string;
+
+  /**
+   * @generated from field: repeated string efforts = 4;
+   */
+  efforts: string[];
+
+  /**
+   * @generated from field: string default_effort = 5;
+   */
+  defaultEffort: string;
+};
+
+/**
+ * Describes the message soramux.v1.OrchestratorModelOption.
+ * Use `create(OrchestratorModelOptionSchema)` to create a new message.
+ */
+export const OrchestratorModelOptionSchema: GenMessage<OrchestratorModelOption> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 14);
+
+/**
+ * @generated from message soramux.v1.OrchestratorProfile
+ */
+export type OrchestratorProfile = Message<"soramux.v1.OrchestratorProfile"> & {
+  /**
+   * @generated from field: string profile_id = 1;
+   */
+  profileId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string short_badge = 3;
+   */
+  shortBadge: string;
+
+  /**
+   * @generated from field: bool auth_ready = 4;
+   */
+  authReady: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.OrchestratorProfile.
+ * Use `create(OrchestratorProfileSchema)` to create a new message.
+ */
+export const OrchestratorProfileSchema: GenMessage<OrchestratorProfile> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 15);
+
+/**
+ * @generated from message soramux.v1.OrchestratorProviderInstance
+ */
+export type OrchestratorProviderInstance = Message<"soramux.v1.OrchestratorProviderInstance"> & {
+  /**
+   * @generated from field: string provider_id = 1;
+   */
+  providerId: string;
+
+  /**
+   * @generated from field: soramux.v1.AgentProvider provider = 2;
+   */
+  provider: AgentProvider;
+
+  /**
+   * @generated from field: string display_name = 3;
+   */
+  displayName: string;
+
+  /**
+   * @generated from field: repeated soramux.v1.OrchestratorProfile profiles = 4;
+   */
+  profiles: OrchestratorProfile[];
+
+  /**
+   * @generated from field: repeated soramux.v1.OrchestratorModelOption models = 5;
+   */
+  models: OrchestratorModelOption[];
+
+  /**
+   * @generated from field: bool can_run_child_task = 6;
+   */
+  canRunChildTask: boolean;
+
+  /**
+   * @generated from field: repeated string constraints = 7;
+   */
+  constraints: string[];
+};
+
+/**
+ * Describes the message soramux.v1.OrchestratorProviderInstance.
+ * Use `create(OrchestratorProviderInstanceSchema)` to create a new message.
+ */
+export const OrchestratorProviderInstanceSchema: GenMessage<OrchestratorProviderInstance> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 16);
+
+/**
+ * @generated from message soramux.v1.GetOrchestratorCapabilitiesResponse
+ */
+export type GetOrchestratorCapabilitiesResponse = Message<"soramux.v1.GetOrchestratorCapabilitiesResponse"> & {
+  /**
+   * @generated from field: string caller_session_id = 1;
+   */
+  callerSessionId: string;
+
+  /**
+   * @generated from field: string inherited_provider_id = 2;
+   */
+  inheritedProviderId: string;
+
+  /**
+   * @generated from field: string inherited_profile_id = 3;
+   */
+  inheritedProfileId: string;
+
+  /**
+   * @generated from field: string inherited_model_id = 4;
+   */
+  inheritedModelId: string;
+
+  /**
+   * @generated from field: string inherited_reasoning_effort = 5;
+   */
+  inheritedReasoningEffort: string;
+
+  /**
+   * Caller's ceiling
+   *
+   * @generated from field: soramux.v1.RuntimeMode runtime_mode = 6;
+   */
+  runtimeMode: RuntimeMode;
+
+  /**
+   * @generated from field: repeated soramux.v1.RuntimeMode allowed_runtime_modes = 7;
+   */
+  allowedRuntimeModes: RuntimeMode[];
+
+  /**
+   * @generated from field: repeated soramux.v1.OrchestratorProviderInstance providers = 8;
+   */
+  providers: OrchestratorProviderInstance[];
+
+  /**
+   * @generated from field: uint32 max_depth = 9;
+   */
+  maxDepth: number;
+
+  /**
+   * @generated from field: uint32 max_concurrent_children = 10;
+   */
+  maxConcurrentChildren: number;
+
+  /**
+   * @generated from field: uint32 caller_depth = 11;
+   */
+  callerDepth: number;
+};
+
+/**
+ * Describes the message soramux.v1.GetOrchestratorCapabilitiesResponse.
+ * Use `create(GetOrchestratorCapabilitiesResponseSchema)` to create a new message.
+ */
+export const GetOrchestratorCapabilitiesResponseSchema: GenMessage<GetOrchestratorCapabilitiesResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 17);
+
+/**
+ * @generated from message soramux.v1.GetTaskStatusRequest
+ */
+export type GetTaskStatusRequest = Message<"soramux.v1.GetTaskStatusRequest"> & {
+  /**
+   * Caller (must be the parent)
+   *
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string task_id = 2;
+   */
+  taskId: string;
+};
+
+/**
+ * Describes the message soramux.v1.GetTaskStatusRequest.
+ * Use `create(GetTaskStatusRequestSchema)` to create a new message.
+ */
+export const GetTaskStatusRequestSchema: GenMessage<GetTaskStatusRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 18);
+
+/**
+ * @generated from message soramux.v1.CancelTaskRequest
+ */
+export type CancelTaskRequest = Message<"soramux.v1.CancelTaskRequest"> & {
+  /**
+   * Caller (must be the parent)
+   *
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string task_id = 2;
+   */
+  taskId: string;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: bool cleanup_worktree = 4;
+   */
+  cleanupWorktree: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.CancelTaskRequest.
+ * Use `create(CancelTaskRequestSchema)` to create a new message.
+ */
+export const CancelTaskRequestSchema: GenMessage<CancelTaskRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 19);
+
+/**
+ * @generated from message soramux.v1.ListSubagentsRequest
+ */
+export type ListSubagentsRequest = Message<"soramux.v1.ListSubagentsRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: bool include_finished = 2;
+   */
+  includeFinished: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.ListSubagentsRequest.
+ * Use `create(ListSubagentsRequestSchema)` to create a new message.
+ */
+export const ListSubagentsRequestSchema: GenMessage<ListSubagentsRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 20);
+
+/**
+ * @generated from message soramux.v1.ListSubagentsResponse
+ */
+export type ListSubagentsResponse = Message<"soramux.v1.ListSubagentsResponse"> & {
+  /**
+   * @generated from field: repeated soramux.v1.DelegatedTask tasks = 1;
+   */
+  tasks: DelegatedTask[];
+};
+
+/**
+ * Describes the message soramux.v1.ListSubagentsResponse.
+ * Use `create(ListSubagentsResponseSchema)` to create a new message.
+ */
+export const ListSubagentsResponseSchema: GenMessage<ListSubagentsResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 21);
+
+/**
+ * Lean session view for agent-facing tools; avoids importing session.proto (import cycle).
+ *
+ * @generated from message soramux.v1.ManagedSessionSummary
+ */
+export type ManagedSessionSummary = Message<"soramux.v1.ManagedSessionSummary"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string cluster_id = 2;
+   */
+  clusterId: string;
+
+  /**
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string provider_id = 4;
+   */
+  providerId: string;
+
+  /**
+   * @generated from field: string profile_id = 5;
+   */
+  profileId: string;
+
+  /**
+   * @generated from field: string model_id = 6;
+   */
+  modelId: string;
+
+  /**
+   * @generated from field: string reasoning_effort = 7;
+   */
+  reasoningEffort: string;
+
+  /**
+   * @generated from field: string project_id = 8;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string working_dir = 9;
+   */
+  workingDir: string;
+
+  /**
+   * @generated from field: string git_branch = 10;
+   */
+  gitBranch: string;
+
+  /**
+   * @generated from field: soramux.v1.SessionStatus status = 11;
+   */
+  status: SessionStatus;
+
+  /**
+   * @generated from field: string parent_session_id = 12;
+   */
+  parentSessionId: string;
+
+  /**
+   * @generated from field: soramux.v1.RuntimeMode runtime_mode = 13;
+   */
+  runtimeMode: RuntimeMode;
+
+  /**
+   * @generated from field: int64 created_unix_ms = 14;
+   */
+  createdUnixMs: bigint;
+
+  /**
+   * @generated from field: int64 updated_unix_ms = 15;
+   */
+  updatedUnixMs: bigint;
+
+  /**
+   * @generated from field: string launched_by_session_id = 16;
+   */
+  launchedBySessionId: string;
+};
+
+/**
+ * Describes the message soramux.v1.ManagedSessionSummary.
+ * Use `create(ManagedSessionSummarySchema)` to create a new message.
+ */
+export const ManagedSessionSummarySchema: GenMessage<ManagedSessionSummary> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 22);
+
+/**
+ * @generated from message soramux.v1.LaunchSessionRequest
+ */
+export type LaunchSessionRequest = Message<"soramux.v1.LaunchSessionRequest"> & {
+  /**
+   * @generated from field: string caller_session_id = 1;
+   */
+  callerSessionId: string;
+
+  /**
+   * Empty = caller's project
+   *
+   * @generated from field: string project_id = 2;
+   */
+  projectId: string;
+
+  /**
+   * Empty = caller's provider
+   *
+   * @generated from field: string provider_id = 3;
+   */
+  providerId: string;
+
+  /**
+   * @generated from field: string profile_id = 4;
+   */
+  profileId: string;
+
+  /**
+   * @generated from field: string model_id = 5;
+   */
+  modelId: string;
+
+  /**
+   * @generated from field: string reasoning_effort = 6;
+   */
+  reasoningEffort: string;
+
+  /**
+   * Must not exceed caller
+   *
+   * @generated from field: soramux.v1.RuntimeMode runtime_mode = 7;
+   */
+  runtimeMode: RuntimeMode;
+
+  /**
+   * @generated from field: string interaction_mode = 8;
+   */
+  interactionMode: string;
+
+  /**
+   * "current" (default) or "worktree"
+   *
+   * @generated from field: string workspace_strategy = 9;
+   */
+  workspaceStrategy: string;
+
+  /**
+   * @generated from field: string base_branch = 10;
+   */
+  baseBranch: string;
+
+  /**
+   * @generated from field: string title = 11;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string prompt = 12;
+   */
+  prompt: string;
+
+  /**
+   * @generated from field: string client_request_id = 13;
+   */
+  clientRequestId: string;
+};
+
+/**
+ * Describes the message soramux.v1.LaunchSessionRequest.
+ * Use `create(LaunchSessionRequestSchema)` to create a new message.
+ */
+export const LaunchSessionRequestSchema: GenMessage<LaunchSessionRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 23);
+
+/**
+ * @generated from message soramux.v1.ListManagedSessionsRequest
+ */
+export type ListManagedSessionsRequest = Message<"soramux.v1.ListManagedSessionsRequest"> & {
+  /**
+   * @generated from field: string caller_session_id = 1;
+   */
+  callerSessionId: string;
+
+  /**
+   * @generated from field: string project_id = 2;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: bool include_stopped = 3;
+   */
+  includeStopped: boolean;
+
+  /**
+   * @generated from field: bool include_subagents = 4;
+   */
+  includeSubagents: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.ListManagedSessionsRequest.
+ * Use `create(ListManagedSessionsRequestSchema)` to create a new message.
+ */
+export const ListManagedSessionsRequestSchema: GenMessage<ListManagedSessionsRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 24);
+
+/**
+ * @generated from message soramux.v1.ListManagedSessionsResponse
+ */
+export type ListManagedSessionsResponse = Message<"soramux.v1.ListManagedSessionsResponse"> & {
+  /**
+   * @generated from field: repeated soramux.v1.ManagedSessionSummary sessions = 1;
+   */
+  sessions: ManagedSessionSummary[];
+};
+
+/**
+ * Describes the message soramux.v1.ListManagedSessionsResponse.
+ * Use `create(ListManagedSessionsResponseSchema)` to create a new message.
+ */
+export const ListManagedSessionsResponseSchema: GenMessage<ListManagedSessionsResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 25);
+
+/**
+ * @generated from message soramux.v1.ReadSessionRequest
+ */
+export type ReadSessionRequest = Message<"soramux.v1.ReadSessionRequest"> & {
+  /**
+   * @generated from field: string caller_session_id = 1;
+   */
+  callerSessionId: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * 0 = server default (4000)
+   *
+   * @generated from field: uint32 max_transcript_chars = 3;
+   */
+  maxTranscriptChars: number;
+};
+
+/**
+ * Describes the message soramux.v1.ReadSessionRequest.
+ * Use `create(ReadSessionRequestSchema)` to create a new message.
+ */
+export const ReadSessionRequestSchema: GenMessage<ReadSessionRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 26);
+
+/**
+ * @generated from message soramux.v1.ReadSessionResponse
+ */
+export type ReadSessionResponse = Message<"soramux.v1.ReadSessionResponse"> & {
+  /**
+   * @generated from field: soramux.v1.ManagedSessionSummary session = 1;
+   */
+  session?: ManagedSessionSummary | undefined;
+
+  /**
+   * Recent assistant text excerpt
+   *
+   * @generated from field: string last_assistant_text = 2;
+   */
+  lastAssistantText: string;
+
+  /**
+   * @generated from field: uint64 transcript_len = 3;
+   */
+  transcriptLen: bigint;
+
+  /**
+   * @generated from field: repeated soramux.v1.DelegatedTask subagents = 4;
+   */
+  subagents: DelegatedTask[];
+};
+
+/**
+ * Describes the message soramux.v1.ReadSessionResponse.
+ * Use `create(ReadSessionResponseSchema)` to create a new message.
+ */
+export const ReadSessionResponseSchema: GenMessage<ReadSessionResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 27);
+
+/**
+ * @generated from message soramux.v1.SendToSessionRequest
+ */
+export type SendToSessionRequest = Message<"soramux.v1.SendToSessionRequest"> & {
+  /**
+   * @generated from field: string caller_session_id = 1;
+   */
+  callerSessionId: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string text = 3;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message soramux.v1.SendToSessionRequest.
+ * Use `create(SendToSessionRequestSchema)` to create a new message.
+ */
+export const SendToSessionRequestSchema: GenMessage<SendToSessionRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 28);
+
+/**
+ * @generated from message soramux.v1.CancelManagedSessionRequest
+ */
+export type CancelManagedSessionRequest = Message<"soramux.v1.CancelManagedSessionRequest"> & {
+  /**
+   * @generated from field: string caller_session_id = 1;
+   */
+  callerSessionId: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * false = cancel the active turn; true = stop the session
+   *
+   * @generated from field: bool stop = 3;
+   */
+  stop: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.CancelManagedSessionRequest.
+ * Use `create(CancelManagedSessionRequestSchema)` to create a new message.
+ */
+export const CancelManagedSessionRequestSchema: GenMessage<CancelManagedSessionRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_coordination, 29);
 
 /**
  * @generated from message soramux.v1.ReportTaskStatusRequest
@@ -501,7 +1354,7 @@ export type ReportTaskStatusRequest = Message<"soramux.v1.ReportTaskStatusReques
  * Use `create(ReportTaskStatusRequestSchema)` to create a new message.
  */
 export const ReportTaskStatusRequestSchema: GenMessage<ReportTaskStatusRequest> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_coordination, 12);
+  messageDesc(file_soramux_v1_coordination, 30);
 
 /**
  * @generated from message soramux.v1.TaskReport
@@ -548,7 +1401,7 @@ export type TaskReport = Message<"soramux.v1.TaskReport"> & {
  * Use `create(TaskReportSchema)` to create a new message.
  */
 export const TaskReportSchema: GenMessage<TaskReport> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_coordination, 13);
+  messageDesc(file_soramux_v1_coordination, 31);
 
 /**
  * Where an Ask came from. Every human-in-the-loop prompt (agent questions AND
@@ -629,6 +1482,112 @@ export const PermissionOptionKindSchema: GenEnum<PermissionOptionKind> = /*@__PU
   enumDesc(file_soramux_v1_coordination, 1);
 
 /**
+ * @generated from enum soramux.v1.TaskWorkState
+ */
+export enum TaskWorkState {
+  /**
+   * @generated from enum value: TASK_WORK_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: TASK_WORK_STATE_WORKING = 1;
+   */
+  WORKING = 1,
+
+  /**
+   * @generated from enum value: TASK_WORK_STATE_WAITING_ASK = 2;
+   */
+  WAITING_ASK = 2,
+
+  /**
+   * @generated from enum value: TASK_WORK_STATE_WAITING_FOR_CHILDREN = 3;
+   */
+  WAITING_FOR_CHILDREN = 3,
+
+  /**
+   * @generated from enum value: TASK_WORK_STATE_RESULT_AVAILABLE = 4;
+   */
+  RESULT_AVAILABLE = 4,
+
+  /**
+   * @generated from enum value: TASK_WORK_STATE_FAILED = 5;
+   */
+  FAILED = 5,
+
+  /**
+   * @generated from enum value: TASK_WORK_STATE_CANCELLED = 6;
+   */
+  CANCELLED = 6,
+}
+
+/**
+ * Describes the enum soramux.v1.TaskWorkState.
+ */
+export const TaskWorkStateSchema: GenEnum<TaskWorkState> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_coordination, 2);
+
+/**
+ * @generated from enum soramux.v1.TaskIsolation
+ */
+export enum TaskIsolation {
+  /**
+   * @generated from enum value: TASK_ISOLATION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Child shares the parent's working_dir
+   *
+   * @generated from enum value: TASK_ISOLATION_SHARED = 1;
+   */
+  SHARED = 1,
+
+  /**
+   * Child gets <repo>/.worktree/<slug>
+   *
+   * @generated from enum value: TASK_ISOLATION_WORKTREE = 2;
+   */
+  WORKTREE = 2,
+}
+
+/**
+ * Describes the enum soramux.v1.TaskIsolation.
+ */
+export const TaskIsolationSchema: GenEnum<TaskIsolation> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_coordination, 3);
+
+/**
+ * @generated from enum soramux.v1.DelegateMode
+ */
+export enum DelegateMode {
+  /**
+   * @generated from enum value: DELEGATE_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Return immediately; parent is woken on completion
+   *
+   * @generated from enum value: DELEGATE_MODE_ASYNC = 1;
+   */
+  ASYNC = 1,
+
+  /**
+   * Block up to timeout_ms for completion / failure / blocking ask
+   *
+   * @generated from enum value: DELEGATE_MODE_WAIT = 2;
+   */
+  WAIT = 2,
+}
+
+/**
+ * Describes the enum soramux.v1.DelegateMode.
+ */
+export const DelegateModeSchema: GenEnum<DelegateMode> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_coordination, 4);
+
+/**
  * @generated from service soramux.v1.CoordinationService
  */
 export const CoordinationService: GenService<{
@@ -687,6 +1646,82 @@ export const CoordinationService: GenService<{
     methodKind: "unary";
     input: typeof ReportTaskStatusRequestSchema;
     output: typeof TaskReportSchema;
+  },
+  /**
+   * Multi-agent orchestration (ADR 0011). Subagents are linked to a parent session.
+   *
+   * @generated from rpc soramux.v1.CoordinationService.GetOrchestratorCapabilities
+   */
+  getOrchestratorCapabilities: {
+    methodKind: "unary";
+    input: typeof GetOrchestratorCapabilitiesRequestSchema;
+    output: typeof GetOrchestratorCapabilitiesResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.CoordinationService.GetTaskStatus
+   */
+  getTaskStatus: {
+    methodKind: "unary";
+    input: typeof GetTaskStatusRequestSchema;
+    output: typeof DelegatedTaskSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.CoordinationService.CancelTask
+   */
+  cancelTask: {
+    methodKind: "unary";
+    input: typeof CancelTaskRequestSchema;
+    output: typeof DelegatedTaskSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.CoordinationService.ListSubagents
+   */
+  listSubagents: {
+    methodKind: "unary";
+    input: typeof ListSubagentsRequestSchema;
+    output: typeof ListSubagentsResponseSchema;
+  },
+  /**
+   * Independent top-level sessions (parent_session_id = "").
+   *
+   * @generated from rpc soramux.v1.CoordinationService.LaunchSession
+   */
+  launchSession: {
+    methodKind: "unary";
+    input: typeof LaunchSessionRequestSchema;
+    output: typeof ManagedSessionSummarySchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.CoordinationService.ListManagedSessions
+   */
+  listManagedSessions: {
+    methodKind: "unary";
+    input: typeof ListManagedSessionsRequestSchema;
+    output: typeof ListManagedSessionsResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.CoordinationService.ReadSession
+   */
+  readSession: {
+    methodKind: "unary";
+    input: typeof ReadSessionRequestSchema;
+    output: typeof ReadSessionResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.CoordinationService.SendToSession
+   */
+  sendToSession: {
+    methodKind: "unary";
+    input: typeof SendToSessionRequestSchema;
+    output: typeof ManagedSessionSummarySchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.CoordinationService.CancelManagedSession
+   */
+  cancelManagedSession: {
+    methodKind: "unary";
+    input: typeof CancelManagedSessionRequestSchema;
+    output: typeof ManagedSessionSummarySchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_soramux_v1_coordination, 0);

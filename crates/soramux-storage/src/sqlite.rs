@@ -14,11 +14,13 @@ use soramux_core::agent::{
 use soramux_core::attachment::AttachmentRecord;
 use soramux_core::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AskKind, AskRequest,
-    AskResolution, ClusterRef, ModelUsageRow, PeerNode, Project, RuntimeKind, Session,
-    SessionStatus, TaskReport, UsageSummaryResponse,
+    AskResolution, ClusterRef, DelegatedTask, ModelUsageRow, PeerNode, Project, RuntimeKind,
+    RuntimeMode, Session, SessionStatus, TaskIsolation, TaskReport, TaskWorkState,
+    UsageSummaryResponse,
 };
 use soramux_core::storage::{
     AccountStore, AgentConfigStore, AskStore, AttachmentStore, ClusterRecord, ClusterStore,
+    DelegatedTaskStore,
     MessageStore, ProjectStore, SessionStore, TaskReportStore, TranscriptPage, TranscriptStore,
     UsageStore, UsageTurnRecord, WorktreeRecord, WorktreeStore,
 };
@@ -215,6 +217,48 @@ fn parse_session_status(value: &str) -> Result<SessionStatus, StorageError> {
     SessionStatus::from_proto_name(value).ok_or_else(|| invalid_enum("SessionStatus", value))
 }
 
+fn parse_task_isolation(value: &str) -> Result<TaskIsolation, StorageError> {
+    TaskIsolation::from_proto_name(value).ok_or_else(|| invalid_enum("TaskIsolation", value))
+}
+
+fn parse_task_work_state(value: &str) -> Result<TaskWorkState, StorageError> {
+    TaskWorkState::from_proto_name(value).ok_or_else(|| invalid_enum("TaskWorkState", value))
+}
+
+fn runtime_mode_from_row(row: &SqliteRow) -> Result<RuntimeMode, StorageError> {
+    let value = required_integer(row, "runtime_mode")?;
+    i32::try_from(value)
+        .ok()
+        .and_then(<RuntimeMode as buffa::Enumeration>::from_i32)
+        .ok_or_else(|| invalid_enum("RuntimeMode", &value.to_string()))
+}
+
+fn delegated_task_from_row(row: &SqliteRow) -> Result<DelegatedTask, StorageError> {
+    let artifact_paths: Vec<String> =
+        serde_json::from_str(&required_text(row, "artifact_paths_json")?)?;
+    Ok(DelegatedTask {
+        task_id: required_text(row, "task_id")?,
+        cluster_id: required_text(row, "cluster_id")?,
+        parent_session_id: required_text(row, "parent_session_id")?,
+        child_session_id: required_text(row, "child_session_id")?,
+        client_request_id: optional_text(row, "client_request_id")?.unwrap_or_default(),
+        role: required_text(row, "role")?,
+        title: required_text(row, "title")?,
+        isolation: parse_task_isolation(&required_text(row, "isolation")?)?.into(),
+        work_state: parse_task_work_state(&required_text(row, "work_state")?)?.into(),
+        summary: required_text(row, "summary")?,
+        artifact_paths,
+        delivered: required_bool(row, "delivered")?,
+        created_unix_ms: required_integer(row, "created_unix_ms")?,
+        updated_unix_ms: required_integer(row, "updated_unix_ms")?,
+        completed_unix_ms: required_integer(row, "completed_unix_ms")?,
+        provider_id: required_text(row, "provider_id")?,
+        model_id: required_text(row, "model_id")?,
+        reasoning_effort: required_text(row, "reasoning_effort")?,
+        ..Default::default()
+    })
+}
+
 fn parse_transport(value: &str) -> Result<AgentTransport, StorageError> {
     AgentTransport::from_proto_name(value).ok_or_else(|| invalid_enum("AgentTransport", value))
 }
@@ -381,6 +425,7 @@ fn session_from_row(row: &SqliteRow) -> Result<Session, StorageError> {
         acp_init_json: optional_text(row, "acp_init_json")?.unwrap_or_default(),
         model_id: optional_text(row, "model_id")?.unwrap_or_default(),
         reasoning_effort: optional_text(row, "reasoning_effort")?.unwrap_or_default(),
+        runtime_mode: runtime_mode_from_row(row)?.into(),
         ..Default::default()
     })
 }
@@ -927,8 +972,9 @@ impl SessionStore for SqliteStore {
                 runtime_kind, container_id, project_id, working_dir, git_branch,
                 is_worktree, status, parent_session_id, failure_reason, transport,
                 acp_session_id, current_mode_id, acp_init_json, model_id,
-                reasoning_effort, created_unix_ms, updated_unix_ms, stopped_unix_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                reasoning_effort, created_unix_ms, updated_unix_ms, stopped_unix_ms,
+                runtime_mode
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (session_id) DO UPDATE SET
                 cluster_id = excluded.cluster_id,
                 title = excluded.title,
@@ -951,7 +997,8 @@ impl SessionStore for SqliteStore {
                 model_id = excluded.model_id,
                 reasoning_effort = excluded.reasoning_effort,
                 updated_unix_ms = excluded.updated_unix_ms,
-                stopped_unix_ms = excluded.stopped_unix_ms",
+                stopped_unix_ms = excluded.stopped_unix_ms,
+                runtime_mode = excluded.runtime_mode",
         )
         .bind(&session.session_id)
         .bind(&session.cluster_id)
@@ -978,6 +1025,7 @@ impl SessionStore for SqliteStore {
         .bind(session.created_unix_ms)
         .bind(session.updated_unix_ms)
         .bind(stopped_unix_ms)
+        .bind(session.runtime_mode.to_i32())
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -1284,6 +1332,145 @@ impl TaskReportStore for SqliteStore {
         .fetch_all(&self.pool)
         .await?;
         rows.iter().map(task_report_from_row).collect()
+    }
+}
+
+impl DelegatedTaskStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn upsert_delegated_task(&self, task: &DelegatedTask) -> Result<(), Self::Error> {
+        let artifact_paths_json = serde_json::to_string(&task.artifact_paths)?;
+        sqlx::query(
+            "INSERT INTO delegated_tasks (
+                task_id, cluster_id, parent_session_id, child_session_id, client_request_id,
+                role, title, isolation, work_state, summary, artifact_paths_json, delivered,
+                provider_id, model_id, reasoning_effort, created_unix_ms, updated_unix_ms,
+                completed_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (task_id) DO UPDATE SET
+                cluster_id = excluded.cluster_id,
+                parent_session_id = excluded.parent_session_id,
+                child_session_id = excluded.child_session_id,
+                client_request_id = excluded.client_request_id,
+                role = excluded.role,
+                title = excluded.title,
+                isolation = excluded.isolation,
+                work_state = excluded.work_state,
+                summary = excluded.summary,
+                artifact_paths_json = excluded.artifact_paths_json,
+                delivered = excluded.delivered,
+                provider_id = excluded.provider_id,
+                model_id = excluded.model_id,
+                reasoning_effort = excluded.reasoning_effort,
+                updated_unix_ms = excluded.updated_unix_ms,
+                completed_unix_ms = excluded.completed_unix_ms",
+        )
+        .bind(&task.task_id)
+        .bind(&task.cluster_id)
+        .bind(&task.parent_session_id)
+        .bind(&task.child_session_id)
+        .bind(nullable(&task.client_request_id))
+        .bind(&task.role)
+        .bind(&task.title)
+        .bind(task.isolation.to_string())
+        .bind(task.work_state.to_string())
+        .bind(&task.summary)
+        .bind(artifact_paths_json)
+        .bind(task.delivered)
+        .bind(&task.provider_id)
+        .bind(&task.model_id)
+        .bind(&task.reasoning_effort)
+        .bind(task.created_unix_ms)
+        .bind(task.updated_unix_ms)
+        .bind(task.completed_unix_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_delegated_task(
+        &self,
+        task_id: &str,
+    ) -> Result<Option<DelegatedTask>, Self::Error> {
+        let row = sqlx::query("SELECT * FROM delegated_tasks WHERE task_id = ?")
+            .bind(task_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(delegated_task_from_row).transpose()
+    }
+
+    async fn get_delegated_task_by_client_request(
+        &self,
+        parent_session_id: &str,
+        client_request_id: &str,
+    ) -> Result<Option<DelegatedTask>, Self::Error> {
+        if client_request_id.is_empty() {
+            return Ok(None);
+        }
+        let row = sqlx::query(
+            "SELECT * FROM delegated_tasks WHERE parent_session_id = ? AND client_request_id = ?",
+        )
+        .bind(parent_session_id)
+        .bind(client_request_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.as_ref().map(delegated_task_from_row).transpose()
+    }
+
+    async fn get_delegated_task_by_child(
+        &self,
+        child_session_id: &str,
+    ) -> Result<Option<DelegatedTask>, Self::Error> {
+        if child_session_id.is_empty() {
+            return Ok(None);
+        }
+        let row = sqlx::query(
+            "SELECT * FROM delegated_tasks WHERE child_session_id = ?
+             ORDER BY created_unix_ms DESC LIMIT 1",
+        )
+        .bind(child_session_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.as_ref().map(delegated_task_from_row).transpose()
+    }
+
+    async fn list_delegated_tasks(
+        &self,
+        parent_session_id: &str,
+        include_finished: bool,
+    ) -> Result<Vec<DelegatedTask>, Self::Error> {
+        let sql = if include_finished {
+            "SELECT * FROM delegated_tasks WHERE parent_session_id = ?
+             ORDER BY created_unix_ms ASC, task_id ASC"
+        } else {
+            "SELECT * FROM delegated_tasks
+             WHERE parent_session_id = ? AND work_state NOT IN (
+                'TASK_WORK_STATE_RESULT_AVAILABLE', 'TASK_WORK_STATE_FAILED',
+                'TASK_WORK_STATE_CANCELLED'
+             )
+             ORDER BY created_unix_ms ASC, task_id ASC"
+        };
+        let rows = sqlx::query(sql)
+            .bind(parent_session_id)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(delegated_task_from_row).collect()
+    }
+
+    async fn mark_delegated_task_delivered(
+        &self,
+        task_id: &str,
+        updated_unix_ms: i64,
+    ) -> Result<bool, Self::Error> {
+        let result = sqlx::query(
+            "UPDATE delegated_tasks SET delivered = 1, updated_unix_ms = ?
+             WHERE task_id = ? AND delivered = 0",
+        )
+        .bind(updated_unix_ms)
+        .bind(task_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
     }
 }
 
@@ -1749,6 +1936,7 @@ mod tests {
             acp_init_json: "{}".to_owned(),
             model_id: "opus".to_owned(),
             reasoning_effort: "high".to_owned(),
+            runtime_mode: RuntimeMode::RUNTIME_MODE_AUTO.into(),
             ..Default::default()
         }
     }
@@ -3339,5 +3527,136 @@ mod tests {
             timestamp_unix_ms,
             source_path: None,
         }
+    }
+
+    fn sample_task(task_id: &str, client_request_id: &str, state: TaskWorkState) -> DelegatedTask {
+        DelegatedTask {
+            task_id: task_id.to_owned(),
+            cluster_id: "local".to_owned(),
+            parent_session_id: "session-1".to_owned(),
+            child_session_id: format!("child-{task_id}"),
+            client_request_id: client_request_id.to_owned(),
+            role: "review".to_owned(),
+            title: format!("task {task_id}"),
+            isolation: TaskIsolation::TASK_ISOLATION_WORKTREE.into(),
+            work_state: state.into(),
+            summary: String::new(),
+            artifact_paths: vec!["docs/a.md".to_owned()],
+            delivered: false,
+            created_unix_ms: 1_000,
+            updated_unix_ms: 1_000,
+            completed_unix_ms: 0,
+            provider_id: "codex".to_owned(),
+            model_id: "gpt-6".to_owned(),
+            reasoning_effort: "high".to_owned(),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn runtime_mode_and_short_badge_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let session = seed_session(&store).await;
+        let loaded = store
+            .get_session(&session.session_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            loaded.runtime_mode.as_known(),
+            Some(RuntimeMode::RUNTIME_MODE_AUTO)
+        );
+        let profile = store.get_profile("profile-1").await.unwrap().unwrap();
+        assert_eq!(profile.short_badge, "CW");
+
+        let mut cleared = profile.clone();
+        cleared.short_badge = String::new();
+        store.upsert_profile(&cleared, 3_000).await.unwrap();
+        let profile = store.get_profile("profile-1").await.unwrap().unwrap();
+        assert_eq!(profile.short_badge, "");
+    }
+
+    #[tokio::test]
+    async fn delegated_tasks_round_trip_and_filter() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        let working = sample_task("t1", "req-1", TaskWorkState::TASK_WORK_STATE_WORKING);
+        let mut done = sample_task("t2", "", TaskWorkState::TASK_WORK_STATE_RESULT_AVAILABLE);
+        done.created_unix_ms = 2_000;
+        done.summary = "all green".to_owned();
+        done.completed_unix_ms = 2_500;
+        store.upsert_delegated_task(&working).await.unwrap();
+        store.upsert_delegated_task(&done).await.unwrap();
+
+        assert_eq!(
+            store.get_delegated_task("t1").await.unwrap().as_ref(),
+            Some(&working)
+        );
+        assert_eq!(
+            store
+                .get_delegated_task_by_client_request("session-1", "req-1")
+                .await
+                .unwrap()
+                .map(|t| t.task_id),
+            Some("t1".to_owned())
+        );
+        assert!(
+            store
+                .get_delegated_task_by_client_request("session-1", "")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            store
+                .get_delegated_task_by_child("child-t2")
+                .await
+                .unwrap()
+                .map(|t| t.summary),
+            Some("all green".to_owned())
+        );
+
+        let active = store
+            .list_delegated_tasks("session-1", false)
+            .await
+            .unwrap();
+        assert_eq!(
+            active
+                .iter()
+                .map(|t| t.task_id.as_str())
+                .collect::<Vec<_>>(),
+            ["t1"]
+        );
+        let all = store.list_delegated_tasks("session-1", true).await.unwrap();
+        assert_eq!(
+            all.iter().map(|t| t.task_id.as_str()).collect::<Vec<_>>(),
+            ["t1", "t2"]
+        );
+
+        assert!(
+            store
+                .mark_delegated_task_delivered("t2", 3_000)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .mark_delegated_task_delivered("t2", 4_000)
+                .await
+                .unwrap()
+        );
+        let delivered = store.get_delegated_task("t2").await.unwrap().unwrap();
+        assert!(delivered.delivered);
+        assert_eq!(delivered.updated_unix_ms, 3_000);
+
+        // client_request_id is unique per parent.
+        let duplicate = sample_task("t3", "req-1", TaskWorkState::TASK_WORK_STATE_WORKING);
+        assert!(store.upsert_delegated_task(&duplicate).await.is_err());
+        // ...but not across parents.
+        let mut other_parent = duplicate.clone();
+        other_parent.parent_session_id = "session-2".to_owned();
+        store.upsert_delegated_task(&other_parent).await.unwrap();
     }
 }

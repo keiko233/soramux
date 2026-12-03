@@ -1,6 +1,6 @@
 //! `AccountService` (admin; agent tokens are rejected by the middleware).
 
-use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use connectrpc::{ConnectError, RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
     AccountProfile, AccountStatus, AgentProvider, CheckAccountStatusRequest,
     CheckAllAccountStatusesRequest, CheckAllAccountStatusesResponse, CreateAccountProfileRequest,
@@ -278,5 +278,19 @@ impl AccountService for AccountRpc {
         }
         .await;
         rpc(result)
+    }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn refresh_all_quotas(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::RefreshAllQuotasRequest>,
+    ) -> ServiceResult<GetQuotaSnapshotsResponse> {
+        Err(ConnectError::unimplemented(
+            "refresh_all_quotas: TODO(adr-0011 wave 1B)",
+        ))
     }
 }

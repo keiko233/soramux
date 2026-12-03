@@ -492,4 +492,18 @@ impl SessionService for SessionRpc {
             Err(error) => Err(error.into()),
         }
     }
+
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "ADR 0011 Wave 0 stub; implemented in Wave 1"
+    )]
+    async fn set_session_runtime_mode(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_core::proto::SetSessionRuntimeModeRequest>,
+    ) -> ServiceResult<Session> {
+        Err(ConnectError::unimplemented(
+            "set_session_runtime_mode: TODO(adr-0011 wave 1C)",
+        ))
+    }
 }

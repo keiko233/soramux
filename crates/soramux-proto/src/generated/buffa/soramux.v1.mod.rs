@@ -67,6 +67,7 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_QUOTA_SNAPSHOTS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_QUOTA_SNAPSHOTS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__REFRESH_QUOTA_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__REFRESH_ALL_QUOTAS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_USAGE_SUMMARY_REQUEST_JSON_ANY);
         reg.register_json_any(super::__MODEL_USAGE_ROW_JSON_ANY);
         reg.register_json_any(super::__USAGE_SUMMARY_RESPONSE_JSON_ANY);
@@ -106,6 +107,24 @@ pub mod __buffa {
         reg.register_json_any(super::__LIST_MESSAGES_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__DELEGATE_TASK_REQUEST_JSON_ANY);
         reg.register_json_any(super::__DELEGATE_TASK_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__DELEGATED_TASK_JSON_ANY);
+        reg.register_json_any(super::__GET_ORCHESTRATOR_CAPABILITIES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ORCHESTRATOR_MODEL_OPTION_JSON_ANY);
+        reg.register_json_any(super::__ORCHESTRATOR_PROFILE_JSON_ANY);
+        reg.register_json_any(super::__ORCHESTRATOR_PROVIDER_INSTANCE_JSON_ANY);
+        reg.register_json_any(super::__GET_ORCHESTRATOR_CAPABILITIES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_TASK_STATUS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CANCEL_TASK_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_SUBAGENTS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_SUBAGENTS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__MANAGED_SESSION_SUMMARY_JSON_ANY);
+        reg.register_json_any(super::__LAUNCH_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_MANAGED_SESSIONS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_MANAGED_SESSIONS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__READ_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__READ_SESSION_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SEND_TO_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CANCEL_MANAGED_SESSION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__REPORT_TASK_STATUS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__TASK_REPORT_JSON_ANY);
         reg.register_json_any(super::__WS_CLIENT_FRAME_JSON_ANY);
@@ -124,6 +143,7 @@ pub mod __buffa {
         reg.register_json_any(super::__CANCEL_PROMPT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__SET_SESSION_MODE_REQUEST_JSON_ANY);
         reg.register_json_any(super::__SET_SESSION_MODEL_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_SESSION_RUNTIME_MODE_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_TRANSCRIPT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__GET_TRANSCRIPT_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SWITCH_SESSION_ACCOUNT_REQUEST_JSON_ANY);
@@ -239,6 +259,10 @@ pub use self::__buffa::view::GetQuotaSnapshotsResponseOwnedView;
 pub use self::__buffa::view::RefreshQuotaRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::RefreshQuotaRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RefreshAllQuotasRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RefreshAllQuotasRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::GetUsageSummaryRequestView;
 #[doc(inline)]
@@ -396,6 +420,78 @@ pub use self::__buffa::view::DelegateTaskResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::DelegateTaskResponseOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::DelegatedTaskView;
+#[doc(inline)]
+pub use self::__buffa::view::DelegatedTaskOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOrchestratorCapabilitiesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOrchestratorCapabilitiesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::OrchestratorModelOptionView;
+#[doc(inline)]
+pub use self::__buffa::view::OrchestratorModelOptionOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::OrchestratorProfileView;
+#[doc(inline)]
+pub use self::__buffa::view::OrchestratorProfileOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::OrchestratorProviderInstanceView;
+#[doc(inline)]
+pub use self::__buffa::view::OrchestratorProviderInstanceOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOrchestratorCapabilitiesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOrchestratorCapabilitiesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTaskStatusRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTaskStatusRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelTaskRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelTaskRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSubagentsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSubagentsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSubagentsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSubagentsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ManagedSessionSummaryView;
+#[doc(inline)]
+pub use self::__buffa::view::ManagedSessionSummaryOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::LaunchSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::LaunchSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListManagedSessionsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListManagedSessionsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListManagedSessionsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListManagedSessionsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ReadSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ReadSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ReadSessionResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ReadSessionResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SendToSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SendToSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelManagedSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelManagedSessionRequestOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::ReportTaskStatusRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::ReportTaskStatusRequestOwnedView;
@@ -467,6 +563,10 @@ pub use self::__buffa::view::SetSessionModeRequestOwnedView;
 pub use self::__buffa::view::SetSessionModelRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::SetSessionModelRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionRuntimeModeRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionRuntimeModeRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::GetTranscriptRequestView;
 #[doc(inline)]

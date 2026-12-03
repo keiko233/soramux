@@ -57,6 +57,11 @@ pub mod daemon_event {
                 super::super::super::super::__buffa::view::AdapterInstallEventView<'a>,
             >,
         ),
+        DelegatedTaskUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::DelegatedTaskView<'a>,
+            >,
+        ),
         AccountStatusUpdated(
             ::buffa::alloc::boxed::Box<
                 super::super::super::super::__buffa::view::AccountStatusView<'a>,

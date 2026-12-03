@@ -74,6 +74,8 @@ message ModelOption {
   string description = 3; // Optional short summary
   repeated EffortOption supported_efforts = 4; // Per-model reasoning levels
   string default_effort = 5; // Default effort id for this model (empty = agent default)
+  string short_name = 6; // Compact label for the Thinking Level header (e.g. "4 Neon"); empty = derive from name
+  int32 priority = 7; // Provider sort hint (ascending); 0 = unspecified
 }
 
 // One selectable reasoning/thought effort level for an agent provider.

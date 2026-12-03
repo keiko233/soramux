@@ -50,6 +50,70 @@ pub type OwnedReportTaskStatusRequestView = ::buffa::view::OwnedView<
 pub type OwnedTaskReportView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::TaskReportView<'static>,
 >;
+///Shorthand for `OwnedView<GetOrchestratorCapabilitiesRequestView<'static>>`.
+pub type OwnedGetOrchestratorCapabilitiesRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesRequestView<
+        'static,
+    >,
+>;
+///Shorthand for `OwnedView<GetOrchestratorCapabilitiesResponseView<'static>>`.
+pub type OwnedGetOrchestratorCapabilitiesResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesResponseView<
+        'static,
+    >,
+>;
+///Shorthand for `OwnedView<GetTaskStatusRequestView<'static>>`.
+pub type OwnedGetTaskStatusRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetTaskStatusRequestView<'static>,
+>;
+///Shorthand for `OwnedView<DelegatedTaskView<'static>>`.
+pub type OwnedDelegatedTaskView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::DelegatedTaskView<'static>,
+>;
+///Shorthand for `OwnedView<CancelTaskRequestView<'static>>`.
+pub type OwnedCancelTaskRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::CancelTaskRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListSubagentsRequestView<'static>>`.
+pub type OwnedListSubagentsRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListSubagentsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListSubagentsResponseView<'static>>`.
+pub type OwnedListSubagentsResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListSubagentsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<LaunchSessionRequestView<'static>>`.
+pub type OwnedLaunchSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::LaunchSessionRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ManagedSessionSummaryView<'static>>`.
+pub type OwnedManagedSessionSummaryView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<'static>,
+>;
+///Shorthand for `OwnedView<ListManagedSessionsRequestView<'static>>`.
+pub type OwnedListManagedSessionsRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListManagedSessionsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListManagedSessionsResponseView<'static>>`.
+pub type OwnedListManagedSessionsResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListManagedSessionsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ReadSessionRequestView<'static>>`.
+pub type OwnedReadSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ReadSessionRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ReadSessionResponseView<'static>>`.
+pub type OwnedReadSessionResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ReadSessionResponseView<'static>,
+>;
+///Shorthand for `OwnedView<SendToSessionRequestView<'static>>`.
+pub type OwnedSendToSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SendToSessionRequestView<'static>,
+>;
+///Shorthand for `OwnedView<CancelManagedSessionRequestView<'static>>`.
+pub type OwnedCancelManagedSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::CancelManagedSessionRequestView<'static>,
+>;
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::AskRequest>
 for crate::proto::soramux::v1::__buffa::view::AskRequestView<'_> {
     fn encode(
@@ -288,6 +352,218 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<
+    crate::proto::soramux::v1::GetOrchestratorCapabilitiesResponse,
+>
+for crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesResponseView<
+    '_,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<
+    crate::proto::soramux::v1::GetOrchestratorCapabilitiesResponse,
+>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesResponseView<
+        'static,
+    >,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::DelegatedTask>
+for crate::proto::soramux::v1::__buffa::view::DelegatedTaskView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::DelegatedTask>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::DelegatedTaskView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListSubagentsResponse>
+for crate::proto::soramux::v1::__buffa::view::ListSubagentsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListSubagentsResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListSubagentsResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ManagedSessionSummary>
+for crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ManagedSessionSummary>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListManagedSessionsResponse>
+for crate::proto::soramux::v1::__buffa::view::ListManagedSessionsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListManagedSessionsResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListManagedSessionsResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ReadSessionResponse>
+for crate::proto::soramux::v1::__buffa::view::ReadSessionResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ReadSessionResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ReadSessionResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const COORDINATION_SERVICE_SERVICE_NAME: &str = "soramux.v1.CoordinationService";
 /// Static [`Spec`](::connectrpc::Spec) for the `AskHuman` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
@@ -329,6 +605,60 @@ pub const COORDINATION_SERVICE_DELEGATE_TASK_SPEC: ::connectrpc::Spec = ::connec
 /// Static [`Spec`](::connectrpc::Spec) for the `ReportTaskStatus` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const COORDINATION_SERVICE_REPORT_TASK_STATUS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.CoordinationService/ReportTaskStatus",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetOrchestratorCapabilities` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_GET_ORCHESTRATOR_CAPABILITIES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/GetOrchestratorCapabilities",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetTaskStatus` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_GET_TASK_STATUS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/GetTaskStatus",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `CancelTask` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_CANCEL_TASK_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/CancelTask",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListSubagents` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_LIST_SUBAGENTS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/ListSubagents",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `LaunchSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_LAUNCH_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/LaunchSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListManagedSessions` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_LIST_MANAGED_SESSIONS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/ListManagedSessions",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ReadSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_READ_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/ReadSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SendToSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_SEND_TO_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/SendToSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `CancelManagedSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/CancelManagedSession",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -538,6 +868,213 @@ pub trait CoordinationService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::TaskReport,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Multi-agent orchestration (ADR 0011). Subagents are linked to a parent session.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_orchestrator_capabilities<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GetOrchestratorCapabilitiesRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::GetOrchestratorCapabilitiesResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GetTaskStatus RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_task_status<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GetTaskStatusRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::DelegatedTask,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the CancelTask RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn cancel_task<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::CancelTaskRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::DelegatedTask,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ListSubagents RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_subagents<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ListSubagentsRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListSubagentsResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Independent top-level sessions (parent_session_id = "").
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn launch_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::LaunchSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ManagedSessionSummary,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ListManagedSessions RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_managed_sessions<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ListManagedSessionsRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListManagedSessionsResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ReadSession RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn read_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ReadSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ReadSessionResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the SendToSession RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn send_to_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::SendToSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ManagedSessionSummary,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the CancelManagedSession RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn cancel_managed_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::CancelManagedSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ManagedSessionSummary,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -766,6 +1303,263 @@ impl<S: CoordinationService> CoordinationServiceExt for S {
                 },
             )
             .with_spec(COORDINATION_SERVICE_REPORT_TASK_STATUS_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "GetOrchestratorCapabilities",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GetOrchestratorCapabilitiesRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_orchestrator_capabilities(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::GetOrchestratorCapabilitiesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_GET_ORCHESTRATOR_CAPABILITIES_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "GetTaskStatus",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GetTaskStatusRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GetTaskStatusRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_task_status(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::DelegatedTask>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_GET_TASK_STATUS_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "CancelTask",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::CancelTaskRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::CancelTaskRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.cancel_task(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::DelegatedTask>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_CANCEL_TASK_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "ListSubagents",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ListSubagentsRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ListSubagentsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_subagents(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListSubagentsResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_LIST_SUBAGENTS_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "LaunchSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::LaunchSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::LaunchSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.launch_session(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ManagedSessionSummary,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_LAUNCH_SESSION_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "ListManagedSessions",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ListManagedSessionsRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ListManagedSessionsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_managed_sessions(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListManagedSessionsResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_LIST_MANAGED_SESSIONS_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "ReadSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ReadSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ReadSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.read_session(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ReadSessionResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_READ_SESSION_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "SendToSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::SendToSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::SendToSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.send_to_session(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ManagedSessionSummary,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_SEND_TO_SESSION_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "CancelManagedSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::CancelManagedSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::CancelManagedSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.cancel_managed_session(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ManagedSessionSummary,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -862,6 +1656,62 @@ impl<T: CoordinationService> ::connectrpc::Dispatcher for CoordinationServiceSer
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(COORDINATION_SERVICE_REPORT_TASK_STATUS_SPEC),
+                )
+            }
+            "GetOrchestratorCapabilities" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(
+                            COORDINATION_SERVICE_GET_ORCHESTRATOR_CAPABILITIES_SPEC,
+                        ),
+                )
+            }
+            "GetTaskStatus" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_GET_TASK_STATUS_SPEC),
+                )
+            }
+            "CancelTask" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_CANCEL_TASK_SPEC),
+                )
+            }
+            "ListSubagents" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_LIST_SUBAGENTS_SPEC),
+                )
+            }
+            "LaunchSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_LAUNCH_SESSION_SPEC),
+                )
+            }
+            "ListManagedSessions" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_LIST_MANAGED_SESSIONS_SPEC),
+                )
+            }
+            "ReadSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_READ_SESSION_SPEC),
+                )
+            }
+            "SendToSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_SEND_TO_SESSION_SPEC),
+                )
+            }
+            "CancelManagedSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC),
                 )
             }
             _ => None,
@@ -1021,6 +1871,198 @@ impl<T: CoordinationService> ::connectrpc::Dispatcher for CoordinationServiceSer
                     svc.report_task_status(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::TaskReport>(format)
+                })
+            }
+            "GetOrchestratorCapabilities" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GetOrchestratorCapabilitiesRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GetOrchestratorCapabilitiesRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_orchestrator_capabilities(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::GetOrchestratorCapabilitiesResponse,
+                        >(format)
+                })
+            }
+            "GetTaskStatus" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GetTaskStatusRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GetTaskStatusRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GetTaskStatusRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_task_status(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::DelegatedTask>(format)
+                })
+            }
+            "CancelTask" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::CancelTaskRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::CancelTaskRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::CancelTaskRequest,
+                    >::from_parts(&req, &body);
+                    svc.cancel_task(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::DelegatedTask>(format)
+                })
+            }
+            "ListSubagents" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ListSubagentsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ListSubagentsRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ListSubagentsRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_subagents(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListSubagentsResponse,
+                        >(format)
+                })
+            }
+            "LaunchSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::LaunchSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::LaunchSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::LaunchSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.launch_session(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ManagedSessionSummary,
+                        >(format)
+                })
+            }
+            "ListManagedSessions" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ListManagedSessionsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ListManagedSessionsRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ListManagedSessionsRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_managed_sessions(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListManagedSessionsResponse,
+                        >(format)
+                })
+            }
+            "ReadSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ReadSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ReadSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ReadSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.read_session(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::ReadSessionResponse>(format)
+                })
+            }
+            "SendToSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::SendToSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::SendToSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::SendToSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.send_to_session(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ManagedSessionSummary,
+                        >(format)
+                })
+            }
+            "CancelManagedSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::CancelManagedSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::CancelManagedSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::CancelManagedSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.cancel_managed_session(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ManagedSessionSummary,
+                        >(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -1444,6 +2486,403 @@ where
                 &self.transport,
                 &self.config,
                 COORDINATION_SERVICE_REPORT_TASK_STATUS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetOrchestratorCapabilities RPC. Sends a request to /soramux.v1.CoordinationService/GetOrchestratorCapabilities.
+    pub async fn get_orchestrator_capabilities(
+        &self,
+        request: crate::proto::soramux::v1::GetOrchestratorCapabilitiesRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_orchestrator_capabilities_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetOrchestratorCapabilities RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_orchestrator_capabilities_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GetOrchestratorCapabilitiesRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GetOrchestratorCapabilitiesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_GET_ORCHESTRATOR_CAPABILITIES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetTaskStatus RPC. Sends a request to /soramux.v1.CoordinationService/GetTaskStatus.
+    pub async fn get_task_status(
+        &self,
+        request: crate::proto::soramux::v1::GetTaskStatusRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::DelegatedTaskView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_task_status_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetTaskStatus RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_task_status_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GetTaskStatusRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::DelegatedTaskView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_GET_TASK_STATUS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the CancelTask RPC. Sends a request to /soramux.v1.CoordinationService/CancelTask.
+    pub async fn cancel_task(
+        &self,
+        request: crate::proto::soramux::v1::CancelTaskRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::DelegatedTaskView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.cancel_task_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the CancelTask RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn cancel_task_with_options(
+        &self,
+        request: crate::proto::soramux::v1::CancelTaskRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::DelegatedTaskView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_CANCEL_TASK_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListSubagents RPC. Sends a request to /soramux.v1.CoordinationService/ListSubagents.
+    pub async fn list_subagents(
+        &self,
+        request: crate::proto::soramux::v1::ListSubagentsRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListSubagentsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_subagents_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListSubagents RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_subagents_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ListSubagentsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListSubagentsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_LIST_SUBAGENTS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the LaunchSession RPC. Sends a request to /soramux.v1.CoordinationService/LaunchSession.
+    pub async fn launch_session(
+        &self,
+        request: crate::proto::soramux::v1::LaunchSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.launch_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the LaunchSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn launch_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::LaunchSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_LAUNCH_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListManagedSessions RPC. Sends a request to /soramux.v1.CoordinationService/ListManagedSessions.
+    pub async fn list_managed_sessions(
+        &self,
+        request: crate::proto::soramux::v1::ListManagedSessionsRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListManagedSessionsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_managed_sessions_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListManagedSessions RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_managed_sessions_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ListManagedSessionsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListManagedSessionsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_LIST_MANAGED_SESSIONS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ReadSession RPC. Sends a request to /soramux.v1.CoordinationService/ReadSession.
+    pub async fn read_session(
+        &self,
+        request: crate::proto::soramux::v1::ReadSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ReadSessionResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.read_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ReadSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn read_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ReadSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ReadSessionResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_READ_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SendToSession RPC. Sends a request to /soramux.v1.CoordinationService/SendToSession.
+    pub async fn send_to_session(
+        &self,
+        request: crate::proto::soramux::v1::SendToSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.send_to_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SendToSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn send_to_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::SendToSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_SEND_TO_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the CancelManagedSession RPC. Sends a request to /soramux.v1.CoordinationService/CancelManagedSession.
+    pub async fn cancel_managed_session(
+        &self,
+        request: crate::proto::soramux::v1::CancelManagedSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.cancel_managed_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the CancelManagedSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn cancel_managed_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::CancelManagedSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ManagedSessionSummaryView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

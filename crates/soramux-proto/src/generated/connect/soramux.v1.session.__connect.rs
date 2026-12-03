@@ -42,6 +42,10 @@ pub type OwnedSetSessionModeRequestView = ::buffa::view::OwnedView<
 pub type OwnedSetSessionModelRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::SetSessionModelRequestView<'static>,
 >;
+///Shorthand for `OwnedView<SetSessionRuntimeModeRequestView<'static>>`.
+pub type OwnedSetSessionRuntimeModeRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SetSessionRuntimeModeRequestView<'static>,
+>;
 ///Shorthand for `OwnedView<GetTranscriptRequestView<'static>>`.
 pub type OwnedGetTranscriptRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::GetTranscriptRequestView<'static>,
@@ -334,6 +338,12 @@ pub const SESSION_SERVICE_SET_SESSION_MODEL_SPEC: ::connectrpc::Spec = ::connect
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SetSessionRuntimeMode` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_SET_SESSION_RUNTIME_MODE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/SetSessionRuntimeMode",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `GetTranscript` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const SESSION_SERVICE_GET_TRANSCRIPT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.SessionService/GetTranscript",
@@ -608,6 +618,29 @@ pub trait SessionService: Send + Sync + 'static {
         request: ::connectrpc::ServiceRequest<
             '_,
             crate::proto::soramux::v1::SetSessionModelRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Session,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Live permission policy switch (ADR 0011)
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn set_session_runtime_mode<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::SetSessionRuntimeModeRequest,
         >,
     ) -> impl ::std::future::Future<
         Output = ::connectrpc::ServiceResult<
@@ -988,6 +1021,33 @@ impl<S: SessionService> SessionServiceExt for S {
             .with_spec(SESSION_SERVICE_SET_SESSION_MODEL_SPEC)
             .route_view(
                 SESSION_SERVICE_SERVICE_NAME,
+                "SetSessionRuntimeMode",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::SetSessionRuntimeModeRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::SetSessionRuntimeModeRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.set_session_runtime_mode(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Session>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_SET_SESSION_RUNTIME_MODE_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
                 "GetTranscript",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -1207,6 +1267,12 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                         .with_spec(SESSION_SERVICE_SET_SESSION_MODEL_SPEC),
                 )
             }
+            "SetSessionRuntimeMode" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_SET_SESSION_RUNTIME_MODE_SPEC),
+                )
+            }
             "GetTranscript" => {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -1424,6 +1490,26 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                         crate::proto::soramux::v1::SetSessionModelRequest,
                     >::from_parts(&req, &body);
                     svc.set_session_model(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Session>(format)
+                })
+            }
+            "SetSessionRuntimeMode" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::SetSessionRuntimeModeRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::SetSessionRuntimeModeRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::SetSessionRuntimeModeRequest,
+                    >::from_parts(&req, &body);
+                    svc.set_session_runtime_mode(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::Session>(format)
                 })
@@ -2013,6 +2099,47 @@ where
                 &self.transport,
                 &self.config,
                 SESSION_SERVICE_SET_SESSION_MODEL_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SetSessionRuntimeMode RPC. Sends a request to /soramux.v1.SessionService/SetSessionRuntimeMode.
+    pub async fn set_session_runtime_mode(
+        &self,
+        request: crate::proto::soramux::v1::SetSessionRuntimeModeRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.set_session_runtime_mode_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SetSessionRuntimeMode RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn set_session_runtime_mode_with_options(
+        &self,
+        request: crate::proto::soramux::v1::SetSessionRuntimeModeRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_SET_SESSION_RUNTIME_MODE_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

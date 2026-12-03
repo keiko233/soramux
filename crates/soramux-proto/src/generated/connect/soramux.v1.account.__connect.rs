@@ -68,6 +68,10 @@ pub type OwnedRefreshQuotaRequestView = ::buffa::view::OwnedView<
 pub type OwnedQuotaSnapshotView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::QuotaSnapshotView<'static>,
 >;
+///Shorthand for `OwnedView<RefreshAllQuotasRequestView<'static>>`.
+pub type OwnedRefreshAllQuotasRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RefreshAllQuotasRequestView<'static>,
+>;
 ///Shorthand for `OwnedView<GetUsageSummaryRequestView<'static>>`.
 pub type OwnedGetUsageSummaryRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::GetUsageSummaryRequestView<'static>,
@@ -440,6 +444,12 @@ pub const ACCOUNT_SERVICE_REFRESH_QUOTA_SPEC: ::connectrpc::Spec = ::connectrpc:
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RefreshAllQuotas` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const ACCOUNT_SERVICE_REFRESH_ALL_QUOTAS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.AccountService/RefreshAllQuotas",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `GetUsageSummary` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const ACCOUNT_SERVICE_GET_USAGE_SUMMARY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.AccountService/GetUsageSummary",
@@ -701,6 +711,29 @@ pub trait AccountService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::QuotaSnapshot,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the RefreshAllQuotas RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn refresh_all_quotas<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::RefreshAllQuotasRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::GetQuotaSnapshotsResponse,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -1012,6 +1045,35 @@ impl<S: AccountService> AccountServiceExt for S {
             .with_spec(ACCOUNT_SERVICE_REFRESH_QUOTA_SPEC)
             .route_view(
                 ACCOUNT_SERVICE_SERVICE_NAME,
+                "RefreshAllQuotas",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::RefreshAllQuotasRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::RefreshAllQuotasRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.refresh_all_quotas(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::GetQuotaSnapshotsResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(ACCOUNT_SERVICE_REFRESH_ALL_QUOTAS_SPEC)
+            .route_view(
+                ACCOUNT_SERVICE_SERVICE_NAME,
                 "GetUsageSummary",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -1145,6 +1207,12 @@ impl<T: AccountService> ::connectrpc::Dispatcher for AccountServiceServer<T> {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(ACCOUNT_SERVICE_REFRESH_QUOTA_SPEC),
+                )
+            }
+            "RefreshAllQuotas" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(ACCOUNT_SERVICE_REFRESH_ALL_QUOTAS_SPEC),
                 )
             }
             "GetUsageSummary" => {
@@ -1354,6 +1422,28 @@ impl<T: AccountService> ::connectrpc::Dispatcher for AccountServiceServer<T> {
                     svc.refresh_quota(ctx, req)
                         .await?
                         .encode::<crate::proto::soramux::v1::QuotaSnapshot>(format)
+                })
+            }
+            "RefreshAllQuotas" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::RefreshAllQuotasRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::RefreshAllQuotasRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::RefreshAllQuotasRequest,
+                    >::from_parts(&req, &body);
+                    svc.refresh_all_quotas(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::GetQuotaSnapshotsResponse,
+                        >(format)
                 })
             }
             "GetUsageSummary" => {
@@ -1885,6 +1975,51 @@ where
                 &self.transport,
                 &self.config,
                 ACCOUNT_SERVICE_REFRESH_QUOTA_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RefreshAllQuotas RPC. Sends a request to /soramux.v1.AccountService/RefreshAllQuotas.
+    pub async fn refresh_all_quotas(
+        &self,
+        request: crate::proto::soramux::v1::RefreshAllQuotasRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GetQuotaSnapshotsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.refresh_all_quotas_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RefreshAllQuotas RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn refresh_all_quotas_with_options(
+        &self,
+        request: crate::proto::soramux::v1::RefreshAllQuotasRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GetQuotaSnapshotsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                ACCOUNT_SERVICE_REFRESH_ALL_QUOTAS_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,
