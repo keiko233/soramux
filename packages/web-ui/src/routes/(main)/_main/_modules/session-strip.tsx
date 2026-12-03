@@ -2,9 +2,7 @@
 
 import { AgentProvider, type Session } from "@soramux/proto-ts";
 import GitBranch from "~icons/solar/git-branch-linear";
-import PanelLeft from "~icons/solar/panel-left-linear";
 import PanelRight from "~icons/solar/panel-right-linear";
-import SquarePen from "~icons/solar/pen-new-square-linear";
 import { useGitStatus } from "../../../../api/workspace";
 import { AgentLogo } from "../../../../components/agent-logo";
 import { Badge } from "../../../../components/ui/badge";
@@ -18,6 +16,7 @@ import {
 } from "../../../../features/sessions/session-status";
 import { describeSessionModel } from "../../../../features/transcript/session-model";
 import { m } from "../../../../paraglide/messages.js";
+import { SidebarCollapsedControls } from "./sidebar-collapsed-controls";
 
 const PILL_TEXT: Record<SessionStatusPill, string> = {
   running: "text-success",
@@ -82,41 +81,7 @@ export function SessionStrip({
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 bg-side px-4">
       {sidebarCollapsed ? (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.session_open_projects_sidebar()}
-                onClick={onToggleSidebar}
-                className="shrink-0 text-tx2 hover:bg-s3 hover:text-tx"
-              >
-                <PanelLeft className="size-4" aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {m.session_projects_tooltip()} <Kbd>⌘B</Kbd>
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.session_new()}
-                onClick={() => onNewSession()}
-                className="shrink-0 text-tx2 hover:bg-s3 hover:text-tx"
-              >
-                <SquarePen className="size-4" aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {m.session_new()} <Kbd>⌘N</Kbd>
-            </TooltipContent>
-          </Tooltip>
-          <span className="h-[18px] w-px shrink-0 self-center bg-background" aria-hidden="true" />
-        </>
+        <SidebarCollapsedControls onToggleSidebar={onToggleSidebar} onNewSession={onNewSession} />
       ) : null}
 
       <div className="flex min-w-0 flex-1 items-center gap-2">

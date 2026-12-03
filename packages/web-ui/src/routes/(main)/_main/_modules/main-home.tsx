@@ -106,6 +106,7 @@ import {
   type ProviderChoice,
 } from "./composer-state";
 import { useMainShell } from "./main-shell";
+import { SidebarCollapsedControls } from "./sidebar-collapsed-controls";
 import { m } from "../../../../paraglide/messages.js";
 
 function MachineChip({ name, onClick }: { readonly name: string; readonly onClick: () => void }) {
@@ -153,11 +154,13 @@ interface AttentionCard {
 export function MainHome({
   searchProject,
   searchMachine,
+  onNewSession,
 }: {
   readonly searchProject?: string;
   readonly searchMachine?: string;
+  readonly onNewSession: (projectId?: string) => void;
 }) {
-  const { openProjectPicker } = useMainShell();
+  const { openProjectPicker, sidebarCollapsed, toggleSidebar } = useMainShell();
   const { openWindow } = useWindowHost();
   const navigate = useNavigate();
 
@@ -610,6 +613,9 @@ export function MainHome({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 bg-side px-4">
+        {sidebarCollapsed ? (
+          <SidebarCollapsedControls onToggleSidebar={toggleSidebar} onNewSession={onNewSession} />
+        ) : null}
         <span className="text-[13px] text-tx3">{m.session_new()}</span>
         <span className="flex-1" />
         {selectedProject === undefined ? (

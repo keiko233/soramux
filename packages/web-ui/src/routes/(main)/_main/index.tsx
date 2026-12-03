@@ -35,6 +35,7 @@ function HomePage() {
   return (
     <MainShell onNewSession={newSession}>
       <MainHome
+        onNewSession={newSession}
         {...(project === undefined ? {} : { searchProject: project })}
         {...(machine === undefined ? {} : { searchMachine: machine })}
       />
