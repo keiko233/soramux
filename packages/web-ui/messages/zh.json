@@ -169,7 +169,7 @@
   "inspector_file_language_text": "文本",
   "inspector_file_lines_one": "{count} 行",
   "inspector_file_lines_other": "{count} 行",
-  "inspector_from_branch": "来自 {branch} · ",
+  "inspector_from_branch": "来自 {branch}",
   "inspector_loading_git_status": "正在加载 Git 状态…",
   "inspector_loading_diff": "正在加载差异…",
   "inspector_loading_directory": "加载中…",

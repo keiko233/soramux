@@ -21,6 +21,7 @@ import { m } from "../../../../paraglide/messages.js";
 import { DiffCode } from "./diff-view";
 import {
   buildChangedDirectorySet,
+  formatWorktreeDisplayPath,
   sortDirEntries,
   splitPathParts,
   type DiffRow,
@@ -221,8 +222,11 @@ function DirectoryBranch({
             <span
               className={cn(
                 "min-w-0 flex-1 truncate font-mono text-xs",
-                change !== undefined ? statusColorClass(change.status) : "text-tx2",
-                isSelected && "text-foreground",
+                change !== undefined
+                  ? statusColorClass(change.status)
+                  : isSelected
+                    ? "text-foreground"
+                    : "text-tx2",
               )}
             >
               {entry.name}
@@ -313,9 +317,11 @@ function FilePreview({ sessionId, path }: { readonly sessionId: string; readonly
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={path}>
           {parts.name}
         </span>
-        <span className="inline-flex h-5 shrink-0 items-center bg-s3 px-1 text-[11px] leading-none text-tx2">
-          {fileLanguage(path)} · {lineLabel}
-        </span>
+        {file.data !== undefined && !file.data.isBinary ? (
+          <span className="inline-flex h-5 shrink-0 items-center bg-s3 px-1 text-[11px] leading-none text-tx2">
+            {fileLanguage(path)} · {lineLabel}
+          </span>
+        ) : null}
       </div>
       {body}
     </div>
@@ -347,7 +353,9 @@ export function WorktreeFileTree({ sessionId }: { readonly sessionId: string }) 
           className="min-w-0 flex-1 truncate font-mono text-xs text-tx2"
           title={gitStatus.data?.worktreePath}
         >
-          {gitStatus.data?.worktreePath || m.inspector_worktree_root()}
+          {gitStatus.data?.worktreePath
+            ? formatWorktreeDisplayPath(gitStatus.data.worktreePath)
+            : m.inspector_worktree_root()}
         </span>
         <Button
           variant="ghost"

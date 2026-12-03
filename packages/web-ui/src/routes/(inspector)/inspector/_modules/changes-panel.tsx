@@ -293,6 +293,12 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
   const showAheadBehind = status.ahead > 0 || status.behind > 0;
   const pr = prStatus.data;
   const branchLabel = status.branch.length > 0 ? status.branch : m.inspector_detached_head();
+  const branchMeta = [
+    status.baseBranch.length > 0 ? m.inspector_from_branch({ branch: status.baseBranch }) : "",
+    showAheadBehind ? `↑${status.ahead} ↓${status.behind}` : "",
+  ]
+    .filter((part) => part.length > 0)
+    .join(" · ");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -304,19 +310,14 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
           <GitBranch className="size-3.5 shrink-0" />
           <span className="max-w-[190px] truncate font-mono text-xs">{branchLabel}</span>
         </span>
-        <span className="min-w-0 flex-1 truncate text-xs text-tx3">
-          {status.baseBranch.length > 0
-            ? m.inspector_from_branch({ branch: status.baseBranch })
-            : ""}
-          {showAheadBehind ? `↑${status.ahead} ↓${status.behind}` : ""}
-        </span>
+        <span className="min-w-0 flex-1 truncate text-xs text-tx3">{branchMeta}</span>
         {pr?.hasPr ? (
           <a
             href={pr.url}
             target="_blank"
             rel="noreferrer"
             className="inline-flex shrink-0 items-center gap-1 text-xs text-tx2 hover:text-foreground"
-            title={pr.title || `PR #${pr.prNumber}`}
+            title={pr.title || `#${pr.prNumber}`}
           >
             <span>#{pr.prNumber}</span>
             {pr.state ? <span className="text-tx3">· {pr.state}</span> : null}
@@ -375,7 +376,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
                     onClick={() => setExpandedFile(isExpanded ? undefined : file.path)}
                     title={file.oldPath.length > 0 ? `${file.oldPath} → ${file.path}` : file.path}
                     className={cn(
-                      "flex h-8 w-full items-center gap-2 px-2 text-left text-[12.5px] text-tx2 transition-colors hover:bg-s2 hover:text-foreground",
+                      "flex h-7 w-full items-center gap-2 px-2 text-left text-[12.5px] text-tx2 transition-colors hover:bg-s2 hover:text-foreground",
                       "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                       isExpanded && "bg-s3 text-foreground",
                     )}

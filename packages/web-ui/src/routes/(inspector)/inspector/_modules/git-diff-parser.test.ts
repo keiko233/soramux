@@ -87,6 +87,9 @@ describe("git-diff-parser", () => {
     ]);
     expect(rows.map((row) => row.number)).toEqual([undefined, 1, 2, 2, 3, 4, undefined]);
     expect(rows[2]?.text).toBe("-  return useQuery(listAccounts);");
+    expect(parseDiffRows("Binary files a/logo.png and b/logo.png differ")).toEqual([
+      { kind: "meta", text: "Binary files a/logo.png and b/logo.png differ" },
+    ]);
     expect(parseDiffRows("")).toEqual([]);
   });
 

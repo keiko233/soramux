@@ -169,7 +169,7 @@
   "inspector_file_language_text": "Text",
   "inspector_file_lines_one": "{count} line",
   "inspector_file_lines_other": "{count} lines",
-  "inspector_from_branch": "from {branch} · ",
+  "inspector_from_branch": "from {branch}",
   "inspector_loading_git_status": "Loading git status…",
   "inspector_loading_diff": "Loading diff…",
   "inspector_loading_directory": "Loading…",
