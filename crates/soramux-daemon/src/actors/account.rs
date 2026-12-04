@@ -1186,7 +1186,10 @@ async fn local_auth_status(profile: &AccountProfile, now_unix_ms: i64) -> Accoun
                     status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
                     "cli".clone_into(&mut status.auth_source);
                     status.identity_label = cli.email;
-                    "Google account".clone_into(&mut status.subscription_tier);
+                    status.subscription_tier =
+                        soramux_runtime::provider_status::probe_antigravity_tier(profile)
+                            .await
+                            .unwrap_or_else(|| "Google account".to_owned());
                     return status;
                 }
                 Some(_) => return status,

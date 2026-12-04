@@ -17,10 +17,14 @@ use soramux_core::agent::{
 use soramux_core::proto::{
     AccountAuthState, AccountProfile, AccountStatus, AgentProvider, AgentTransport,
 };
-use soramux_core::runtime::{default_provider_home_rel_path, resolve_profile_provider_id};
+use soramux_core::runtime::{
+    RuntimeDriver as _, antigravity_home_dir, antigravity_isolation_args,
+    default_provider_home_rel_path, resolve_profile_provider_id,
+};
 
 use crate::RuntimeError;
-use crate::host::HostDriver;
+use crate::acp::AcpSessionHandle;
+use crate::host::{HostDriver, HostProcess, read_capped};
 use crate::resolver::{ResolverEnv, resolve_cli_binary};
 
 /// Deadline for the `--version` helper command (ADR 0012 §5).
@@ -374,8 +378,12 @@ async fn probe_antigravity_auth(profile: &AccountProfile) -> AuthInfo {
             } else {
                 cli.email
             };
-            AuthInfo::authenticated(identity, "Google account".to_owned(), "cli")
+            let tier = probe_antigravity_tier(profile)
+                .await
+                .unwrap_or_else(|| "Google account".to_owned());
+            AuthInfo::authenticated(identity, tier, "cli")
         }
+        Some(_) if files.auth_source == "api_key" => files,
         Some(_) => AuthInfo::unauthenticated(),
         None => files,
     }
@@ -452,8 +460,7 @@ pub struct AntigravityCliAuth {
 /// line, and removes the file again.
 pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<AntigravityCliAuth> {
     let dir = profile.isolated_config_dir.trim();
-    let home =
-        (!dir.is_empty()).then(|| soramux_core::runtime::antigravity_home_dir(Path::new(dir)));
+    let home = (!dir.is_empty()).then(|| antigravity_home_dir(Path::new(dir)));
     let log_path =
         std::env::temp_dir().join(format!("soramux-agy-auth-{}.log", uuid::Uuid::now_v7()));
     let log_arg = log_path.to_string_lossy().into_owned();
@@ -480,6 +487,94 @@ pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<Anti
             String::new()
         },
     })
+}
+
+/// Deadline for the ACP handshake used to read the Antigravity subscription tier.
+const TIER_PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Reads the Antigravity subscription name (for example `Google AI Pro`) from the `_meta` of an
+/// `agy acp` `session/new` response, driven through the ACP SDK (never hand-rolled JSON-RPC).
+///
+/// Returns `None` when the CLI is missing, not logged in, times out, or reports no tier.
+pub async fn probe_antigravity_tier(profile: &AccountProfile) -> Option<String> {
+    let program = profile.executable_path.trim();
+    let program = if program.is_empty() { "agy" } else { program };
+    if program.contains('\0') {
+        return None;
+    }
+    let dir = profile.isolated_config_dir.trim();
+    let mut env = BTreeMap::new();
+    if let Some(path) = std::env::var("PATH").ok().filter(|path| !path.is_empty()) {
+        env.insert("PATH".to_owned(), path);
+    }
+    let home = if dir.is_empty() {
+        host_home().map(PathBuf::from)
+    } else {
+        Some(antigravity_home_dir(Path::new(dir)))
+    };
+    if let Some(home) = home {
+        env.insert("HOME".to_owned(), home.to_string_lossy().into_owned());
+    }
+    let mut argv = vec![program.to_owned(), "acp".to_owned()];
+    if !dir.is_empty() {
+        argv.extend(antigravity_isolation_args(Path::new(dir)));
+    }
+
+    let scratch = std::env::temp_dir().join(format!("soramux-agy-tier-{}", uuid::Uuid::now_v7()));
+    tokio::fs::create_dir(&scratch).await.ok()?;
+    let spec = soramux_core::runtime::SpawnSpec {
+        argv,
+        cwd: scratch.clone(),
+        env,
+        transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        pty_size: (80, 24),
+    };
+    let driver = HostDriver::new();
+    let tier = match driver.spawn_agent(spec).await {
+        Ok(HostProcess::Acp(mut piped)) => {
+            let tier = match (piped.stdin.take(), piped.stdout.take()) {
+                (Some(stdin), Some(stdout)) => {
+                    // Drain stderr so the child can never block on a full pipe.
+                    let drain = tokio::spawn(read_capped(piped.stderr.take(), 64 * 1024));
+                    let report = tokio::time::timeout(
+                        TIER_PROBE_TIMEOUT,
+                        AcpSessionHandle::probe(stdin, stdout, scratch.clone()),
+                    )
+                    .await;
+                    drain.abort();
+                    report
+                        .ok()
+                        .and_then(Result::ok)
+                        .and_then(|report| report.init_info)
+                        .and_then(|info| info.session_meta_json)
+                        .and_then(|meta| parse_antigravity_tier(&meta))
+                }
+                _ => None,
+            };
+            if let Err(error) = driver.teardown(HostProcess::Acp(piped)).await {
+                tracing::debug!(%error, "antigravity tier probe teardown failed");
+            }
+            tier
+        }
+        Ok(other) => {
+            drop(driver.teardown(other).await);
+            None
+        }
+        Err(_) => None,
+    };
+    drop(tokio::fs::remove_dir_all(&scratch).await);
+    tier
+}
+
+/// Extracts `antigravity.tier.name` from a `session/new` `_meta` object.
+fn parse_antigravity_tier(meta_json: &str) -> Option<String> {
+    serde_json::from_str::<Value>(meta_json)
+        .ok()?
+        .pointer("/antigravity/tier/name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 /// Extracts the email from `OAuth: authenticated successfully as <email>` in an agy log.
@@ -1079,7 +1174,9 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let profile = profile(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY, tmp.path());
+        let mut profile = profile(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY, tmp.path());
+        // A missing binary keeps the CLI probe inconclusive so the file fallback is exercised.
+        profile.executable_path = "/nonexistent/agy".to_owned();
 
         let status = probe_account_status(&profile, 13).await;
 
@@ -1103,6 +1200,16 @@ mod tests {
         assert_eq!(parsed.subscription_type, "pro");
         assert!(parse_claude_auth_status("{\"loggedIn\":false}").is_some_and(|a| !a.logged_in));
         assert!(parse_claude_auth_status("not json").is_none());
+    }
+
+    #[test]
+    fn antigravity_tier_is_parsed_from_session_meta() {
+        let meta = r#"{"antigravity":{"tier":{"name":"Google AI Pro","id":"g1-pro-tier"}}}"#;
+        assert_eq!(
+            parse_antigravity_tier(meta).as_deref(),
+            Some("Google AI Pro")
+        );
+        assert_eq!(parse_antigravity_tier("{}"), None);
     }
 
     #[test]
@@ -1130,6 +1237,7 @@ mod tests {
     async fn antigravity_api_key_env_fallback() {
         let tmp = tempfile::tempdir().unwrap();
         let mut profile = profile(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY, tmp.path());
+        profile.executable_path = "/nonexistent/agy".to_owned();
         profile
             .extra_env
             .insert("GEMINI_API_KEY".to_owned(), "gemini-secret".to_owned());

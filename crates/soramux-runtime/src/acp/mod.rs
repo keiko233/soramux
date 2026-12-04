@@ -191,6 +191,8 @@ pub struct AcpInitInfo {
     pub config_options_json: Option<String>,
     /// `promptCapabilities` advertised by the agent.
     pub prompt_capabilities: PromptCapabilities,
+    /// Verbatim `_meta` object of the `session/new` (or `session/load`) response, if present.
+    pub session_meta_json: Option<String>,
 }
 
 /// One attachment resolved from SQLite and the daemon's immutable attachment store.
@@ -1140,7 +1142,9 @@ impl AcpSessionHandle {
             config.mcp_servers.clone()
         };
 
-        let (acp_session_id, modes, config_options, resumed) = match &config.resume_acp_session_id {
+        let (acp_session_id, modes, config_options, session_meta, resumed) = match &config
+            .resume_acp_session_id
+        {
             Some(id) if !config.probe_only && load_session_supported => {
                 let id = SessionId::new(id.as_str());
                 let resp = self
@@ -1150,7 +1154,7 @@ impl AcpSessionHandle {
                     )
                     .block_task()
                     .await?;
-                (id, resp.modes, resp.config_options, true)
+                (id, resp.modes, resp.config_options, resp.meta, true)
             }
             _ => {
                 let resp = self
@@ -1158,7 +1162,13 @@ impl AcpSessionHandle {
                     .send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(mcp_servers))
                     .block_task()
                     .await?;
-                (resp.session_id, resp.modes, resp.config_options, false)
+                (
+                    resp.session_id,
+                    resp.modes,
+                    resp.config_options,
+                    resp.meta,
+                    false,
+                )
             }
         };
 
@@ -1194,6 +1204,11 @@ impl AcpSessionHandle {
                 audio: init.agent_capabilities.prompt_capabilities.audio,
                 embedded_context: init.agent_capabilities.prompt_capabilities.embedded_context,
             },
+            session_meta_json: session_meta
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(|e| RuntimeError::InvalidSpec(format!("session _meta: {e}")))?,
         };
         Ok((acp_session_id, info))
     }
