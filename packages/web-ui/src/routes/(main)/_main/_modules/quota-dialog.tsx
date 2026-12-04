@@ -82,7 +82,14 @@ function quotaMeterTone(usedPercent: number): QuotaMeterTone {
   return "ok";
 }
 
-function quotaWindowLabel(name: string): string {
+function quotaWindowLabel(rawName: string): string {
+  const separator = rawName.indexOf(":");
+  if (separator > 0) {
+    const group = rawName.slice(separator + 1).trim();
+    const base = quotaWindowLabel(rawName.slice(0, separator));
+    return group.length > 0 ? `${group} · ${base}` : base;
+  }
+  const name = rawName;
   const normalized = name.toLowerCase();
   if (
     normalized.includes("5h") ||
@@ -192,9 +199,11 @@ function QuotaMeter({
         className="h-1 bg-s3"
       />
       <span className="truncate text-[10px] text-tx3">
-        {expired
-          ? m.quota_reset_refresh()
-          : m.quota_resets({ time: resetLabel(window.resetsAtUnixMs, nowMs, format) })}
+        {window.resetsAtUnixMs <= 0n
+          ? ""
+          : expired
+            ? m.quota_reset_refresh()
+            : m.quota_resets({ time: resetLabel(window.resetsAtUnixMs, nowMs, format) })}
       </span>
     </div>
   );

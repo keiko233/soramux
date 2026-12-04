@@ -817,7 +817,13 @@ mod tests {
     #[tokio::test]
     async fn antigravity_unauthenticated_and_cache_paths() {
         let dir = tempfile::tempdir().unwrap();
-        let profile = profile(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY, &dir, &[]);
+        let mut profile = profile(AgentProvider::AGENT_PROVIDER_ANTIGRAVITY, &dir, &[]);
+        // Never shell out to a locally installed `agy` from unit tests.
+        profile.executable_path = dir
+            .path()
+            .join("no-such-agy")
+            .to_string_lossy()
+            .into_owned();
         let http = Arc::new(FakeHttp::new(Vec::new()));
         let probe = CompositeQuotaProbe::with_http(http.clone());
         let (windows, source, auth_ready) = ok_windows(probe.probe_inner(&profile, 0).await);

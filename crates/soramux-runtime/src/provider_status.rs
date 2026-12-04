@@ -489,6 +489,15 @@ pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<Anti
     })
 }
 
+/// Runs `agy usage --json` and returns its raw stdout (the per-group quota buckets), or `None`
+/// when the CLI is missing, fails, or prints nothing.
+pub async fn probe_antigravity_usage_json(profile: &AccountProfile) -> Option<String> {
+    let dir = profile.isolated_config_dir.trim();
+    let home = (!dir.is_empty()).then(|| antigravity_home_dir(Path::new(dir)));
+    let (stdout, _stderr) = run_auth_cli(profile, "agy", &["usage", "--json"], home, &[]).await?;
+    (!stdout.trim().is_empty()).then_some(stdout)
+}
+
 /// Deadline for the ACP handshake used to read the Antigravity subscription tier.
 const TIER_PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
