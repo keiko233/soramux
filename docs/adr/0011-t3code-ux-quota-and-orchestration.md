@@ -19,7 +19,7 @@ We will align soramux's single-machine experience with T3 Code's UX and Orchestr
    - Enable `agy --output-format json models` as Step 1 for Antigravity with `HOME=<profile.isolated_config_dir>` isolation (since `agy models` reads `$HOME/.gemini` and does not accept `--gemini-dir`), falling back to and merging with `agy acp`.
    - Raise `CLI_PROBE_MAX_OUTPUT_BYTES` to `4 MiB`, and add `ModelOption.short_name = 6` and `ModelOption.priority = 7` in `cluster.proto`.
 2. **Real `CompositeQuotaProbe` + throttled auto/manual refresh:**
-   - Replace synthetic USD budget percentages with real provider quota probes and passive observations: Claude Code OAuth `/api/oauth/usage` via the daemon's WebPKI `hyper-rustls` client (10 min panel/post-turn TTL, 15 min background TTL, 60 s manual floor, exponential 429 backoff), Codex JSONL `rate_limits` ingestion + cached observations (5 min panel/post-turn TTL, 10 min background TTL), Antigravity dual-window quota / rate-limit observation, and honest `local-usage` / `api-key` reporting (empty `windows`, no fake percentages) for pay-as-you-go accounts.
+   - Replace synthetic USD budget percentages with real provider quota probes and passive observations: Claude Code OAuth `/api/oauth/usage` via the daemon's WebPKI `hyper-rustls` client (10 min panel/post-turn TTL, 30 min background TTL, 60 s manual floor, exponential 429 backoff), Codex JSONL `rate_limits` ingestion + cached observations (5 min panel/post-turn TTL, 20 min background TTL), Antigravity dual-window quota / rate-limit observation, and honest `local-usage` / `api-key` reporting (empty `windows`, no fake percentages) for pay-as-you-go accounts.
    - Add `AccountProfile.short_badge = 9` (for 2-char Icon Rail badges like `AN`/`AU`), `QuotaSnapshot.next_allowed_probe_unix_ms = 9`, `AccountService.UpdateAccountProfile`, and `AccountService.RefreshAllQuotas`.
 3. **Session `RuntimeMode` permission policy:**
    - Add `RuntimeMode` (`APPROVAL_REQUIRED`, `AUTO_ACCEPT_EDITS`, `AUTO`, `FULL_ACCESS`) to `common.proto`, `Session.runtime_mode = 23`, `CreateSessionRequest.runtime_mode = 18`, and `SessionService.SetSessionRuntimeMode`.
@@ -54,7 +54,7 @@ We will align soramux's single-machine experience with T3 Code's UX and Orchestr
   - All protobuf and storage additions remain backward-compatible and preserve Phase 2 multi-cluster routing.
 - **Negative / Obligations:**
   - Additional daemon/RPC surface in `CoordinationActor`, `SessionActor`, `AccountQuotaActor`, `soramux-sdk`, and `soramux-cli` (`soramux mcp`), requiring comprehensive unit and E2E tests.
-  - Claude OAuth `/api/oauth/usage` is an upstream endpoint subject to strict 429 rate limits; strict TTLs (10–15 min automatic, 60 s manual floor) and exponential backoff must be enforced and tested.
+  - Claude OAuth `/api/oauth/usage` is an upstream endpoint subject to strict 429 rate limits; strict TTLs (10–30 min automatic, 60 s manual floor) and exponential backoff must be enforced and tested.
   - Requires keeping `docs/SPEC.md`, `docs/standards/agent-prompt-template.md`, `docs/architecture/agent-capability-discovery.md`, and `docs/protocols/connectrpc-and-pty.md` synchronized as waves land.
 
 ## Status

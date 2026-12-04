@@ -397,9 +397,9 @@ pub const fn quota_refresh_ttl_ms(provider: AgentProvider, trigger: QuotaRefresh
         }
         QuotaRefreshTrigger::Background => {
             if claude {
-                900_000
+                1_800_000
             } else {
-                600_000
+                1_200_000
             }
         }
     }
@@ -570,8 +570,8 @@ mod tests {
     fn quota_throttling() {
         use AgentProvider::{AGENT_PROVIDER_CLAUDE_CODE as CLAUDE, AGENT_PROVIDER_CODEX as CODEX};
         use QuotaRefreshTrigger::*;
-        assert_eq!(quota_refresh_ttl_ms(CLAUDE, Background), 900_000);
-        assert_eq!(quota_refresh_ttl_ms(CODEX, Background), 600_000);
+        assert_eq!(quota_refresh_ttl_ms(CLAUDE, Background), 1_800_000);
+        assert_eq!(quota_refresh_ttl_ms(CODEX, Background), 1_200_000);
         assert_eq!(quota_refresh_ttl_ms(CLAUDE, PanelOpen), 600_000);
         assert_eq!(quota_refresh_ttl_ms(CODEX, PostTurn), 300_000);
         let now = 10_000_000;
