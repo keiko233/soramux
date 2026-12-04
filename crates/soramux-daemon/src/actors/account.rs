@@ -1182,13 +1182,14 @@ async fn local_auth_status(profile: &AccountProfile, now_unix_ms: i64) -> Accoun
         AgentProvider::AGENT_PROVIDER_ANTIGRAVITY => {
             // The login lives in the OS keyring: ask the CLI first, files only as a fallback.
             match soramux_runtime::provider_status::probe_antigravity_cli_auth(profile).await {
-                Some(true) => {
+                Some(cli) if cli.logged_in => {
                     status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
                     "cli".clone_into(&mut status.auth_source);
+                    status.identity_label = cli.email;
                     "Google account".clone_into(&mut status.subscription_tier);
                     return status;
                 }
-                Some(false) => return status,
+                Some(_) => return status,
                 None => {}
             }
             if let Some(creds) = read_json(&dir.join(".gemini/google_accounts.json"))

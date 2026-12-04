@@ -368,11 +368,15 @@ fn format_claude_subscription(raw: &str) -> String {
 async fn probe_antigravity_auth(profile: &AccountProfile) -> AuthInfo {
     let files = probe_antigravity_auth_files(profile).await;
     match probe_antigravity_cli_auth(profile).await {
-        Some(true) if files.auth_state == AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED => {
-            files
+        Some(cli) if cli.logged_in => {
+            let identity = if cli.email.is_empty() {
+                files.identity_label
+            } else {
+                cli.email
+            };
+            AuthInfo::authenticated(identity, "Google account".to_owned(), "cli")
         }
-        Some(true) => AuthInfo::authenticated(String::new(), "Google account".to_owned(), "cli"),
-        Some(false) => AuthInfo::unauthenticated(),
+        Some(_) => AuthInfo::unauthenticated(),
         None => files,
     }
 }
@@ -432,14 +436,61 @@ async fn run_auth_cli(
     ))
 }
 
-/// Runs `agy usage --json` and classifies the result: `Some(true)` logged in, `Some(false)` the
-/// CLI reports a missing login, `None` inconclusive.
-pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<bool> {
+/// Login state reported by `agy usage --json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AntigravityCliAuth {
+    /// `true` when the CLI is logged in.
+    pub logged_in: bool,
+    /// Account email, parsed from the CLI's own startup log (empty when not reported).
+    pub email: String,
+}
+
+/// Runs `agy usage --json` and classifies the result; `None` when inconclusive.
+///
+/// agy exposes the account email nowhere but its startup log (`OAuth: authenticated
+/// successfully as <email>`), so the probe points `--log-file` at a private temp file, reads that
+/// line, and removes the file again.
+pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<AntigravityCliAuth> {
     let dir = profile.isolated_config_dir.trim();
     let home =
         (!dir.is_empty()).then(|| soramux_core::runtime::antigravity_home_dir(Path::new(dir)));
-    let (stdout, stderr) = run_auth_cli(profile, "agy", &["usage", "--json"], home, &[]).await?;
-    classify_antigravity_usage(&stdout, &stderr)
+    let log_path =
+        std::env::temp_dir().join(format!("soramux-agy-auth-{}.log", uuid::Uuid::now_v7()));
+    let log_arg = log_path.to_string_lossy().into_owned();
+    let output = run_auth_cli(
+        profile,
+        "agy",
+        &["--log-file", &log_arg, "usage", "--json"],
+        home,
+        &[],
+    )
+    .await;
+    let log = tokio::fs::read_to_string(&log_path)
+        .await
+        .unwrap_or_default();
+    // Best effort: a leftover temp log is harmless, so a failed removal is not an error.
+    drop(tokio::fs::remove_file(&log_path).await);
+    let (stdout, stderr) = output?;
+    let logged_in = classify_antigravity_usage(&stdout, &stderr)?;
+    Some(AntigravityCliAuth {
+        logged_in,
+        email: if logged_in {
+            parse_antigravity_log_email(&log)
+        } else {
+            String::new()
+        },
+    })
+}
+
+/// Extracts the email from `OAuth: authenticated successfully as <email>` in an agy log.
+fn parse_antigravity_log_email(log: &str) -> String {
+    const MARKER: &str = "authenticated successfully as ";
+    log.lines()
+        .filter_map(|line| line.split_once(MARKER))
+        .map(|(_, rest)| rest.trim())
+        .find(|email| email.contains('@') && !email.contains(char::is_whitespace))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// Login state reported by `claude auth status --json`.
@@ -1052,6 +1103,14 @@ mod tests {
         assert_eq!(parsed.subscription_type, "pro");
         assert!(parse_claude_auth_status("{\"loggedIn\":false}").is_some_and(|a| !a.logged_in));
         assert!(parse_claude_auth_status("not json").is_none());
+    }
+
+    #[test]
+    fn antigravity_log_email_is_parsed() {
+        let log = "I1 server_oauth.go:221] applyAuthResult: email=x@y.z, authMethod=consumer\n\
+                   I1 server_oauth.go:226] OAuth: authenticated successfully as x@y.z\n";
+        assert_eq!(parse_antigravity_log_email(log), "x@y.z");
+        assert_eq!(parse_antigravity_log_email("nothing here"), "");
     }
 
     #[test]
