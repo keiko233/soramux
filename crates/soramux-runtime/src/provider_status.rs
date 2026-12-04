@@ -25,6 +25,8 @@ use crate::resolver::{ResolverEnv, resolve_cli_binary};
 
 /// Deadline for the `--version` helper command (ADR 0012 §5).
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Deadline for CLI-based auth probes (`agy usage` performs a network round trip).
+const AUTH_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 /// Output cap for the `--version` helper command (ADR 0012 §5).
 const VERSION_PROBE_OUTPUT_CAP: usize = 64 * 1024;
 
@@ -360,7 +362,82 @@ fn format_claude_subscription(raw: &str) -> String {
     format!("Claude {tier} Subscription")
 }
 
+/// Antigravity keeps its login in the OS keyring, so no file under the profile directory is
+/// authoritative. Ask the CLI (`agy usage --json`) and only fall back to the on-disk heuristics
+/// when the CLI cannot give a definite answer (missing binary, timeout, unexpected output).
 async fn probe_antigravity_auth(profile: &AccountProfile) -> AuthInfo {
+    let files = probe_antigravity_auth_files(profile).await;
+    match probe_antigravity_cli_auth(profile).await {
+        Some(true) if files.auth_state == AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED => {
+            files
+        }
+        Some(true) => AuthInfo::authenticated(String::new(), "Google account".to_owned(), "cli"),
+        Some(false) => AuthInfo::unauthenticated(),
+        None => files,
+    }
+}
+
+/// Runs `agy usage --json` and classifies the result: `Some(true)` logged in, `Some(false)` the
+/// CLI reports a missing login, `None` inconclusive.
+#[must_use = "inconclusive probes must fall back"]
+pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<bool> {
+    let program = profile.executable_path.trim();
+    let program = if program.is_empty() { "agy" } else { program };
+    if program.contains('\0') {
+        return None;
+    }
+    let mut env = BTreeMap::new();
+    if let Some(path) = std::env::var("PATH").ok().filter(|path| !path.is_empty()) {
+        env.insert("PATH".to_owned(), path);
+    }
+    let configured_dir = Path::new(profile.isolated_config_dir.trim());
+    let home = if profile.isolated_config_dir.trim().is_empty() {
+        host_home().map(PathBuf::from)
+    } else {
+        Some(soramux_core::runtime::antigravity_home_dir(configured_dir))
+    };
+    if let Some(home) = home {
+        env.insert("HOME".to_owned(), home.to_string_lossy().into_owned());
+    }
+    let cwd = if configured_dir.is_dir() {
+        configured_dir.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    };
+    let spec = soramux_core::runtime::SpawnSpec {
+        argv: vec![program.to_owned(), "usage".to_owned(), "--json".to_owned()],
+        cwd,
+        env,
+        transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        pty_size: (80, 24),
+    };
+    let output = HostDriver::new()
+        .run_helper_bounded(spec, AUTH_PROBE_TIMEOUT, VERSION_PROBE_OUTPUT_CAP)
+        .await
+        .ok()?;
+    classify_antigravity_usage(
+        &String::from_utf8_lossy(&output.stdout),
+        &String::from_utf8_lossy(&output.stderr),
+    )
+}
+
+/// Interprets `agy usage --json` output without depending on the quota payload shape.
+fn classify_antigravity_usage(stdout: &str, stderr: &str) -> Option<bool> {
+    let status = serde_json::from_str::<Value>(stdout.trim())
+        .ok()
+        .and_then(|json| {
+            json.get("status")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
+    if status.as_deref() == Some("SUCCESS") {
+        return Some(true);
+    }
+    let text = format!("{stdout}\n{stderr}").to_ascii_lowercase();
+    (text.contains("not logged in") || text.contains("not signed in")).then_some(false)
+}
+
+async fn probe_antigravity_auth_files(profile: &AccountProfile) -> AuthInfo {
     if let Some(dir) = profile_dir(profile) {
         let gemini_dir = if dir.file_name() == Some(OsStr::new(".gemini")) {
             dir.clone()
@@ -891,6 +968,19 @@ mod tests {
         assert_eq!(status.identity_label, "google@example.com");
         assert_eq!(status.subscription_tier, "Google account");
         assert_eq!(status.auth_source, "oauth");
+    }
+
+    #[test]
+    fn antigravity_usage_output_is_classified() {
+        assert_eq!(
+            classify_antigravity_usage(r#"{"status":"SUCCESS","response":""}"#, ""),
+            Some(true)
+        );
+        assert_eq!(
+            classify_antigravity_usage("", "You are not logged into Antigravity."),
+            Some(false)
+        );
+        assert_eq!(classify_antigravity_usage("", "dial tcp: timeout"), None);
     }
 
     #[tokio::test]
