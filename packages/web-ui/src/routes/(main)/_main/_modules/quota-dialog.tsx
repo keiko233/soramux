@@ -198,7 +198,7 @@ function QuotaMeter({
         aria-label={m.quota_window_usage_aria({ label })}
         className="h-1 bg-s3"
       />
-      <span className="truncate text-[10px] text-tx3">
+      <span className="min-h-[15px] truncate text-[10px] text-tx3">
         {window.resetsAtUnixMs <= 0n
           ? ""
           : expired
@@ -316,7 +316,12 @@ function AccountQuotaCard({
       </div>
 
       {windows.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-x-4 gap-y-2">
+        <div
+          className={cn(
+            "grid gap-x-4 gap-y-2",
+            windows.length === 4 ? "grid-cols-2" : "grid-cols-[repeat(auto-fit,minmax(150px,1fr))]",
+          )}
+        >
           {windows.map((window, index) => (
             <QuotaMeter
               key={`${account.profileId}-${window.windowName}-${index}`}
