@@ -1,43 +1,43 @@
 # soramux
 
-**Distributed multi-agent coding orchestrator.** soramux runs many coding agents — Claude Code,
-Codex, Antigravity, OpenCode and any [ACP](https://agentclientprotocol.com/) agent — in isolated git
-worktrees and accounts, on one machine or across a federation of machines, and gives you one calm
-place to watch them, answer their questions and approve their actions.
+**Distributed multi-agent coding orchestrator.** Runs Claude Code, Codex, Antigravity, OpenCode,
+and [ACP](https://agentclientprotocol.com/) agents in isolated worktrees and accounts via
+`soramuxd`, `soramux` CLI/MCP, and Web UI. See [docs/SPEC.md](docs/SPEC.md).
 
-> Status: **Phase 1 scaffolding.** Nothing is usable yet. See [docs/SPEC.md](docs/SPEC.md).
+## Highlights
 
-## Highlights (planned)
-
-- **ACP-native**: agents are driven over the Agent Client Protocol — structured transcripts, tool
-  calls, plans and permission requests — with a PTY fallback for TUI-only tools. `soramux acp` lets
-  ACP editors (Zed, JetBrains, …) drive soramux sessions too.
-- **Zero-port local daemon** (`soramuxd`) over a Unix socket / Windows named pipe; optional hardened
-  loopback Web UI.
-- **Worktree-native**: every session gets `<repo>/.worktree/<slug>/`, with shared Rust/pnpm caches.
-- **Multi-account isolation** on the host or in rootless Podman/Docker containers.
-- **Human-in-the-loop inbox** for agent questions and ACP permission requests.
-- **Multi-cluster federation** with Ed25519 peering (Phase 3).
+- **ACP-native**: structured transcripts, tool calls, and permissions, with PTY fallback and
+  `soramux acp`.
+- **Zero-port daemon**: `soramuxd` over Unix socket / named pipe, with optional loopback Web UI.
+- **Worktree-native**: isolated `<repo>/.worktree/<slug>/` per session with shared caches.
+- **Multi-account & quota**: isolated profiles (host or rootless containers) with quota tracking.
+- **Human-in-the-loop inbox**: centralized queue for agent questions and permission approvals.
+- **Multi-cluster federation**: peer-to-peer orchestration across machines.
 
 ## Layout
 
 ```text
 proto/soramux/v1/   ConnectRPC contract (source of truth)
-crates/             Rust workspace: proto, core, storage, transport, runtime, daemon, sdk, cli
-xtask/              cargo xtask ledger (architecture checks)
-packages/           proto-ts, tokens, web-ui (pnpm workspace)
+crates/             Rust workspace (proto, core, storage, transport, runtime, daemon, sdk, cli)
+xtask/              cargo xtask ledger & dev runner
+packages/           pnpm workspace (proto-ts, tokens, web-ui)
 docs/               SPEC, architecture, protocols, standards, ADRs
 ```
 
 ## Development
 
-Requirements: Rust (pinned via `rust-toolchain.toml`), Node ≥ 24, pnpm ≥ 9, `buf`.
+Requires Rust (`rust-toolchain.toml`), Node ≥ 24, pnpm ≥ 9, and `buf`.
 
 ```sh
-cargo install --locked protoc-gen-buffa protoc-gen-buffa-packaging connectrpc-codegen  # once
 pnpm install
-pnpm proto:gen
+pnpm dev            # start soramuxd + web-ui
+```
+
+Checks:
+
+```sh
 cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo xtask ledger
+pnpm build && pnpm typecheck && pnpm lint && pnpm knip && pnpm test && pnpm format:check
 ```
 
 Contributors and coding agents: read [AGENTS.md](AGENTS.md).
