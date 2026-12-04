@@ -20,7 +20,8 @@ use tokio_util::sync::CancellationToken;
 use tower::Service;
 
 use super::identity::{PeerIdentity, PeerPublicKey};
-use super::tls::{PeerTlsIdentity, server_config};
+use super::tls::{PeerTlsIdentity, negotiated_group, server_config};
+use crate::crypto::PeerPqPolicy;
 use crate::local::{BoxError, serve_tagged_connection};
 use crate::web::is_transient_accept_error;
 use crate::{TransportError, TransportKind};
@@ -44,13 +45,18 @@ impl std::fmt::Debug for PeerListener {
 }
 
 impl PeerListener {
-    /// Binds `addr` and prepares the mTLS acceptor for `identity`.
+    /// Binds `addr` and prepares the mTLS acceptor for `identity`, accepting only `policy`'s
+    /// key-exchange groups.
     ///
     /// # Errors
     /// [`TransportError::Io`] if the address cannot be bound, [`TransportError::Tls`] for an
     /// unusable identity.
-    pub async fn bind(addr: SocketAddr, identity: &PeerIdentity) -> Result<Self, TransportError> {
-        let acceptor = TlsAcceptor::from(Arc::new(server_config(identity)?));
+    pub async fn bind(
+        addr: SocketAddr,
+        identity: &PeerIdentity,
+        policy: PeerPqPolicy,
+    ) -> Result<Self, TransportError> {
+        let acceptor = TlsAcceptor::from(Arc::new(server_config(identity, policy)?));
         let listener = tokio::net::TcpListener::bind(addr)
             .await
             .map_err(|source| TransportError::Io {
@@ -126,9 +132,13 @@ impl PeerListener {
                                 return;
                             }
                         };
-                        let key = tls
-                            .get_ref()
-                            .1
+                        let conn = tls.get_ref().1;
+                        tracing::debug!(
+                            %remote,
+                            kx_group = ?negotiated_group(conn),
+                            "peer TLS handshake completed"
+                        );
+                        let key = conn
                             .peer_certificates()
                             .and_then(|certs| certs.first())
                             .and_then(|cert| PeerPublicKey::from_certificate(cert).ok());

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use soramux_daemon::{DaemonConfig, LocalEndpoint};
+use soramux_transport::PeerPqPolicy;
 use tracing_subscriber::EnvFilter;
 
 /// mimalloc 0.1.x (never the `v3` feature; docs/SPEC.md §4.2, enforced by `cargo xtask ledger`).
@@ -72,6 +73,17 @@ struct Args {
     )]
     pairing_token: Option<String>,
 
+    /// Federation mTLS key-exchange policy (ADR 0013): `preferred` offers hybrid post-quantum
+    /// `X25519MLKEM768` with an `X25519` fallback for classical peers; `required` rejects peers
+    /// that cannot negotiate `X25519MLKEM768`.
+    #[arg(
+        long,
+        env = "SORAMUXD_PEER_PQ_POLICY",
+        value_name = "POLICY",
+        default_value_t = PeerPqPolicy::Preferred
+    )]
+    peer_pq_policy: PeerPqPolicy,
+
     /// Seconds between peer `Ping` health probes.
     #[arg(long, value_name = "SECS", default_value_t = 30)]
     peer_probe_interval: u64,
@@ -113,6 +125,7 @@ async fn main() -> anyhow::Result<()> {
     }
     config.peer_listen = args.peer_listen;
     config.peer_advertise_url = args.peer_advertise;
+    config.peer_pq_policy = args.peer_pq_policy;
     config.pairing_token = args.pairing_token.filter(|t| !t.is_empty());
     config.peer_probe_interval = Duration::from_secs(args.peer_probe_interval.max(1));
     if !args.browse_roots.is_empty() {

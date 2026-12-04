@@ -18,7 +18,6 @@ use std::fmt;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
 use std::time::Duration;
 
 use http::{HeaderMap, StatusCode, Uri};
@@ -214,9 +213,9 @@ impl WebPkiRegistryFetcher {
     /// Returns an error if the rustls `ClientConfig` cannot be constructed.
     pub fn with_extra_roots(ssl_cert_file: Option<&Path>) -> anyhow::Result<Self> {
         let roots = build_root_cert_store(ssl_cert_file);
-        let tls_config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
+        let tls_config = rustls::ClientConfig::builder_with_provider(
+            soramux_transport::webpki_crypto_provider(),
+        )
         .with_safe_default_protocol_versions()
         .map_err(|e| anyhow::anyhow!("configure rustls protocol versions: {e}"))?
         .with_root_certificates(roots)

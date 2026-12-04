@@ -18,11 +18,13 @@
 
 use std::path::PathBuf;
 
+pub mod crypto;
 mod local;
 pub mod peer;
 mod tokens;
 pub mod web;
 
+pub use crypto::{PeerPqPolicy, peer_crypto_provider, webpki_crypto_provider};
 pub use local::{
     LocalConnector, LocalListener, LocalProtocol, LocalStream, connect_local, connect_local_stream,
     serve_local,

@@ -30,7 +30,8 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use super::auth::{CLUSTER_ID_HEADER, sign_request};
 use super::identity::{PeerIdentity, PeerPublicKey};
-use super::tls::{ALPN_H2, ALPN_HTTP11, ServerKeyCapture, client_config};
+use super::tls::{ALPN_H2, ALPN_HTTP11, ServerKeyCapture, client_config, negotiated_group};
+use crate::crypto::PeerPqPolicy;
 use crate::local::BoxError;
 use crate::{TransportError, now_unix_ms};
 
@@ -133,9 +134,10 @@ fn connector(
     pinned: Option<PeerPublicKey>,
     capture: &ServerKeyCapture,
     alpn: &[u8],
+    policy: PeerPqPolicy,
 ) -> Result<TlsConnector, TransportError> {
     Ok(TlsConnector::from(Arc::new(client_config(
-        identity, pinned, capture, alpn,
+        identity, pinned, capture, alpn, policy,
     )?)))
 }
 
@@ -153,12 +155,19 @@ async fn dial(
         if let Err(error) = tcp.set_nodelay(true) {
             tracing::debug!(%error, "cannot set TCP_NODELAY on a peer connection");
         }
-        tls.connect(endpoint.server_name.clone(), tcp)
+        let stream = tls
+            .connect(endpoint.server_name.clone(), tcp)
             .await
             .map_err(|source| TransportError::PeerHandshake {
                 endpoint: endpoint.url.clone(),
                 source,
-            })
+            })?;
+        tracing::debug!(
+            endpoint = %endpoint.url,
+            kx_group = ?negotiated_group(stream.get_ref().1),
+            "peer TLS handshake completed"
+        );
+        Ok(stream)
     };
     tokio::time::timeout(DIAL_TIMEOUT, connect)
         .await
@@ -169,7 +178,8 @@ async fn dial(
 
 impl PeerClient {
     /// A client for the peer at `endpoint_url` whose TLS key must be `server_key`, signing
-    /// requests as `self_id` with `identity`. No I/O happens until the first request.
+    /// requests as `self_id` with `identity` and offering `policy`'s key-exchange groups. No I/O
+    /// happens until the first request.
     ///
     /// # Errors
     /// [`TransportError::PeerEndpoint`] for an invalid URL, [`TransportError::Tls`] for an
@@ -179,11 +189,12 @@ impl PeerClient {
         server_key: PeerPublicKey,
         identity: Arc<PeerIdentity>,
         self_id: impl Into<String>,
+        policy: PeerPqPolicy,
     ) -> Result<Self, TransportError> {
         let endpoint = PeerEndpoint::parse(endpoint_url)?;
         let capture = ServerKeyCapture::default();
-        let h2 = connector(&identity, Some(server_key), &capture, ALPN_H2)?;
-        let h1 = connector(&identity, Some(server_key), &capture, ALPN_HTTP11)?;
+        let h2 = connector(&identity, Some(server_key), &capture, ALPN_H2, policy)?;
+        let h1 = connector(&identity, Some(server_key), &capture, ALPN_HTTP11, policy)?;
         Ok(Self {
             inner: Arc::new(Inner {
                 endpoint,
@@ -206,10 +217,11 @@ impl PeerClient {
     pub async fn fetch_server_key(
         endpoint_url: &str,
         identity: &PeerIdentity,
+        policy: PeerPqPolicy,
     ) -> Result<PeerPublicKey, TransportError> {
         let endpoint = PeerEndpoint::parse(endpoint_url)?;
         let capture = ServerKeyCapture::default();
-        let tls = connector(identity, None, &capture, ALPN_H2)?;
+        let tls = connector(identity, None, &capture, ALPN_H2, policy)?;
         drop(dial(&endpoint, &tls).await?);
         capture.get().ok_or(TransportError::PeerKey(
             "the peer presented no Ed25519 certificate",
