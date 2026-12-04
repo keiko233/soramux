@@ -4,6 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import { QuotaSnapshotSchema } from "@soramux/proto-ts";
 import { describe, expect, it } from "vitest";
 import {
+  formatSubscriptionTier,
   nextProbeCountdownMinutes,
   quotaCooldownRemainingMs,
   quotaSourceKind,
@@ -62,5 +63,13 @@ describe("quotaWindowIsExpired", () => {
   it("expires exactly at the reset time", () => {
     expect(quotaWindowIsExpired(2_000n, 1_999)).toBe(false);
     expect(quotaWindowIsExpired(2_000n, 2_000)).toBe(true);
+  });
+});
+
+describe("formatSubscriptionTier", () => {
+  it("strips the trailing Subscription word", () => {
+    expect(formatSubscriptionTier("Claude Max Subscription")).toBe("Claude Max");
+    expect(formatSubscriptionTier("Google account")).toBe("Google account");
+    expect(formatSubscriptionTier("")).toBe("");
   });
 });

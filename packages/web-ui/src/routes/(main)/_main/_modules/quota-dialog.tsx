@@ -9,7 +9,6 @@ import {
 } from "@soramux/proto-ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import XIcon from "~icons/solar/close-linear";
-import Layers from "~icons/solar/layers-linear";
 import UserIcon from "~icons/solar/user-linear";
 import {
   useAccounts,
@@ -34,7 +33,6 @@ import {
 } from "../../../../components/ui/dialog";
 import { Progress } from "../../../../components/ui/progress";
 import { Switch } from "../../../../components/ui/switch";
-import { effectiveAccountBadge } from "../../../../features/settings/account-badge";
 import { m } from "../../../../paraglide/messages.js";
 import { useLocale } from "../../../../platform/locale";
 import { useWindowHost } from "../../../../platform/window-host-provider";
@@ -42,6 +40,7 @@ import {
   nextProbeCountdownMinutes,
   quotaCooldownRemainingMs,
   quotaSourceKind,
+  formatSubscriptionTier,
   quotaSourceLabel,
   quotaWindowIsExpired,
 } from "./quota-format";
@@ -54,44 +53,20 @@ const QUOTA_VALUE_TEXT: Record<QuotaMeterTone, string> = {
   err: "text-err",
 };
 
-const PROVIDER_TABS: readonly {
-  readonly id: string;
-  readonly label: string;
-  readonly provider?: AgentProvider;
-}[] = [
-  {
-    id: "claude",
-    get label() {
-      return "Claude";
-    },
-    provider: AgentProvider.CLAUDE_CODE,
-  },
-  {
-    id: "codex",
-    get label() {
-      return "Codex";
-    },
-    provider: AgentProvider.CODEX,
-  },
-  {
-    id: "other",
-    get label() {
-      return m.quota_others();
-    },
-  },
+const PROVIDER_ORDER: readonly AgentProvider[] = [
+  AgentProvider.CLAUDE_CODE,
+  AgentProvider.CODEX,
+  AgentProvider.ANTIGRAVITY,
+  AgentProvider.OPENCODE,
+  AgentProvider.CURSOR,
+  AgentProvider.CUSTOM,
+  AgentProvider.UNSPECIFIED,
 ];
 
-const PROVIDER_GROUP: Record<string, readonly AgentProvider[]> = {
-  claude: [AgentProvider.CLAUDE_CODE],
-  codex: [AgentProvider.CODEX],
-  other: [
-    AgentProvider.ANTIGRAVITY,
-    AgentProvider.OPENCODE,
-    AgentProvider.CURSOR,
-    AgentProvider.CUSTOM,
-    AgentProvider.UNSPECIFIED,
-  ],
-};
+/** Drops spend/credit pseudo-windows the CLI reports alongside real rate-limit windows. */
+function isRateWindow(window: QuotaWindow): boolean {
+  return !/spend|credit/i.test(window.windowName);
+}
 
 function percent(value: number): number {
   return Math.min(100, Math.max(0, value));
@@ -201,17 +176,12 @@ function QuotaMeter({
   const tone = quotaMeterTone(used);
   const label = quotaWindowLabel(window.windowName);
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-3 text-xs">
-        <span className="text-tx2">{label}</span>
-        {expired ? (
-          <span className="text-tx3">{m.quota_reset_refresh()}</span>
-        ) : (
-          <span className="tabular-nums">
-            <span className={cn("font-medium", QUOTA_VALUE_TEXT[tone])}>{used.toFixed(0)}%</span>{" "}
-            <span className="text-tx3">
-              · {m.quota_resets({ time: resetLabel(window.resetsAtUnixMs, nowMs, format) })}
-            </span>
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-2 text-[11px]">
+        <span className="truncate text-tx2">{label}</span>
+        {expired ? null : (
+          <span className={cn("font-medium tabular-nums", QUOTA_VALUE_TEXT[tone])}>
+            {used.toFixed(0)}%
           </span>
         )}
       </div>
@@ -221,6 +191,11 @@ function QuotaMeter({
         aria-label={m.quota_window_usage_aria({ label })}
         className="h-1 bg-s3"
       />
+      <span className="truncate text-[10px] text-tx3">
+        {expired
+          ? m.quota_reset_refresh()
+          : m.quota_resets({ time: resetLabel(window.resetsAtUnixMs, nowMs, format) })}
+      </span>
     </div>
   );
 }
@@ -284,30 +259,21 @@ function AccountQuotaCard({
   readonly format: Intl.DateTimeFormat;
 }) {
   const refreshQuota = useRefreshQuota();
-  const windows = snapshot?.windows ?? [];
+  const windows = (snapshot?.windows ?? []).filter(isRateWindow);
   const cooldownMs = snapshot === undefined ? 0 : quotaCooldownRemainingMs(snapshot, nowMs);
   const cooldown = cooldownMs > 0 ? nextProbeCountdownMinutes(cooldownMs) : undefined;
-  const badge = effectiveAccountBadge(account.shortBadge, account.name);
   const source = snapshot === undefined ? undefined : quotaSourceState(snapshot);
-  const subscription =
-    account.provider === AgentProvider.CLAUDE_CODE ||
-    account.provider === AgentProvider.CODEX ||
-    account.provider === AgentProvider.ANTIGRAVITY;
+  const tier = formatSubscriptionTier(account.status?.subscriptionTier ?? "");
   return (
-    <div className="flex flex-col gap-3 bg-s1 p-4">
+    <div className="flex flex-col gap-2 bg-s1 px-3 py-2.5">
       <div className="flex items-center gap-2.5">
-        {badge.length > 0 ? (
-          <span
-            aria-label={m.account_badge_aria({ badge })}
-            className="flex size-5 shrink-0 items-center justify-center bg-s3 font-mono text-[9px] font-semibold text-tx"
-          >
-            {badge}
-          </span>
-        ) : null}
+        <AgentLogo provider={account.provider} className="size-4 shrink-0" />
         <span className="min-w-0 truncate text-sm font-medium text-tx">{account.name}</span>
-        <Badge variant={subscription ? "ac" : "muted"} className="h-5 shrink-0 px-1.5">
-          {providerName(account.provider)}
-        </Badge>
+        {tier.length > 0 ? (
+          <Badge variant="ac" className="h-5 shrink-0 px-1.5">
+            {tier}
+          </Badge>
+        ) : null}
         {active ? (
           <span className="shrink-0 text-[11px] font-medium text-success">{m.quota_in_use()}</span>
         ) : null}
@@ -315,6 +281,10 @@ function AccountQuotaCard({
           <span className={cn("shrink-0 text-[11px]", source.className)}>{source.label}</span>
         )}
         <span className="flex-1" />
+        <span className="shrink-0 text-[10px] text-tx3">
+          {lastUpdatedLabel(snapshot?.fetchedUnixMs ?? 0n, nowMs)}
+          {cooldown === undefined ? null : ` · ${m.quota_cooldown({ minutes: cooldown })}`}
+        </span>
         <Button
           variant="ghost"
           size="icon-xs"
@@ -336,27 +306,19 @@ function AccountQuotaCard({
         </Button>
       </div>
 
-      <div className="flex items-center gap-2 text-[10px] text-tx3">
-        <span>{lastUpdatedLabel(snapshot?.fetchedUnixMs ?? 0n, nowMs)}</span>
-        {cooldown === undefined ? null : (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>{m.quota_cooldown({ minutes: cooldown })}</span>
-          </>
-        )}
-      </div>
-
       {windows.length > 0 ? (
-        windows.map((window, index) => (
-          <QuotaMeter
-            key={`${account.profileId}-${window.windowName}-${index}`}
-            window={window}
-            nowMs={nowMs}
-            format={format}
-          />
-        ))
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-x-4 gap-y-2">
+          {windows.map((window, index) => (
+            <QuotaMeter
+              key={`${account.profileId}-${window.windowName}-${index}`}
+              window={window}
+              nowMs={nowMs}
+              format={format}
+            />
+          ))}
+        </div>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-3">
           <LocalUsageSummary profileId={account.profileId} name={account.name} enabled={true} />
           <p className="text-xs text-tx3">{m.quota_no_windows()}</p>
         </div>
@@ -367,23 +329,6 @@ function AccountQuotaCard({
       ) : null}
     </div>
   );
-}
-
-function providerName(provider: AgentProvider): string {
-  switch (provider) {
-    case AgentProvider.CLAUDE_CODE:
-      return m.quota_provider_max_plan();
-    case AgentProvider.CODEX:
-      return m.quota_provider_plus_plan();
-    case AgentProvider.ANTIGRAVITY:
-      return "Antigravity";
-    case AgentProvider.OPENCODE:
-      return m.quota_provider_api_key();
-    case AgentProvider.CURSOR:
-      return "Cursor";
-    default:
-      return m.quota_provider_default();
-  }
 }
 
 function RefreshIcon({ spinning }: { readonly spinning: boolean }) {
@@ -420,7 +365,6 @@ export function QuotaDialog({
   const snapshots = useQuotaSnapshots([]);
   const refreshAll = useRefreshAllQuotas();
   const locale = useLocale();
-  const [tab, setTab] = useState("claude");
   const [autoSwitch, setAutoSwitch] = useState(true);
   // TODO(wave-2): persist auto-switch once the daemon exposes an account policy.
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -455,40 +399,31 @@ export function QuotaDialog({
     [locale],
   );
 
-  const accountRows = useMemo(() => {
+  const groups = useMemo(() => {
     const snapshotByProfile = new Map(
       (snapshots.data?.snapshots ?? []).map((snapshot) => [snapshot.profileId, snapshot]),
     );
-    return (accounts.data?.accounts ?? [])
-      .filter((account) => (PROVIDER_GROUP[tab] ?? []).includes(account.provider))
-      .map((account) => ({
-        account,
-        snapshot: snapshotByProfile.get(account.profileId),
-      }));
-  }, [accounts.data?.accounts, snapshots.data?.snapshots, tab]);
-
-  const activeProfileId =
-    accountRows.find((row) => row.snapshot?.rateLimited !== true)?.account.profileId ??
-    accountRows[0]?.account.profileId;
-  const inUseRows = accountRows.filter((row) => row.account.profileId === activeProfileId);
-  const otherRows = accountRows.filter((row) => row.account.profileId !== activeProfileId);
-
-  const renderCards = (rows: typeof accountRows) =>
-    rows.map(({ account, snapshot }) => (
-      <AccountQuotaCard
-        key={account.profileId}
-        account={account}
-        snapshot={snapshot}
-        active={activeProfileId === account.profileId}
-        nowMs={nowMs}
-        format={format}
-      />
-    ));
+    const all = accounts.data?.accounts ?? [];
+    return PROVIDER_ORDER.map((provider) => {
+      const rows = all
+        .filter((account) =>
+          provider === AgentProvider.UNSPECIFIED
+            ? !PROVIDER_ORDER.includes(account.provider) ||
+              account.provider === AgentProvider.UNSPECIFIED
+            : account.provider === provider,
+        )
+        .map((account) => ({ account, snapshot: snapshotByProfile.get(account.profileId) }));
+      const activeId =
+        rows.find((row) => row.snapshot?.rateLimited !== true)?.account.profileId ??
+        rows[0]?.account.profileId;
+      return { provider, rows, activeId };
+    }).filter((group) => group.rows.length > 0);
+  }, [accounts.data?.accounts, snapshots.data?.snapshots]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="max-h-[90vh] gap-0 p-0 sm:max-w-[640px]">
-        <DialogHeader className="gap-1 px-6 pt-6 pb-4">
+      <DialogContent showCloseButton={false} className="max-h-[90vh] gap-0 p-0 sm:max-w-[680px]">
+        <DialogHeader className="gap-1 px-6 pt-5 pb-3">
           <div className="flex items-center gap-2.5">
             <DialogTitle className="min-w-0 flex-1 text-base">{m.quota_title()}</DialogTitle>
             <span className="flex shrink-0 items-center gap-1.5 text-xs text-tx3">
@@ -528,35 +463,7 @@ export function QuotaDialog({
           <DialogDescription>{m.quota_description()}</DialogDescription>
         </DialogHeader>
 
-        <div className="px-6 pb-3">
-          <div role="tablist" aria-label={m.quota_provider_aria()} className="inline-flex bg-s2">
-            {PROVIDER_TABS.map((providerTab) => {
-              const active = tab === providerTab.id;
-              return (
-                <button
-                  key={providerTab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setTab(providerTab.id)}
-                  className={cn(
-                    "inline-flex h-6 items-center gap-2 px-3 text-xs font-medium transition-colors",
-                    active ? "bg-ac text-ac-ink" : "text-tx2 hover:bg-s3 hover:text-tx",
-                  )}
-                >
-                  {providerTab.provider === undefined ? (
-                    <Layers className="size-3.5" aria-hidden="true" />
-                  ) : (
-                    <AgentLogo provider={providerTab.provider} className="size-4" />
-                  )}
-                  {providerTab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex max-h-[380px] flex-col gap-3 overflow-y-auto px-6 pb-4">
+        <div className="flex max-h-[min(560px,65vh)] flex-col gap-2 overflow-y-auto px-6 pb-3">
           {accounts.isPending || snapshots.isPending ? (
             <p className="px-1 py-3 text-xs text-tx3">{m.quota_loading()}</p>
           ) : null}
@@ -565,28 +472,24 @@ export function QuotaDialog({
               {describeConnectError(accounts.error ?? snapshots.error)}
             </p>
           ) : null}
-          {!accounts.isPending && !snapshots.isPending && accountRows.length === 0 ? (
+          {!accounts.isPending && !snapshots.isPending && groups.length === 0 ? (
             <p className="bg-s1 px-3 py-6 text-center text-xs text-tx3">{m.quota_no_accounts()}</p>
           ) : null}
-          {inUseRows.length > 0 ? (
-            <section className="flex flex-col gap-2">
-              <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
-                {m.quota_in_use()}
-              </span>
-              {renderCards(inUseRows)}
-            </section>
-          ) : null}
-          {otherRows.length > 0 ? (
-            <section className="flex flex-col gap-2">
-              <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
-                {m.quota_others()}
-              </span>
-              {renderCards(otherRows)}
-            </section>
-          ) : null}
+          {groups.flatMap((group) =>
+            group.rows.map(({ account, snapshot }) => (
+              <AccountQuotaCard
+                key={account.profileId}
+                account={account}
+                snapshot={snapshot}
+                active={group.activeId === account.profileId && group.rows.length > 1}
+                nowMs={nowMs}
+                format={format}
+              />
+            )),
+          )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-background px-6 py-3.5">
+        <div className="flex items-center gap-3 border-t border-background px-6 py-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-[13px] font-medium text-tx">{m.quota_auto_switch()}</span>
             <span className="text-xs text-tx3">{m.quota_auto_switch_description()}</span>
@@ -602,7 +505,7 @@ export function QuotaDialog({
           <p className="px-6 pt-2 text-xs text-err">{describeConnectError(refreshAll.error)}</p>
         ) : null}
 
-        <DialogFooter className="items-center justify-between px-6 py-4">
+        <DialogFooter className="items-center justify-between px-6 py-3">
           <Button
             variant="ghost"
             size="sm"

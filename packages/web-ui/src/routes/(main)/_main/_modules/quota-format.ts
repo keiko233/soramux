@@ -78,3 +78,8 @@ export function nextProbeCountdownMinutes(remainingMs: number): number {
 export function quotaWindowIsExpired(resetsAtUnixMs: bigint, nowMs: number): boolean {
   return resetsAtUnixMs > 0n && nowMs >= Number(resetsAtUnixMs);
 }
+
+/** "Claude Max Subscription" → "Claude Max"; empty when the tier is unknown. */
+export function formatSubscriptionTier(tier: string): string {
+  return tier.trim().replace(/\s+subscription$/i, "");
+}
