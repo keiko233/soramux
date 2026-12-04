@@ -179,6 +179,7 @@ fn client_for(
         key,
         Arc::clone(&ctx.federation.identity),
         ctx.peer_id(),
+        ctx.federation.pq_policy,
     )
     .map(Some)
     .map_err(|e| DaemonError::invalid(e.to_string()))
@@ -200,9 +201,13 @@ async fn pair(ctx: SharedCtx, request: RegisterPeerRequest) -> DaemonResult<Pair
         )
     };
     // Observe the key the peer proves in a real mTLS handshake, then pin it.
-    let observed = PeerClient::fetch_server_key(&endpoint, &ctx.federation.identity)
-        .await
-        .map_err(|e| DaemonError::unavailable(format!("cannot reach peer: {e}")))?;
+    let observed = PeerClient::fetch_server_key(
+        &endpoint,
+        &ctx.federation.identity,
+        ctx.federation.pq_policy,
+    )
+    .await
+    .map_err(|e| DaemonError::unavailable(format!("cannot reach peer: {e}")))?;
     if let Some(pinned) = pinned
         && pinned != observed
     {

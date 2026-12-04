@@ -103,9 +103,9 @@ impl WebPkiQuotaHttpClient {
             .filter(|value| !value.is_empty())
             .map(std::path::PathBuf::from);
         let roots = build_root_cert_store(ssl_cert_file.as_deref());
-        let tls_config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
+        let tls_config = rustls::ClientConfig::builder_with_provider(
+            soramux_transport::webpki_crypto_provider(),
+        )
         .with_safe_default_protocol_versions()
         .map_err(|error| anyhow::anyhow!("configure quota rustls protocol versions: {error}"))?
         .with_root_certificates(roots)

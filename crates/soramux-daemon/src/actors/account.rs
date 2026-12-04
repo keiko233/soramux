@@ -2157,6 +2157,7 @@ mod tests {
             },
             federation: Federation {
                 identity,
+                pq_policy: soramux_transport::PeerPqPolicy::default(),
                 advertise_url: None,
                 pairing_token: None,
                 probe_interval: Duration::from_secs(30),

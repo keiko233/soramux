@@ -76,8 +76,10 @@ LAN interface is bound.
 
 `soramuxd --peer-listen <addr>` serves the same router over HTTPS (HTTP/2 and
 HTTP/1.1 for the `/ws/pty` upgrade) with **mandatory** TLS 1.3 mutual
-authentication: the client must present a self-signed Ed25519 certificate whose
-key signs the handshake. Every request must then carry `x-soramux-peer-id`,
+authentication and hybrid post-quantum key exchange preferred
+(`X25519MLKEM768`, `X25519` fallback; `--peer-pq-policy required` enforces PQ,
+ADR 0013): the client must present a self-signed Ed25519 certificate whose key
+signs the handshake. Every request must then carry `x-soramux-peer-id`,
 `x-soramux-peer-ts` (Unix ms, ±60 s) and `x-soramux-peer-sig` signed by the
 same key, for a peer id paired with exactly that key; anything else is
 `unauthenticated`. An unpaired key may only call `ClusterService.RegisterPeer`

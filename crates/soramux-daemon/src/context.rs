@@ -22,7 +22,9 @@ use soramux_runtime::host::HostDriver;
 use soramux_runtime::oci::{OciConfig, OciDriver, OciEngine, OciEngineKind};
 use soramux_runtime::wsl::WslDriver;
 use soramux_storage::{HotStore, SqliteStore};
-use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority, WebToken};
+use soramux_transport::{
+    LocalEndpoint, PeerIdentity, PeerPqPolicy, SessionTokenAuthority, WebToken,
+};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -111,6 +113,8 @@ pub struct Federation {
     /// Token a peer must present on incoming `RegisterPeer` (`None`: only already-paired keys
     /// may re-register).
     pub pairing_token: Option<PairingToken>,
+    /// Federation mTLS key-exchange policy for outbound peer clients (ADR 0013).
+    pub pq_policy: PeerPqPolicy,
     /// Interval of the `ClusterService.Ping` health prober.
     pub probe_interval: Duration,
 }

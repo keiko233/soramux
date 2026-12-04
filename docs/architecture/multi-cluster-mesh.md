@@ -158,15 +158,26 @@ Phase 3 peer transport uses mTLS and/or Tailscale:
 
 - **mTLS:** peer daemons present certificates whose identity binds to their `ClusterRef`; the router validates the chain and cluster identity before forwarding.
   Implemented as **key pinning without a CA**: each daemon presents a self-signed Ed25519 X.509
-  certificate (`rcgen`) for its identity key over TLS 1.3 (`rustls`, `ring` provider). Clients pin
+  certificate (`rcgen` with `aws_lc_rs`) for its identity key over TLS 1.3 (`rustls` with the
+  `aws-lc-rs` provider, ADR 0013). The workspace providers are centralized in
+  `soramux_transport::crypto`: federation uses `peer_crypto_provider(policy)`, and public
+  WebPKI HTTPS clients use `webpki_crypto_provider()`. Clients pin
   the registered server key; the federation listener (`--peer-listen`) requires a client
   certificate whose key signs the handshake, and the router then requires
   `x-soramux-peer-id` / `x-soramux-peer-ts` / `x-soramux-peer-sig` — an Ed25519 signature by the
   **same** key over `soramux-peer-v1\n<method>\n<path+query>\n<x-cluster-id>\n<peer-id>\n<ts>`,
   within a ±60 s replay window, for a peer id paired with exactly that key. An unpaired key may
   only call `RegisterPeer`; paired peers act with operator scope except `RemovePeer`.
+  Federation key exchange prefers hybrid post-quantum `X25519MLKEM768` through
+  `soramux_transport::PeerPqPolicy`: the default `Preferred` offers
+  `[X25519MLKEM768, X25519]` (classical fallback for rolling upgrades), while `Required`
+  offers only `[X25519MLKEM768]` and rejects classical-only peers. Configure with
+  `soramuxd --peer-pq-policy preferred|required` or `SORAMUXD_PEER_PQ_POLICY` (default
+  `preferred`); the policy is threaded into `PeerListener::bind` and `PeerClient`. After each
+  federation handshake, both listener and client log the negotiated key-exchange group at
+  `tracing::debug!` (never secrets).
 - **Tailscale:** use tailnet identity as an additional network boundary, not as a replacement for Ed25519 peer authentication.
-- **Local mode:** remains zero-port over UDS/Named Pipe. Federation is opt-in; no listener is opened unless configured (`soramuxd --peer-listen <addr> [--peer-advertise https://host:port] [--pairing-token T]`). Outbound pairing and routing need no listener.
+- **Local mode:** remains zero-port over UDS/Named Pipe. Federation is opt-in; no listener is opened unless configured (`soramuxd --peer-listen <addr> [--peer-advertise https://host:port] [--pairing-token T] [--peer-pq-policy preferred|required]`). Outbound pairing and routing need no listener.
 - **`--web`:** loopback bridge hardening (Host allowlist, exact Origin, bearer token) still applies before any gateway routing.
 - **Headers:** gateway strips client-supplied identity headers that could spoof a peer, then inserts its own authenticated identity.
 - **Replay:** pairing tokens and proxied mutation requests are bound to short lifetimes and peer identity.

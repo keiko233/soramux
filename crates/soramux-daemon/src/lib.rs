@@ -46,7 +46,7 @@ use soramux_runtime::capability::{CapabilityProbe, HostCapabilityProbe};
 use soramux_runtime::host::HostDriver;
 use soramux_storage::{EVENT_RING_CAPACITY, HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
 use soramux_transport::{
-    LocalListener, PeerIdentity, PeerListener, SessionTokenAuthority, TransportError,
+    LocalListener, PeerIdentity, PeerListener, PeerPqPolicy, SessionTokenAuthority, TransportError,
     WebBridgeConfig, WebListener, WebToken,
 };
 use tokio::task::JoinHandle;
@@ -107,6 +107,9 @@ pub struct DaemonConfig {
     /// `https://` URL peers use to reach [`Self::peer_listen`] (`--peer-advertise`). Defaults to
     /// `https://<bound addr>` when the bind address is not a wildcard.
     pub peer_advertise_url: Option<String>,
+    /// Federation mTLS key-exchange policy (`--peer-pq-policy`, ADR 0013), applied to the
+    /// listener and every outbound peer client. Default [`PeerPqPolicy::Preferred`].
+    pub peer_pq_policy: PeerPqPolicy,
     /// Token a peer must present when it pairs with this daemon (`--pairing-token`). Never
     /// logged. Without it, only already-paired keys may re-register.
     pub pairing_token: Option<String>,
@@ -141,6 +144,7 @@ impl DaemonConfig {
             oci: OciSettings::default(),
             peer_listen: None,
             peer_advertise_url: None,
+            peer_pq_policy: PeerPqPolicy::default(),
             pairing_token: None,
             peer_probe_interval: Duration::from_secs(30),
             browse_roots: default_browse_roots(),
@@ -365,7 +369,7 @@ async fn bind_federation(
     let identity = Arc::new(identity);
     let listener = match config.peer_listen {
         Some(addr) => Some(
-            PeerListener::bind(addr, &identity)
+            PeerListener::bind(addr, &identity, config.peer_pq_policy)
                 .await
                 .with_context(|| format!("binding the federation listener on {addr}"))?,
         ),
@@ -546,6 +550,7 @@ impl DaemonHandle {
                 identity,
                 advertise_url: advertise,
                 pairing_token: config.pairing_token.clone().map(PairingToken::new),
+                pq_policy: config.peer_pq_policy,
                 probe_interval: config.peer_probe_interval,
             },
             catalog_rx,

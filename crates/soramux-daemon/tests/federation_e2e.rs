@@ -145,7 +145,7 @@ mod e2e {
         ListSessionsRequest, PingRequest, PtyKind, RegisterPeerRequest, ReportTaskStatusRequest,
         SendMessageRequest, Session, WatchEventsRequest, WsClientFrame, WsServerFrame,
     };
-    use soramux_transport::{PeerClient, PeerIdentity, PeerPublicKey};
+    use soramux_transport::{PeerClient, PeerIdentity, PeerPqPolicy, PeerPublicKey};
     use tokio_tungstenite::tungstenite::Message as WsMessage;
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
@@ -357,8 +357,14 @@ mod e2e {
         let b_url = peer_url(&b);
         let stranger = Arc::new(PeerIdentity::generate().unwrap());
         let stranger_id = stranger.fingerprint();
-        let client =
-            PeerClient::new(&b_url, b_key, Arc::clone(&stranger), stranger_id.clone()).unwrap();
+        let client = PeerClient::new(
+            &b_url,
+            b_key,
+            Arc::clone(&stranger),
+            stranger_id.clone(),
+            PeerPqPolicy::default(),
+        )
+        .unwrap();
         assert_code(
             SessionServiceClient::new(client.clone(), client.client_config())
                 .list_sessions(ListSessionsRequest::default())
@@ -397,7 +403,14 @@ mod e2e {
 
         // Spoofed identity: a different key claiming to be cluster-a is rejected, whether it
         // calls an RPC or tries to re-register ("changed key") with a valid pairing token.
-        let spoof = PeerClient::new(&b_url, b_key, Arc::clone(&stranger), "cluster-a").unwrap();
+        let spoof = PeerClient::new(
+            &b_url,
+            b_key,
+            Arc::clone(&stranger),
+            "cluster-a",
+            PeerPqPolicy::default(),
+        )
+        .unwrap();
         assert_code(
             ClusterServiceClient::new(spoof.clone(), spoof.client_config())
                 .ping(PingRequest::default())
@@ -423,7 +436,14 @@ mod e2e {
         let a_identity_client = {
             // Cluster A's own identity, loaded from its data dir.
             let identity = PeerIdentity::load_or_create(&a.data_dir()).unwrap();
-            PeerClient::new(&b_url, b_key, Arc::new(identity), "cluster-a").unwrap()
+            PeerClient::new(
+                &b_url,
+                b_key,
+                Arc::new(identity),
+                "cluster-a",
+                PeerPqPolicy::default(),
+            )
+            .unwrap()
         };
         let pong =
             ClusterServiceClient::new(a_identity_client.clone(), a_identity_client.client_config())
@@ -511,7 +531,7 @@ mod e2e {
             }
         }
 
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let mut config = rustls::ClientConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&rustls::version::TLS13])
             .unwrap()

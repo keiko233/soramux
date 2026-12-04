@@ -237,7 +237,7 @@ To prevent 5 parallel Rust agents from compiling 5 separate 10 GB `target/` dire
 
 ### 4.1 Verified 2026 Rust & Frontend Stack
 - **Rust**: Stable `1.100.1+` ([Rust 1.100.1](https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/)), `edition = "2024"`, `resolver = "2"`. Use stable 1.100 features (`async` closures, `let_chains`, `if let` guards, `!` never type, `core::mem::DropGuard`, `Allocator` API `Vec::new_in` per-frame WS arenas, Cargo `min-publish-age`). Dev-only local speedups: `rust-lld` / `wild` / `cranelift` / Polonius Alpha (`-Z polonius=next`).
-- **RPC & Transport**: [`connectrpc/connect-rust`](https://github.com/connectrpc/connect-rust/blob/main/README.md) (`0.9.x`, `buffa`), `axum = "0.8.9"`, `tower`, `hyper-util = "0.1.21"`, `hyper-rustls = "0.27.10"` (`default-features = false`, `ring` + `webpki-tokio` only) + `webpki-roots = "1.0.12"` (daemon ACP Registry WebPKI HTTPS client), `tokio = "1.49+"`, `windows = "0.62"` (Windows SDDL Named Pipes).
+- **RPC & Transport**: [`connectrpc/connect-rust`](https://github.com/connectrpc/connect-rust/blob/main/README.md) (`0.9.x`, `buffa`), `axum = "0.8.9"`, `tower`, `hyper-util = "0.1.21"`, `hyper-rustls = "0.27.10"` (`default-features = false`, `aws-lc-rs` + `webpki-tokio`) + `webpki-roots = "1.0.12"` (daemon ACP Registry WebPKI HTTPS client via the shared `webpki_crypto_provider()` with `X25519MLKEM768` preferred and classical fallback; ADR 0013), `tokio = "1.49+"`, `windows = "0.62"` (Windows SDDL Named Pipes).
 - **Actors, Storage & Runtimes**: `ractor = "0.16.5+"`, `sqlx` (SQLite WAL), `redb`, `bollard` (Podman/Docker), `agent-client-protocol = "5.6.1+"` ([`rust-sdk`](https://github.com/agentclientprotocol/rust-sdk), ACP protocol v1 — the primary agent channel), `rmcp` (stdio MCP server for `soramux mcp`), `pty-process` + `conpty` (or `portable-pty-psmux` / `portable-pty = "0.8"`), `toml = "1.2.3"` (read-only daemon `agents.toml`), `tar` / `flate2` / `zip` (`default-features = false`, `deflate` only — safe Tier 3 archive extraction in `soramux-runtime`), `jiff`, `ahash`/`foldhash`, `mimalloc = "0.1.52"`, `thiserror = "2"`, `clap = "4"`, `tracing = "0.1"`.
 - **Pure WebUI (`packages/web-ui`)**: `pnpm >= 9`, `oxlint`, `knip`, `vitest`, Vite, React 19, TypeScript, `@tanstack/react-router`, `@tanstack/react-query` v5, `@connectrpc/connect-web`, [`@connectrpc/connect-query`](https://github.com/connectrpc/connect-query-es), Tailwind CSS v4, Radix UI, `@agentclientprotocol/sdk` (types for rendering verbatim ACP transcript updates), `xterm.js` for standalone Terminal sessions and operator shells (or evaluate `libghostty`/WebGPU in future), `react-hook-form` + `zod`.
 - **Future Native Clients (Framework-Agnostic)**: Core SDK (`soramux-sdk`), Protobuf contracts, and W3C DTCG 2025.10 tokens (`packages/tokens/tokens.json`) are strictly decoupled from any specific UI toolkit—allowing future desktop/mobile clients to adopt whichever native framework is strongest (`gpui-kit`, `nsh`, `Tauri 2`, `SwiftUI`/`Kotlin`, `Flutter`, `Expo`, etc.) without backend changes.
@@ -300,6 +300,13 @@ Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/conn
 7. **Operator Terminal Authorization & Threat Caveat (ADR 0010 §5.3)**:
    - `PTY_KIND_TERMINAL` (standalone Terminal sessions and on-demand operator shells) is **operator-only**: scoped `SORAMUX_SESSION_TOKEN` callers are rejected (`auth_ack{ok=false}`, close `1008`) both on explicit `PTY_KIND_TERMINAL` and after `PTY_KIND_UNSPECIFIED` resolution. Terminal shells never receive `SORAMUX_SESSION_TOKEN`, skip user rc files by default when profile-bound (`[terminal] source_rc_files = false`), and never write to `redb` `pty_scrollback`.
    - **Threat-model caveat**: Rejecting `SORAMUX_SESSION_TOKEN` on `PTY_KIND_TERMINAL` is defense-in-depth. On `HostDriver` (where an agent runs under the same OS UID) or in containers exposing a non-restricted socket, a compromised agent could connect directly to the local UDS with an empty bearer token and pass `SO_PEERCRED` as an operator. Full OS-level isolation between agent and operator shell requires container/UID separation (`OciDriver` with the restricted per-session proxy socket).
+8. **Federation mTLS & Post-Quantum Key Exchange (ADR 0013)**:
+   - Peer federation is opt-in (`--peer-listen`) and remains TLS 1.3-only with Ed25519 certificate
+     pinning and signed `x-soramux-peer-*` headers. The `aws-lc-rs` provider prefers hybrid
+     post-quantum `X25519MLKEM768` with an `X25519` fallback (`--peer-pq-policy preferred`,
+     default); `--peer-pq-policy required` / `SORAMUXD_PEER_PQ_POLICY=required` rejects
+     classical-only peers. Public WebPKI HTTPS clients also prefer `X25519MLKEM768` ahead of
+     classical `X25519` / `SECP256R1` / `SECP384R1`, all of which are always retained.
 
 ---
 
@@ -332,7 +339,7 @@ Semantics (cursor replay, PTY framing, error codes) live in `docs/protocols/conn
 - **Verification Gates**: Negative security tests (`Host: evil.com` → 403, cross-origin WS → 403, missing token → 401), `pnpm typecheck && oxlint && knip && vitest`, Playwright E2E session/PTY/Ask flow, and rootless Podman container-agent E2E test.
 
 ### Phase 3: Multi-Cluster Federation & Platform-Native Sandboxes
-- Implement `ClusterRouterLayer` (`x-cluster-id` ConnectRPC & `/ws/pty` transparent gateway forwarding over mTLS/Tailscale) + `soramux cluster pair` (Ed25519).
+- Implement `ClusterRouterLayer` (`x-cluster-id` ConnectRPC & `/ws/pty` transparent gateway forwarding over TLS 1.3 mTLS with `X25519MLKEM768` preferred / Tailscale, ADR 0013) + `soramux cluster pair` (Ed25519).
 - Implement `AppleContainerDriver` (macOS 26+) and `WslDriver` (Windows) behind `RuntimeDriver`, plus `WorkspaceService.GetPrStatus` (`gh` CLI) and Agent `soramux worktree analyze` / `prune`.
 - **Verification Gates**: Two-daemon federation E2E test (Cluster A delegates task to Cluster B, proxies Cluster B's `/ws/pty`, receives `TaskReport` in Cluster A).
 
