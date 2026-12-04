@@ -288,21 +288,46 @@ pub fn build_sanitized_env(
     env
 }
 
+/// Returns the `.gemini` directory Antigravity should use for `isolated_config_dir`.
+///
+/// A profile imported from the host points straight at the host's `~/.gemini`; nesting another
+/// `.gemini` inside it would hide the host login, so that directory is used as-is. Isolated
+/// profiles keep `<profile>/.gemini`.
+#[must_use]
+pub fn antigravity_gemini_dir(isolated_config_dir: &Path) -> PathBuf {
+    if isolated_config_dir.file_name() == Some(std::ffi::OsStr::new(".gemini")) {
+        isolated_config_dir.to_path_buf()
+    } else {
+        isolated_config_dir.join(".gemini")
+    }
+}
+
+/// Returns the `HOME` for which `<HOME>/.gemini` equals [`antigravity_gemini_dir`].
+#[must_use]
+pub fn antigravity_home_dir(isolated_config_dir: &Path) -> PathBuf {
+    if isolated_config_dir.file_name() == Some(std::ffi::OsStr::new(".gemini")) {
+        isolated_config_dir
+            .parent()
+            .unwrap_or(isolated_config_dir)
+            .to_path_buf()
+    } else {
+        isolated_config_dir.to_path_buf()
+    }
+}
+
 /// Returns the per-profile CLI flags required to isolate Google Antigravity (`agy`)
 /// (docs/SPEC.md §6.4: `--gemini-dir` and `--app-data-dir`).
+///
+/// `agy` rejects an absolute `--app-data-dir` (`language server failed to start: must not be
+/// absolute`); it is a directory name relative to `--gemini-dir`.
 #[must_use]
 pub fn antigravity_isolation_args(isolated_config_dir: &Path) -> Vec<String> {
+    let gemini_dir = antigravity_gemini_dir(isolated_config_dir);
     vec![
         "--gemini-dir".to_owned(),
-        isolated_config_dir
-            .join(".gemini")
-            .to_string_lossy()
-            .into_owned(),
+        gemini_dir.to_string_lossy().into_owned(),
         "--app-data-dir".to_owned(),
-        isolated_config_dir
-            .join("antigravity-cli")
-            .to_string_lossy()
-            .into_owned(),
+        "antigravity-cli".to_owned(),
     ]
 }
 
@@ -490,8 +515,26 @@ mod tests {
                 "--gemini-dir",
                 "/profiles/agy1/.gemini",
                 "--app-data-dir",
-                "/profiles/agy1/antigravity-cli",
+                "antigravity-cli",
             ]
+        );
+    }
+
+    #[test]
+    fn antigravity_host_gemini_profile_is_not_nested() {
+        let args = antigravity_isolation_args(Path::new("/home/u/.gemini"));
+        assert_eq!(
+            args,
+            vec![
+                "--gemini-dir",
+                "/home/u/.gemini",
+                "--app-data-dir",
+                "antigravity-cli",
+            ]
+        );
+        assert_eq!(
+            antigravity_home_dir(Path::new("/home/u/.gemini")),
+            Path::new("/home/u")
         );
     }
 

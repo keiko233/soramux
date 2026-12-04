@@ -21,7 +21,8 @@ use soramux_core::proto::{
     AgentProvider, AgentTransport, CapabilitySource, ResolutionSource, RuntimeKind,
 };
 use soramux_core::runtime::{
-    RuntimeDriver as _, SpawnSpec, antigravity_isolation_args, build_sanitized_env,
+    RuntimeDriver as _, SpawnSpec, antigravity_home_dir, antigravity_isolation_args,
+    build_sanitized_env,
 };
 
 use crate::RuntimeError;
@@ -702,7 +703,9 @@ pub fn antigravity_cli_probe_env(
     let mut env = env.clone();
     env.insert(
         "HOME".to_owned(),
-        isolated_config_dir.to_string_lossy().into_owned(),
+        antigravity_home_dir(isolated_config_dir)
+            .to_string_lossy()
+            .into_owned(),
     );
     env
 }

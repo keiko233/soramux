@@ -981,10 +981,7 @@ mod cases {
                 "--gemini-dir".to_owned(),
                 profile_dir.join(".gemini").to_string_lossy().into_owned(),
                 "--app-data-dir".to_owned(),
-                profile_dir
-                    .join("antigravity-cli")
-                    .to_string_lossy()
-                    .into_owned(),
+                "antigravity-cli".to_owned(),
             ]
         );
         assert_eq!(obs.prompt_calls, 0);
@@ -1135,10 +1132,7 @@ mod cases {
                 "--gemini-dir".to_owned(),
                 profile_dir.join(".gemini").to_string_lossy().into_owned(),
                 "--app-data-dir".to_owned(),
-                profile_dir
-                    .join("antigravity-cli")
-                    .to_string_lossy()
-                    .into_owned(),
+                "antigravity-cli".to_owned(),
             ]
         );
         assert_probe_dir_clean(&data_dir);
