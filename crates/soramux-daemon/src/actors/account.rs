@@ -1137,6 +1137,22 @@ async fn local_auth_status(profile: &AccountProfile, now_unix_ms: i64) -> Accoun
             }
         }
         AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => {
+            // Prefer the CLI (`claude auth status --json`): it knows the email and plan even when
+            // the login lives outside the profile directory.
+            match soramux_runtime::provider_status::probe_claude_cli_auth(profile).await {
+                Some(cli) if cli.logged_in => {
+                    status.auth_state = AccountAuthState::ACCOUNT_AUTH_STATE_AUTHENTICATED.into();
+                    "oauth".clone_into(&mut status.auth_source);
+                    status.identity_label = cli.email;
+                    if !cli.subscription_type.is_empty() {
+                        status.subscription_tier =
+                            format!("Claude {} Subscription", title_case(&cli.subscription_type));
+                    }
+                    return status;
+                }
+                Some(_) => return status,
+                None => {}
+            }
             if let Some(creds) = read_json(&dir.join(".credentials.json"))
                 .await
                 .or(read_json(&dir.join(".claude.json")).await)

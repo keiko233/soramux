@@ -377,12 +377,23 @@ async fn probe_antigravity_auth(profile: &AccountProfile) -> AuthInfo {
     }
 }
 
-/// Runs `agy usage --json` and classifies the result: `Some(true)` logged in, `Some(false)` the
-/// CLI reports a missing login, `None` inconclusive.
-#[must_use = "inconclusive probes must fall back"]
-pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<bool> {
+/// Runs `<program> <args>` as a bounded auth probe with a minimal environment.
+///
+/// `home` becomes `HOME` (falling back to the host home) and `extra_env` is added on top. Returns
+/// `None` when the binary is missing, times out, or cannot be spawned.
+async fn run_auth_cli(
+    profile: &AccountProfile,
+    default_program: &str,
+    cli_args: &[&str],
+    home: Option<PathBuf>,
+    extra_env: &[(&str, String)],
+) -> Option<(String, String)> {
     let program = profile.executable_path.trim();
-    let program = if program.is_empty() { "agy" } else { program };
+    let program = if program.is_empty() {
+        default_program
+    } else {
+        program
+    };
     if program.contains('\0') {
         return None;
     }
@@ -390,22 +401,22 @@ pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<bool
     if let Some(path) = std::env::var("PATH").ok().filter(|path| !path.is_empty()) {
         env.insert("PATH".to_owned(), path);
     }
-    let configured_dir = Path::new(profile.isolated_config_dir.trim());
-    let home = if profile.isolated_config_dir.trim().is_empty() {
-        host_home().map(PathBuf::from)
-    } else {
-        Some(soramux_core::runtime::antigravity_home_dir(configured_dir))
-    };
-    if let Some(home) = home {
+    if let Some(home) = home.or_else(|| host_home().map(PathBuf::from)) {
         env.insert("HOME".to_owned(), home.to_string_lossy().into_owned());
     }
+    for (key, value) in extra_env {
+        env.insert((*key).to_owned(), value.clone());
+    }
+    let configured_dir = Path::new(profile.isolated_config_dir.trim());
     let cwd = if configured_dir.is_dir() {
         configured_dir.to_path_buf()
     } else {
         std::env::temp_dir()
     };
+    let mut command = vec![program.to_owned()];
+    command.extend(cli_args.iter().map(|arg| (*arg).to_owned()));
     let spec = soramux_core::runtime::SpawnSpec {
-        argv: vec![program.to_owned(), "usage".to_owned(), "--json".to_owned()],
+        argv: command,
         cwd,
         env,
         transport: AgentTransport::AGENT_TRANSPORT_ACP,
@@ -415,10 +426,70 @@ pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<bool
         .run_helper_bounded(spec, AUTH_PROBE_TIMEOUT, VERSION_PROBE_OUTPUT_CAP)
         .await
         .ok()?;
-    classify_antigravity_usage(
-        &String::from_utf8_lossy(&output.stdout),
-        &String::from_utf8_lossy(&output.stderr),
+    Some((
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    ))
+}
+
+/// Runs `agy usage --json` and classifies the result: `Some(true)` logged in, `Some(false)` the
+/// CLI reports a missing login, `None` inconclusive.
+pub async fn probe_antigravity_cli_auth(profile: &AccountProfile) -> Option<bool> {
+    let dir = profile.isolated_config_dir.trim();
+    let home =
+        (!dir.is_empty()).then(|| soramux_core::runtime::antigravity_home_dir(Path::new(dir)));
+    let (stdout, stderr) = run_auth_cli(profile, "agy", &["usage", "--json"], home, &[]).await?;
+    classify_antigravity_usage(&stdout, &stderr)
+}
+
+/// Login state reported by `claude auth status --json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaudeCliAuth {
+    /// Whether the CLI reports an active login.
+    pub logged_in: bool,
+    /// Account email (empty when not reported).
+    pub email: String,
+    /// Raw subscription type such as `pro` or `max` (empty when not reported).
+    pub subscription_type: String,
+}
+
+/// Runs `claude auth status --json`; `None` when the CLI is missing or prints no status JSON.
+pub async fn probe_claude_cli_auth(profile: &AccountProfile) -> Option<ClaudeCliAuth> {
+    let dir = profile.isolated_config_dir.trim();
+    // The host's default `~/.claude` must be addressed by *not* setting `CLAUDE_CONFIG_DIR`:
+    // with it set, claude reads `<dir>/.claude.json` instead of `~/.claude.json` and loses the
+    // account email.
+    let is_host_default =
+        host_home().is_some_and(|home| Path::new(&home).join(".claude") == Path::new(dir));
+    let extra = if dir.is_empty() || is_host_default {
+        Vec::new()
+    } else {
+        vec![("CLAUDE_CONFIG_DIR", dir.to_owned())]
+    };
+    let (stdout, _stderr) = run_auth_cli(
+        profile,
+        "claude",
+        &["auth", "status", "--json"],
+        None,
+        &extra,
     )
+    .await?;
+    parse_claude_auth_status(&stdout)
+}
+
+fn parse_claude_auth_status(stdout: &str) -> Option<ClaudeCliAuth> {
+    let json: Value = serde_json::from_str(stdout.trim()).ok()?;
+    let text = |key: &str| {
+        json.get(key)
+            .and_then(Value::as_str)
+            .map_or_default(str::trim)
+            .to_owned()
+    };
+    Some(ClaudeCliAuth {
+        logged_in: json.get("loggedIn").and_then(Value::as_bool)?,
+        email: text("email"),
+        subscription_type: text("subscriptionType"),
+    })
 }
 
 /// Interprets `agy usage --json` output without depending on the quota payload shape.
@@ -968,6 +1039,19 @@ mod tests {
         assert_eq!(status.identity_label, "google@example.com");
         assert_eq!(status.subscription_tier, "Google account");
         assert_eq!(status.auth_source, "oauth");
+    }
+
+    #[test]
+    fn claude_auth_status_json_is_parsed() {
+        let parsed = parse_claude_auth_status(
+            r#"{"loggedIn":true,"email":"a@b.c","subscriptionType":"pro"}"#,
+        )
+        .unwrap();
+        assert!(parsed.logged_in);
+        assert_eq!(parsed.email, "a@b.c");
+        assert_eq!(parsed.subscription_type, "pro");
+        assert!(parse_claude_auth_status("{\"loggedIn\":false}").is_some_and(|a| !a.logged_in));
+        assert!(parse_claude_auth_status("not json").is_none());
     }
 
     #[test]
