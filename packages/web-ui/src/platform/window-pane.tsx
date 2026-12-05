@@ -91,7 +91,7 @@ export function WindowPane({
   const frameSrc = useMemo(() => buildWebWindowUrl(target.path), [target.path]);
   const sessionIdRef = useRef(sessionId);
   const childReadyRef = useRef(false);
-  const bridgeWindowId = "inspector-pane";
+  const bridgeWindowId = `inspector-${target.sessionId}`;
 
   const registerFrame = () => {
     const frame = iframeRef.current;

@@ -396,6 +396,7 @@ export class WindowBridgeClient {
   readonly #listeners = new Set<WindowBridgeClientMessageListener>();
   readonly #authTokenListeners = new Set<(token: string) => void>();
   readonly #origin: string;
+  #windowId: string;
   #host: Window | undefined;
   #port: MessagePort | undefined;
   #init: WindowBridgeInit | undefined;
@@ -408,19 +409,20 @@ export class WindowBridgeClient {
       kind: detectChildKind(),
       ...options,
     };
+    this.#windowId = this.#options.windowId;
     this.#origin =
       typeof globalThis.location !== "undefined" ? globalThis.location.origin : "http://localhost";
     this.#host = findHostWindow(this.#options.kind ?? "iframe");
     globalThis.window?.addEventListener("message", this.#onWindowMessage);
     this.#pageHideHandler = () => {
-      this.send({ type: "panel:closed", windowId: this.#options.windowId, panelIds: [] });
+      this.send({ type: "panel:closed", windowId: this.#windowId, panelIds: [] });
     };
     globalThis.window?.addEventListener("pagehide", this.#pageHideHandler);
     this.#sendHello();
   }
 
   get windowId(): string {
-    return this.#options.windowId;
+    return this.#windowId;
   }
 
   get workspaceId(): string | undefined {
@@ -490,7 +492,7 @@ export class WindowBridgeClient {
     const hello = {
       tag: "soramux:bridge-handshake" as const,
       type: "bridge:hello" as const,
-      windowId: this.#options.windowId,
+      windowId: this.#windowId,
       kind: this.#options.kind ?? "iframe",
     };
     host.postMessage(hello, this.#origin);
@@ -509,9 +511,6 @@ export class WindowBridgeClient {
       return;
     }
     const init = event.data;
-    if (init.windowId !== this.#options.windowId) {
-      return;
-    }
     const port = event.ports[0];
     if (port === undefined) {
       return;
@@ -520,6 +519,7 @@ export class WindowBridgeClient {
       clearTimeout(this.#handshakeTimer);
       this.#handshakeTimer = undefined;
     }
+    this.#windowId = init.windowId;
     this.#init = init;
     this.#port = port;
     port.onmessage = (messageEvent) => {

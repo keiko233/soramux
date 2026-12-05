@@ -120,15 +120,6 @@ export function WindowHostProvider({ currentWindow, children }: WindowHostProvid
     return unsubscribe;
   }, [bridgeHost]);
 
-  useEffect(() => {
-    if (bridgeHost === undefined) {
-      return undefined;
-    }
-    return () => {
-      bridgeHost.dispose();
-    };
-  }, [bridgeHost]);
-
   const openWindow = useCallback(
     (request: OpenWindowRequest) => {
       if (isEmbedded || currentWindow !== "main") {

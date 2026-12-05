@@ -367,6 +367,8 @@ export class EventHubClient {
         channel.postMessage(message);
         if (message.type === "hub:subscribe" && this.#leaderBroker !== undefined) {
           this.#leaderBroker.setLocalSubscription(message.subscription);
+        } else if (message.type === "hub:cluster" && this.#leaderBroker !== undefined) {
+          this.#leaderBroker.setCluster(message.clusterId);
         }
       },
       close: () => {
@@ -382,9 +384,7 @@ export class EventHubClient {
 
   #startDirect(): void {
     this.#mode = "direct";
-    const broker = this.#createBroker((clusterId) => {
-      this.#handleServerMessage({ type: "hub:resync", clusterId });
-    });
+    const broker = this.#createBroker(() => undefined);
     this.#directBroker = broker;
     const port: EventHubPortLike = {
       postMessage: () => undefined,
