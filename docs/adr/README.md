@@ -88,6 +88,7 @@ made by the ADR owner in the merging PR, with the required reviewer approvals.
 | [0012](./0012-provider-instances-and-account-management.md) | Unified provider instances, dual-tier home isolation, and live account status management | Proposed | Extends [0009](./0009-dynamic-agent-capability-discovery.md), [0010](./0010-acp-provider-resolution-and-terminal-mode.md) |
 | [0013](./0013-ml-kem-post-quantum-key-exchange.md)          | Migrate TLS key exchange to hybrid ML-KEM (`X25519MLKEM768`) via `aws-lc-rs`             | Accepted | Amends [0010](./0010-acp-provider-resolution-and-terminal-mode.md) (`ring`-only TLS provider policy)                      |
 | [0014](./0014-flexible-multi-window-dock-architecture.md)   | Adobe-grade multi-window dock architecture, EventHub multiplexing, and workspace sync    | Proposed | Amends [0007](./0007-multi-window-ui-architecture.md)                                                                     |
+| [0015](./0015-agent-tool-integration-modes.md)              | Explicit multi-mode agent tool integration (`MCP`, `Skill + CLI`, `Prompt + CLI`, `Hybrid`) | Proposed | Extends [0006](./0006-acp-native-agent-integration.md), [0010](./0010-acp-provider-resolution-and-terminal-mode.md), [0011](./0011-t3code-ux-quota-and-orchestration.md), [0012](./0012-provider-instances-and-account-management.md) |
 
 ## Open Questions
 
