@@ -86,9 +86,11 @@ describe("DockWorkspace", () => {
     expect(screen.getByText("Panels")).not.toBeNull();
     expect(screen.getByText("Workspaces")).not.toBeNull();
 
-    await waitFor(() => expect(api?.panels.length).toBe(5));
-    expect(screen.getByTestId("transcript")).not.toBeNull();
-    expect(screen.getByText("changes-panel")).not.toBeNull();
+    await waitFor(() => {
+      expect(api?.panels.length).toBe(5);
+      expect(screen.getByTestId("transcript")).not.toBeNull();
+      expect(screen.getByText("changes-panel")).not.toBeNull();
+    });
     expect(screen.getAllByTestId("soramux-dock-tab").length).toBeGreaterThanOrEqual(5);
     expect(api?.getPanel("terminal:terminal")?.api.renderer).toBe("always");
   });
