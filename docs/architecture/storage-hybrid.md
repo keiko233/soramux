@@ -83,49 +83,55 @@ All IDs are UUIDv7 strings stored as `TEXT`. Timestamps are integer milliseconds
 
 ### `account_profiles`
 
-| Column                | Type                         | Notes                         |
-| --------------------- | ---------------------------- | ----------------------------- |
-| `profile_id`          | `TEXT PRIMARY KEY`           | UUIDv7                        |
-| `cluster_id`          | `TEXT NOT NULL`              | FK to `clusters.cluster_id`   |
-| `name`                | `TEXT NOT NULL`              | e.g. `claude-work`            |
-| `provider`            | `TEXT NOT NULL`              | `AgentProvider` name          |
-| `isolated_config_dir` | `TEXT NOT NULL`              | Host or container config path |
-| `extra_env_json`      | `TEXT NOT NULL DEFAULT '{}'` | Serialized `extra_env` map    |
-| `auth_ready`          | `INTEGER NOT NULL DEFAULT 0` | Boolean                       |
-| `created_unix_ms`     | `INTEGER NOT NULL`           | Creation time                 |
-| `updated_unix_ms`     | `INTEGER NOT NULL`           | Last update                   |
+| Column                  | Type                         | Notes                                                       |
+| ----------------------- | ---------------------------- | ----------------------------------------------------------- |
+| `profile_id`            | `TEXT PRIMARY KEY`           | UUIDv7                                                      |
+| `cluster_id`            | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                 |
+| `name`                  | `TEXT NOT NULL`              | e.g. `claude-work`                                          |
+| `provider`              | `TEXT NOT NULL`              | `AgentProvider` name                                        |
+| `isolated_config_dir`   | `TEXT NOT NULL`              | Host or container config path                               |
+| `extra_env_json`        | `TEXT NOT NULL DEFAULT '{}'` | Serialized `extra_env` map                                  |
+| `auth_ready`            | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                     |
+| `tool_integration_mode` | `INTEGER NOT NULL DEFAULT 0` | ADR 0015 `ToolIntegrationMode` (0 = auto; migration `0010`) |
+| `mcp_surface`           | `INTEGER NOT NULL DEFAULT 0` | ADR 0015 `McpSurface` (0 = auto; migration `0010`)          |
+| `created_unix_ms`       | `INTEGER NOT NULL`           | Creation time                                               |
+| `updated_unix_ms`       | `INTEGER NOT NULL`           | Last update                                                 |
 
 `(cluster_id, provider, name)` should be unique.
 
 ### `sessions`
 
-| Column              | Type                         | Notes                                                                                                                                                                    |
-| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `session_id`        | `TEXT PRIMARY KEY`           | UUIDv7                                                                                                                                                                   |
-| `cluster_id`        | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                                                                                                                              |
-| `title`             | `TEXT NOT NULL`              | Display title                                                                                                                                                            |
-| `provider`          | `TEXT NOT NULL`              | `AgentProvider` name                                                                                                                                                     |
-| `provider_id`       | `TEXT NOT NULL DEFAULT ''`   | Canonical provider id (`claude_code`, `registry:<id>`, `custom:<slug>`, `terminal`; migration `0004`). Backfilled from `provider`; `CUSTOM`/`UNSPECIFIED` rows stay `''` |
-| `profile_id`        | `TEXT`                       | FK to `account_profiles.profile_id`; **nullable** for standalone Terminal sessions (migration `0004`). SQL `NULL` ↔ empty `Session.profile_id` on the wire               |
-| `runtime_kind`      | `TEXT NOT NULL`              | `RuntimeKind` name                                                                                                                                                       |
-| `container_id`      | `TEXT`                       | Empty if host runtime                                                                                                                                                    |
-| `project_id`        | `TEXT`                       | FK to `projects.project_id`                                                                                                                                              |
-| `working_dir`       | `TEXT NOT NULL`              | Worktree or repo root                                                                                                                                                    |
-| `git_branch`        | `TEXT`                       | Current branch                                                                                                                                                           |
-| `is_worktree`       | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                                                                                                                                  |
-| `status`            | `TEXT NOT NULL`              | `SessionStatus` name                                                                                                                                                     |
-| `parent_session_id` | `TEXT`                       | Self FK for delegated sessions                                                                                                                                           |
-| `failure_reason`    | `TEXT`                       | Diagnostic on failed sessions                                                                                                                                            |
-| `transport`         | `TEXT NOT NULL`              | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created                                                                                                  |
-| `acp_session_id`    | `TEXT`                       | ACP `sessionId` assigned by the agent; `NULL` for PTY                                                                                                                    |
-| `current_mode_id`   | `TEXT`                       | ACP current mode id (e.g. `default`, `plan`)                                                                                                                             |
-| `acp_init_json`     | `TEXT`                       | Verbatim ACP init payload (`agentInfo`, `agentCapabilities`, `modes`, `configOptions`)                                                                                   |
-| `model_id`          | `TEXT`                       | Active/requested model identifier (migration `0003`)                                                                                                                     |
-| `reasoning_effort`  | `TEXT`                       | Active/requested reasoning-effort level (migration `0003`)                                                                                                               |
-| `created_unix_ms`   | `INTEGER NOT NULL`           | Creation time                                                                                                                                                            |
-| `archived`          | `INTEGER NOT NULL DEFAULT 0` | Archived sessions are hidden from the default `ListSessions` (migration `0008`); `DeleteSession` hard-deletes the row, its transcript, asks and task reports             |
-| `updated_unix_ms`   | `INTEGER NOT NULL`           | Last transition                                                                                                                                                          |
-| `stopped_unix_ms`   | `INTEGER`                    | Terminal time                                                                                                                                                            |
+| Column                            | Type                         | Notes                                                                                                                                                                    |
+| --------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `session_id`                      | `TEXT PRIMARY KEY`           | UUIDv7                                                                                                                                                                   |
+| `cluster_id`                      | `TEXT NOT NULL`              | FK to `clusters.cluster_id`                                                                                                                                              |
+| `title`                           | `TEXT NOT NULL`              | Display title                                                                                                                                                            |
+| `provider`                        | `TEXT NOT NULL`              | `AgentProvider` name                                                                                                                                                     |
+| `provider_id`                     | `TEXT NOT NULL DEFAULT ''`   | Canonical provider id (`claude_code`, `registry:<id>`, `custom:<slug>`, `terminal`; migration `0004`). Backfilled from `provider`; `CUSTOM`/`UNSPECIFIED` rows stay `''` |
+| `profile_id`                      | `TEXT`                       | FK to `account_profiles.profile_id`; **nullable** for standalone Terminal sessions (migration `0004`). SQL `NULL` ↔ empty `Session.profile_id` on the wire               |
+| `runtime_kind`                    | `TEXT NOT NULL`              | `RuntimeKind` name                                                                                                                                                       |
+| `container_id`                    | `TEXT`                       | Empty if host runtime                                                                                                                                                    |
+| `project_id`                      | `TEXT`                       | FK to `projects.project_id`                                                                                                                                              |
+| `working_dir`                     | `TEXT NOT NULL`              | Worktree or repo root                                                                                                                                                    |
+| `git_branch`                      | `TEXT`                       | Current branch                                                                                                                                                           |
+| `is_worktree`                     | `INTEGER NOT NULL DEFAULT 0` | Boolean                                                                                                                                                                  |
+| `status`                          | `TEXT NOT NULL`              | `SessionStatus` name                                                                                                                                                     |
+| `parent_session_id`               | `TEXT`                       | Self FK for delegated sessions                                                                                                                                           |
+| `failure_reason`                  | `TEXT`                       | Diagnostic on failed sessions                                                                                                                                            |
+| `transport`                       | `TEXT NOT NULL`              | `AgentTransport` name (`ACP` / `PTY`); never `UNSPECIFIED` once created                                                                                                  |
+| `acp_session_id`                  | `TEXT`                       | ACP `sessionId` assigned by the agent; `NULL` for PTY                                                                                                                    |
+| `current_mode_id`                 | `TEXT`                       | ACP current mode id (e.g. `default`, `plan`)                                                                                                                             |
+| `acp_init_json`                   | `TEXT`                       | Verbatim ACP init payload (`agentInfo`, `agentCapabilities`, `modes`, `configOptions`)                                                                                   |
+| `model_id`                        | `TEXT`                       | Active/requested model identifier (migration `0003`)                                                                                                                     |
+| `reasoning_effort`                | `TEXT`                       | Active/requested reasoning-effort level (migration `0003`)                                                                                                               |
+| `tool_integration_mode`           | `INTEGER NOT NULL DEFAULT 0` | Requested ADR 0015 `ToolIntegrationMode` (0 = auto); updated by `upsert_session` (migration `0010`)                                                                      |
+| `effective_tool_integration_mode` | `INTEGER NOT NULL DEFAULT 0` | Resolved mode after runtime degradation; updated by `upsert_session` (migration `0010`)                                                                                  |
+| `integration_warnings_json`       | `TEXT NOT NULL DEFAULT '[]'` | Serialized explicit degradation/advisory warnings; updated by `upsert_session` (migration `0010`)                                                                        |
+| `primer_delivered`                | `INTEGER NOT NULL DEFAULT 0` | Internal first-turn primer flag (migration `0010`). **Never touched by `upsert_session`**; use `SessionStore::{get,set}_primer_delivered`                                |
+| `created_unix_ms`                 | `INTEGER NOT NULL`           | Creation time                                                                                                                                                            |
+| `archived`                        | `INTEGER NOT NULL DEFAULT 0` | Archived sessions are hidden from the default `ListSessions` (migration `0008`); `DeleteSession` hard-deletes the row, its transcript, asks and task reports             |
+| `updated_unix_ms`                 | `INTEGER NOT NULL`           | Last transition                                                                                                                                                          |
+| `stopped_unix_ms`                 | `INTEGER`                    | Terminal time                                                                                                                                                            |
 
 Indexes: `(cluster_id, status, updated_unix_ms)` and `(project_id, status)`.
 

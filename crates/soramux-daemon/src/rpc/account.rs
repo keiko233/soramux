@@ -2,11 +2,12 @@
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
-    AccountProfile, AccountStatus, AgentProvider, CheckAccountStatusRequest,
-    CheckAllAccountStatusesRequest, CheckAllAccountStatusesResponse, CreateAccountProfileRequest,
-    DeleteAccountProfileRequest, Empty, GetQuotaSnapshotsRequest, GetQuotaSnapshotsResponse,
-    GetUsageSummaryRequest, ImportLocalProvidersRequest, ImportLocalProvidersResponse,
-    ListAccountsRequest, ListAccountsResponse, QuotaSnapshot, RefreshAllQuotasRequest,
+    AccountProfile, AccountStatus, AgentProvider, ApplyProviderIntegrationRequest,
+    CheckAccountStatusRequest, CheckAllAccountStatusesRequest, CheckAllAccountStatusesResponse,
+    CreateAccountProfileRequest, DeleteAccountProfileRequest, Empty, GetProviderIntegrationRequest,
+    GetQuotaSnapshotsRequest, GetQuotaSnapshotsResponse, GetUsageSummaryRequest,
+    ImportLocalProvidersRequest, ImportLocalProvidersResponse, ListAccountsRequest,
+    ListAccountsResponse, ProviderIntegrationStatus, QuotaSnapshot, RefreshAllQuotasRequest,
     RefreshQuotaRequest, UpdateAccountProfileRequest, UsageSummaryResponse,
 };
 use soramux_proto::connect::soramux::v1::AccountService;
@@ -102,6 +103,36 @@ impl AccountService for AccountRpc {
         }
         .await;
         rpc(result)
+    }
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "temporary ADR 0015 Slice 1 stub; Slice 4 makes this a real async handler"
+    )]
+    async fn get_provider_integration(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, GetProviderIntegrationRequest>,
+    ) -> ServiceResult<ProviderIntegrationStatus> {
+        Err(DaemonError::Unimplemented(
+            "GetProviderIntegration is implemented in ADR 0015 Slice 4".to_owned(),
+        )
+        .into())
+    }
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "temporary ADR 0015 Slice 1 stub; Slice 4 makes this a real async handler"
+    )]
+    async fn apply_provider_integration(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, ApplyProviderIntegrationRequest>,
+    ) -> ServiceResult<ProviderIntegrationStatus> {
+        Err(DaemonError::Unimplemented(
+            "ApplyProviderIntegration is implemented in ADR 0015 Slice 4".to_owned(),
+        )
+        .into())
     }
 
     async fn delete_account_profile(

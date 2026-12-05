@@ -1155,6 +1155,360 @@ impl ::buffa::Enumeration for RuntimeMode {
         ]
     }
 }
+/// Explicit agent tool-delivery mode (ADR 0015). UNSPECIFIED resolves through the
+/// session -\> profile -\> agents.toml -\> provider-recommended precedence chain.
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum ToolIntegrationMode {
+    TOOL_INTEGRATION_MODE_UNSPECIFIED = 0i32,
+    /// Core MCP + managed skills + primer
+    TOOL_INTEGRATION_MODE_HYBRID = 1i32,
+    /// MCP only + primer
+    TOOL_INTEGRATION_MODE_MCP = 2i32,
+    /// Managed skills + soramux CLI
+    TOOL_INTEGRATION_MODE_SKILL_CLI = 3i32,
+    /// Prompt guidance + soramux CLI
+    TOOL_INTEGRATION_MODE_PROMPT_CLI = 4i32,
+    /// No MCP, skills, prompt or session token
+    TOOL_INTEGRATION_MODE_DISABLED = 5i32,
+}
+impl ToolIntegrationMode {
+    ///Idiomatic alias for [`Self::TOOL_INTEGRATION_MODE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::TOOL_INTEGRATION_MODE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::TOOL_INTEGRATION_MODE_HYBRID`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Hybrid: Self = Self::TOOL_INTEGRATION_MODE_HYBRID;
+    ///Idiomatic alias for [`Self::TOOL_INTEGRATION_MODE_MCP`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Mcp: Self = Self::TOOL_INTEGRATION_MODE_MCP;
+    ///Idiomatic alias for [`Self::TOOL_INTEGRATION_MODE_SKILL_CLI`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const SkillCli: Self = Self::TOOL_INTEGRATION_MODE_SKILL_CLI;
+    ///Idiomatic alias for [`Self::TOOL_INTEGRATION_MODE_PROMPT_CLI`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const PromptCli: Self = Self::TOOL_INTEGRATION_MODE_PROMPT_CLI;
+    ///Idiomatic alias for [`Self::TOOL_INTEGRATION_MODE_DISABLED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Disabled: Self = Self::TOOL_INTEGRATION_MODE_DISABLED;
+}
+impl ::core::default::Default for ToolIntegrationMode {
+    fn default() -> Self {
+        Self::TOOL_INTEGRATION_MODE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for ToolIntegrationMode {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ToolIntegrationMode {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = ToolIntegrationMode;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ",
+                        stringify!(ToolIntegrationMode)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<ToolIntegrationMode, E> {
+                <ToolIntegrationMode as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<ToolIntegrationMode, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ToolIntegrationMode as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<ToolIntegrationMode, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <ToolIntegrationMode as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<ToolIntegrationMode, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ToolIntegrationMode {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for ToolIntegrationMode {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_HYBRID),
+            2i32 => ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_MCP),
+            3i32 => ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_SKILL_CLI),
+            4i32 => ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_PROMPT_CLI),
+            5i32 => ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_DISABLED),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::TOOL_INTEGRATION_MODE_UNSPECIFIED => {
+                "TOOL_INTEGRATION_MODE_UNSPECIFIED"
+            }
+            Self::TOOL_INTEGRATION_MODE_HYBRID => "TOOL_INTEGRATION_MODE_HYBRID",
+            Self::TOOL_INTEGRATION_MODE_MCP => "TOOL_INTEGRATION_MODE_MCP",
+            Self::TOOL_INTEGRATION_MODE_SKILL_CLI => "TOOL_INTEGRATION_MODE_SKILL_CLI",
+            Self::TOOL_INTEGRATION_MODE_PROMPT_CLI => "TOOL_INTEGRATION_MODE_PROMPT_CLI",
+            Self::TOOL_INTEGRATION_MODE_DISABLED => "TOOL_INTEGRATION_MODE_DISABLED",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "TOOL_INTEGRATION_MODE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_UNSPECIFIED)
+            }
+            "TOOL_INTEGRATION_MODE_HYBRID" => {
+                ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_HYBRID)
+            }
+            "TOOL_INTEGRATION_MODE_MCP" => {
+                ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_MCP)
+            }
+            "TOOL_INTEGRATION_MODE_SKILL_CLI" => {
+                ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_SKILL_CLI)
+            }
+            "TOOL_INTEGRATION_MODE_PROMPT_CLI" => {
+                ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_PROMPT_CLI)
+            }
+            "TOOL_INTEGRATION_MODE_DISABLED" => {
+                ::core::option::Option::Some(Self::TOOL_INTEGRATION_MODE_DISABLED)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::TOOL_INTEGRATION_MODE_UNSPECIFIED,
+            Self::TOOL_INTEGRATION_MODE_HYBRID,
+            Self::TOOL_INTEGRATION_MODE_MCP,
+            Self::TOOL_INTEGRATION_MODE_SKILL_CLI,
+            Self::TOOL_INTEGRATION_MODE_PROMPT_CLI,
+            Self::TOOL_INTEGRATION_MODE_DISABLED,
+        ]
+    }
+}
+/// Eager MCP tool surface (ADR 0015 §4.1). UNSPECIFIED resolves from the effective mode.
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum McpSurface {
+    MCP_SURFACE_UNSPECIFIED = 0i32,
+    /// All allowed tools are eagerly listed
+    MCP_SURFACE_ALL = 1i32,
+    /// Core coordination/blocking tools only
+    MCP_SURFACE_CORE = 2i32,
+    /// Core tools + soramux_tool_search / soramux_tool_call
+    MCP_SURFACE_DEFERRED = 3i32,
+}
+impl McpSurface {
+    ///Idiomatic alias for [`Self::MCP_SURFACE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::MCP_SURFACE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::MCP_SURFACE_ALL`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const All: Self = Self::MCP_SURFACE_ALL;
+    ///Idiomatic alias for [`Self::MCP_SURFACE_CORE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Core: Self = Self::MCP_SURFACE_CORE;
+    ///Idiomatic alias for [`Self::MCP_SURFACE_DEFERRED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Deferred: Self = Self::MCP_SURFACE_DEFERRED;
+}
+impl ::core::default::Default for McpSurface {
+    fn default() -> Self {
+        Self::MCP_SURFACE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for McpSurface {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for McpSurface {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = McpSurface;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!("a string, integer, or null for ", stringify!(McpSurface)),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<McpSurface, E> {
+                <McpSurface as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<McpSurface, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <McpSurface as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<McpSurface, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <McpSurface as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<McpSurface, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for McpSurface {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for McpSurface {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::MCP_SURFACE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::MCP_SURFACE_ALL),
+            2i32 => ::core::option::Option::Some(Self::MCP_SURFACE_CORE),
+            3i32 => ::core::option::Option::Some(Self::MCP_SURFACE_DEFERRED),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::MCP_SURFACE_UNSPECIFIED => "MCP_SURFACE_UNSPECIFIED",
+            Self::MCP_SURFACE_ALL => "MCP_SURFACE_ALL",
+            Self::MCP_SURFACE_CORE => "MCP_SURFACE_CORE",
+            Self::MCP_SURFACE_DEFERRED => "MCP_SURFACE_DEFERRED",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "MCP_SURFACE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::MCP_SURFACE_UNSPECIFIED)
+            }
+            "MCP_SURFACE_ALL" => ::core::option::Option::Some(Self::MCP_SURFACE_ALL),
+            "MCP_SURFACE_CORE" => ::core::option::Option::Some(Self::MCP_SURFACE_CORE),
+            "MCP_SURFACE_DEFERRED" => {
+                ::core::option::Option::Some(Self::MCP_SURFACE_DEFERRED)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::MCP_SURFACE_UNSPECIFIED,
+            Self::MCP_SURFACE_ALL,
+            Self::MCP_SURFACE_CORE,
+            Self::MCP_SURFACE_DEFERRED,
+        ]
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

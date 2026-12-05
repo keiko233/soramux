@@ -291,6 +291,8 @@ pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfig
                 env: ovr.env,
                 adapter_version,
                 use_host_codex_binary: ovr.use_host_codex_binary,
+                tool_integration_mode: None,
+                mcp_surface: None,
             },
         );
     }
@@ -346,6 +348,9 @@ pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfig
                 env: agent.env,
                 config_dir_env,
                 from_config_file: true,
+                tool_integration_mode: None,
+                mcp_surface: None,
+                skill_dir: None,
             },
         );
     }
@@ -682,6 +687,9 @@ command = ["/bin/zsh"]
                 env: BTreeMap::new(),
                 config_dir_env: None,
                 from_config_file: false,
+                tool_integration_mode: None,
+                mcp_surface: None,
+                skill_dir: None,
             },
             CustomAgentConfig {
                 slug: "rpc-agent".to_owned(),
@@ -691,6 +699,9 @@ command = ["/bin/zsh"]
                 env: BTreeMap::new(),
                 config_dir_env: None,
                 from_config_file: false,
+                tool_integration_mode: None,
+                mcp_surface: None,
+                skill_dir: None,
             },
         ];
         let installed = vec![

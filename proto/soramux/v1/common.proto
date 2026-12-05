@@ -79,3 +79,22 @@ enum RuntimeMode {
   RUNTIME_MODE_AUTO = 3; // Auto-approve reads, edits and workspace commands; destructive ops ask
   RUNTIME_MODE_FULL_ACCESS = 4; // Auto-approve every permission request (fs sandbox still applies)
 }
+
+// Explicit agent tool-delivery mode (ADR 0015). UNSPECIFIED resolves through the
+// session -> profile -> agents.toml -> provider-recommended precedence chain.
+enum ToolIntegrationMode {
+  TOOL_INTEGRATION_MODE_UNSPECIFIED = 0;
+  TOOL_INTEGRATION_MODE_HYBRID = 1; // Core MCP + managed skills + primer
+  TOOL_INTEGRATION_MODE_MCP = 2; // MCP only + primer
+  TOOL_INTEGRATION_MODE_SKILL_CLI = 3; // Managed skills + soramux CLI
+  TOOL_INTEGRATION_MODE_PROMPT_CLI = 4; // Prompt guidance + soramux CLI
+  TOOL_INTEGRATION_MODE_DISABLED = 5; // No MCP, skills, prompt or session token
+}
+
+// Eager MCP tool surface (ADR 0015 §4.1). UNSPECIFIED resolves from the effective mode.
+enum McpSurface {
+  MCP_SURFACE_UNSPECIFIED = 0;
+  MCP_SURFACE_ALL = 1; // All allowed tools are eagerly listed
+  MCP_SURFACE_CORE = 2; // Core coordination/blocking tools only
+  MCP_SURFACE_DEFERRED = 3; // Core tools + soramux_tool_search / soramux_tool_call
+}

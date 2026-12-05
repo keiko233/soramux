@@ -214,6 +214,36 @@ pub struct Session {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub archived: bool,
+    /// Requested mode (UNSPECIFIED = auto)
+    ///
+    /// Field 25: `tool_integration_mode`
+    #[serde(
+        rename = "toolIntegrationMode",
+        alias = "tool_integration_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub tool_integration_mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// Resolved mode after runtime degradation
+    ///
+    /// Field 26: `effective_tool_integration_mode`
+    #[serde(
+        rename = "effectiveToolIntegrationMode",
+        alias = "effective_tool_integration_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub effective_tool_integration_mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// Explicit degradation / advisory notices
+    ///
+    /// Field 27: `integration_warnings`
+    #[serde(
+        rename = "integrationWarnings",
+        alias = "integration_warnings",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub integration_warnings: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -245,6 +275,12 @@ impl ::core::fmt::Debug for Session {
             .field("provider_id", &self.provider_id)
             .field("runtime_mode", &self.runtime_mode)
             .field("archived", &self.archived)
+            .field("tool_integration_mode", &self.tool_integration_mode)
+            .field(
+                "effective_tool_integration_mode",
+                &self.effective_tool_integration_mode,
+            )
+            .field("integration_warnings", &self.integration_warnings)
             .finish()
     }
 }
@@ -373,6 +409,21 @@ impl ::buffa::Message for Session {
         if self.archived {
             size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.effective_tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        for v in &self.integration_warnings {
+            size += 2u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -469,6 +520,21 @@ impl ::buffa::Message for Session {
         }
         if self.archived {
             ::buffa::types::put_bool_field(24u32, self.archived, buf);
+        }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(25u32, val, buf);
+            }
+        }
+        {
+            let val = self.effective_tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(26u32, val, buf);
+            }
+        }
+        for v in &self.integration_warnings {
+            ::buffa::types::put_string_field(27u32, v, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -661,6 +727,35 @@ impl ::buffa::Message for Session {
                 )?;
                 self.archived = ::buffa::types::decode_bool(buf)?;
             }
+            25u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            26u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.effective_tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            27u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.integration_warnings.push(__elem);
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -693,6 +788,9 @@ impl ::buffa::Message for Session {
         self.provider_id.clear();
         self.runtime_mode = ::buffa::EnumValue::from(0);
         self.archived = false;
+        self.tool_integration_mode = ::buffa::EnumValue::from(0);
+        self.effective_tool_integration_mode = ::buffa::EnumValue::from(0);
+        self.integration_warnings.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -908,6 +1006,16 @@ pub struct CreateSessionRequest {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub initial_resource_paths: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// UNSPECIFIED = profile/agents.toml/provider recommendation
+    ///
+    /// Field 22: `tool_integration_mode`
+    #[serde(
+        rename = "toolIntegrationMode",
+        alias = "tool_integration_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub tool_integration_mode: ::buffa::EnumValue<ToolIntegrationMode>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -935,6 +1043,7 @@ impl ::core::fmt::Debug for CreateSessionRequest {
             .field("runtime_mode", &self.runtime_mode)
             .field("initial_attachment_ids", &self.initial_attachment_ids)
             .field("initial_resource_paths", &self.initial_resource_paths)
+            .field("tool_integration_mode", &self.tool_integration_mode)
             .finish()
     }
 }
@@ -1047,6 +1156,12 @@ impl ::buffa::Message for CreateSessionRequest {
         for v in &self.initial_resource_paths {
             size += 2u64 + ::buffa::types::string_encoded_len(v) as u64;
         }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1128,6 +1243,12 @@ impl ::buffa::Message for CreateSessionRequest {
         }
         for v in &self.initial_resource_paths {
             ::buffa::types::put_string_field(21u32, v, buf);
+        }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(22u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1298,6 +1419,15 @@ impl ::buffa::Message for CreateSessionRequest {
                 )?;
                 self.initial_resource_paths.push(__elem);
             }
+            22u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1326,6 +1456,7 @@ impl ::buffa::Message for CreateSessionRequest {
         self.runtime_mode = ::buffa::EnumValue::from(0);
         self.initial_attachment_ids.clear();
         self.initial_resource_paths.clear();
+        self.tool_integration_mode = ::buffa::EnumValue::from(0);
         self.__buffa_unknown_fields.clear();
     }
 }

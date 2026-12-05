@@ -183,6 +183,179 @@ pub const DEFAULT_DELEGATE_WAIT_MS: u32 = 30_000;
 /// Default `ReadSession` transcript excerpt size.
 pub const DEFAULT_READ_SESSION_CHARS: u32 = 4_000;
 
+/// The complete 21-tool soramux MCP catalog, including the deferred dispatcher
+/// (ADR 0015 §4.3).
+pub const SORAMUX_MCP_TOOLS: &[&str] = &[
+    "soramux_orchestrator_capabilities",
+    "soramux_delegate_task",
+    "soramux_task_status",
+    "soramux_task_cancel",
+    "soramux_list_subagents",
+    "soramux_ask_human",
+    "soramux_report_task_status",
+    "soramux_send_message",
+    "soramux_list_messages",
+    "soramux_session_launch",
+    "soramux_session_list",
+    "soramux_session_read",
+    "soramux_session_send",
+    "soramux_session_cancel",
+    "soramux_worktree_list",
+    "soramux_worktree_analyze",
+    "soramux_worktree_prune",
+    "soramux_worktree_lock",
+    "soramux_worktree_unlock",
+    "soramux_tool_search",
+    "soramux_tool_call",
+];
+
+/// Read-only / safe-coordination tools auto-approved under `AUTO_ACCEPT_EDITS`.
+pub const SORAMUX_READ_TOOLS: &[&str] = &[
+    "soramux_orchestrator_capabilities",
+    "soramux_task_status",
+    "soramux_list_subagents",
+    "soramux_list_messages",
+    "soramux_report_task_status",
+    "soramux_ask_human",
+    "soramux_session_list",
+    "soramux_session_read",
+    "soramux_worktree_list",
+    "soramux_worktree_analyze",
+    "soramux_tool_search",
+];
+
+/// Mutating / side-effecting tools that ask outside `FULL_ACCESS`.
+pub const SORAMUX_MUTATING_TOOLS: &[&str] = &[
+    "soramux_delegate_task",
+    "soramux_task_cancel",
+    "soramux_send_message",
+    "soramux_session_launch",
+    "soramux_session_send",
+    "soramux_session_cancel",
+    "soramux_worktree_prune",
+    "soramux_worktree_lock",
+    "soramux_worktree_unlock",
+];
+
+/// Returns `true` when `name` is an exact canonical soramux MCP tool.
+#[must_use]
+pub fn is_soramux_mcp_tool_name(name: &str) -> bool {
+    SORAMUX_MCP_TOOLS.contains(&name)
+}
+
+/// Extracts a canonical soramux MCP tool name from an ACP `ToolCallUpdate` JSON
+/// payload (ADR 0015 §4.3).
+///
+/// Order:
+/// 1. structured `_meta.mcpToolName` / `_meta.toolName` strings matching an exact
+///    canonical name (optionally prefixed by `mcp__soramux__`);
+/// 2. exact `title` when it is a single identifier and `kind` is absent or one
+///    of `other|read|search|fetch`;
+/// 3. exact membership in [`SORAMUX_MCP_TOOLS`].
+///
+/// Shell command strings are never inspected.
+#[must_use]
+pub fn extract_soramux_mcp_tool_name(tool_call_json: &serde_json::Value) -> Option<&str> {
+    if let Some(meta) = tool_call_json
+        .get("_meta")
+        .and_then(serde_json::Value::as_object)
+    {
+        for key in ["mcpToolName", "toolName"] {
+            if let Some(name) = meta.get(key).and_then(serde_json::Value::as_str)
+                && let Some(canonical) = canonical_soramux_tool_name(name)
+            {
+                return Some(canonical);
+            }
+        }
+    }
+
+    let kind_allows_title = tool_call_json
+        .get("kind")
+        .and_then(serde_json::Value::as_str)
+        .is_none_or(|kind| {
+            matches!(
+                kind.trim().to_ascii_lowercase().as_str(),
+                "other" | "read" | "search" | "fetch"
+            )
+        });
+    if kind_allows_title
+        && let Some(title) = tool_call_json
+            .get("title")
+            .and_then(serde_json::Value::as_str)
+    {
+        return canonical_soramux_tool_name(title);
+    }
+    None
+}
+
+fn canonical_soramux_tool_name(raw: &str) -> Option<&str> {
+    let name = raw.strip_prefix("mcp__soramux__").unwrap_or(raw);
+    if name.starts_with("soramux_")
+        && name.bytes().all(|b| b.is_ascii_graphic())
+        && !name.bytes().any(|b| {
+            matches!(
+                b,
+                b' ' | b'\t'
+                    | b'\n'
+                    | b'\r'
+                    | b';'
+                    | b'|'
+                    | b'&'
+                    | b'$'
+                    | b'`'
+                    | b'('
+                    | b')'
+                    | b'<'
+                    | b'>'
+                    | b'{'
+                    | b'}'
+            )
+        })
+        && is_soramux_mcp_tool_name(name)
+    {
+        Some(name)
+    } else {
+        None
+    }
+}
+
+/// Classifies an ACP permission request's tool call (ADR 0015 §4.3).
+///
+/// The ACP kind acts as a hard gate: `execute`, `edit`, `delete`, and `move`
+/// are never downgraded to [`PermissionToolClass::Read`]. Unknown or
+/// unrecognized MCP names are [`PermissionToolClass::Other`].
+#[must_use]
+pub fn classify_permission_tool(
+    tool_kind: &str,
+    tool_call_json: &serde_json::Value,
+) -> PermissionToolClass {
+    let class = PermissionToolClass::from_acp_kind(tool_kind);
+    if matches!(
+        class,
+        PermissionToolClass::Execute | PermissionToolClass::Edit | PermissionToolClass::Delete
+    ) {
+        return class;
+    }
+    let Some(name) = extract_soramux_mcp_tool_name(tool_call_json) else {
+        return class;
+    };
+    if name == "soramux_tool_call" {
+        let dispatched = tool_call_json
+            .get("rawInput")
+            .or_else(|| tool_call_json.get("raw_input"))
+            .and_then(|value| value.get("name"))
+            .and_then(serde_json::Value::as_str);
+        return dispatched
+            .filter(|name| SORAMUX_READ_TOOLS.contains(name))
+            .map_or(PermissionToolClass::Other, |_| PermissionToolClass::Read);
+    }
+    if SORAMUX_READ_TOOLS.contains(&name) {
+        PermissionToolClass::Read
+    } else {
+        PermissionToolClass::Other
+    }
+}
+
 /// Accepted `DelegateTaskRequest.role` values (empty = `"general"`).
 pub const DELEGATE_ROLES: &[&str] = &[
     "implementation",
@@ -585,5 +758,191 @@ mod tests {
         assert_eq!(quota_backoff_ms(2, None), 120_000);
         assert_eq!(quota_backoff_ms(30, None), QUOTA_BACKOFF_MAX_MS);
         assert_eq!(quota_backoff_ms(1, Some(300_000)), 300_000);
+    }
+
+    #[test]
+    fn mcp_tool_catalog_is_exhaustive_and_stable() {
+        assert_eq!(SORAMUX_MCP_TOOLS.len(), 21);
+        assert_eq!(SORAMUX_READ_TOOLS.len(), 11);
+        assert_eq!(SORAMUX_MUTATING_TOOLS.len(), 9);
+        for name in SORAMUX_READ_TOOLS
+            .iter()
+            .chain(SORAMUX_MUTATING_TOOLS.iter())
+            .chain(["soramux_tool_call"].iter())
+        {
+            assert!(
+                SORAMUX_MCP_TOOLS.contains(name),
+                "catalog is missing `{name}`"
+            );
+        }
+        assert!(!SORAMUX_READ_TOOLS.contains(&"soramux_tool_call"));
+    }
+
+    #[test]
+    fn extraction_prefers_structured_meta_and_rejects_unknown_names() {
+        let meta = serde_json::json!({
+            "_meta": {"mcpToolName": "mcp__soramux__soramux_task_status"},
+            "title": "soramux_delegate_task",
+            "kind": "read"
+        });
+        assert_eq!(
+            extract_soramux_mcp_tool_name(&meta),
+            Some("soramux_task_status")
+        );
+
+        let tool_name_meta = serde_json::json!({
+            "_meta": {"toolName": "soramux_list_messages"},
+            "title": "soramux_delegate_task"
+        });
+        assert_eq!(
+            extract_soramux_mcp_tool_name(&tool_name_meta),
+            Some("soramux_list_messages")
+        );
+
+        let unknown_meta = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_imaginary_tool"},
+            "title": "soramux_imaginary_tool"
+        });
+        assert_eq!(extract_soramux_mcp_tool_name(&unknown_meta), None);
+    }
+
+    #[test]
+    fn extraction_accepts_only_canonical_titles_for_safe_kinds() {
+        for kind in ["other", "read", "search", "fetch", "READ"] {
+            let call = serde_json::json!({
+                "title": "mcp__soramux__soramux_worktree_list",
+                "kind": kind
+            });
+            assert_eq!(
+                extract_soramux_mcp_tool_name(&call),
+                Some("soramux_worktree_list")
+            );
+        }
+        for kind in ["execute", "edit", "delete", "move", "think", "switch_mode"] {
+            let call = serde_json::json!({
+                "title": "mcp__soramux__soramux_worktree_list",
+                "kind": kind
+            });
+            assert_eq!(
+                extract_soramux_mcp_tool_name(&call),
+                None,
+                "kind `{kind}` must not enable title-based extraction"
+            );
+        }
+        for title in [
+            "soramux ask --blocking",
+            "sudo soramux_worktree_list",
+            "soramux_worktree_list; rm -rf /",
+            "SORAMUX_WORKTREE_LIST",
+            " soramux_worktree_list ",
+        ] {
+            let call = serde_json::json!({"title": title, "kind": "other"});
+            assert_eq!(
+                extract_soramux_mcp_tool_name(&call),
+                None,
+                "title `{title}`"
+            );
+        }
+    }
+
+    #[test]
+    fn classification_never_dowgrades_dangerous_kinds() {
+        let read_payload = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_worktree_list"},
+            "kind": "execute"
+        });
+        assert_eq!(
+            classify_permission_tool("execute", &read_payload),
+            PermissionToolClass::Execute
+        );
+        for kind in ["edit", "delete", "move"] {
+            assert_eq!(
+                classify_permission_tool(kind, &read_payload),
+                PermissionToolClass::from_acp_kind(kind)
+            );
+        }
+    }
+
+    #[test]
+    fn classification_separates_read_and_mutating_tools() {
+        for name in SORAMUX_READ_TOOLS {
+            let call = serde_json::json!({
+                "_meta": {"mcpToolName": name},
+                "kind": "other"
+            });
+            assert_eq!(
+                classify_permission_tool("other", &call),
+                PermissionToolClass::Read,
+                "`{name}` should be read-only"
+            );
+        }
+        for name in SORAMUX_MUTATING_TOOLS {
+            let call = serde_json::json!({
+                "_meta": {"mcpToolName": name},
+                "kind": "other"
+            });
+            assert_eq!(
+                classify_permission_tool("other", &call),
+                PermissionToolClass::Other,
+                "`{name}` should ask"
+            );
+        }
+    }
+
+    #[test]
+    fn dispatcher_is_read_only_only_for_allowlisted_dispatch_names() {
+        let read = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_tool_call"},
+            "rawInput": {"name": "soramux_worktree_analyze", "arguments": {}}
+        });
+        assert_eq!(
+            classify_permission_tool("other", &read),
+            PermissionToolClass::Read
+        );
+        for name in [
+            "soramux_worktree_prune",
+            "soramux_delegate_task",
+            "soramux_imaginary_tool",
+        ] {
+            let call = serde_json::json!({
+                "_meta": {"mcpToolName": "soramux_tool_call"},
+                "rawInput": {"name": name}
+            });
+            assert_eq!(
+                classify_permission_tool("other", &call),
+                PermissionToolClass::Other,
+                "dispatch to `{name}` must ask"
+            );
+        }
+        let missing = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_tool_call"}
+        });
+        assert_eq!(
+            classify_permission_tool("other", &missing),
+            PermissionToolClass::Other
+        );
+        let string_input = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_tool_call"},
+            "rawInput": "soramux_task_status"
+        });
+        assert_eq!(
+            classify_permission_tool("other", &string_input),
+            PermissionToolClass::Other
+        );
+    }
+
+    #[test]
+    fn shell_strings_are_never_classified_as_mcp_tools() {
+        for title in [
+            "soramux worktree list --project p1",
+            "sh -c 'soramux worktree prune --project p1 --apply'",
+            "soramux_task_status && rm -rf /tmp/x",
+        ] {
+            let call = serde_json::json!({"title": title, "kind": "other"});
+            assert_eq!(
+                classify_permission_tool("other", &call),
+                PermissionToolClass::Other
+            );
+        }
     }
 }

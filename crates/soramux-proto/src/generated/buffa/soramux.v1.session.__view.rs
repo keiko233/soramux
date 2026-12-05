@@ -73,6 +73,20 @@ pub struct SessionView<'a> {
     ///
     /// Field 24: `archived`
     pub archived: bool,
+    /// Requested mode (UNSPECIFIED = auto)
+    ///
+    /// Field 25: `tool_integration_mode`
+    pub tool_integration_mode: ::buffa::EnumValue<super::super::ToolIntegrationMode>,
+    /// Resolved mode after runtime degradation
+    ///
+    /// Field 26: `effective_tool_integration_mode`
+    pub effective_tool_integration_mode: ::buffa::EnumValue<
+        super::super::ToolIntegrationMode,
+    >,
+    /// Explicit degradation / advisory notices
+    ///
+    /// Field 27: `integration_warnings`
+    pub integration_warnings: ::buffa::RepeatedView<'a, &'a str>,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
@@ -283,6 +297,35 @@ impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
                 )?;
                 view.archived = ::buffa::types::decode_bool(&mut cur)?;
             }
+            25u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            26u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.effective_tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            27u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::borrow_str(&mut cur)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                view.integration_warnings.push(__elem);
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -329,6 +372,13 @@ impl<'a> ::buffa::MessageView<'a> for SessionView<'a> {
             provider_id: self.provider_id.to_string(),
             runtime_mode: self.runtime_mode,
             archived: self.archived,
+            tool_integration_mode: self.tool_integration_mode,
+            effective_tool_integration_mode: self.effective_tool_integration_mode,
+            integration_warnings: self
+                .integration_warnings
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -438,6 +488,21 @@ impl<'a> ::buffa::ViewEncode<'a> for SessionView<'a> {
         if self.archived {
             size += 2u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.effective_tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        for v in &self.integration_warnings {
+            size += 2u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -535,6 +600,21 @@ impl<'a> ::buffa::ViewEncode<'a> for SessionView<'a> {
         }
         if self.archived {
             ::buffa::types::put_bool_field(24u32, self.archived, buf);
+        }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(25u32, val, buf);
+            }
+        }
+        {
+            let val = self.effective_tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(26u32, val, buf);
+            }
+        }
+        for v in &self.integration_warnings {
+            ::buffa::types::put_string_field(27u32, v, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -636,6 +716,23 @@ impl<'__a> ::serde::Serialize for SessionView<'__a> {
         }
         if self.archived {
             __map.serialize_entry("archived", &self.archived)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(
+            &self.tool_integration_mode,
+        ) {
+            __map.serialize_entry("toolIntegrationMode", &self.tool_integration_mode)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(
+            &self.effective_tool_integration_mode,
+        ) {
+            __map
+                .serialize_entry(
+                    "effectiveToolIntegrationMode",
+                    &self.effective_tool_integration_mode,
+                )?;
+        }
+        if !self.integration_warnings.is_empty() {
+            __map.serialize_entry("integrationWarnings", &*self.integration_warnings)?;
         }
         __map.end()
     }
@@ -868,6 +965,31 @@ impl SessionOwnedView {
     pub fn archived(&self) -> bool {
         self.0.reborrow().archived
     }
+    /// Requested mode (UNSPECIFIED = auto)
+    ///
+    /// Field 25: `tool_integration_mode`
+    #[must_use]
+    pub fn tool_integration_mode(
+        &self,
+    ) -> ::buffa::EnumValue<super::super::ToolIntegrationMode> {
+        self.0.reborrow().tool_integration_mode
+    }
+    /// Resolved mode after runtime degradation
+    ///
+    /// Field 26: `effective_tool_integration_mode`
+    #[must_use]
+    pub fn effective_tool_integration_mode(
+        &self,
+    ) -> ::buffa::EnumValue<super::super::ToolIntegrationMode> {
+        self.0.reborrow().effective_tool_integration_mode
+    }
+    /// Explicit degradation / advisory notices
+    ///
+    /// Field 27: `integration_warnings`
+    #[must_use]
+    pub fn integration_warnings(&self) -> &::buffa::RepeatedView<'_, &'_ str> {
+        &self.0.reborrow().integration_warnings
+    }
 }
 impl ::core::convert::From<::buffa::OwnedView<SessionView<'static>>>
 for SessionOwnedView {
@@ -963,6 +1085,10 @@ pub struct CreateSessionRequestView<'a> {
     ///
     /// Field 21: `initial_resource_paths`
     pub initial_resource_paths: ::buffa::RepeatedView<'a, &'a str>,
+    /// UNSPECIFIED = profile/agents.toml/provider recommendation
+    ///
+    /// Field 22: `tool_integration_mode`
+    pub tool_integration_mode: ::buffa::EnumValue<super::super::ToolIntegrationMode>,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
@@ -1129,6 +1255,15 @@ impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
                     ::buffa::types::decode_int32(&mut cur)?,
                 );
             }
+            22u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
             20u32 => {
                 ::buffa::encoding::check_wire_type(
                     tag,
@@ -1207,6 +1342,7 @@ impl<'a> ::buffa::MessageView<'a> for CreateSessionRequestView<'a> {
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
+            tool_integration_mode: self.tool_integration_mode,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1300,6 +1436,12 @@ impl<'a> ::buffa::ViewEncode<'a> for CreateSessionRequestView<'a> {
         for v in &self.initial_resource_paths {
             size += 2u64 + ::buffa::types::string_encoded_len(v) as u64;
         }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1382,6 +1524,12 @@ impl<'a> ::buffa::ViewEncode<'a> for CreateSessionRequestView<'a> {
         }
         for v in &self.initial_resource_paths {
             ::buffa::types::put_string_field(21u32, v, buf);
+        }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(22u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1469,6 +1617,11 @@ impl<'__a> ::serde::Serialize for CreateSessionRequestView<'__a> {
         if !self.initial_resource_paths.is_empty() {
             __map
                 .serialize_entry("initialResourcePaths", &*self.initial_resource_paths)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(
+            &self.tool_integration_mode,
+        ) {
+            __map.serialize_entry("toolIntegrationMode", &self.tool_integration_mode)?;
         }
         __map.end()
     }
@@ -1686,6 +1839,15 @@ impl CreateSessionRequestOwnedView {
     #[must_use]
     pub fn initial_resource_paths(&self) -> &::buffa::RepeatedView<'_, &'_ str> {
         &self.0.reborrow().initial_resource_paths
+    }
+    /// UNSPECIFIED = profile/agents.toml/provider recommendation
+    ///
+    /// Field 22: `tool_integration_mode`
+    #[must_use]
+    pub fn tool_integration_mode(
+        &self,
+    ) -> ::buffa::EnumValue<super::super::ToolIntegrationMode> {
+        self.0.reborrow().tool_integration_mode
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<CreateSessionRequestView<'static>>>

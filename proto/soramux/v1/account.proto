@@ -21,6 +21,9 @@ service AccountService {
   rpc RefreshQuota(RefreshQuotaRequest) returns (QuotaSnapshot);
   rpc RefreshAllQuotas(RefreshAllQuotasRequest) returns (GetQuotaSnapshotsResponse);
   rpc GetUsageSummary(GetUsageSummaryRequest) returns (UsageSummaryResponse);
+  // Operator-only tool-integration inspection and management (ADR 0015).
+  rpc GetProviderIntegration(GetProviderIntegrationRequest) returns (ProviderIntegrationStatus);
+  rpc ApplyProviderIntegration(ApplyProviderIntegrationRequest) returns (ProviderIntegrationStatus);
 }
 
 enum AccountAuthState {
@@ -61,6 +64,8 @@ message AccountProfile {
   string provider_home_dir = 14; // Optional shared/base provider home (e.g. "~/.codex")
   repeated string launch_args = 15; // Optional extra CLI args appended on launch
   AccountStatus status = 16; // Read-only cached status snapshot
+  ToolIntegrationMode tool_integration_mode = 17; // UNSPECIFIED = auto-resolve
+  McpSurface mcp_surface = 18; // UNSPECIFIED = mode/provider default
 }
 
 message ListAccountsRequest {
@@ -85,6 +90,8 @@ message CreateAccountProfileRequest {
   string provider_home_dir = 9;
   string isolated_config_dir = 10; // Optional custom isolated home dir; empty = daemon-managed dir
   repeated string launch_args = 11;
+  ToolIntegrationMode tool_integration_mode = 12;
+  McpSurface mcp_surface = 13;
 }
 
 message UpdateAccountProfileRequest {
@@ -100,6 +107,8 @@ message UpdateAccountProfileRequest {
   repeated string launch_args = 10; // Applied when replace_launch_args is true
   bool replace_extra_env = 11;
   map<string, string> extra_env = 12; // Applied when replace_extra_env is true
+  optional ToolIntegrationMode tool_integration_mode = 13; // Unset = unchanged
+  optional McpSurface mcp_surface = 14; // Unset = unchanged
 }
 
 message DeleteAccountProfileRequest {
@@ -188,4 +197,73 @@ message UsageSummaryResponse {
   repeated ModelUsageRow rows = 1;
   double total_estimated_api_usd = 2;
   double avg_cache_hit_ratio = 3;
+}
+
+enum IntegrationScope {
+  INTEGRATION_SCOPE_UNSPECIFIED = 0;
+  INTEGRATION_SCOPE_PROFILE = 1; // Profile's isolated_config_dir (never mutates host home)
+  INTEGRATION_SCOPE_HOST = 2; // Explicit host home skill install/uninstall (Skills only in v1)
+}
+
+enum IntegrationAction {
+  INTEGRATION_ACTION_UNSPECIFIED = 0;
+  INTEGRATION_ACTION_INSTALL_RECOMMENDED = 1; // Reset to provider recommended defaults & materialize skills
+  INTEGRATION_ACTION_APPLY_MODE = 2; // Persist requested mode/surface & materialize skills
+  INTEGRATION_ACTION_UNINSTALL = 3; // Remove soramux-managed artifacts in target scope
+}
+
+enum IntegrationArtifactKind {
+  INTEGRATION_ARTIFACT_KIND_UNSPECIFIED = 0;
+  INTEGRATION_ARTIFACT_KIND_SKILL = 1;
+  INTEGRATION_ARTIFACT_KIND_CLI_SHIM = 2;
+}
+
+enum IntegrationArtifactState {
+  INTEGRATION_ARTIFACT_STATE_UNSPECIFIED = 0;
+  INTEGRATION_ARTIFACT_STATE_INSTALLED = 1;
+  INTEGRATION_ARTIFACT_STATE_OUTDATED = 2;
+  INTEGRATION_ARTIFACT_STATE_MISSING = 3;
+  INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT = 4;
+  INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE = 5;
+  INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP = 6;
+}
+
+message IntegrationArtifactStatus {
+  IntegrationArtifactKind kind = 1;
+  string name = 2; // e.g. "soramux-orchestration", "soramux"
+  string path = 3;
+  IntegrationArtifactState state = 4;
+  string detail = 5;
+}
+
+message ProviderIntegrationStatus {
+  string profile_id = 1;
+  string provider_id = 2;
+  ToolIntegrationMode configured_mode = 3;
+  ToolIntegrationMode recommended_mode = 4;
+  ToolIntegrationMode effective_mode = 5;
+  McpSurface configured_mcp_surface = 6;
+  McpSurface recommended_mcp_surface = 7;
+  McpSurface effective_mcp_surface = 8;
+  repeated ToolIntegrationMode supported_modes = 9;
+  string recommendation_reason = 10;
+  string bundle_hash = 11;
+  bool host_overlap = 12;
+  repeated IntegrationArtifactStatus profile_artifacts = 13;
+  repeated IntegrationArtifactStatus host_artifacts = 14;
+  repeated string warnings = 15;
+  repeated string planned_actions = 16; // Populated when dry_run = true
+}
+
+message GetProviderIntegrationRequest {
+  string profile_id = 1;
+}
+
+message ApplyProviderIntegrationRequest {
+  string profile_id = 1;
+  IntegrationAction action = 2;
+  IntegrationScope scope = 3; // UNSPECIFIED -> PROFILE
+  ToolIntegrationMode mode = 4; // Used when action == APPLY_MODE
+  optional McpSurface mcp_surface = 5; // Unset = unchanged on APPLY_MODE; UNSPECIFIED = reset to auto
+  bool dry_run = 6;
 }

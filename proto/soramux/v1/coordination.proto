@@ -39,6 +39,7 @@ message AskHumanRequest {
   string question = 2;
   repeated string suggested_options = 3;
   bool blocking = 4; // Hold the call open until ResolveAsk; the reply carries `resolution`
+  uint32 wait_timeout_ms = 5; // Optional deadline for `blocking = true`; 0 = unbounded
 }
 
 // Where an Ask came from. Every human-in-the-loop prompt (agent questions AND

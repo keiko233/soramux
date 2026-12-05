@@ -895,6 +895,16 @@ pub struct AskHumanRequest {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
     pub blocking: bool,
+    /// Optional deadline for `blocking = true`; 0 = unbounded
+    ///
+    /// Field 5: `wait_timeout_ms`
+    #[serde(
+        rename = "waitTimeoutMs",
+        alias = "wait_timeout_ms",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub wait_timeout_ms: u32,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -906,6 +916,7 @@ impl ::core::fmt::Debug for AskHumanRequest {
             .field("question", &self.question)
             .field("suggested_options", &self.suggested_options)
             .field("blocking", &self.blocking)
+            .field("wait_timeout_ms", &self.wait_timeout_ms)
             .finish()
     }
 }
@@ -948,6 +959,11 @@ impl ::buffa::Message for AskHumanRequest {
         if self.blocking {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if self.wait_timeout_ms != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.wait_timeout_ms) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -969,6 +985,9 @@ impl ::buffa::Message for AskHumanRequest {
         }
         if self.blocking {
             ::buffa::types::put_bool_field(4u32, self.blocking, buf);
+        }
+        if self.wait_timeout_ms != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.wait_timeout_ms, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1015,6 +1034,13 @@ impl ::buffa::Message for AskHumanRequest {
                 )?;
                 self.blocking = ::buffa::types::decode_bool(buf)?;
             }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.wait_timeout_ms = ::buffa::types::decode_uint32(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1027,6 +1053,7 @@ impl ::buffa::Message for AskHumanRequest {
         self.question.clear();
         self.suggested_options.clear();
         self.blocking = false;
+        self.wait_timeout_ms = 0u32;
         self.__buffa_unknown_fields.clear();
     }
 }

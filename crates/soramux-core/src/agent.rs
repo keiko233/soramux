@@ -13,7 +13,9 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::CoreError;
-use crate::proto::{AgentProvider, AgentTransport, ResolutionSource};
+use crate::proto::{
+    AgentProvider, AgentTransport, McpSurface, ResolutionSource, ToolIntegrationMode,
+};
 
 /// Default official ACP Registry URL (ADR 0010 §4.1).
 pub const DEFAULT_ACP_REGISTRY_URL: &str =
@@ -387,6 +389,10 @@ pub struct ProviderOverrideConfig {
     pub adapter_version: Option<String>,
     /// Opt-in to pass host `CODEX_PATH` to `codex-acp` (§3.3.3).
     pub use_host_codex_binary: bool,
+    /// Optional `[providers.<id>].tool_integration_mode` (`auto|hybrid|mcp|skill-cli|prompt-cli|disabled`).
+    pub tool_integration_mode: Option<ToolIntegrationMode>,
+    /// Optional `[providers.<id>].mcp_surface` (`auto|all|core|deferred`).
+    pub mcp_surface: Option<McpSurface>,
 }
 
 /// User-defined custom agent from `[custom_agents.<slug>]` in `agents.toml` or SQLite
@@ -410,6 +416,83 @@ pub struct CustomAgentConfig {
     /// `true` when defined in read-only `agents.toml` (RPC mutations return `FAILED_PRECONDITION`).
     #[serde(default)]
     pub from_config_file: bool,
+    /// Optional `[custom_agents.<slug>].tool_integration_mode`.
+    #[serde(default)]
+    pub tool_integration_mode: Option<ToolIntegrationMode>,
+    /// Optional `[custom_agents.<slug>].mcp_surface`.
+    #[serde(default)]
+    pub mcp_surface: Option<McpSurface>,
+    /// Optional skill subdirectory, relative to `<isolated_config_dir>/agents/<slug>/`.
+    #[serde(default)]
+    pub skill_dir: Option<String>,
+}
+
+/// `[integration]` section of `agents.toml` (ADR 0015 §7.5).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct IntegrationSettings {
+    /// Global fallback when neither the session, profile nor provider override chooses a mode.
+    pub default_mode: Option<ToolIntegrationMode>,
+    /// Global fallback MCP surface when the effective mode uses MCP.
+    pub mcp_surface: Option<McpSurface>,
+    /// Materialize managed skills into isolated profile directories before spawning.
+    pub auto_install_profile_skills: bool,
+}
+
+impl Default for IntegrationSettings {
+    fn default() -> Self {
+        Self {
+            default_mode: None,
+            mcp_surface: None,
+            auto_install_profile_skills: true,
+        }
+    }
+}
+
+/// Validates a `[custom_agents.<slug>].skill_dir` value: a non-empty relative
+/// path made of ordinary path components, with no `..`, root, or prefix.
+///
+/// # Errors
+/// Returns [`CoreError::InvalidArgument`] describing the rejected component.
+pub fn validate_skill_dir(skill_dir: &str) -> Result<(), CoreError> {
+    let trimmed = skill_dir.trim();
+    if trimmed.is_empty() {
+        return Err(CoreError::InvalidArgument(
+            "skill_dir must not be empty".to_owned(),
+        ));
+    }
+    if trimmed.contains('\0') || trimmed.contains('\\') {
+        return Err(CoreError::InvalidArgument(
+            "skill_dir must be a forward-slash relative path".to_owned(),
+        ));
+    }
+    let path = std::path::Path::new(trimmed);
+    if path.is_absolute() {
+        return Err(CoreError::InvalidArgument(
+            "skill_dir must be relative".to_owned(),
+        ));
+    }
+    for component in path.components() {
+        match component {
+            std::path::Component::Normal(_) => {}
+            std::path::Component::CurDir => {
+                return Err(CoreError::InvalidArgument(
+                    "skill_dir must not contain `.` components".to_owned(),
+                ));
+            }
+            std::path::Component::ParentDir => {
+                return Err(CoreError::InvalidArgument(
+                    "skill_dir must not contain `..` components".to_owned(),
+                ));
+            }
+            std::path::Component::RootDir | std::path::Component::Prefix(_) => {
+                return Err(CoreError::InvalidArgument(
+                    "skill_dir must be relative".to_owned(),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Installed Tier 3 adapter metadata persisted in SQLite `installed_adapters` (ADR 0010 §3.2,
@@ -719,6 +802,31 @@ pub fn default_spec(provider: AgentProvider) -> Option<&'static AgentLaunchSpec>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skill_dir_validation_rejects_escapes_and_absolute_paths() {
+        for valid in ["skills", "skills/nested", "a/b/c"] {
+            assert!(
+                validate_skill_dir(valid).is_ok(),
+                "`{valid}` should be valid"
+            );
+        }
+        for invalid in [
+            "",
+            " ",
+            "/abs",
+            "..",
+            "../escape",
+            "skills/../../escape",
+            "./skills",
+            "a\\b",
+        ] {
+            assert!(
+                validate_skill_dir(invalid).is_err(),
+                "`{invalid}` should be rejected"
+            );
+        }
+    }
 
     #[test]
     fn every_builtin_provider_has_canonical_id_and_cli_spec() {

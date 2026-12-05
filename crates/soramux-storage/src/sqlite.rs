@@ -14,9 +14,9 @@ use soramux_core::agent::{
 use soramux_core::attachment::AttachmentRecord;
 use soramux_core::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AskKind, AskRequest,
-    AskResolution, ClusterRef, DelegatedTask, ModelUsageRow, PeerNode, Project, RuntimeKind,
-    RuntimeMode, Session, SessionStatus, TaskIsolation, TaskReport, TaskWorkState,
-    UsageSummaryResponse, WorkspaceLayoutPreset,
+    AskResolution, ClusterRef, DelegatedTask, McpSurface, ModelUsageRow, PeerNode, Project,
+    RuntimeKind, RuntimeMode, Session, SessionStatus, TaskIsolation, TaskReport, TaskWorkState,
+    ToolIntegrationMode, UsageSummaryResponse, WorkspaceLayoutPreset,
 };
 use soramux_core::storage::{
     AccountStore, AgentConfigStore, AskStore, AttachmentStore, ClusterRecord, ClusterStore,
@@ -233,6 +233,25 @@ fn runtime_mode_from_row(row: &SqliteRow) -> Result<RuntimeMode, StorageError> {
         .ok_or_else(|| invalid_enum("RuntimeMode", &value.to_string()))
 }
 
+fn tool_integration_mode_from_row(
+    row: &SqliteRow,
+    column: &str,
+) -> Result<ToolIntegrationMode, StorageError> {
+    let value = required_integer(row, column)?;
+    i32::try_from(value)
+        .ok()
+        .and_then(<ToolIntegrationMode as buffa::Enumeration>::from_i32)
+        .ok_or_else(|| invalid_enum("ToolIntegrationMode", &value.to_string()))
+}
+
+fn mcp_surface_from_row(row: &SqliteRow, column: &str) -> Result<McpSurface, StorageError> {
+    let value = required_integer(row, column)?;
+    i32::try_from(value)
+        .ok()
+        .and_then(<McpSurface as buffa::Enumeration>::from_i32)
+        .ok_or_else(|| invalid_enum("McpSurface", &value.to_string()))
+}
+
 fn delegated_task_from_row(row: &SqliteRow) -> Result<DelegatedTask, StorageError> {
     let artifact_paths: Vec<String> =
         serde_json::from_str(&required_text(row, "artifact_paths_json")?)?;
@@ -394,6 +413,8 @@ fn profile_from_row(row: &SqliteRow) -> Result<AccountProfile, StorageError> {
         executable_path: optional_text(row, "executable_path")?.unwrap_or_default(),
         provider_home_dir: optional_text(row, "provider_home_dir")?.unwrap_or_default(),
         launch_args,
+        tool_integration_mode: tool_integration_mode_from_row(row, "tool_integration_mode")?.into(),
+        mcp_surface: mcp_surface_from_row(row, "mcp_surface")?.into(),
         ..Default::default()
     })
 }
@@ -441,6 +462,16 @@ fn session_from_row(row: &SqliteRow) -> Result<Session, StorageError> {
         reasoning_effort: optional_text(row, "reasoning_effort")?.unwrap_or_default(),
         runtime_mode: runtime_mode_from_row(row)?.into(),
         archived: required_bool(row, "archived")?,
+        tool_integration_mode: tool_integration_mode_from_row(row, "tool_integration_mode")?.into(),
+        effective_tool_integration_mode: tool_integration_mode_from_row(
+            row,
+            "effective_tool_integration_mode",
+        )?
+        .into(),
+        integration_warnings: serde_json::from_str(&required_text(
+            row,
+            "integration_warnings_json",
+        )?)?,
         ..Default::default()
     })
 }
@@ -922,8 +953,9 @@ impl AccountStore for SqliteStore {
                 profile_id, cluster_id, name, provider, isolated_config_dir,
                 extra_env_json, auth_ready, created_unix_ms, updated_unix_ms,
                 short_badge, provider_id, enabled, usage_access_enabled,
-                executable_path, provider_home_dir, launch_args_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                executable_path, provider_home_dir, launch_args_json,
+                tool_integration_mode, mcp_surface
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (profile_id) DO UPDATE SET
                 cluster_id = excluded.cluster_id,
                 name = excluded.name,
@@ -938,7 +970,9 @@ impl AccountStore for SqliteStore {
                 usage_access_enabled = excluded.usage_access_enabled,
                 executable_path = excluded.executable_path,
                 provider_home_dir = excluded.provider_home_dir,
-                launch_args_json = excluded.launch_args_json",
+                launch_args_json = excluded.launch_args_json,
+                tool_integration_mode = excluded.tool_integration_mode,
+                mcp_surface = excluded.mcp_surface",
         )
         .bind(&profile.profile_id)
         .bind(&profile.cluster_id)
@@ -956,6 +990,8 @@ impl AccountStore for SqliteStore {
         .bind(&profile.executable_path)
         .bind(&profile.provider_home_dir)
         .bind(launch_args_json)
+        .bind(profile.tool_integration_mode.to_i32())
+        .bind(profile.mcp_surface.to_i32())
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -1070,8 +1106,9 @@ impl SessionStore for SqliteStore {
                 is_worktree, status, parent_session_id, failure_reason, transport,
                 acp_session_id, current_mode_id, acp_init_json, model_id,
                 reasoning_effort, created_unix_ms, updated_unix_ms, stopped_unix_ms,
-                runtime_mode
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                runtime_mode, tool_integration_mode, effective_tool_integration_mode,
+                integration_warnings_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (session_id) DO UPDATE SET
                 cluster_id = excluded.cluster_id,
                 title = excluded.title,
@@ -1095,7 +1132,10 @@ impl SessionStore for SqliteStore {
                 reasoning_effort = excluded.reasoning_effort,
                 updated_unix_ms = excluded.updated_unix_ms,
                 stopped_unix_ms = excluded.stopped_unix_ms,
-                runtime_mode = excluded.runtime_mode",
+                runtime_mode = excluded.runtime_mode,
+                tool_integration_mode = excluded.tool_integration_mode,
+                effective_tool_integration_mode = excluded.effective_tool_integration_mode,
+                integration_warnings_json = excluded.integration_warnings_json",
         )
         .bind(&session.session_id)
         .bind(&session.cluster_id)
@@ -1123,6 +1163,9 @@ impl SessionStore for SqliteStore {
         .bind(session.updated_unix_ms)
         .bind(stopped_unix_ms)
         .bind(session.runtime_mode.to_i32())
+        .bind(session.tool_integration_mode.to_i32())
+        .bind(session.effective_tool_integration_mode.to_i32())
+        .bind(serde_json::to_string(&session.integration_warnings)?)
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -1204,6 +1247,37 @@ impl SessionStore for SqliteStore {
     ) -> Result<(), Self::Error> {
         let result = sqlx::query("UPDATE sessions SET archived = ? WHERE session_id = ?")
             .bind(archived)
+            .bind(session_id)
+            .execute(&self.pool)
+            .await?;
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound {
+                entity: "session",
+                id: session_id.to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    async fn get_primer_delivered(&self, session_id: &str) -> Result<bool, Self::Error> {
+        let row = sqlx::query("SELECT primer_delivered FROM sessions WHERE session_id = ?")
+            .bind(session_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or_else(|| StorageError::NotFound {
+                entity: "session",
+                id: session_id.to_owned(),
+            })?;
+        required_bool(&row, "primer_delivered")
+    }
+
+    async fn set_primer_delivered(
+        &self,
+        session_id: &str,
+        delivered: bool,
+    ) -> Result<(), Self::Error> {
+        let result = sqlx::query("UPDATE sessions SET primer_delivered = ? WHERE session_id = ?")
+            .bind(delivered)
             .bind(session_id)
             .execute(&self.pool)
             .await?;
@@ -1832,6 +1906,9 @@ fn custom_agent_from_row(row: &SqliteRow) -> Result<CustomAgentConfig, StorageEr
         env,
         config_dir_env: optional_text(row, "config_dir_env")?,
         from_config_file: false,
+        tool_integration_mode: None,
+        mcp_surface: None,
+        skill_dir: None,
     })
 }
 
@@ -2111,6 +2188,8 @@ mod tests {
             executable_path: "/usr/local/bin/claude".to_owned(),
             provider_home_dir: "/tmp/claude-home".to_owned(),
             launch_args: vec!["--verbose".to_owned()],
+            tool_integration_mode: ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID.into(),
+            mcp_surface: McpSurface::MCP_SURFACE_CORE.into(),
             ..Default::default()
         }
     }
@@ -2139,6 +2218,12 @@ mod tests {
             model_id: "opus".to_owned(),
             reasoning_effort: "high".to_owned(),
             runtime_mode: RuntimeMode::RUNTIME_MODE_AUTO.into(),
+            tool_integration_mode: ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID.into(),
+            effective_tool_integration_mode: ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP.into(),
+            integration_warnings: vec![
+                "profile skill directory is host-overlapping".to_owned(),
+                "Codex sandbox advisory".to_owned(),
+            ],
             ..Default::default()
         }
     }
@@ -2656,6 +2741,106 @@ mod tests {
         assert!(store.delete_profile("profile-1").await.unwrap());
         assert!(!store.delete_profile("profile-1").await.unwrap());
         assert_eq!(store.get_profile("profile-1").await.unwrap(), None);
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn account_profile_tool_integration_fields_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        seed_cluster(&store).await;
+
+        let profile = sample_profile();
+        store.upsert_profile(&profile, 2_000).await.unwrap();
+        let loaded = store.get_profile("profile-1").await.unwrap().unwrap();
+        assert_eq!(
+            loaded.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID)
+        );
+        assert_eq!(
+            loaded.mcp_surface.as_known(),
+            Some(McpSurface::MCP_SURFACE_CORE)
+        );
+
+        let mut updated = loaded;
+        updated.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_PROMPT_CLI.into();
+        updated.mcp_surface = McpSurface::MCP_SURFACE_UNSPECIFIED.into();
+        store.upsert_profile(&updated, 3_000).await.unwrap();
+        let loaded = store.get_profile("profile-1").await.unwrap().unwrap();
+        assert_eq!(
+            loaded.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_PROMPT_CLI)
+        );
+        assert_eq!(
+            loaded.mcp_surface.as_known(),
+            Some(McpSurface::MCP_SURFACE_UNSPECIFIED)
+        );
+
+        store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn session_integration_fields_and_primer_delivery_round_trip() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+        let mut session = seed_session(&store).await;
+
+        let loaded = store.get_session("session-1").await.unwrap().unwrap();
+        assert_eq!(
+            loaded.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID)
+        );
+        assert_eq!(
+            loaded.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP)
+        );
+        assert_eq!(
+            loaded.integration_warnings,
+            vec![
+                "profile skill directory is host-overlapping".to_owned(),
+                "Codex sandbox advisory".to_owned()
+            ]
+        );
+
+        assert!(!store.get_primer_delivered("session-1").await.unwrap());
+        store.set_primer_delivered("session-1", true).await.unwrap();
+        assert!(store.get_primer_delivered("session-1").await.unwrap());
+
+        // A later status snapshot upsert must preserve primer_delivered and update integration
+        // fields from the new snapshot.
+        session.updated_unix_ms = 30_000;
+        session.tool_integration_mode = ToolIntegrationMode::TOOL_INTEGRATION_MODE_SKILL_CLI.into();
+        session.effective_tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_SKILL_CLI.into();
+        session.integration_warnings.clear();
+        store.upsert_session(&session, None, None).await.unwrap();
+        assert!(store.get_primer_delivered("session-1").await.unwrap());
+        let loaded = store.get_session("session-1").await.unwrap().unwrap();
+        assert_eq!(
+            loaded.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_SKILL_CLI)
+        );
+        assert_eq!(
+            loaded.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_SKILL_CLI)
+        );
+        assert!(loaded.integration_warnings.is_empty());
+
+        store
+            .set_primer_delivered("session-1", false)
+            .await
+            .unwrap();
+        assert!(!store.get_primer_delivered("session-1").await.unwrap());
+        assert!(matches!(
+            store.get_primer_delivered("missing").await,
+            Err(StorageError::NotFound { .. })
+        ));
+        assert!(matches!(
+            store.set_primer_delivered("missing", true).await,
+            Err(StorageError::NotFound { .. })
+        ));
 
         store.close().await.unwrap();
     }
@@ -3392,6 +3577,151 @@ mod tests {
         store.close().await.unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "builds a v9 fixture, applies migration 0010, and asserts every backfilled default"
+    )]
+    #[tokio::test]
+    async fn migration_0010_applies_to_existing_schema_and_backfills_defaults() {
+        let dir = TempDir::new().unwrap();
+        let path = db_path(&dir);
+        tokio::fs::create_dir_all(path.parent().unwrap())
+            .await
+            .unwrap();
+
+        let options = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let migrations_dir = dir.path().join("v9_migrations");
+        tokio::fs::create_dir_all(&migrations_dir).await.unwrap();
+        for (name, sql) in [
+            (
+                "0001_initial.sql",
+                include_str!("../migrations/0001_initial.sql"),
+            ),
+            (
+                "0002_project_last_used.sql",
+                include_str!("../migrations/0002_project_last_used.sql"),
+            ),
+            (
+                "0003_session_model_effort.sql",
+                include_str!("../migrations/0003_session_model_effort.sql"),
+            ),
+            (
+                "0004_provider_id_and_terminal_sessions.sql",
+                include_str!("../migrations/0004_provider_id_and_terminal_sessions.sql"),
+            ),
+            (
+                "0005_attachments.sql",
+                include_str!("../migrations/0005_attachments.sql"),
+            ),
+            (
+                "0006_provider_instances_and_account_config.sql",
+                include_str!("../migrations/0006_provider_instances_and_account_config.sql"),
+            ),
+            (
+                "0007_orchestration_runtime_mode.sql",
+                include_str!("../migrations/0007_orchestration_runtime_mode.sql"),
+            ),
+            (
+                "0008_session_archive.sql",
+                include_str!("../migrations/0008_session_archive.sql"),
+            ),
+            (
+                "0009_workspace_layouts.sql",
+                include_str!("../migrations/0009_workspace_layouts.sql"),
+            ),
+        ] {
+            tokio::fs::write(migrations_dir.join(name), sql)
+                .await
+                .unwrap();
+        }
+        let v9_migrator = sqlx::migrate::Migrator::new(migrations_dir).await.unwrap();
+        v9_migrator.run(&pool).await.unwrap();
+
+        sqlx::query(
+            "INSERT INTO clusters (cluster_id, display_name, os, arch, created_unix_ms, updated_unix_ms)
+             VALUES ('local', 'Local box', 'linux', 'x86_64', 100, 100)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO projects (
+                project_id, cluster_id, name, repo_root, default_runtime,
+                share_rust_build_cache, created_unix_ms, updated_unix_ms
+             ) VALUES ('p1', 'local', 'soramux', '/tmp/soramux', 'RUNTIME_KIND_HOST', 0, 500, 600)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO account_profiles (
+                profile_id, cluster_id, name, provider, isolated_config_dir,
+                extra_env_json, auth_ready, created_unix_ms, updated_unix_ms
+             ) VALUES ('prof1', 'local', 'default', 'AGENT_PROVIDER_CLAUDE_CODE', '/tmp/prof1', '{}', 1, 500, 500)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (
+                session_id, cluster_id, title, provider, profile_id, runtime_kind,
+                container_id, project_id, working_dir, git_branch, is_worktree, status,
+                parent_session_id, created_unix_ms, updated_unix_ms, transport,
+                acp_session_id, current_mode_id, acp_init_json
+             ) VALUES (
+                's1', 'local', 'legacy', 'AGENT_PROVIDER_CLAUDE_CODE', 'prof1', 'RUNTIME_KIND_HOST',
+                NULL, 'p1', '/tmp/soramux', 'main', 0, 'SESSION_STATUS_IDLE',
+                NULL, 1000, 42000, 'AGENT_TRANSPORT_ACP',
+                'acp-1', 'default', '{}'
+             )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
+
+        let store = SqliteStore::open(&path).await.unwrap();
+        let profile = store.get_profile("prof1").await.unwrap().unwrap();
+        assert_eq!(
+            profile.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED)
+        );
+        assert_eq!(
+            profile.mcp_surface.as_known(),
+            Some(McpSurface::MCP_SURFACE_UNSPECIFIED)
+        );
+        let session = store.get_session("s1").await.unwrap().unwrap();
+        assert_eq!(
+            session.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED)
+        );
+        assert_eq!(
+            session.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED)
+        );
+        assert!(session.integration_warnings.is_empty());
+        assert!(!store.get_primer_delivered("s1").await.unwrap());
+
+        let version_ten: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE version = 10")
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(version_ten, 1);
+
+        store.close().await.unwrap();
+    }
+
     #[tokio::test]
     async fn migrates_v3_database_with_all_session_foreign_keys_intact() {
         let dir = TempDir::new().unwrap();
@@ -3645,6 +3975,9 @@ mod tests {
             env,
             config_dir_env: Some("MY_AGENT_HOME".to_owned()),
             from_config_file: false,
+            tool_integration_mode: None,
+            mcp_surface: None,
+            skill_dir: None,
         }
     }
 

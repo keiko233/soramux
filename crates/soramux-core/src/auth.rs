@@ -115,9 +115,12 @@ mod tests {
         for procedure in [
             "/soramux.v1.AccountService/DeleteAccountProfile",
             "/soramux.v1.AccountService/UpdateAccountProfile",
+            "/soramux.v1.AccountService/CreateAccountProfile",
             "/soramux.v1.AccountService/CheckAccountStatus",
             "/soramux.v1.AccountService/CheckAllAccountStatuses",
             "/soramux.v1.AccountService/ImportLocalProviders",
+            "/soramux.v1.AccountService/GetProviderIntegration",
+            "/soramux.v1.AccountService/ApplyProviderIntegration",
         ] {
             assert!(
                 !is_procedure_allowed_for_agent(procedure),

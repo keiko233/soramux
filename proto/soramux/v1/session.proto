@@ -70,6 +70,9 @@ message Session {
   string provider_id = 22; // Canonical provider id ("claude_code", "registry:<id>", "custom:<slug>", "terminal")
   RuntimeMode runtime_mode = 23; // Effective permission policy (never UNSPECIFIED once created)
   bool archived = 24; // Hidden from the default ListSessions; restored by ArchiveSession(archived=false)
+  ToolIntegrationMode tool_integration_mode = 25; // Requested mode (UNSPECIFIED = auto)
+  ToolIntegrationMode effective_tool_integration_mode = 26; // Resolved mode after runtime degradation
+  repeated string integration_warnings = 27; // Explicit degradation / advisory notices
 }
 
 message CreateSessionRequest {
@@ -93,6 +96,7 @@ message CreateSessionRequest {
   RuntimeMode runtime_mode = 18; // UNSPECIFIED = daemon/project default
   repeated string initial_attachment_ids = 20; // Uploaded attachment ids delivered with the first prompt
   repeated string initial_resource_paths = 21; // Workspace-relative paths delivered as resource links
+  ToolIntegrationMode tool_integration_mode = 22; // UNSPECIFIED = profile/agents.toml/provider recommendation
 }
 
 message ListSessionsRequest {

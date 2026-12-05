@@ -325,6 +325,9 @@ impl ClusterRpc {
             env,
             config_dir_env,
             from_config_file: false,
+            tool_integration_mode: None,
+            mcp_surface: None,
+            skill_dir: None,
         };
         let catalog_actor = self.ctx.agent_catalog()?;
         call(

@@ -71,6 +71,10 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_USAGE_SUMMARY_REQUEST_JSON_ANY);
         reg.register_json_any(super::__MODEL_USAGE_ROW_JSON_ANY);
         reg.register_json_any(super::__USAGE_SUMMARY_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__INTEGRATION_ARTIFACT_STATUS_JSON_ANY);
+        reg.register_json_any(super::__PROVIDER_INTEGRATION_STATUS_JSON_ANY);
+        reg.register_json_any(super::__GET_PROVIDER_INTEGRATION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__APPLY_PROVIDER_INTEGRATION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__ACP_UPDATE_JSON_ANY);
         reg.register_json_any(super::__PROMPT_TURN_ENDED_JSON_ANY);
         reg.register_json_any(super::__CLUSTER_INFO_RESPONSE_JSON_ANY);
@@ -286,6 +290,22 @@ pub use self::__buffa::view::ModelUsageRowOwnedView;
 pub use self::__buffa::view::UsageSummaryResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::UsageSummaryResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::IntegrationArtifactStatusView;
+#[doc(inline)]
+pub use self::__buffa::view::IntegrationArtifactStatusOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ProviderIntegrationStatusView;
+#[doc(inline)]
+pub use self::__buffa::view::ProviderIntegrationStatusOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetProviderIntegrationRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetProviderIntegrationRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ApplyProviderIntegrationRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ApplyProviderIntegrationRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::AcpUpdateView;
 #[doc(inline)]

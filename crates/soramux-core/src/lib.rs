@@ -12,6 +12,7 @@ pub mod auth;
 pub mod capability;
 pub mod error;
 pub mod ids;
+pub mod integration;
 pub mod orchestration;
 pub mod prompt;
 pub mod runtime;

@@ -13,6 +13,10 @@ pub struct AskHumanRequestView<'a> {
     ///
     /// Field 4: `blocking`
     pub blocking: bool,
+    /// Optional deadline for `blocking = true`; 0 = unbounded
+    ///
+    /// Field 5: `wait_timeout_ms`
+    pub wait_timeout_ms: u32,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for AskHumanRequestView<'a> {
@@ -66,6 +70,13 @@ impl<'a> ::buffa::MessageView<'a> for AskHumanRequestView<'a> {
                 )?;
                 view.blocking = ::buffa::types::decode_bool(&mut cur)?;
             }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.wait_timeout_ms = ::buffa::types::decode_uint32(&mut cur)?;
+            }
             3u32 => {
                 ::buffa::encoding::check_wire_type(
                     tag,
@@ -107,6 +118,7 @@ impl<'a> ::buffa::MessageView<'a> for AskHumanRequestView<'a> {
                 .map(|s| s.to_string())
                 .collect(),
             blocking: self.blocking,
+            wait_timeout_ms: self.wait_timeout_ms,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -130,6 +142,11 @@ impl<'a> ::buffa::ViewEncode<'a> for AskHumanRequestView<'a> {
         if self.blocking {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
+        if self.wait_timeout_ms != 0u32 {
+            size
+                += 1u64
+                    + ::buffa::types::uint32_encoded_len(self.wait_timeout_ms) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -152,6 +169,9 @@ impl<'a> ::buffa::ViewEncode<'a> for AskHumanRequestView<'a> {
         }
         if self.blocking {
             ::buffa::types::put_bool_field(4u32, self.blocking, buf);
+        }
+        if self.wait_timeout_ms != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.wait_timeout_ms, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -185,6 +205,13 @@ impl<'__a> ::serde::Serialize for AskHumanRequestView<'__a> {
         }
         if self.blocking {
             __map.serialize_entry("blocking", &self.blocking)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.wait_timeout_ms) {
+            __map
+                .serialize_entry(
+                    "waitTimeoutMs",
+                    &::buffa::json_helpers::ProtoJson(&self.wait_timeout_ms),
+                )?;
         }
         __map.end()
     }
@@ -300,6 +327,13 @@ impl AskHumanRequestOwnedView {
     #[must_use]
     pub fn blocking(&self) -> bool {
         self.0.reborrow().blocking
+    }
+    /// Optional deadline for `blocking = true`; 0 = unbounded
+    ///
+    /// Field 5: `wait_timeout_ms`
+    #[must_use]
+    pub fn wait_timeout_ms(&self) -> u32 {
+        self.0.reborrow().wait_timeout_ms
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<AskHumanRequestView<'static>>>

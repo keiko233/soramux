@@ -178,6 +178,735 @@ impl ::buffa::Enumeration for AccountAuthState {
         ]
     }
 }
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum IntegrationScope {
+    INTEGRATION_SCOPE_UNSPECIFIED = 0i32,
+    /// Profile's isolated_config_dir (never mutates host home)
+    INTEGRATION_SCOPE_PROFILE = 1i32,
+    /// Explicit host home skill install/uninstall (Skills only in v1)
+    INTEGRATION_SCOPE_HOST = 2i32,
+}
+impl IntegrationScope {
+    ///Idiomatic alias for [`Self::INTEGRATION_SCOPE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::INTEGRATION_SCOPE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::INTEGRATION_SCOPE_PROFILE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Profile: Self = Self::INTEGRATION_SCOPE_PROFILE;
+    ///Idiomatic alias for [`Self::INTEGRATION_SCOPE_HOST`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Host: Self = Self::INTEGRATION_SCOPE_HOST;
+}
+impl ::core::default::Default for IntegrationScope {
+    fn default() -> Self {
+        Self::INTEGRATION_SCOPE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for IntegrationScope {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IntegrationScope {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = IntegrationScope;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ", stringify!(IntegrationScope)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<IntegrationScope, E> {
+                <IntegrationScope as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<IntegrationScope, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationScope as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<IntegrationScope, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationScope as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<IntegrationScope, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for IntegrationScope {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for IntegrationScope {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::INTEGRATION_SCOPE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::INTEGRATION_SCOPE_PROFILE),
+            2i32 => ::core::option::Option::Some(Self::INTEGRATION_SCOPE_HOST),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::INTEGRATION_SCOPE_UNSPECIFIED => "INTEGRATION_SCOPE_UNSPECIFIED",
+            Self::INTEGRATION_SCOPE_PROFILE => "INTEGRATION_SCOPE_PROFILE",
+            Self::INTEGRATION_SCOPE_HOST => "INTEGRATION_SCOPE_HOST",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "INTEGRATION_SCOPE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::INTEGRATION_SCOPE_UNSPECIFIED)
+            }
+            "INTEGRATION_SCOPE_PROFILE" => {
+                ::core::option::Option::Some(Self::INTEGRATION_SCOPE_PROFILE)
+            }
+            "INTEGRATION_SCOPE_HOST" => {
+                ::core::option::Option::Some(Self::INTEGRATION_SCOPE_HOST)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::INTEGRATION_SCOPE_UNSPECIFIED,
+            Self::INTEGRATION_SCOPE_PROFILE,
+            Self::INTEGRATION_SCOPE_HOST,
+        ]
+    }
+}
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum IntegrationAction {
+    INTEGRATION_ACTION_UNSPECIFIED = 0i32,
+    /// Reset to provider recommended defaults & materialize skills
+    INTEGRATION_ACTION_INSTALL_RECOMMENDED = 1i32,
+    /// Persist requested mode/surface & materialize skills
+    INTEGRATION_ACTION_APPLY_MODE = 2i32,
+    /// Remove soramux-managed artifacts in target scope
+    INTEGRATION_ACTION_UNINSTALL = 3i32,
+}
+impl IntegrationAction {
+    ///Idiomatic alias for [`Self::INTEGRATION_ACTION_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::INTEGRATION_ACTION_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::INTEGRATION_ACTION_INSTALL_RECOMMENDED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const InstallRecommended: Self = Self::INTEGRATION_ACTION_INSTALL_RECOMMENDED;
+    ///Idiomatic alias for [`Self::INTEGRATION_ACTION_APPLY_MODE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const ApplyMode: Self = Self::INTEGRATION_ACTION_APPLY_MODE;
+    ///Idiomatic alias for [`Self::INTEGRATION_ACTION_UNINSTALL`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Uninstall: Self = Self::INTEGRATION_ACTION_UNINSTALL;
+}
+impl ::core::default::Default for IntegrationAction {
+    fn default() -> Self {
+        Self::INTEGRATION_ACTION_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for IntegrationAction {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IntegrationAction {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = IntegrationAction;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ", stringify!(IntegrationAction)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<IntegrationAction, E> {
+                <IntegrationAction as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<IntegrationAction, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationAction as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<IntegrationAction, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationAction as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<IntegrationAction, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for IntegrationAction {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for IntegrationAction {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::INTEGRATION_ACTION_UNSPECIFIED),
+            1i32 => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ACTION_INSTALL_RECOMMENDED,
+                )
+            }
+            2i32 => ::core::option::Option::Some(Self::INTEGRATION_ACTION_APPLY_MODE),
+            3i32 => ::core::option::Option::Some(Self::INTEGRATION_ACTION_UNINSTALL),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::INTEGRATION_ACTION_UNSPECIFIED => "INTEGRATION_ACTION_UNSPECIFIED",
+            Self::INTEGRATION_ACTION_INSTALL_RECOMMENDED => {
+                "INTEGRATION_ACTION_INSTALL_RECOMMENDED"
+            }
+            Self::INTEGRATION_ACTION_APPLY_MODE => "INTEGRATION_ACTION_APPLY_MODE",
+            Self::INTEGRATION_ACTION_UNINSTALL => "INTEGRATION_ACTION_UNINSTALL",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "INTEGRATION_ACTION_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ACTION_UNSPECIFIED)
+            }
+            "INTEGRATION_ACTION_INSTALL_RECOMMENDED" => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ACTION_INSTALL_RECOMMENDED,
+                )
+            }
+            "INTEGRATION_ACTION_APPLY_MODE" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ACTION_APPLY_MODE)
+            }
+            "INTEGRATION_ACTION_UNINSTALL" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ACTION_UNINSTALL)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::INTEGRATION_ACTION_UNSPECIFIED,
+            Self::INTEGRATION_ACTION_INSTALL_RECOMMENDED,
+            Self::INTEGRATION_ACTION_APPLY_MODE,
+            Self::INTEGRATION_ACTION_UNINSTALL,
+        ]
+    }
+}
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum IntegrationArtifactKind {
+    INTEGRATION_ARTIFACT_KIND_UNSPECIFIED = 0i32,
+    INTEGRATION_ARTIFACT_KIND_SKILL = 1i32,
+    INTEGRATION_ARTIFACT_KIND_CLI_SHIM = 2i32,
+}
+impl IntegrationArtifactKind {
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_KIND_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::INTEGRATION_ARTIFACT_KIND_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_KIND_SKILL`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Skill: Self = Self::INTEGRATION_ARTIFACT_KIND_SKILL;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_KIND_CLI_SHIM`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const CliShim: Self = Self::INTEGRATION_ARTIFACT_KIND_CLI_SHIM;
+}
+impl ::core::default::Default for IntegrationArtifactKind {
+    fn default() -> Self {
+        Self::INTEGRATION_ARTIFACT_KIND_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for IntegrationArtifactKind {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IntegrationArtifactKind {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = IntegrationArtifactKind;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ",
+                        stringify!(IntegrationArtifactKind)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<IntegrationArtifactKind, E> {
+                <IntegrationArtifactKind as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<IntegrationArtifactKind, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationArtifactKind as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<IntegrationArtifactKind, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationArtifactKind as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<IntegrationArtifactKind, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for IntegrationArtifactKind {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for IntegrationArtifactKind {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_KIND_UNSPECIFIED)
+            }
+            1i32 => ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_KIND_SKILL),
+            2i32 => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_KIND_CLI_SHIM)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::INTEGRATION_ARTIFACT_KIND_UNSPECIFIED => {
+                "INTEGRATION_ARTIFACT_KIND_UNSPECIFIED"
+            }
+            Self::INTEGRATION_ARTIFACT_KIND_SKILL => "INTEGRATION_ARTIFACT_KIND_SKILL",
+            Self::INTEGRATION_ARTIFACT_KIND_CLI_SHIM => {
+                "INTEGRATION_ARTIFACT_KIND_CLI_SHIM"
+            }
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "INTEGRATION_ARTIFACT_KIND_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_KIND_UNSPECIFIED)
+            }
+            "INTEGRATION_ARTIFACT_KIND_SKILL" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_KIND_SKILL)
+            }
+            "INTEGRATION_ARTIFACT_KIND_CLI_SHIM" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_KIND_CLI_SHIM)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::INTEGRATION_ARTIFACT_KIND_UNSPECIFIED,
+            Self::INTEGRATION_ARTIFACT_KIND_SKILL,
+            Self::INTEGRATION_ARTIFACT_KIND_CLI_SHIM,
+        ]
+    }
+}
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum IntegrationArtifactState {
+    INTEGRATION_ARTIFACT_STATE_UNSPECIFIED = 0i32,
+    INTEGRATION_ARTIFACT_STATE_INSTALLED = 1i32,
+    INTEGRATION_ARTIFACT_STATE_OUTDATED = 2i32,
+    INTEGRATION_ARTIFACT_STATE_MISSING = 3i32,
+    INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT = 4i32,
+    INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE = 5i32,
+    INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP = 6i32,
+}
+impl IntegrationArtifactState {
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_STATE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::INTEGRATION_ARTIFACT_STATE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_STATE_INSTALLED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Installed: Self = Self::INTEGRATION_ARTIFACT_STATE_INSTALLED;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_STATE_OUTDATED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Outdated: Self = Self::INTEGRATION_ARTIFACT_STATE_OUTDATED;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_STATE_MISSING`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Missing: Self = Self::INTEGRATION_ARTIFACT_STATE_MISSING;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const UnmanagedConflict: Self = Self::INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const NotApplicable: Self = Self::INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE;
+    ///Idiomatic alias for [`Self::INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const SkippedHostOverlap: Self = Self::INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP;
+}
+impl ::core::default::Default for IntegrationArtifactState {
+    fn default() -> Self {
+        Self::INTEGRATION_ARTIFACT_STATE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for IntegrationArtifactState {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IntegrationArtifactState {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = IntegrationArtifactState;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!(
+                        "a string, integer, or null for ",
+                        stringify!(IntegrationArtifactState)
+                    ),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<IntegrationArtifactState, E> {
+                <IntegrationArtifactState as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<IntegrationArtifactState, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationArtifactState as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<IntegrationArtifactState, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <IntegrationArtifactState as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<IntegrationArtifactState, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for IntegrationArtifactState {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for IntegrationArtifactState {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_UNSPECIFIED,
+                )
+            }
+            1i32 => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_STATE_INSTALLED)
+            }
+            2i32 => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_STATE_OUTDATED)
+            }
+            3i32 => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_STATE_MISSING)
+            }
+            4i32 => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT,
+                )
+            }
+            5i32 => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE,
+                )
+            }
+            6i32 => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP,
+                )
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::INTEGRATION_ARTIFACT_STATE_UNSPECIFIED => {
+                "INTEGRATION_ARTIFACT_STATE_UNSPECIFIED"
+            }
+            Self::INTEGRATION_ARTIFACT_STATE_INSTALLED => {
+                "INTEGRATION_ARTIFACT_STATE_INSTALLED"
+            }
+            Self::INTEGRATION_ARTIFACT_STATE_OUTDATED => {
+                "INTEGRATION_ARTIFACT_STATE_OUTDATED"
+            }
+            Self::INTEGRATION_ARTIFACT_STATE_MISSING => {
+                "INTEGRATION_ARTIFACT_STATE_MISSING"
+            }
+            Self::INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT => {
+                "INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT"
+            }
+            Self::INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE => {
+                "INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE"
+            }
+            Self::INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP => {
+                "INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP"
+            }
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "INTEGRATION_ARTIFACT_STATE_UNSPECIFIED" => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_UNSPECIFIED,
+                )
+            }
+            "INTEGRATION_ARTIFACT_STATE_INSTALLED" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_STATE_INSTALLED)
+            }
+            "INTEGRATION_ARTIFACT_STATE_OUTDATED" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_STATE_OUTDATED)
+            }
+            "INTEGRATION_ARTIFACT_STATE_MISSING" => {
+                ::core::option::Option::Some(Self::INTEGRATION_ARTIFACT_STATE_MISSING)
+            }
+            "INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT" => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT,
+                )
+            }
+            "INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE" => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE,
+                )
+            }
+            "INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP" => {
+                ::core::option::Option::Some(
+                    Self::INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP,
+                )
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::INTEGRATION_ARTIFACT_STATE_UNSPECIFIED,
+            Self::INTEGRATION_ARTIFACT_STATE_INSTALLED,
+            Self::INTEGRATION_ARTIFACT_STATE_OUTDATED,
+            Self::INTEGRATION_ARTIFACT_STATE_MISSING,
+            Self::INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT,
+            Self::INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE,
+            Self::INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP,
+        ]
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -692,6 +1421,26 @@ pub struct AccountProfile {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
     )]
     pub status: ::buffa::MessageField<AccountStatus, ::buffa::Inline<AccountStatus>>,
+    /// UNSPECIFIED = auto-resolve
+    ///
+    /// Field 17: `tool_integration_mode`
+    #[serde(
+        rename = "toolIntegrationMode",
+        alias = "tool_integration_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub tool_integration_mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// UNSPECIFIED = mode/provider default
+    ///
+    /// Field 18: `mcp_surface`
+    #[serde(
+        rename = "mcpSurface",
+        alias = "mcp_surface",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub mcp_surface: ::buffa::EnumValue<McpSurface>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -715,6 +1464,8 @@ impl ::core::fmt::Debug for AccountProfile {
             .field("provider_home_dir", &self.provider_home_dir)
             .field("launch_args", &self.launch_args)
             .field("status", &self.status)
+            .field("tool_integration_mode", &self.tool_integration_mode)
+            .field("mcp_surface", &self.mcp_surface)
             .finish()
     }
 }
@@ -812,6 +1563,18 @@ impl ::buffa::Message for AccountProfile {
                 += 2u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
                     + inner_size as u64;
         }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.mcp_surface.to_i32();
+            if val != 0 {
+                size += 2u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -879,6 +1642,18 @@ impl ::buffa::Message for AccountProfile {
                 buf,
             );
             self.status.write_to(__cache, buf);
+        }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(17u32, val, buf);
+            }
+        }
+        {
+            let val = self.mcp_surface.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(18u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1019,6 +1794,24 @@ impl ::buffa::Message for AccountProfile {
                     ctx,
                 )?;
             }
+            17u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            18u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.mcp_surface = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1043,6 +1836,8 @@ impl ::buffa::Message for AccountProfile {
         self.provider_home_dir.clear();
         self.launch_args.clear();
         self.status = ::buffa::MessageField::none();
+        self.tool_integration_mode = ::buffa::EnumValue::from(0);
+        self.mcp_surface = ::buffa::EnumValue::from(0);
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1495,6 +2290,22 @@ pub struct CreateAccountProfileRequest {
         deserialize_with = "::buffa::json_helpers::null_as_default"
     )]
     pub launch_args: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Field 12: `tool_integration_mode`
+    #[serde(
+        rename = "toolIntegrationMode",
+        alias = "tool_integration_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub tool_integration_mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// Field 13: `mcp_surface`
+    #[serde(
+        rename = "mcpSurface",
+        alias = "mcp_surface",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub mcp_surface: ::buffa::EnumValue<McpSurface>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1513,6 +2324,8 @@ impl ::core::fmt::Debug for CreateAccountProfileRequest {
             .field("provider_home_dir", &self.provider_home_dir)
             .field("isolated_config_dir", &self.isolated_config_dir)
             .field("launch_args", &self.launch_args)
+            .field("tool_integration_mode", &self.tool_integration_mode)
+            .field("mcp_surface", &self.mcp_surface)
             .finish()
     }
 }
@@ -1605,6 +2418,18 @@ impl ::buffa::Message for CreateAccountProfileRequest {
         for v in &self.launch_args {
             size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
         }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.mcp_surface.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1652,6 +2477,18 @@ impl ::buffa::Message for CreateAccountProfileRequest {
         }
         for v in &self.launch_args {
             ::buffa::types::put_string_field(11u32, v, buf);
+        }
+        {
+            let val = self.tool_integration_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(12u32, val, buf);
+            }
+        }
+        {
+            let val = self.mcp_surface.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(13u32, val, buf);
+            }
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1757,6 +2594,24 @@ impl ::buffa::Message for CreateAccountProfileRequest {
                 )?;
                 self.launch_args.push(__elem);
             }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.tool_integration_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.mcp_surface = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1776,6 +2631,8 @@ impl ::buffa::Message for CreateAccountProfileRequest {
         self.provider_home_dir.clear();
         self.isolated_config_dir.clear();
         self.launch_args.clear();
+        self.tool_integration_mode = ::buffa::EnumValue::from(0);
+        self.mcp_surface = ::buffa::EnumValue::from(0);
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1910,6 +2767,28 @@ pub struct UpdateAccountProfileRequest {
         ::buffa::alloc::string::String,
         ::buffa::alloc::string::String,
     >,
+    /// Unset = unchanged
+    ///
+    /// Field 13: `tool_integration_mode`
+    #[serde(
+        rename = "toolIntegrationMode",
+        alias = "tool_integration_mode",
+        with = "::buffa::json_helpers::opt_enum",
+        skip_serializing_if = "::core::option::Option::is_none"
+    )]
+    pub tool_integration_mode: ::core::option::Option<
+        ::buffa::EnumValue<ToolIntegrationMode>,
+    >,
+    /// Unset = unchanged
+    ///
+    /// Field 14: `mcp_surface`
+    #[serde(
+        rename = "mcpSurface",
+        alias = "mcp_surface",
+        with = "::buffa::json_helpers::opt_enum",
+        skip_serializing_if = "::core::option::Option::is_none"
+    )]
+    pub mcp_surface: ::core::option::Option<::buffa::EnumValue<McpSurface>>,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1929,6 +2808,8 @@ impl ::core::fmt::Debug for UpdateAccountProfileRequest {
             .field("launch_args", &self.launch_args)
             .field("replace_extra_env", &self.replace_extra_env)
             .field("extra_env", &self.extra_env)
+            .field("tool_integration_mode", &self.tool_integration_mode)
+            .field("mcp_surface", &self.mcp_surface)
             .finish()
     }
 }
@@ -2004,6 +2885,26 @@ impl UpdateAccountProfileRequest {
         self.isolated_config_dir = Some(value.into());
         self
     }
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::tool_integration_mode`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_tool_integration_mode(
+        mut self,
+        value: impl Into<::buffa::EnumValue<ToolIntegrationMode>>,
+    ) -> Self {
+        self.tool_integration_mode = Some(value.into());
+        self
+    }
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::mcp_surface`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_mcp_surface(
+        mut self,
+        value: impl Into<::buffa::EnumValue<McpSurface>>,
+    ) -> Self {
+        self.mcp_surface = Some(value.into());
+        self
+    }
 }
 ::buffa::impl_default_instance!(UpdateAccountProfileRequest);
 impl ::buffa::MessageName for UpdateAccountProfileRequest {
@@ -2064,6 +2965,12 @@ impl ::buffa::Message for UpdateAccountProfileRequest {
                 ::buffa::map_codec::Str,
                 _,
             >(&self.extra_env, 1u64);
+        if let Some(ref v) = self.tool_integration_mode {
+            size += 1u64 + ::buffa::types::int32_encoded_len(v.to_i32()) as u64;
+        }
+        if let Some(ref v) = self.mcp_surface {
+            size += 1u64 + ::buffa::types::int32_encoded_len(v.to_i32()) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -2112,6 +3019,12 @@ impl ::buffa::Message for UpdateAccountProfileRequest {
             ::buffa::map_codec::Str,
             _,
         >(&self.extra_env, 12u32, buf);
+        if let Some(ref v) = self.tool_integration_mode {
+            ::buffa::types::put_int32_field(13u32, v.to_i32(), buf);
+        }
+        if let Some(ref v) = self.mcp_surface {
+            ::buffa::types::put_int32_field(14u32, v.to_i32(), buf);
+        }
         self.__buffa_unknown_fields.write_to(buf);
     }
     fn merge_field(
@@ -2244,6 +3157,24 @@ impl ::buffa::Message for UpdateAccountProfileRequest {
                     _,
                 >(&mut self.extra_env, buf, ctx)?;
             }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.tool_integration_mode = ::core::option::Option::Some(
+                    ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?),
+                );
+            }
+            14u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.mcp_surface = ::core::option::Option::Some(
+                    ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?),
+                );
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -2264,6 +3195,8 @@ impl ::buffa::Message for UpdateAccountProfileRequest {
         self.launch_args.clear();
         self.replace_extra_env = false;
         self.extra_env.clear();
+        self.tool_integration_mode = ::core::option::Option::None;
+        self.mcp_surface = ::core::option::Option::None;
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -4965,5 +5898,1251 @@ pub const __USAGE_SUMMARY_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntr
     type_url: "type.googleapis.com/soramux.v1.UsageSummaryResponse",
     to_json: ::buffa::type_registry::any_to_json::<UsageSummaryResponse>,
     from_json: ::buffa::type_registry::any_from_json::<UsageSummaryResponse>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IntegrationArtifactStatus {
+    /// Field 1: `kind`
+    #[serde(
+        rename = "kind",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub kind: ::buffa::EnumValue<IntegrationArtifactKind>,
+    /// e.g. "soramux-orchestration", "soramux"
+    ///
+    /// Field 2: `name`
+    #[serde(
+        rename = "name",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub name: ::buffa::alloc::string::String,
+    /// Field 3: `path`
+    #[serde(
+        rename = "path",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub path: ::buffa::alloc::string::String,
+    /// Field 4: `state`
+    #[serde(
+        rename = "state",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub state: ::buffa::EnumValue<IntegrationArtifactState>,
+    /// Field 5: `detail`
+    #[serde(
+        rename = "detail",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub detail: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for IntegrationArtifactStatus {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("IntegrationArtifactStatus")
+            .field("kind", &self.kind)
+            .field("name", &self.name)
+            .field("path", &self.path)
+            .field("state", &self.state)
+            .field("detail", &self.detail)
+            .finish()
+    }
+}
+impl IntegrationArtifactStatus {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.IntegrationArtifactStatus";
+}
+::buffa::impl_default_instance!(IntegrationArtifactStatus);
+impl ::buffa::MessageName for IntegrationArtifactStatus {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "IntegrationArtifactStatus";
+    const FULL_NAME: &'static str = "soramux.v1.IntegrationArtifactStatus";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.IntegrationArtifactStatus";
+}
+impl ::buffa::Message for IntegrationArtifactStatus {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        {
+            let val = self.kind.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.path.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.path) as u64;
+        }
+        {
+            let val = self.state.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.detail.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.detail) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        {
+            let val = self.kind.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(1u32, val, buf);
+            }
+        }
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.name, buf);
+        }
+        if !self.path.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.path, buf);
+        }
+        {
+            let val = self.state.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        if !self.detail.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.detail, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.kind = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.name, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.path, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.state = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.detail, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.kind = ::buffa::EnumValue::from(0);
+        self.name.clear();
+        self.path.clear();
+        self.state = ::buffa::EnumValue::from(0);
+        self.detail.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for IntegrationArtifactStatus {
+    const PROTO_FQN: &'static str = "soramux.v1.IntegrationArtifactStatus";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for IntegrationArtifactStatus {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __INTEGRATION_ARTIFACT_STATUS_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.IntegrationArtifactStatus",
+    to_json: ::buffa::type_registry::any_to_json::<IntegrationArtifactStatus>,
+    from_json: ::buffa::type_registry::any_from_json::<IntegrationArtifactStatus>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProviderIntegrationStatus {
+    /// Field 1: `profile_id`
+    #[serde(
+        rename = "profileId",
+        alias = "profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub profile_id: ::buffa::alloc::string::String,
+    /// Field 2: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 3: `configured_mode`
+    #[serde(
+        rename = "configuredMode",
+        alias = "configured_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub configured_mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// Field 4: `recommended_mode`
+    #[serde(
+        rename = "recommendedMode",
+        alias = "recommended_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub recommended_mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// Field 5: `effective_mode`
+    #[serde(
+        rename = "effectiveMode",
+        alias = "effective_mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub effective_mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// Field 6: `configured_mcp_surface`
+    #[serde(
+        rename = "configuredMcpSurface",
+        alias = "configured_mcp_surface",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub configured_mcp_surface: ::buffa::EnumValue<McpSurface>,
+    /// Field 7: `recommended_mcp_surface`
+    #[serde(
+        rename = "recommendedMcpSurface",
+        alias = "recommended_mcp_surface",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub recommended_mcp_surface: ::buffa::EnumValue<McpSurface>,
+    /// Field 8: `effective_mcp_surface`
+    #[serde(
+        rename = "effectiveMcpSurface",
+        alias = "effective_mcp_surface",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub effective_mcp_surface: ::buffa::EnumValue<McpSurface>,
+    /// Field 9: `supported_modes`
+    #[serde(
+        rename = "supportedModes",
+        alias = "supported_modes",
+        with = "::buffa::json_helpers::repeated_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec"
+    )]
+    pub supported_modes: ::buffa::alloc::vec::Vec<
+        ::buffa::EnumValue<ToolIntegrationMode>,
+    >,
+    /// Field 10: `recommendation_reason`
+    #[serde(
+        rename = "recommendationReason",
+        alias = "recommendation_reason",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub recommendation_reason: ::buffa::alloc::string::String,
+    /// Field 11: `bundle_hash`
+    #[serde(
+        rename = "bundleHash",
+        alias = "bundle_hash",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub bundle_hash: ::buffa::alloc::string::String,
+    /// Field 12: `host_overlap`
+    #[serde(
+        rename = "hostOverlap",
+        alias = "host_overlap",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub host_overlap: bool,
+    /// Field 13: `profile_artifacts`
+    #[serde(
+        rename = "profileArtifacts",
+        alias = "profile_artifacts",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub profile_artifacts: ::buffa::alloc::vec::Vec<IntegrationArtifactStatus>,
+    /// Field 14: `host_artifacts`
+    #[serde(
+        rename = "hostArtifacts",
+        alias = "host_artifacts",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub host_artifacts: ::buffa::alloc::vec::Vec<IntegrationArtifactStatus>,
+    /// Field 15: `warnings`
+    #[serde(
+        rename = "warnings",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub warnings: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// Populated when dry_run = true
+    ///
+    /// Field 16: `planned_actions`
+    #[serde(
+        rename = "plannedActions",
+        alias = "planned_actions",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub planned_actions: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ProviderIntegrationStatus {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ProviderIntegrationStatus")
+            .field("profile_id", &self.profile_id)
+            .field("provider_id", &self.provider_id)
+            .field("configured_mode", &self.configured_mode)
+            .field("recommended_mode", &self.recommended_mode)
+            .field("effective_mode", &self.effective_mode)
+            .field("configured_mcp_surface", &self.configured_mcp_surface)
+            .field("recommended_mcp_surface", &self.recommended_mcp_surface)
+            .field("effective_mcp_surface", &self.effective_mcp_surface)
+            .field("supported_modes", &self.supported_modes)
+            .field("recommendation_reason", &self.recommendation_reason)
+            .field("bundle_hash", &self.bundle_hash)
+            .field("host_overlap", &self.host_overlap)
+            .field("profile_artifacts", &self.profile_artifacts)
+            .field("host_artifacts", &self.host_artifacts)
+            .field("warnings", &self.warnings)
+            .field("planned_actions", &self.planned_actions)
+            .finish()
+    }
+}
+impl ProviderIntegrationStatus {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ProviderIntegrationStatus";
+}
+::buffa::impl_default_instance!(ProviderIntegrationStatus);
+impl ::buffa::MessageName for ProviderIntegrationStatus {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ProviderIntegrationStatus";
+    const FULL_NAME: &'static str = "soramux.v1.ProviderIntegrationStatus";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ProviderIntegrationStatus";
+}
+impl ::buffa::Message for ProviderIntegrationStatus {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        {
+            let val = self.configured_mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.recommended_mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.effective_mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.configured_mcp_surface.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.recommended_mcp_surface.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.effective_mcp_surface.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.supported_modes.is_empty() {
+            let payload: u64 = self
+                .supported_modes
+                .iter()
+                .map(|v| ::buffa::types::int32_encoded_len(v.to_i32()) as u64)
+                .sum::<u64>();
+            size += 1u64 + ::buffa::encoding::varint_len(payload) as u64 + payload;
+        }
+        if !self.recommendation_reason.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.recommendation_reason)
+                        as u64;
+        }
+        if !self.bundle_hash.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.bundle_hash) as u64;
+        }
+        if self.host_overlap {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        for v in &self.profile_artifacts {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        for v in &self.host_artifacts {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        for v in &self.warnings {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        for v in &self.planned_actions {
+            size += 2u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.profile_id, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.provider_id, buf);
+        }
+        {
+            let val = self.configured_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(3u32, val, buf);
+            }
+        }
+        {
+            let val = self.recommended_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        {
+            let val = self.effective_mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(5u32, val, buf);
+            }
+        }
+        {
+            let val = self.configured_mcp_surface.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(6u32, val, buf);
+            }
+        }
+        {
+            let val = self.recommended_mcp_surface.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(7u32, val, buf);
+            }
+        }
+        {
+            let val = self.effective_mcp_surface.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(8u32, val, buf);
+            }
+        }
+        if !self.supported_modes.is_empty() {
+            let payload: u64 = self
+                .supported_modes
+                .iter()
+                .map(|v| ::buffa::types::int32_encoded_len(v.to_i32()) as u64)
+                .sum::<u64>();
+            ::buffa::types::put_len_delimited_header(9u32, payload, buf);
+            for v in &self.supported_modes {
+                ::buffa::types::encode_int32(v.to_i32(), buf);
+            }
+        }
+        if !self.recommendation_reason.is_empty() {
+            ::buffa::types::put_string_field(10u32, &self.recommendation_reason, buf);
+        }
+        if !self.bundle_hash.is_empty() {
+            ::buffa::types::put_string_field(11u32, &self.bundle_hash, buf);
+        }
+        if self.host_overlap {
+            ::buffa::types::put_bool_field(12u32, self.host_overlap, buf);
+        }
+        for v in &self.profile_artifacts {
+            ::buffa::types::put_len_delimited_header(
+                13u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        for v in &self.host_artifacts {
+            ::buffa::types::put_len_delimited_header(
+                14u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        for v in &self.warnings {
+            ::buffa::types::put_string_field(15u32, v, buf);
+        }
+        for v in &self.planned_actions {
+            ::buffa::types::put_string_field(16u32, v, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.profile_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.configured_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.recommended_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.effective_mode = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.configured_mcp_surface = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.recommended_mcp_surface = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.effective_mcp_surface = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            9u32 => {
+                if tag.wire_type() == ::buffa::encoding::WireType::LengthDelimited {
+                    let len = ::buffa::encoding::decode_varint(buf)?;
+                    let len = usize::try_from(len)
+                        .map_err(|_| ::buffa::DecodeError::MessageTooLarge)?;
+                    if buf.remaining() < len {
+                        return ::core::result::Result::Err(
+                            ::buffa::DecodeError::UnexpectedEof,
+                        );
+                    }
+                    self.supported_modes.reserve(len);
+                    let mut limited = buf.take(len);
+                    while limited.has_remaining() {
+                        self.supported_modes
+                            .push(
+                                ::buffa::EnumValue::from(
+                                    ::buffa::types::decode_int32_packed(&mut limited)?,
+                                ),
+                            );
+                    }
+                    let leftover = limited.remaining();
+                    if leftover > 0 {
+                        limited.advance(leftover);
+                    }
+                } else if tag.wire_type() == ::buffa::encoding::WireType::Varint {
+                    self.supported_modes
+                        .push(
+                            ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?),
+                        );
+                } else {
+                    return ::core::result::Result::Err(
+                        ::buffa::encoding::wire_type_mismatch(
+                            tag,
+                            ::buffa::encoding::WireType::LengthDelimited,
+                        ),
+                    );
+                }
+            }
+            10u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.recommendation_reason, buf)?;
+            }
+            11u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.bundle_hash, buf)?;
+            }
+            12u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.host_overlap = ::buffa::types::decode_bool(buf)?;
+            }
+            13u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.profile_artifacts.push(elem);
+            }
+            14u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.host_artifacts.push(elem);
+            }
+            15u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.warnings.push(__elem);
+            }
+            16u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.planned_actions.push(__elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.profile_id.clear();
+        self.provider_id.clear();
+        self.configured_mode = ::buffa::EnumValue::from(0);
+        self.recommended_mode = ::buffa::EnumValue::from(0);
+        self.effective_mode = ::buffa::EnumValue::from(0);
+        self.configured_mcp_surface = ::buffa::EnumValue::from(0);
+        self.recommended_mcp_surface = ::buffa::EnumValue::from(0);
+        self.effective_mcp_surface = ::buffa::EnumValue::from(0);
+        self.supported_modes.clear();
+        self.recommendation_reason.clear();
+        self.bundle_hash.clear();
+        self.host_overlap = false;
+        self.profile_artifacts.clear();
+        self.host_artifacts.clear();
+        self.warnings.clear();
+        self.planned_actions.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ProviderIntegrationStatus {
+    const PROTO_FQN: &'static str = "soramux.v1.ProviderIntegrationStatus";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ProviderIntegrationStatus {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __PROVIDER_INTEGRATION_STATUS_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ProviderIntegrationStatus",
+    to_json: ::buffa::type_registry::any_to_json::<ProviderIntegrationStatus>,
+    from_json: ::buffa::type_registry::any_from_json::<ProviderIntegrationStatus>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GetProviderIntegrationRequest {
+    /// Field 1: `profile_id`
+    #[serde(
+        rename = "profileId",
+        alias = "profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub profile_id: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GetProviderIntegrationRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GetProviderIntegrationRequest")
+            .field("profile_id", &self.profile_id)
+            .finish()
+    }
+}
+impl GetProviderIntegrationRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetProviderIntegrationRequest";
+}
+::buffa::impl_default_instance!(GetProviderIntegrationRequest);
+impl ::buffa::MessageName for GetProviderIntegrationRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetProviderIntegrationRequest";
+    const FULL_NAME: &'static str = "soramux.v1.GetProviderIntegrationRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetProviderIntegrationRequest";
+}
+impl ::buffa::Message for GetProviderIntegrationRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.profile_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.profile_id, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.profile_id.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GetProviderIntegrationRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.GetProviderIntegrationRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GetProviderIntegrationRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GET_PROVIDER_INTEGRATION_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GetProviderIntegrationRequest",
+    to_json: ::buffa::type_registry::any_to_json::<GetProviderIntegrationRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<GetProviderIntegrationRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApplyProviderIntegrationRequest {
+    /// Field 1: `profile_id`
+    #[serde(
+        rename = "profileId",
+        alias = "profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub profile_id: ::buffa::alloc::string::String,
+    /// Field 2: `action`
+    #[serde(
+        rename = "action",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub action: ::buffa::EnumValue<IntegrationAction>,
+    /// UNSPECIFIED -\> PROFILE
+    ///
+    /// Field 3: `scope`
+    #[serde(
+        rename = "scope",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub scope: ::buffa::EnumValue<IntegrationScope>,
+    /// Used when action == APPLY_MODE
+    ///
+    /// Field 4: `mode`
+    #[serde(
+        rename = "mode",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub mode: ::buffa::EnumValue<ToolIntegrationMode>,
+    /// Unset = unchanged on APPLY_MODE; UNSPECIFIED = reset to auto
+    ///
+    /// Field 5: `mcp_surface`
+    #[serde(
+        rename = "mcpSurface",
+        alias = "mcp_surface",
+        with = "::buffa::json_helpers::opt_enum",
+        skip_serializing_if = "::core::option::Option::is_none"
+    )]
+    pub mcp_surface: ::core::option::Option<::buffa::EnumValue<McpSurface>>,
+    /// Field 6: `dry_run`
+    #[serde(
+        rename = "dryRun",
+        alias = "dry_run",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub dry_run: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for ApplyProviderIntegrationRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("ApplyProviderIntegrationRequest")
+            .field("profile_id", &self.profile_id)
+            .field("action", &self.action)
+            .field("scope", &self.scope)
+            .field("mode", &self.mode)
+            .field("mcp_surface", &self.mcp_surface)
+            .field("dry_run", &self.dry_run)
+            .finish()
+    }
+}
+impl ApplyProviderIntegrationRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ApplyProviderIntegrationRequest";
+}
+impl ApplyProviderIntegrationRequest {
+    #[must_use = "with_* setters return `self` by value; assign or chain the result"]
+    #[inline]
+    ///Sets [`Self::mcp_surface`] to `Some(value)`, consuming and returning `self`.
+    pub fn with_mcp_surface(
+        mut self,
+        value: impl Into<::buffa::EnumValue<McpSurface>>,
+    ) -> Self {
+        self.mcp_surface = Some(value.into());
+        self
+    }
+}
+::buffa::impl_default_instance!(ApplyProviderIntegrationRequest);
+impl ::buffa::MessageName for ApplyProviderIntegrationRequest {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ApplyProviderIntegrationRequest";
+    const FULL_NAME: &'static str = "soramux.v1.ApplyProviderIntegrationRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ApplyProviderIntegrationRequest";
+}
+impl ::buffa::Message for ApplyProviderIntegrationRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.profile_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.profile_id) as u64;
+        }
+        {
+            let val = self.action.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.scope.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        {
+            let val = self.mode.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if let Some(ref v) = self.mcp_surface {
+            size += 1u64 + ::buffa::types::int32_encoded_len(v.to_i32()) as u64;
+        }
+        if self.dry_run {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.profile_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.profile_id, buf);
+        }
+        {
+            let val = self.action.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(2u32, val, buf);
+            }
+        }
+        {
+            let val = self.scope.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(3u32, val, buf);
+            }
+        }
+        {
+            let val = self.mode.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        if let Some(ref v) = self.mcp_surface {
+            ::buffa::types::put_int32_field(5u32, v.to_i32(), buf);
+        }
+        if self.dry_run {
+            ::buffa::types::put_bool_field(6u32, self.dry_run, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.profile_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.action = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.scope = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.mode = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.mcp_surface = ::core::option::Option::Some(
+                    ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?),
+                );
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.dry_run = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.profile_id.clear();
+        self.action = ::buffa::EnumValue::from(0);
+        self.scope = ::buffa::EnumValue::from(0);
+        self.mode = ::buffa::EnumValue::from(0);
+        self.mcp_surface = ::core::option::Option::None;
+        self.dry_run = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for ApplyProviderIntegrationRequest {
+    const PROTO_FQN: &'static str = "soramux.v1.ApplyProviderIntegrationRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for ApplyProviderIntegrationRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __APPLY_PROVIDER_INTEGRATION_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.ApplyProviderIntegrationRequest",
+    to_json: ::buffa::type_registry::any_to_json::<ApplyProviderIntegrationRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<ApplyProviderIntegrationRequest>,
     is_wkt: false,
 };

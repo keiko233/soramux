@@ -442,6 +442,21 @@ pub trait SessionStore: Send + Sync {
         archived: bool,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
+    /// Reads the internal first-turn primer delivery flag. Kept out of
+    /// `upsert_session` so ordinary session updates never reset it (ADR 0015 §7.6).
+    fn get_primer_delivered(
+        &self,
+        session_id: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Sets the internal first-turn primer delivery flag. Fails with `NotFound`
+    /// for unknown sessions.
+    fn set_primer_delivered(
+        &self,
+        session_id: &str,
+        delivered: bool,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
     /// Hard-deletes a session together with its transcript, asks and task reports. Child sessions
     /// are detached (their parent link is cleared) and worktree bindings are released. Fails with
     /// `NotFound` for unknown sessions.

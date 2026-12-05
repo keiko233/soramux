@@ -10,7 +10,7 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { AgentProvider, EmptySchema } from "./common_pb.js";
+import type { AgentProvider, EmptySchema, McpSurface, ToolIntegrationMode } from "./common_pb.js";
 import { file_soramux_v1_common } from "./common_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/account.proto.
  */
 export const file_soramux_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("Chhzb3JhbXV4L3YxL2FjY291bnQucHJvdG8SCnNvcmFtdXgudjEinAIKDUFjY291bnRTdGF0dXMSEgoKcHJvZmlsZV9pZBgBIAEoCRIwCgphdXRoX3N0YXRlGAIgASgOMhwuc29yYW11eC52MS5BY2NvdW50QXV0aFN0YXRlEhYKDmlkZW50aXR5X2xhYmVsGAMgASgJEhkKEXN1YnNjcmlwdGlvbl90aWVyGAQgASgJEhMKC2F1dGhfc291cmNlGAUgASgJEhYKDmJpbmFyeV92ZXJzaW9uGAYgASgJEhYKDmxhdGVzdF92ZXJzaW9uGAcgASgJEhgKEHVwZGF0ZV9hdmFpbGFibGUYCCABKAgSHAoUbGFzdF9jaGVja2VkX3VuaXhfbXMYCSABKAMSFQoNZXJyb3JfbWVzc2FnZRgKIAEoCSL4AwoOQWNjb3VudFByb2ZpbGUSEgoKcHJvZmlsZV9pZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSKwoIcHJvdmlkZXIYBCABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISGwoTaXNvbGF0ZWRfY29uZmlnX2RpchgFIAEoCRI7CglleHRyYV9lbnYYBiADKAsyKC5zb3JhbXV4LnYxLkFjY291bnRQcm9maWxlLkV4dHJhRW52RW50cnkSEgoKYXV0aF9yZWFkeRgHIAEoCBIXCg9jcmVhdGVkX3VuaXhfbXMYCCABKAMSEwoLc2hvcnRfYmFkZ2UYCSABKAkSEwoLcHJvdmlkZXJfaWQYCiABKAkSDwoHZW5hYmxlZBgLIAEoCBIcChR1c2FnZV9hY2Nlc3NfZW5hYmxlZBgMIAEoCBIXCg9leGVjdXRhYmxlX3BhdGgYDSABKAkSGQoRcHJvdmlkZXJfaG9tZV9kaXIYDiABKAkSEwoLbGF1bmNoX2FyZ3MYDyADKAkSKQoGc3RhdHVzGBAgASgLMhkuc29yYW11eC52MS5BY2NvdW50U3RhdHVzGi8KDUV4dHJhRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJ7ChNMaXN0QWNjb3VudHNSZXF1ZXN0EjIKD3Byb3ZpZGVyX2ZpbHRlchgBIAEoDjIZLnNvcmFtdXgudjEuQWdlbnRQcm92aWRlchIaChJwcm92aWRlcl9pZF9maWx0ZXIYAiABKAkSFAoMZW5hYmxlZF9vbmx5GAMgASgIIkQKFExpc3RBY2NvdW50c1Jlc3BvbnNlEiwKCGFjY291bnRzGAEgAygLMhouc29yYW11eC52MS5BY2NvdW50UHJvZmlsZSLBAwobQ3JlYXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkSKwoIcHJvdmlkZXIYAiABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISSAoJZXh0cmFfZW52GAMgAygLMjUuc29yYW11eC52MS5DcmVhdGVBY2NvdW50UHJvZmlsZVJlcXVlc3QuRXh0cmFFbnZFbnRyeRITCgtzaG9ydF9iYWRnZRgEIAEoCRITCgtwcm92aWRlcl9pZBgFIAEoCRIUCgdlbmFibGVkGAYgASgISACIAQESIQoUdXNhZ2VfYWNjZXNzX2VuYWJsZWQYByABKAhIAYgBARIXCg9leGVjdXRhYmxlX3BhdGgYCCABKAkSGQoRcHJvdmlkZXJfaG9tZV9kaXIYCSABKAkSGwoTaXNvbGF0ZWRfY29uZmlnX2RpchgKIAEoCRITCgtsYXVuY2hfYXJncxgLIAMoCRovCg1FeHRyYUVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCCgoIX2VuYWJsZWRCFwoVX3VzYWdlX2FjY2Vzc19lbmFibGVkIr8EChtVcGRhdGVBY2NvdW50UHJvZmlsZVJlcXVlc3QSEgoKcHJvZmlsZV9pZBgBIAEoCRIRCgRuYW1lGAIgASgJSACIAQESGAoLc2hvcnRfYmFkZ2UYAyABKAlIAYgBARIUCgdlbmFibGVkGAQgASgISAKIAQESIQoUdXNhZ2VfYWNjZXNzX2VuYWJsZWQYBSABKAhIA4gBARIcCg9leGVjdXRhYmxlX3BhdGgYBiABKAlIBIgBARIeChFwcm92aWRlcl9ob21lX2RpchgHIAEoCUgFiAEBEiAKE2lzb2xhdGVkX2NvbmZpZ19kaXIYCCABKAlIBogBARIbChNyZXBsYWNlX2xhdW5jaF9hcmdzGAkgASgIEhMKC2xhdW5jaF9hcmdzGAogAygJEhkKEXJlcGxhY2VfZXh0cmFfZW52GAsgASgIEkgKCWV4dHJhX2VudhgMIAMoCzI1LnNvcmFtdXgudjEuVXBkYXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0LkV4dHJhRW52RW50cnkaLwoNRXh0cmFFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQgcKBV9uYW1lQg4KDF9zaG9ydF9iYWRnZUIKCghfZW5hYmxlZEIXChVfdXNhZ2VfYWNjZXNzX2VuYWJsZWRCEgoQX2V4ZWN1dGFibGVfcGF0aEIUChJfcHJvdmlkZXJfaG9tZV9kaXJCFgoUX2lzb2xhdGVkX2NvbmZpZ19kaXIiSgobRGVsZXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkSFwoPd2lwZV9jb25maWdfZGlyGAIgASgIIj4KGUNoZWNrQWNjb3VudFN0YXR1c1JlcXVlc3QSEgoKcHJvZmlsZV9pZBgBIAEoCRINCgVmb3JjZRgCIAEoCCJECh5DaGVja0FsbEFjY291bnRTdGF0dXNlc1JlcXVlc3QSEwoLcHJvZmlsZV9pZHMYASADKAkSDQoFZm9yY2UYAiABKAgiZwofQ2hlY2tBbGxBY2NvdW50U3RhdHVzZXNSZXNwb25zZRIrCghzdGF0dXNlcxgBIAMoCzIZLnNvcmFtdXgudjEuQWNjb3VudFN0YXR1cxIXCg9jaGVja2VkX3VuaXhfbXMYAiABKAMiLgobSW1wb3J0TG9jYWxQcm92aWRlcnNSZXF1ZXN0Eg8KB2RyeV9ydW4YASABKAgiagocSW1wb3J0TG9jYWxQcm92aWRlcnNSZXNwb25zZRIsCghpbXBvcnRlZBgBIAMoCzIaLnNvcmFtdXgudjEuQWNjb3VudFByb2ZpbGUSHAoUc2tpcHBlZF9wcm92aWRlcl9pZHMYAiADKAkiUwoLUXVvdGFXaW5kb3cSEwoLd2luZG93X25hbWUYASABKAkSFAoMdXNlZF9wZXJjZW50GAIgASgBEhkKEXJlc2V0c19hdF91bml4X21zGAMgASgDIogCCg1RdW90YVNuYXBzaG90EhIKCnByb2ZpbGVfaWQYASABKAkSEgoKY2x1c3Rlcl9pZBgCIAEoCRIrCghwcm92aWRlchgDIAEoDjIZLnNvcmFtdXgudjEuQWdlbnRQcm92aWRlchIoCgd3aW5kb3dzGAQgAygLMhcuc29yYW11eC52MS5RdW90YVdpbmRvdxIXCg9mZXRjaGVkX3VuaXhfbXMYBSABKAMSDgoGc291cmNlGAYgASgJEhQKDHJhdGVfbGltaXRlZBgHIAEoCBIVCg1lcnJvcl9tZXNzYWdlGAggASgJEiIKGm5leHRfYWxsb3dlZF9wcm9iZV91bml4X21zGAkgASgDIi8KGEdldFF1b3RhU25hcHNob3RzUmVxdWVzdBITCgtwcm9maWxlX2lkcxgBIAMoCSJJChlHZXRRdW90YVNuYXBzaG90c1Jlc3BvbnNlEiwKCXNuYXBzaG90cxgBIAMoCzIZLnNvcmFtdXgudjEuUXVvdGFTbmFwc2hvdCI4ChNSZWZyZXNoUXVvdGFSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkSDQoFZm9yY2UYAiABKAgiPQoXUmVmcmVzaEFsbFF1b3Rhc1JlcXVlc3QSDQoFZm9yY2UYASABKAgSEwoLcHJvZmlsZV9pZHMYAiADKAkiVgoWR2V0VXNhZ2VTdW1tYXJ5UmVxdWVzdBIUCgxmcm9tX3VuaXhfbXMYASABKAMSEgoKdG9fdW5peF9tcxgCIAEoAxISCgpwcm9maWxlX2lkGAMgASgJIt4BCg1Nb2RlbFVzYWdlUm93EisKCHByb3ZpZGVyGAEgASgOMhkuc29yYW11eC52MS5BZ2VudFByb3ZpZGVyEhIKCnByb2ZpbGVfaWQYAiABKAkSDQoFbW9kZWwYAyABKAkSFAoMaW5wdXRfdG9rZW5zGAQgASgEEhUKDW91dHB1dF90b2tlbnMYBSABKAQSGQoRY2FjaGVfcmVhZF90b2tlbnMYBiABKAQSGgoSY2FjaGVfd3JpdGVfdG9rZW5zGAcgASgEEhkKEWVzdGltYXRlZF9hcGlfdXNkGAggASgBIn0KFFVzYWdlU3VtbWFyeVJlc3BvbnNlEicKBHJvd3MYASADKAsyGS5zb3JhbXV4LnYxLk1vZGVsVXNhZ2VSb3cSHwoXdG90YWxfZXN0aW1hdGVkX2FwaV91c2QYAiABKAESGwoTYXZnX2NhY2hlX2hpdF9yYXRpbxgDIAEoASrDAQoQQWNjb3VudEF1dGhTdGF0ZRIiCh5BQ0NPVU5UX0FVVEhfU1RBVEVfVU5TUEVDSUZJRUQQABIkCiBBQ0NPVU5UX0FVVEhfU1RBVEVfQVVUSEVOVElDQVRFRBABEiYKIkFDQ09VTlRfQVVUSF9TVEFURV9VTkFVVEhFTlRJQ0FURUQQAhIfChtBQ0NPVU5UX0FVVEhfU1RBVEVfRElTQUJMRUQQAxIcChhBQ0NPVU5UX0FVVEhfU1RBVEVfRVJST1IQBDKPCAoOQWNjb3VudFNlcnZpY2USUQoMTGlzdEFjY291bnRzEh8uc29yYW11eC52MS5MaXN0QWNjb3VudHNSZXF1ZXN0GiAuc29yYW11eC52MS5MaXN0QWNjb3VudHNSZXNwb25zZRJbChRDcmVhdGVBY2NvdW50UHJvZmlsZRInLnNvcmFtdXgudjEuQ3JlYXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0Ghouc29yYW11eC52MS5BY2NvdW50UHJvZmlsZRJbChRVcGRhdGVBY2NvdW50UHJvZmlsZRInLnNvcmFtdXgudjEuVXBkYXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0Ghouc29yYW11eC52MS5BY2NvdW50UHJvZmlsZRJSChREZWxldGVBY2NvdW50UHJvZmlsZRInLnNvcmFtdXgudjEuRGVsZXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eRJWChJDaGVja0FjY291bnRTdGF0dXMSJS5zb3JhbXV4LnYxLkNoZWNrQWNjb3VudFN0YXR1c1JlcXVlc3QaGS5zb3JhbXV4LnYxLkFjY291bnRTdGF0dXMScgoXQ2hlY2tBbGxBY2NvdW50U3RhdHVzZXMSKi5zb3JhbXV4LnYxLkNoZWNrQWxsQWNjb3VudFN0YXR1c2VzUmVxdWVzdBorLnNvcmFtdXgudjEuQ2hlY2tBbGxBY2NvdW50U3RhdHVzZXNSZXNwb25zZRJpChRJbXBvcnRMb2NhbFByb3ZpZGVycxInLnNvcmFtdXgudjEuSW1wb3J0TG9jYWxQcm92aWRlcnNSZXF1ZXN0Giguc29yYW11eC52MS5JbXBvcnRMb2NhbFByb3ZpZGVyc1Jlc3BvbnNlEmAKEUdldFF1b3RhU25hcHNob3RzEiQuc29yYW11eC52MS5HZXRRdW90YVNuYXBzaG90c1JlcXVlc3QaJS5zb3JhbXV4LnYxLkdldFF1b3RhU25hcHNob3RzUmVzcG9uc2USSgoMUmVmcmVzaFF1b3RhEh8uc29yYW11eC52MS5SZWZyZXNoUXVvdGFSZXF1ZXN0Ghkuc29yYW11eC52MS5RdW90YVNuYXBzaG90El4KEFJlZnJlc2hBbGxRdW90YXMSIy5zb3JhbXV4LnYxLlJlZnJlc2hBbGxRdW90YXNSZXF1ZXN0GiUuc29yYW11eC52MS5HZXRRdW90YVNuYXBzaG90c1Jlc3BvbnNlElcKD0dldFVzYWdlU3VtbWFyeRIiLnNvcmFtdXgudjEuR2V0VXNhZ2VTdW1tYXJ5UmVxdWVzdBogLnNvcmFtdXgudjEuVXNhZ2VTdW1tYXJ5UmVzcG9uc2ViBnByb3RvMw", [file_soramux_v1_common]);
+  fileDesc("Chhzb3JhbXV4L3YxL2FjY291bnQucHJvdG8SCnNvcmFtdXgudjEinAIKDUFjY291bnRTdGF0dXMSEgoKcHJvZmlsZV9pZBgBIAEoCRIwCgphdXRoX3N0YXRlGAIgASgOMhwuc29yYW11eC52MS5BY2NvdW50QXV0aFN0YXRlEhYKDmlkZW50aXR5X2xhYmVsGAMgASgJEhkKEXN1YnNjcmlwdGlvbl90aWVyGAQgASgJEhMKC2F1dGhfc291cmNlGAUgASgJEhYKDmJpbmFyeV92ZXJzaW9uGAYgASgJEhYKDmxhdGVzdF92ZXJzaW9uGAcgASgJEhgKEHVwZGF0ZV9hdmFpbGFibGUYCCABKAgSHAoUbGFzdF9jaGVja2VkX3VuaXhfbXMYCSABKAMSFQoNZXJyb3JfbWVzc2FnZRgKIAEoCSLlBAoOQWNjb3VudFByb2ZpbGUSEgoKcHJvZmlsZV9pZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSKwoIcHJvdmlkZXIYBCABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISGwoTaXNvbGF0ZWRfY29uZmlnX2RpchgFIAEoCRI7CglleHRyYV9lbnYYBiADKAsyKC5zb3JhbXV4LnYxLkFjY291bnRQcm9maWxlLkV4dHJhRW52RW50cnkSEgoKYXV0aF9yZWFkeRgHIAEoCBIXCg9jcmVhdGVkX3VuaXhfbXMYCCABKAMSEwoLc2hvcnRfYmFkZ2UYCSABKAkSEwoLcHJvdmlkZXJfaWQYCiABKAkSDwoHZW5hYmxlZBgLIAEoCBIcChR1c2FnZV9hY2Nlc3NfZW5hYmxlZBgMIAEoCBIXCg9leGVjdXRhYmxlX3BhdGgYDSABKAkSGQoRcHJvdmlkZXJfaG9tZV9kaXIYDiABKAkSEwoLbGF1bmNoX2FyZ3MYDyADKAkSKQoGc3RhdHVzGBAgASgLMhkuc29yYW11eC52MS5BY2NvdW50U3RhdHVzEj4KFXRvb2xfaW50ZWdyYXRpb25fbW9kZRgRIAEoDjIfLnNvcmFtdXgudjEuVG9vbEludGVncmF0aW9uTW9kZRIrCgttY3Bfc3VyZmFjZRgSIAEoDjIWLnNvcmFtdXgudjEuTWNwU3VyZmFjZRovCg1FeHRyYUVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiewoTTGlzdEFjY291bnRzUmVxdWVzdBIyCg9wcm92aWRlcl9maWx0ZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISGgoScHJvdmlkZXJfaWRfZmlsdGVyGAIgASgJEhQKDGVuYWJsZWRfb25seRgDIAEoCCJEChRMaXN0QWNjb3VudHNSZXNwb25zZRIsCghhY2NvdW50cxgBIAMoCzIaLnNvcmFtdXgudjEuQWNjb3VudFByb2ZpbGUirgQKG0NyZWF0ZUFjY291bnRQcm9maWxlUmVxdWVzdBIMCgRuYW1lGAEgASgJEisKCHByb3ZpZGVyGAIgASgOMhkuc29yYW11eC52MS5BZ2VudFByb3ZpZGVyEkgKCWV4dHJhX2VudhgDIAMoCzI1LnNvcmFtdXgudjEuQ3JlYXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0LkV4dHJhRW52RW50cnkSEwoLc2hvcnRfYmFkZ2UYBCABKAkSEwoLcHJvdmlkZXJfaWQYBSABKAkSFAoHZW5hYmxlZBgGIAEoCEgAiAEBEiEKFHVzYWdlX2FjY2Vzc19lbmFibGVkGAcgASgISAGIAQESFwoPZXhlY3V0YWJsZV9wYXRoGAggASgJEhkKEXByb3ZpZGVyX2hvbWVfZGlyGAkgASgJEhsKE2lzb2xhdGVkX2NvbmZpZ19kaXIYCiABKAkSEwoLbGF1bmNoX2FyZ3MYCyADKAkSPgoVdG9vbF9pbnRlZ3JhdGlvbl9tb2RlGAwgASgOMh8uc29yYW11eC52MS5Ub29sSW50ZWdyYXRpb25Nb2RlEisKC21jcF9zdXJmYWNlGA0gASgOMhYuc29yYW11eC52MS5NY3BTdXJmYWNlGi8KDUV4dHJhRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIKCghfZW5hYmxlZEIXChVfdXNhZ2VfYWNjZXNzX2VuYWJsZWQi4AUKG1VwZGF0ZUFjY291bnRQcm9maWxlUmVxdWVzdBISCgpwcm9maWxlX2lkGAEgASgJEhEKBG5hbWUYAiABKAlIAIgBARIYCgtzaG9ydF9iYWRnZRgDIAEoCUgBiAEBEhQKB2VuYWJsZWQYBCABKAhIAogBARIhChR1c2FnZV9hY2Nlc3NfZW5hYmxlZBgFIAEoCEgDiAEBEhwKD2V4ZWN1dGFibGVfcGF0aBgGIAEoCUgEiAEBEh4KEXByb3ZpZGVyX2hvbWVfZGlyGAcgASgJSAWIAQESIAoTaXNvbGF0ZWRfY29uZmlnX2RpchgIIAEoCUgGiAEBEhsKE3JlcGxhY2VfbGF1bmNoX2FyZ3MYCSABKAgSEwoLbGF1bmNoX2FyZ3MYCiADKAkSGQoRcmVwbGFjZV9leHRyYV9lbnYYCyABKAgSSAoJZXh0cmFfZW52GAwgAygLMjUuc29yYW11eC52MS5VcGRhdGVBY2NvdW50UHJvZmlsZVJlcXVlc3QuRXh0cmFFbnZFbnRyeRJDChV0b29sX2ludGVncmF0aW9uX21vZGUYDSABKA4yHy5zb3JhbXV4LnYxLlRvb2xJbnRlZ3JhdGlvbk1vZGVIB4gBARIwCgttY3Bfc3VyZmFjZRgOIAEoDjIWLnNvcmFtdXgudjEuTWNwU3VyZmFjZUgIiAEBGi8KDUV4dHJhRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIHCgVfbmFtZUIOCgxfc2hvcnRfYmFkZ2VCCgoIX2VuYWJsZWRCFwoVX3VzYWdlX2FjY2Vzc19lbmFibGVkQhIKEF9leGVjdXRhYmxlX3BhdGhCFAoSX3Byb3ZpZGVyX2hvbWVfZGlyQhYKFF9pc29sYXRlZF9jb25maWdfZGlyQhgKFl90b29sX2ludGVncmF0aW9uX21vZGVCDgoMX21jcF9zdXJmYWNlIkoKG0RlbGV0ZUFjY291bnRQcm9maWxlUmVxdWVzdBISCgpwcm9maWxlX2lkGAEgASgJEhcKD3dpcGVfY29uZmlnX2RpchgCIAEoCCI+ChlDaGVja0FjY291bnRTdGF0dXNSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkSDQoFZm9yY2UYAiABKAgiRAoeQ2hlY2tBbGxBY2NvdW50U3RhdHVzZXNSZXF1ZXN0EhMKC3Byb2ZpbGVfaWRzGAEgAygJEg0KBWZvcmNlGAIgASgIImcKH0NoZWNrQWxsQWNjb3VudFN0YXR1c2VzUmVzcG9uc2USKwoIc3RhdHVzZXMYASADKAsyGS5zb3JhbXV4LnYxLkFjY291bnRTdGF0dXMSFwoPY2hlY2tlZF91bml4X21zGAIgASgDIi4KG0ltcG9ydExvY2FsUHJvdmlkZXJzUmVxdWVzdBIPCgdkcnlfcnVuGAEgASgIImoKHEltcG9ydExvY2FsUHJvdmlkZXJzUmVzcG9uc2USLAoIaW1wb3J0ZWQYASADKAsyGi5zb3JhbXV4LnYxLkFjY291bnRQcm9maWxlEhwKFHNraXBwZWRfcHJvdmlkZXJfaWRzGAIgAygJIlMKC1F1b3RhV2luZG93EhMKC3dpbmRvd19uYW1lGAEgASgJEhQKDHVzZWRfcGVyY2VudBgCIAEoARIZChFyZXNldHNfYXRfdW5peF9tcxgDIAEoAyKIAgoNUXVvdGFTbmFwc2hvdBISCgpwcm9maWxlX2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSKwoIcHJvdmlkZXIYAyABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISKAoHd2luZG93cxgEIAMoCzIXLnNvcmFtdXgudjEuUXVvdGFXaW5kb3cSFwoPZmV0Y2hlZF91bml4X21zGAUgASgDEg4KBnNvdXJjZRgGIAEoCRIUCgxyYXRlX2xpbWl0ZWQYByABKAgSFQoNZXJyb3JfbWVzc2FnZRgIIAEoCRIiChpuZXh0X2FsbG93ZWRfcHJvYmVfdW5peF9tcxgJIAEoAyIvChhHZXRRdW90YVNuYXBzaG90c1JlcXVlc3QSEwoLcHJvZmlsZV9pZHMYASADKAkiSQoZR2V0UXVvdGFTbmFwc2hvdHNSZXNwb25zZRIsCglzbmFwc2hvdHMYASADKAsyGS5zb3JhbXV4LnYxLlF1b3RhU25hcHNob3QiOAoTUmVmcmVzaFF1b3RhUmVxdWVzdBISCgpwcm9maWxlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIIj0KF1JlZnJlc2hBbGxRdW90YXNSZXF1ZXN0Eg0KBWZvcmNlGAEgASgIEhMKC3Byb2ZpbGVfaWRzGAIgAygJIlYKFkdldFVzYWdlU3VtbWFyeVJlcXVlc3QSFAoMZnJvbV91bml4X21zGAEgASgDEhIKCnRvX3VuaXhfbXMYAiABKAMSEgoKcHJvZmlsZV9pZBgDIAEoCSLeAQoNTW9kZWxVc2FnZVJvdxIrCghwcm92aWRlchgBIAEoDjIZLnNvcmFtdXgudjEuQWdlbnRQcm92aWRlchISCgpwcm9maWxlX2lkGAIgASgJEg0KBW1vZGVsGAMgASgJEhQKDGlucHV0X3Rva2VucxgEIAEoBBIVCg1vdXRwdXRfdG9rZW5zGAUgASgEEhkKEWNhY2hlX3JlYWRfdG9rZW5zGAYgASgEEhoKEmNhY2hlX3dyaXRlX3Rva2VucxgHIAEoBBIZChFlc3RpbWF0ZWRfYXBpX3VzZBgIIAEoASJ9ChRVc2FnZVN1bW1hcnlSZXNwb25zZRInCgRyb3dzGAEgAygLMhkuc29yYW11eC52MS5Nb2RlbFVzYWdlUm93Eh8KF3RvdGFsX2VzdGltYXRlZF9hcGlfdXNkGAIgASgBEhsKE2F2Z19jYWNoZV9oaXRfcmF0aW8YAyABKAEirwEKGUludGVncmF0aW9uQXJ0aWZhY3RTdGF0dXMSMQoEa2luZBgBIAEoDjIjLnNvcmFtdXgudjEuSW50ZWdyYXRpb25BcnRpZmFjdEtpbmQSDAoEbmFtZRgCIAEoCRIMCgRwYXRoGAMgASgJEjMKBXN0YXRlGAQgASgOMiQuc29yYW11eC52MS5JbnRlZ3JhdGlvbkFydGlmYWN0U3RhdGUSDgoGZGV0YWlsGAUgASgJIsoFChlQcm92aWRlckludGVncmF0aW9uU3RhdHVzEhIKCnByb2ZpbGVfaWQYASABKAkSEwoLcHJvdmlkZXJfaWQYAiABKAkSOAoPY29uZmlndXJlZF9tb2RlGAMgASgOMh8uc29yYW11eC52MS5Ub29sSW50ZWdyYXRpb25Nb2RlEjkKEHJlY29tbWVuZGVkX21vZGUYBCABKA4yHy5zb3JhbXV4LnYxLlRvb2xJbnRlZ3JhdGlvbk1vZGUSNwoOZWZmZWN0aXZlX21vZGUYBSABKA4yHy5zb3JhbXV4LnYxLlRvb2xJbnRlZ3JhdGlvbk1vZGUSNgoWY29uZmlndXJlZF9tY3Bfc3VyZmFjZRgGIAEoDjIWLnNvcmFtdXgudjEuTWNwU3VyZmFjZRI3ChdyZWNvbW1lbmRlZF9tY3Bfc3VyZmFjZRgHIAEoDjIWLnNvcmFtdXgudjEuTWNwU3VyZmFjZRI1ChVlZmZlY3RpdmVfbWNwX3N1cmZhY2UYCCABKA4yFi5zb3JhbXV4LnYxLk1jcFN1cmZhY2USOAoPc3VwcG9ydGVkX21vZGVzGAkgAygOMh8uc29yYW11eC52MS5Ub29sSW50ZWdyYXRpb25Nb2RlEh0KFXJlY29tbWVuZGF0aW9uX3JlYXNvbhgKIAEoCRITCgtidW5kbGVfaGFzaBgLIAEoCRIUCgxob3N0X292ZXJsYXAYDCABKAgSQAoRcHJvZmlsZV9hcnRpZmFjdHMYDSADKAsyJS5zb3JhbXV4LnYxLkludGVncmF0aW9uQXJ0aWZhY3RTdGF0dXMSPQoOaG9zdF9hcnRpZmFjdHMYDiADKAsyJS5zb3JhbXV4LnYxLkludGVncmF0aW9uQXJ0aWZhY3RTdGF0dXMSEAoId2FybmluZ3MYDyADKAkSFwoPcGxhbm5lZF9hY3Rpb25zGBAgAygJIjMKHUdldFByb3ZpZGVySW50ZWdyYXRpb25SZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkikwIKH0FwcGx5UHJvdmlkZXJJbnRlZ3JhdGlvblJlcXVlc3QSEgoKcHJvZmlsZV9pZBgBIAEoCRItCgZhY3Rpb24YAiABKA4yHS5zb3JhbXV4LnYxLkludGVncmF0aW9uQWN0aW9uEisKBXNjb3BlGAMgASgOMhwuc29yYW11eC52MS5JbnRlZ3JhdGlvblNjb3BlEi0KBG1vZGUYBCABKA4yHy5zb3JhbXV4LnYxLlRvb2xJbnRlZ3JhdGlvbk1vZGUSMAoLbWNwX3N1cmZhY2UYBSABKA4yFi5zb3JhbXV4LnYxLk1jcFN1cmZhY2VIAIgBARIPCgdkcnlfcnVuGAYgASgIQg4KDF9tY3Bfc3VyZmFjZSrDAQoQQWNjb3VudEF1dGhTdGF0ZRIiCh5BQ0NPVU5UX0FVVEhfU1RBVEVfVU5TUEVDSUZJRUQQABIkCiBBQ0NPVU5UX0FVVEhfU1RBVEVfQVVUSEVOVElDQVRFRBABEiYKIkFDQ09VTlRfQVVUSF9TVEFURV9VTkFVVEhFTlRJQ0FURUQQAhIfChtBQ0NPVU5UX0FVVEhfU1RBVEVfRElTQUJMRUQQAxIcChhBQ0NPVU5UX0FVVEhfU1RBVEVfRVJST1IQBCpwChBJbnRlZ3JhdGlvblNjb3BlEiEKHUlOVEVHUkFUSU9OX1NDT1BFX1VOU1BFQ0lGSUVEEAASHQoZSU5URUdSQVRJT05fU0NPUEVfUFJPRklMRRABEhoKFklOVEVHUkFUSU9OX1NDT1BFX0hPU1QQAiqoAQoRSW50ZWdyYXRpb25BY3Rpb24SIgoeSU5URUdSQVRJT05fQUNUSU9OX1VOU1BFQ0lGSUVEEAASKgomSU5URUdSQVRJT05fQUNUSU9OX0lOU1RBTExfUkVDT01NRU5ERUQQARIhCh1JTlRFR1JBVElPTl9BQ1RJT05fQVBQTFlfTU9ERRACEiAKHElOVEVHUkFUSU9OX0FDVElPTl9VTklOU1RBTEwQAyqRAQoXSW50ZWdyYXRpb25BcnRpZmFjdEtpbmQSKQolSU5URUdSQVRJT05fQVJUSUZBQ1RfS0lORF9VTlNQRUNJRklFRBAAEiMKH0lOVEVHUkFUSU9OX0FSVElGQUNUX0tJTkRfU0tJTEwQARImCiJJTlRFR1JBVElPTl9BUlRJRkFDVF9LSU5EX0NMSV9TSElNEAIq2AIKGEludGVncmF0aW9uQXJ0aWZhY3RTdGF0ZRIqCiZJTlRFR1JBVElPTl9BUlRJRkFDVF9TVEFURV9VTlNQRUNJRklFRBAAEigKJElOVEVHUkFUSU9OX0FSVElGQUNUX1NUQVRFX0lOU1RBTExFRBABEicKI0lOVEVHUkFUSU9OX0FSVElGQUNUX1NUQVRFX09VVERBVEVEEAISJgoiSU5URUdSQVRJT05fQVJUSUZBQ1RfU1RBVEVfTUlTU0lORxADEjEKLUlOVEVHUkFUSU9OX0FSVElGQUNUX1NUQVRFX1VOTUFOQUdFRF9DT05GTElDVBAEEi0KKUlOVEVHUkFUSU9OX0FSVElGQUNUX1NUQVRFX05PVF9BUFBMSUNBQkxFEAUSMwovSU5URUdSQVRJT05fQVJUSUZBQ1RfU1RBVEVfU0tJUFBFRF9IT1NUX09WRVJMQVAQBjLrCQoOQWNjb3VudFNlcnZpY2USUQoMTGlzdEFjY291bnRzEh8uc29yYW11eC52MS5MaXN0QWNjb3VudHNSZXF1ZXN0GiAuc29yYW11eC52MS5MaXN0QWNjb3VudHNSZXNwb25zZRJbChRDcmVhdGVBY2NvdW50UHJvZmlsZRInLnNvcmFtdXgudjEuQ3JlYXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0Ghouc29yYW11eC52MS5BY2NvdW50UHJvZmlsZRJbChRVcGRhdGVBY2NvdW50UHJvZmlsZRInLnNvcmFtdXgudjEuVXBkYXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0Ghouc29yYW11eC52MS5BY2NvdW50UHJvZmlsZRJSChREZWxldGVBY2NvdW50UHJvZmlsZRInLnNvcmFtdXgudjEuRGVsZXRlQWNjb3VudFByb2ZpbGVSZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eRJWChJDaGVja0FjY291bnRTdGF0dXMSJS5zb3JhbXV4LnYxLkNoZWNrQWNjb3VudFN0YXR1c1JlcXVlc3QaGS5zb3JhbXV4LnYxLkFjY291bnRTdGF0dXMScgoXQ2hlY2tBbGxBY2NvdW50U3RhdHVzZXMSKi5zb3JhbXV4LnYxLkNoZWNrQWxsQWNjb3VudFN0YXR1c2VzUmVxdWVzdBorLnNvcmFtdXgudjEuQ2hlY2tBbGxBY2NvdW50U3RhdHVzZXNSZXNwb25zZRJpChRJbXBvcnRMb2NhbFByb3ZpZGVycxInLnNvcmFtdXgudjEuSW1wb3J0TG9jYWxQcm92aWRlcnNSZXF1ZXN0Giguc29yYW11eC52MS5JbXBvcnRMb2NhbFByb3ZpZGVyc1Jlc3BvbnNlEmAKEUdldFF1b3RhU25hcHNob3RzEiQuc29yYW11eC52MS5HZXRRdW90YVNuYXBzaG90c1JlcXVlc3QaJS5zb3JhbXV4LnYxLkdldFF1b3RhU25hcHNob3RzUmVzcG9uc2USSgoMUmVmcmVzaFF1b3RhEh8uc29yYW11eC52MS5SZWZyZXNoUXVvdGFSZXF1ZXN0Ghkuc29yYW11eC52MS5RdW90YVNuYXBzaG90El4KEFJlZnJlc2hBbGxRdW90YXMSIy5zb3JhbXV4LnYxLlJlZnJlc2hBbGxRdW90YXNSZXF1ZXN0GiUuc29yYW11eC52MS5HZXRRdW90YVNuYXBzaG90c1Jlc3BvbnNlElcKD0dldFVzYWdlU3VtbWFyeRIiLnNvcmFtdXgudjEuR2V0VXNhZ2VTdW1tYXJ5UmVxdWVzdBogLnNvcmFtdXgudjEuVXNhZ2VTdW1tYXJ5UmVzcG9uc2USagoWR2V0UHJvdmlkZXJJbnRlZ3JhdGlvbhIpLnNvcmFtdXgudjEuR2V0UHJvdmlkZXJJbnRlZ3JhdGlvblJlcXVlc3QaJS5zb3JhbXV4LnYxLlByb3ZpZGVySW50ZWdyYXRpb25TdGF0dXMSbgoYQXBwbHlQcm92aWRlckludGVncmF0aW9uEisuc29yYW11eC52MS5BcHBseVByb3ZpZGVySW50ZWdyYXRpb25SZXF1ZXN0GiUuc29yYW11eC52MS5Qcm92aWRlckludGVncmF0aW9uU3RhdHVzYgZwcm90bzM", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.AccountStatus
@@ -195,6 +195,20 @@ export type AccountProfile = Message<"soramux.v1.AccountProfile"> & {
    * @generated from field: soramux.v1.AccountStatus status = 16;
    */
   status?: AccountStatus | undefined;
+
+  /**
+   * UNSPECIFIED = auto-resolve
+   *
+   * @generated from field: soramux.v1.ToolIntegrationMode tool_integration_mode = 17;
+   */
+  toolIntegrationMode: ToolIntegrationMode;
+
+  /**
+   * UNSPECIFIED = mode/provider default
+   *
+   * @generated from field: soramux.v1.McpSurface mcp_surface = 18;
+   */
+  mcpSurface: McpSurface;
 };
 
 /**
@@ -316,6 +330,16 @@ export type CreateAccountProfileRequest = Message<"soramux.v1.CreateAccountProfi
    * @generated from field: repeated string launch_args = 11;
    */
   launchArgs: string[];
+
+  /**
+   * @generated from field: soramux.v1.ToolIntegrationMode tool_integration_mode = 12;
+   */
+  toolIntegrationMode: ToolIntegrationMode;
+
+  /**
+   * @generated from field: soramux.v1.McpSurface mcp_surface = 13;
+   */
+  mcpSurface: McpSurface;
 };
 
 /**
@@ -402,6 +426,20 @@ export type UpdateAccountProfileRequest = Message<"soramux.v1.UpdateAccountProfi
    * @generated from field: map<string, string> extra_env = 12;
    */
   extraEnv: { [key: string]: string };
+
+  /**
+   * Unset = unchanged
+   *
+   * @generated from field: optional soramux.v1.ToolIntegrationMode tool_integration_mode = 13;
+   */
+  toolIntegrationMode?: ToolIntegrationMode | undefined;
+
+  /**
+   * Unset = unchanged
+   *
+   * @generated from field: optional soramux.v1.McpSurface mcp_surface = 14;
+   */
+  mcpSurface?: McpSurface | undefined;
 };
 
 /**
@@ -823,6 +861,204 @@ export const UsageSummaryResponseSchema: GenMessage<UsageSummaryResponse> = /*@_
   messageDesc(file_soramux_v1_account, 20);
 
 /**
+ * @generated from message soramux.v1.IntegrationArtifactStatus
+ */
+export type IntegrationArtifactStatus = Message<"soramux.v1.IntegrationArtifactStatus"> & {
+  /**
+   * @generated from field: soramux.v1.IntegrationArtifactKind kind = 1;
+   */
+  kind: IntegrationArtifactKind;
+
+  /**
+   * e.g. "soramux-orchestration", "soramux"
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string path = 3;
+   */
+  path: string;
+
+  /**
+   * @generated from field: soramux.v1.IntegrationArtifactState state = 4;
+   */
+  state: IntegrationArtifactState;
+
+  /**
+   * @generated from field: string detail = 5;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message soramux.v1.IntegrationArtifactStatus.
+ * Use `create(IntegrationArtifactStatusSchema)` to create a new message.
+ */
+export const IntegrationArtifactStatusSchema: GenMessage<IntegrationArtifactStatus> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_account, 21);
+
+/**
+ * @generated from message soramux.v1.ProviderIntegrationStatus
+ */
+export type ProviderIntegrationStatus = Message<"soramux.v1.ProviderIntegrationStatus"> & {
+  /**
+   * @generated from field: string profile_id = 1;
+   */
+  profileId: string;
+
+  /**
+   * @generated from field: string provider_id = 2;
+   */
+  providerId: string;
+
+  /**
+   * @generated from field: soramux.v1.ToolIntegrationMode configured_mode = 3;
+   */
+  configuredMode: ToolIntegrationMode;
+
+  /**
+   * @generated from field: soramux.v1.ToolIntegrationMode recommended_mode = 4;
+   */
+  recommendedMode: ToolIntegrationMode;
+
+  /**
+   * @generated from field: soramux.v1.ToolIntegrationMode effective_mode = 5;
+   */
+  effectiveMode: ToolIntegrationMode;
+
+  /**
+   * @generated from field: soramux.v1.McpSurface configured_mcp_surface = 6;
+   */
+  configuredMcpSurface: McpSurface;
+
+  /**
+   * @generated from field: soramux.v1.McpSurface recommended_mcp_surface = 7;
+   */
+  recommendedMcpSurface: McpSurface;
+
+  /**
+   * @generated from field: soramux.v1.McpSurface effective_mcp_surface = 8;
+   */
+  effectiveMcpSurface: McpSurface;
+
+  /**
+   * @generated from field: repeated soramux.v1.ToolIntegrationMode supported_modes = 9;
+   */
+  supportedModes: ToolIntegrationMode[];
+
+  /**
+   * @generated from field: string recommendation_reason = 10;
+   */
+  recommendationReason: string;
+
+  /**
+   * @generated from field: string bundle_hash = 11;
+   */
+  bundleHash: string;
+
+  /**
+   * @generated from field: bool host_overlap = 12;
+   */
+  hostOverlap: boolean;
+
+  /**
+   * @generated from field: repeated soramux.v1.IntegrationArtifactStatus profile_artifacts = 13;
+   */
+  profileArtifacts: IntegrationArtifactStatus[];
+
+  /**
+   * @generated from field: repeated soramux.v1.IntegrationArtifactStatus host_artifacts = 14;
+   */
+  hostArtifacts: IntegrationArtifactStatus[];
+
+  /**
+   * @generated from field: repeated string warnings = 15;
+   */
+  warnings: string[];
+
+  /**
+   * Populated when dry_run = true
+   *
+   * @generated from field: repeated string planned_actions = 16;
+   */
+  plannedActions: string[];
+};
+
+/**
+ * Describes the message soramux.v1.ProviderIntegrationStatus.
+ * Use `create(ProviderIntegrationStatusSchema)` to create a new message.
+ */
+export const ProviderIntegrationStatusSchema: GenMessage<ProviderIntegrationStatus> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_account, 22);
+
+/**
+ * @generated from message soramux.v1.GetProviderIntegrationRequest
+ */
+export type GetProviderIntegrationRequest = Message<"soramux.v1.GetProviderIntegrationRequest"> & {
+  /**
+   * @generated from field: string profile_id = 1;
+   */
+  profileId: string;
+};
+
+/**
+ * Describes the message soramux.v1.GetProviderIntegrationRequest.
+ * Use `create(GetProviderIntegrationRequestSchema)` to create a new message.
+ */
+export const GetProviderIntegrationRequestSchema: GenMessage<GetProviderIntegrationRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_account, 23);
+
+/**
+ * @generated from message soramux.v1.ApplyProviderIntegrationRequest
+ */
+export type ApplyProviderIntegrationRequest = Message<"soramux.v1.ApplyProviderIntegrationRequest"> & {
+  /**
+   * @generated from field: string profile_id = 1;
+   */
+  profileId: string;
+
+  /**
+   * @generated from field: soramux.v1.IntegrationAction action = 2;
+   */
+  action: IntegrationAction;
+
+  /**
+   * UNSPECIFIED -> PROFILE
+   *
+   * @generated from field: soramux.v1.IntegrationScope scope = 3;
+   */
+  scope: IntegrationScope;
+
+  /**
+   * Used when action == APPLY_MODE
+   *
+   * @generated from field: soramux.v1.ToolIntegrationMode mode = 4;
+   */
+  mode: ToolIntegrationMode;
+
+  /**
+   * Unset = unchanged on APPLY_MODE; UNSPECIFIED = reset to auto
+   *
+   * @generated from field: optional soramux.v1.McpSurface mcp_surface = 5;
+   */
+  mcpSurface?: McpSurface | undefined;
+
+  /**
+   * @generated from field: bool dry_run = 6;
+   */
+  dryRun: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.ApplyProviderIntegrationRequest.
+ * Use `create(ApplyProviderIntegrationRequestSchema)` to create a new message.
+ */
+export const ApplyProviderIntegrationRequestSchema: GenMessage<ApplyProviderIntegrationRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_account, 24);
+
+/**
  * @generated from enum soramux.v1.AccountAuthState
  */
 export enum AccountAuthState {
@@ -857,6 +1093,145 @@ export enum AccountAuthState {
  */
 export const AccountAuthStateSchema: GenEnum<AccountAuthState> = /*@__PURE__*/
   enumDesc(file_soramux_v1_account, 0);
+
+/**
+ * @generated from enum soramux.v1.IntegrationScope
+ */
+export enum IntegrationScope {
+  /**
+   * @generated from enum value: INTEGRATION_SCOPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Profile's isolated_config_dir (never mutates host home)
+   *
+   * @generated from enum value: INTEGRATION_SCOPE_PROFILE = 1;
+   */
+  PROFILE = 1,
+
+  /**
+   * Explicit host home skill install/uninstall (Skills only in v1)
+   *
+   * @generated from enum value: INTEGRATION_SCOPE_HOST = 2;
+   */
+  HOST = 2,
+}
+
+/**
+ * Describes the enum soramux.v1.IntegrationScope.
+ */
+export const IntegrationScopeSchema: GenEnum<IntegrationScope> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_account, 1);
+
+/**
+ * @generated from enum soramux.v1.IntegrationAction
+ */
+export enum IntegrationAction {
+  /**
+   * @generated from enum value: INTEGRATION_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Reset to provider recommended defaults & materialize skills
+   *
+   * @generated from enum value: INTEGRATION_ACTION_INSTALL_RECOMMENDED = 1;
+   */
+  INSTALL_RECOMMENDED = 1,
+
+  /**
+   * Persist requested mode/surface & materialize skills
+   *
+   * @generated from enum value: INTEGRATION_ACTION_APPLY_MODE = 2;
+   */
+  APPLY_MODE = 2,
+
+  /**
+   * Remove soramux-managed artifacts in target scope
+   *
+   * @generated from enum value: INTEGRATION_ACTION_UNINSTALL = 3;
+   */
+  UNINSTALL = 3,
+}
+
+/**
+ * Describes the enum soramux.v1.IntegrationAction.
+ */
+export const IntegrationActionSchema: GenEnum<IntegrationAction> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_account, 2);
+
+/**
+ * @generated from enum soramux.v1.IntegrationArtifactKind
+ */
+export enum IntegrationArtifactKind {
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_KIND_SKILL = 1;
+   */
+  SKILL = 1,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_KIND_CLI_SHIM = 2;
+   */
+  CLI_SHIM = 2,
+}
+
+/**
+ * Describes the enum soramux.v1.IntegrationArtifactKind.
+ */
+export const IntegrationArtifactKindSchema: GenEnum<IntegrationArtifactKind> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_account, 3);
+
+/**
+ * @generated from enum soramux.v1.IntegrationArtifactState
+ */
+export enum IntegrationArtifactState {
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_STATE_INSTALLED = 1;
+   */
+  INSTALLED = 1,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_STATE_OUTDATED = 2;
+   */
+  OUTDATED = 2,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_STATE_MISSING = 3;
+   */
+  MISSING = 3,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_STATE_UNMANAGED_CONFLICT = 4;
+   */
+  UNMANAGED_CONFLICT = 4,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_STATE_NOT_APPLICABLE = 5;
+   */
+  NOT_APPLICABLE = 5,
+
+  /**
+   * @generated from enum value: INTEGRATION_ARTIFACT_STATE_SKIPPED_HOST_OVERLAP = 6;
+   */
+  SKIPPED_HOST_OVERLAP = 6,
+}
+
+/**
+ * Describes the enum soramux.v1.IntegrationArtifactState.
+ */
+export const IntegrationArtifactStateSchema: GenEnum<IntegrationArtifactState> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_account, 4);
 
 /**
  * @generated from service soramux.v1.AccountService
@@ -949,6 +1324,24 @@ export const AccountService: GenService<{
     methodKind: "unary";
     input: typeof GetUsageSummaryRequestSchema;
     output: typeof UsageSummaryResponseSchema;
+  },
+  /**
+   * Operator-only tool-integration inspection and management (ADR 0015).
+   *
+   * @generated from rpc soramux.v1.AccountService.GetProviderIntegration
+   */
+  getProviderIntegration: {
+    methodKind: "unary";
+    input: typeof GetProviderIntegrationRequestSchema;
+    output: typeof ProviderIntegrationStatusSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.AccountService.ApplyProviderIntegration
+   */
+  applyProviderIntegration: {
+    methodKind: "unary";
+    input: typeof ApplyProviderIntegrationRequestSchema;
+    output: typeof ProviderIntegrationStatusSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_soramux_v1_account, 0);
