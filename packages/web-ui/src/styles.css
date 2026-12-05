@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@soramux/tokens/theme.css";
 @import "@xterm/xterm/css/xterm.css";
+@import "dockview-react/dist/styles/dockview.css";
+@import "./features/dock/dock-theme.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "tw-animate-css";

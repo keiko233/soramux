@@ -1,0 +1,109 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Soramux Dockview theme. Maps Dockview's `--dv-*` variables onto the Sora/zinc
+ * DTCG tokens: dark surfaces, zero radii, crisp `--ac` drop targets and active
+ * tab highlights, no full-screen black drag scrim.
+ */
+
+.soramux-dockview {
+  --dv-tabs-and-actions-container-height: 30px;
+  --dv-tabs-and-actions-container-font-size: 12.5px;
+  --dv-tab-font-size: 12.5px;
+  --dv-tab-margin: 0;
+  --dv-border-radius: 0px;
+  --dv-tab-border-radius: 0px;
+  --dv-sash-border-radius: 0px;
+  --dv-dropdown-border-radius: 0px;
+  --dv-spacing-padding: 0px;
+  --dv-transition-duration: 0ms;
+  --dv-icon-hover-background-color: var(--s3);
+  --dv-tabs-container-scrollbar-color: var(--s4);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--s4);
+  --dv-active-sash-transition-duration: 0ms;
+  --dv-active-sash-transition-delay: 0ms;
+  --dv-tab-divider-color: transparent;
+
+  /* Surfaces */
+  --dv-group-view-background-color: var(--bg);
+  --dv-tabs-and-actions-container-background-color: var(--side);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--side);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--side);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--side);
+  --dv-activegroup-visiblepanel-tab-color: var(--tx);
+  --dv-activegroup-hiddenpanel-tab-color: var(--tx2);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--tx2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--tx3);
+  --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: transparent;
+  --dv-paneview-active-outline-color: var(--ac);
+
+  /* Drag/drop: crisp accent outlines with a barely-there token wash, never a
+     full-screen black scrim. The anchor/edge preview uses the accent line. */
+  --dv-drag-over-background-color: var(--ac-soft);
+  --dv-drag-over-border-color: var(--ac);
+  --dv-drag-over-border: none;
+  --dv-editor-background-color: var(--bg);
+  --dv-edge-dock-indicator-color: var(--ac);
+  --dv-dnd-compass-color: var(--ac);
+  --dv-dnd-compass-cell-color: color-mix(in oklab, var(--ac) 18%, transparent);
+  --dv-dnd-compass-edge-cell-color: color-mix(in oklab, var(--ac) 8%, transparent);
+  --dv-dnd-compass-active-cell-color: color-mix(in oklab, var(--ac) 32%, transparent);
+
+  /* Floating groups: surface steps + shadow only, zero radius */
+  --dv-floating-box-shadow: 0 12px 32px rgb(0 0 0 / 0.42);
+  --dv-floating-border: 0;
+  --dv-floating-group-border: 0;
+  --dv-floating-titlebar-height: 22px;
+  --dv-floating-titlebar-background-color: var(--s1);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--bg);
+  --dv-floating-group-dragging-opacity: 0.86;
+  --dv-overlay-z-index: 50;
+
+  --dv-tab-group-color-grey: var(--tx3);
+  --dv-tab-group-color-blue: var(--ac);
+  --dv-tab-group-color-red: var(--err);
+  --dv-tab-group-color-yellow: var(--warn);
+  --dv-tab-group-color-green: var(--ok);
+  --dv-tab-group-color-pink: var(--ac);
+  --dv-tab-group-color-purple: var(--ac);
+  --dv-tab-group-color-cyan: var(--ac);
+  --dv-tab-group-color-orange: var(--warn);
+  --dv-tab-group-chip-border-radius: 0px;
+
+  height: 100%;
+  width: 100%;
+  background: var(--bg);
+  color-scheme: dark;
+}
+
+.soramux-dockview .dv-tab {
+  border-radius: 0;
+}
+
+.soramux-dockview .dv-tab.dv-active-tab {
+  box-shadow: inset 0 2px 0 0 var(--ac);
+}
+
+.soramux-dockview .dv-tab.dv-inactive-tab:hover {
+  background-color: var(--s2);
+  color: var(--tx);
+}
+
+.soramux-dockview .dv-drop-target > .dv-drop-target-dropzone > .dv-drop-target-selection {
+  border-radius: 0;
+}
+
+.soramux-dockview .dv-drop-target-container {
+  background: transparent;
+}
+
+.soramux-dockview .dv-floating-group {
+  border-radius: 0;
+}
+
+.soramux-dockview .dv-watermark {
+  display: none;
+}
