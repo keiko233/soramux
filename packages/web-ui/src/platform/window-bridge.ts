@@ -418,6 +418,7 @@ export class WindowBridgeClient {
       this.send({ type: "panel:closed", windowId: this.#windowId, panelIds: [] });
     };
     globalThis.window?.addEventListener("pagehide", this.#pageHideHandler);
+    globalThis.window?.addEventListener("load", this.#sendHello);
     this.#sendHello();
   }
 
@@ -474,6 +475,7 @@ export class WindowBridgeClient {
       this.#handshakeTimer = undefined;
     }
     globalThis.window?.removeEventListener("message", this.#onWindowMessage);
+    globalThis.window?.removeEventListener("load", this.#sendHello);
     if (this.#pageHideHandler !== undefined) {
       globalThis.window?.removeEventListener("pagehide", this.#pageHideHandler);
       this.#pageHideHandler = undefined;
