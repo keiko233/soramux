@@ -32,15 +32,17 @@ export function ContextPanel({ sessionId }: { readonly sessionId: string }) {
     .join(" · ");
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-4">
       {usage !== undefined ? (
         <div className="flex flex-col gap-3 bg-card p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
               {m.inspector_context_window()}
             </span>
             {modelMeta.length > 0 ? (
-              <span className="truncate text-xs text-tx3">{modelMeta}</span>
+              <span className="min-w-0 truncate text-xs text-tx3" title={modelMeta}>
+                {modelMeta}
+              </span>
             ) : null}
           </div>
           <div className="flex flex-wrap items-baseline gap-2">

@@ -933,12 +933,12 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
   const scroll = useScrollFollow();
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="relative min-h-0 flex-1">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <div
           ref={scroll.ref}
           onScroll={scroll.onScroll}
-          className="h-full overflow-auto px-8 pt-6 pb-3"
+          className="min-h-0 w-full flex-1 overflow-auto px-8 pt-6 pb-3"
         >
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
             {transcriptQuery.isPending ? (

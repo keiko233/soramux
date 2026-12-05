@@ -83,35 +83,39 @@ function makePanelComponent(kind: DockPanelKind) {
       case "transcript": {
         const context = useDockPanelContext();
         return (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+          <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
             {context.transcript(params)}
           </div>
         );
       }
       case "changes":
         return (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-side">
+          <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-side">
             <ChangesPanel sessionId={params.sessionId} />
           </div>
         );
       case "context":
         return (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-side">
+          <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-side">
             <ContextPanel sessionId={params.sessionId} />
           </div>
         );
       case "files":
         return (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-side">
+          <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-side">
             <WorktreeFileTree sessionId={params.sessionId} />
           </div>
         );
       case "terminal":
-        return <SessionTerminalPanel sessionId={params.sessionId} />;
+        return (
+          <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-side">
+            <SessionTerminalPanel sessionId={params.sessionId} />
+          </div>
+        );
       case "iframe":
         if (params.iframeUrl === undefined || params.iframeUrl.length === 0) {
           return (
-            <div className="flex min-h-0 flex-1 items-center justify-center bg-side p-6 text-xs text-tx3">
+            <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center bg-side p-6 text-xs text-tx3">
               {m.dock_iframe_unavailable()}
             </div>
           );
@@ -120,7 +124,7 @@ function makePanelComponent(kind: DockPanelKind) {
           <iframe
             title={params.title ?? m.dock_iframe_title()}
             src={params.iframeUrl}
-            className="h-full w-full border-0 bg-background"
+            className="block h-full w-full flex-1 border-0 bg-background"
             sandbox="allow-same-origin allow-forms"
           />
         );

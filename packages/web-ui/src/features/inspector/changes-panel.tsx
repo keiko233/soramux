@@ -252,7 +252,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
 
   if (gitStatus.isPending) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-xs text-tx3">
+      <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center p-6 text-xs text-tx3">
         {m.inspector_loading_git_status()}
       </div>
     );
@@ -260,7 +260,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
 
   if (gitStatus.isError) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">
+      <div className="flex h-full min-h-0 w-full flex-1 flex-col items-center justify-center gap-3 p-6">
         <p className="text-center text-xs text-destructive">
           {describeConnectError(gitStatus.error)}
         </p>
@@ -275,7 +275,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
   const status = gitStatus.data;
   if (status === undefined || !status.isGitRepo) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-5">
+      <div className="flex h-full min-h-0 w-full flex-1 flex-col items-center justify-center p-5">
         <EmptyState
           icon={<FolderGit2 className="size-5" />}
           title={m.inspector_not_git_title()}
@@ -307,7 +307,7 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
     .join(" · ");
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-2 px-3.5 pt-3 pb-1">
         <span
           className="inline-flex h-6 min-w-0 items-center gap-1 bg-s2 px-2 text-tx2"

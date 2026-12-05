@@ -312,7 +312,7 @@ function FilePreview({ sessionId, path }: { readonly sessionId: string; readonly
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-2 px-3.5 py-2.5">
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={path}>
           {parts.name}
@@ -346,7 +346,7 @@ export function WorktreeFileTree({ sessionId }: { readonly sessionId: string }) 
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-2 px-3.5 py-2.5">
         <GitBranch className="size-3.5 shrink-0 text-tx3" />
         <span
@@ -373,7 +373,7 @@ export function WorktreeFileTree({ sessionId }: { readonly sessionId: string }) 
           "min-h-0 overflow-y-auto px-2 pb-2",
           selectedPath === undefined
             ? "flex-1"
-            : "max-h-[360px] shrink-0 border-b border-background",
+            : "max-h-[min(360px,45%)] shrink-0 border-b border-background",
         )}
       >
         <DirectoryBranch

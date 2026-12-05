@@ -52,7 +52,7 @@ function WindowFrame({
   };
 
   return (
-    <div className="relative min-h-0 flex-1 bg-background">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {!loaded ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background text-xs text-tx3">
           {loadingLabel}
@@ -63,7 +63,7 @@ function WindowFrame({
         ref={iframeRef}
         title={title}
         src={src}
-        className="h-full w-full border-0 bg-background"
+        className="block h-full w-full flex-1 border-0 bg-background"
         onLoad={registerFrame}
       />
     </div>

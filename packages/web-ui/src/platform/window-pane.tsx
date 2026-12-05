@@ -201,7 +201,7 @@ export function WindowPane({
         ref={iframeRef}
         title={title ?? target.title}
         src={frameSrc}
-        className="h-full w-full border-0 bg-sidebar"
+        className="block h-full w-full flex-1 border-0 bg-sidebar"
         onLoad={() => {
           registerFrame();
           setLoadedSrc(frameSrc);

@@ -190,7 +190,7 @@ export function PopoutWindowSurface({
         clusterId={bridge.clusterId ?? ""}
         onDockBack={onDockBack}
       />
-      <div className="min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <DockWorkspace
           sessionId={dockSessionId}
           transcript={transcript}
@@ -219,19 +219,27 @@ export function PopoutWindowSurface({
 function PopoutTranscript({ sessionId }: { readonly sessionId: string }) {
   const session = useSession(sessionId);
   if (session.data === undefined) {
-    return <div className="p-6 text-xs text-tx3">{m.popout_loading_session()}</div>;
+    return (
+      <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center p-6 text-xs text-tx3">
+        {m.popout_loading_session()}
+      </div>
+    );
   }
   return <SessionBody session={session.data} />;
 }
 
 function SessionBody({ session }: { readonly session: Session }) {
-  if (session.transport === AgentTransport.PTY) {
-    return <PtyTerminalPanel session={session} ptyKind={PtyKind.AGENT} />;
-  }
-  if (session.transport === AgentTransport.TERMINAL) {
-    return <PtyTerminalPanel session={session} ptyKind={PtyKind.TERMINAL} />;
-  }
-  return <AcpTranscriptPanel session={session} />;
+  return (
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
+      {session.transport === AgentTransport.PTY ? (
+        <PtyTerminalPanel session={session} ptyKind={PtyKind.AGENT} />
+      ) : session.transport === AgentTransport.TERMINAL ? (
+        <PtyTerminalPanel session={session} ptyKind={PtyKind.TERMINAL} />
+      ) : (
+        <AcpTranscriptPanel session={session} />
+      )}
+    </div>
+  );
 }
 
 function PopoutHeader({

@@ -21,7 +21,7 @@ function RootLayout() {
   }, [locale]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="h-full min-h-screen bg-background text-foreground">
       <Outlet />
     </div>
   );

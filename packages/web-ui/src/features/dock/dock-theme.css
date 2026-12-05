@@ -73,10 +73,40 @@
   --dv-tab-group-color-orange: var(--warn);
   --dv-tab-group-chip-border-radius: 0px;
 
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
   height: 100%;
   width: 100%;
   background: var(--bg);
   color-scheme: dark;
+}
+
+.soramux-dockview .dv-groupview:not(.dv-edge-collapsed) > .dv-content-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.soramux-dockview .dv-render-overlay {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.soramux-dockview .dv-content-container > .dv-react-part,
+.soramux-dockview .dv-render-overlay > .dv-react-part {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
 }
 
 .soramux-dockview .dv-tab {

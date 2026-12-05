@@ -93,6 +93,16 @@ describe("DockWorkspace", () => {
     });
     expect(screen.getAllByTestId("soramux-dock-tab").length).toBeGreaterThanOrEqual(5);
     expect(api?.getPanel("terminal:terminal")?.api.renderer).toBe("always");
+    expect(api?.getPanel("transcript:transcript")?.api.renderer).toBe("always");
+    const transcriptWrapper = screen.getByTestId("transcript").parentElement;
+    const changesWrapper = screen.getByTestId("mock-changes").parentElement;
+    const terminalWrapper = screen.getByTestId("mock-terminal").parentElement;
+    expect(transcriptWrapper?.className).toContain("h-full");
+    expect(transcriptWrapper?.className).toContain("w-full");
+    expect(changesWrapper?.className).toContain("h-full");
+    expect(changesWrapper?.className).toContain("w-full");
+    expect(terminalWrapper?.className).toContain("h-full");
+    expect(terminalWrapper?.className).toContain("w-full");
   });
 
   it("spawns additional panel instances and closes them again", async () => {

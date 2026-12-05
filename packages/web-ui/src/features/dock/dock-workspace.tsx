@@ -279,7 +279,10 @@ export function DockWorkspace(props: DockWorkspaceProps) {
   return (
     <DockPanelProvider context={renderContext}>
       <div
-        className={cn("flex h-full min-h-0 w-full flex-col bg-background", props.className)}
+        className={cn(
+          "flex h-full min-h-0 w-full flex-col overflow-hidden bg-background",
+          props.className,
+        )}
         data-dock-workspace=""
       >
         <DockToolbar
@@ -297,7 +300,7 @@ export function DockWorkspace(props: DockWorkspaceProps) {
             onSave={(name) => void handleSave(name)}
           />
         ) : null}
-        <div className="relative min-h-0 flex-1">
+        <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
           <DockviewReact
             components={COMPONENTS}
             defaultTabComponent={DockTabHeader}
