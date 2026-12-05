@@ -3,6 +3,7 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
   AuthHandshakeSchema,
+  PtyAttachRole,
   PtyResizeSchema,
   PtyKind,
   WsClientFrameSchema,
@@ -20,10 +21,32 @@ export interface PtyClientOptions {
   readonly clusterId: () => string;
   /** Defaults to `PTY_KIND_TERMINAL` (operator shell), including on ACP sessions. */
   readonly ptyKind?: PtyKind;
+  /** Defaults to `PTY_ATTACH_ROLE_CONTROLLER`. */
+  readonly role?: PtyAttachRole;
+  /** Stable per-window/panel id. A random id is generated when omitted. */
+  readonly clientId?: string;
+  /** Controllers claim resize control on attach. Defaults to true. */
+  readonly takeControl?: boolean;
+  readonly onControlChange?: (info: PtyControlInfo) => void;
   readonly onOutput: (data: Uint8Array) => void;
   readonly onExit: (exitCode: number) => void;
   readonly onError: (message: string) => void;
   readonly onStatusChange?: (status: "connecting" | "connected" | "closed") => void;
+}
+
+export interface PtyControlInfo {
+  readonly grantedRole: PtyAttachRole;
+  readonly controllerClientId: string;
+  readonly isController: boolean;
+  readonly cols?: number;
+  readonly rows?: number;
+}
+
+export interface PtyAuthHandshakeOptions {
+  readonly kind?: PtyKind;
+  readonly role?: PtyAttachRole;
+  readonly clientId?: string;
+  readonly takeControl?: boolean;
 }
 
 export function encodeClientFrame(frame: WsClientFrame): Uint8Array {
@@ -36,14 +59,27 @@ export function decodeServerFrame(data: ArrayBuffer | Uint8Array): WsServerFrame
 
 export function authHandshakeFrame(
   bearerToken: string,
-  kind: PtyKind = PtyKind.TERMINAL,
+  kindOrOptions: PtyKind | PtyAuthHandshakeOptions = PtyKind.TERMINAL,
 ): WsClientFrame {
+  const options = typeof kindOrOptions === "number" ? { kind: kindOrOptions } : kindOrOptions;
+  const role = options.role ?? PtyAttachRole.CONTROLLER;
   return create(WsClientFrameSchema, {
     payload: {
       case: "auth",
-      value: create(AuthHandshakeSchema, { bearerToken, replayScrollback: true, kind }),
+      value: create(AuthHandshakeSchema, {
+        bearerToken,
+        replayScrollback: true,
+        kind: options.kind ?? PtyKind.TERMINAL,
+        role,
+        clientId: options.clientId ?? createClientId(),
+        takeControl: options.takeControl ?? role === PtyAttachRole.CONTROLLER,
+      }),
     },
   });
+}
+
+export function claimControlFrame(): WsClientFrame {
+  return create(WsClientFrameSchema, { payload: { case: "claimControl", value: true } });
 }
 
 export function stdinFrame(data: Uint8Array): WsClientFrame {
@@ -82,6 +118,13 @@ export function sessionClusterId(ownerClusterId: string, activeClusterId: string
 const HEARTBEAT_MS = 15_000;
 const MAX_MISSED_PONGS = 2;
 
+export function createClientId(prefix = "pty"): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Math.random().toString(36).slice(2)}`;
+}
+
 function toArrayBuffer(data: Uint8Array): ArrayBuffer {
   const copy = new ArrayBuffer(data.byteLength);
   new Uint8Array(copy).set(data);
@@ -94,6 +137,8 @@ function toArrayBuffer(data: Uint8Array): ArrayBuffer {
  */
 export class PtyClient {
   readonly #options: PtyClientOptions;
+  readonly #clientId: string;
+  readonly #role: PtyAttachRole;
   #socket: WebSocket | undefined;
   #heartbeat: ReturnType<typeof setInterval> | undefined;
   #reconnect: ReturnType<typeof setTimeout> | undefined;
@@ -104,9 +149,17 @@ export class PtyClient {
   #exited = false;
   #pendingResize: { cols: number; rows: number } | undefined;
   #lastResize: { cols: number; rows: number } | undefined;
+  #grantedRole: PtyAttachRole;
+  #controllerClientId = "";
+  #isController = false;
+  #pendingClaim = false;
+  #authenticated = false;
 
   constructor(options: PtyClientOptions) {
     this.#options = options;
+    this.#clientId = options.clientId ?? createClientId();
+    this.#role = options.role ?? PtyAttachRole.CONTROLLER;
+    this.#grantedRole = this.#role;
   }
 
   start(): void {
@@ -157,6 +210,19 @@ export class PtyClient {
     this.#send(resizeFrame(cols, rows));
   }
 
+  /** Promotes this controller to the active resize controller without reconnecting. */
+  claimControl(): void {
+    if (this.#role !== PtyAttachRole.CONTROLLER) {
+      return;
+    }
+    if (!this.#authenticated || this.#socket?.readyState !== WebSocket.OPEN) {
+      this.#pendingClaim = true;
+      return;
+    }
+    this.#pendingClaim = false;
+    this.#send(claimControlFrame());
+  }
+
   #connect(): void {
     if (this.#stopped) {
       return;
@@ -166,6 +232,7 @@ export class PtyClient {
     const socket = new WebSocket(ptyWebSocketUrl(this.#options.sessionId, clusterId));
     socket.binaryType = "arraybuffer";
     this.#socket = socket;
+    this.#authenticated = false;
 
     socket.onopen = () => {
       if (socket !== this.#socket) {
@@ -174,7 +241,12 @@ export class PtyClient {
       socket.send(
         toArrayBuffer(
           encodeClientFrame(
-            authHandshakeFrame(readBearerToken() ?? "", this.#options.ptyKind ?? PtyKind.TERMINAL),
+            authHandshakeFrame(readBearerToken() ?? "", {
+              kind: this.#options.ptyKind ?? PtyKind.TERMINAL,
+              role: this.#role,
+              clientId: this.#clientId,
+              takeControl: this.#options.takeControl ?? this.#role === PtyAttachRole.CONTROLLER,
+            }),
           ),
         ),
       );
@@ -203,6 +275,7 @@ export class PtyClient {
       if (socket !== this.#socket) {
         return;
       }
+      this.#authenticated = false;
       this.#clearHeartbeat();
       this.#options.onStatusChange?.("closed");
       if (this.#stopped || this.#exited) {
@@ -226,14 +299,40 @@ export class PtyClient {
           return;
         }
         this.#attempt = 0;
+        this.#authenticated = true;
+        this.#grantedRole = frame.payload.value.grantedRole;
+        this.#controllerClientId = frame.payload.value.controllerClientId;
+        this.#isController =
+          this.#role === PtyAttachRole.CONTROLLER &&
+          (this.#grantedRole === PtyAttachRole.CONTROLLER ||
+            this.#grantedRole === PtyAttachRole.UNSPECIFIED) &&
+          (this.#controllerClientId.length === 0 || this.#controllerClientId === this.#clientId);
+        this.#emitControlChange();
         this.#options.onStatusChange?.("connected");
         this.#startHeartbeat(socket);
+        if (this.#pendingClaim) {
+          this.#pendingClaim = false;
+          if (this.#role === PtyAttachRole.CONTROLLER) {
+            this.#send(claimControlFrame());
+            this.#isController = true;
+            this.#controllerClientId = this.#clientId;
+            this.#emitControlChange();
+          }
+        }
         const pendingResize = this.#pendingResize ?? this.#lastResize;
         if (pendingResize !== undefined) {
           this.#pendingResize = undefined;
           this.#send(resizeFrame(pendingResize.cols, pendingResize.rows));
         }
         break;
+      case "controlChanged": {
+        const change = frame.payload.value;
+        this.#controllerClientId = change.controllerClientId;
+        this.#isController =
+          this.#role === PtyAttachRole.CONTROLLER && change.controllerClientId === this.#clientId;
+        this.#emitControlChange(change.cols, change.rows);
+        break;
+      }
       case "stdoutData":
         this.#options.onOutput(frame.payload.value);
         break;
@@ -271,6 +370,16 @@ export class PtyClient {
     if (this.#socket?.readyState === WebSocket.OPEN) {
       this.#socket.send(toArrayBuffer(encodeClientFrame(frame)));
     }
+  }
+
+  #emitControlChange(cols?: number, rows?: number): void {
+    this.#options.onControlChange?.({
+      grantedRole: this.#grantedRole,
+      controllerClientId: this.#controllerClientId,
+      isController: this.#isController,
+      ...(cols === undefined ? {} : { cols }),
+      ...(rows === undefined ? {} : { rows }),
+    });
   }
 
   #clearHeartbeat(): void {

@@ -3,7 +3,7 @@
 import { appendTokenHash } from "../api/transport";
 import { m } from "../paraglide/messages.js";
 
-export type WindowKind = "main" | "settings" | "inspector";
+export type WindowKind = "main" | "settings" | "inspector" | "popout";
 
 type WindowPresentation = "standalone" | "dialog" | "pane";
 
@@ -22,6 +22,8 @@ export const DEFAULT_INSPECTOR_TAB: InspectorTab = "changes";
 export type InspectorPath = `/inspector/${string}/${InspectorTab}`;
 
 export type WindowPath = SettingsPath | InspectorPath;
+
+export type PopoutWindowPath = `/window/${string}`;
 
 export interface OpenWindowRequest {
   readonly kind: "settings";
@@ -71,6 +73,17 @@ export const WINDOW_DESCRIPTORS: Record<WindowKind, WindowDescriptor> = {
       return m.window_description_inspector();
     },
   },
+  popout: {
+    kind: "popout",
+    presentation: "standalone",
+    defaultPath: "/window",
+    get title() {
+      return m.window_title_popout();
+    },
+    get description() {
+      return m.window_description_popout();
+    },
+  },
 };
 
 export interface ResolvedWindowTarget {
@@ -108,6 +121,14 @@ export function buildInspectorPath(
 ): InspectorPath {
   const normalized = encodeURIComponent(sessionId.trim());
   return `/inspector/${normalized}/${tab}`;
+}
+
+/**
+ * Pop-outs open a clean URL. Authentication is handed off in memory over the
+ * same-origin `WindowBridge` handshake, never through a `#token=` fragment.
+ */
+export function buildPopoutWindowPath(windowId: string): PopoutWindowPath {
+  return `/window/${encodeURIComponent(windowId)}`;
 }
 
 export function resolveInspectorTarget(

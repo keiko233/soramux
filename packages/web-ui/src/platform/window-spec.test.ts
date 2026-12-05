@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyLocaleLocally } from "./locale";
 import {
   buildInspectorPath,
+  buildPopoutWindowPath,
   buildWebWindowUrl,
   DEFAULT_INSPECTOR_TAB,
   resolveInspectorTarget,
@@ -44,7 +45,9 @@ describe("window-spec", () => {
     expect(WINDOW_DESCRIPTORS.main.presentation).toBe("standalone");
     expect(WINDOW_DESCRIPTORS.settings.presentation).toBe("dialog");
     expect(WINDOW_DESCRIPTORS.inspector.presentation).toBe("pane");
+    expect(WINDOW_DESCRIPTORS.popout.presentation).toBe("standalone");
     expect(WINDOW_DESCRIPTORS.inspector.defaultPath).toBe("/inspector");
+    expect(WINDOW_DESCRIPTORS.popout.defaultPath).toBe("/window");
   });
 
   it("builds inspector paths with default tab and URL-encodes session ids", () => {
@@ -98,5 +101,11 @@ describe("window-spec", () => {
     expect(buildWebWindowUrl(buildInspectorPath("sess-1", "changes"), "secret-123")).toBe(
       "/inspector/sess-1/changes#token=secret-123",
     );
+  });
+
+  it("builds clean, encoded pop-out paths without bearer token fragments", () => {
+    expect(buildPopoutWindowPath("popout-1")).toBe("/window/popout-1");
+    expect(buildPopoutWindowPath("popout/a b")).toBe("/window/popout%2Fa%20b");
+    expect(buildPopoutWindowPath("popout-1")).not.toContain("#token=");
   });
 });

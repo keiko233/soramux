@@ -785,5 +785,17 @@
   "dock_panel_iframe": "预览",
   "dock_iframe_title": "预览",
   "dock_iframe_unavailable": "未配置预览地址",
-  "dock_close_tab": "关闭面板"
+  "dock_close_tab": "关闭面板",
+  "window_title_popout": "弹出工作区",
+  "window_description_popout": "用于弹出面板的独立停靠子工作区。",
+  "popout_connecting": "正在连接工作区",
+  "popout_waiting_for_host": "正在等待宿主工作区移交面板…",
+  "popout_dock_back": "停靠返回",
+  "popout_orphaned_title": "此弹出窗口已失去工作区",
+  "popout_orphaned_description": "主窗口已关闭或连接已丢失。返回工作区以继续。",
+  "popout_return_to_workspace": "返回工作区",
+  "popout_no_panels_title": "没有可显示的面板",
+  "popout_no_panels_description": "宿主未向此窗口发送任何停靠面板。",
+  "popout_loading_session": "正在加载会话…",
+  "terminal_view_only_take_control": "仅查看尺寸 · 获取控制"
 }

@@ -2,10 +2,15 @@
 
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
-import { useEffect, useRef, useState } from "react";
-import { PtyKind, type Session } from "@soramux/proto-ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { PtyAttachRole, PtyKind, type Session } from "@soramux/proto-ts";
 import { getActiveClusterId, subscribeActiveCluster } from "../../api/cluster-selection";
-import { PtyClient, sessionClusterId } from "../../api/pty-client";
+import {
+  PtyClient,
+  createClientId,
+  sessionClusterId,
+  type PtyControlInfo,
+} from "../../api/pty-client";
 import { cn } from "../../components/ui/cn";
 import { m } from "../../paraglide/messages.js";
 
@@ -92,6 +97,15 @@ export function PtyTerminalPanel({
   const [size, setSize] = useState<{ readonly cols: number; readonly rows: number } | undefined>(
     undefined,
   );
+  const [control, setControl] = useState<PtyControlInfo | undefined>(undefined);
+  const clientRef = useRef<PtyClient | undefined>(undefined);
+  const clientIdRef = useRef<string>(createClientId("pty-window"));
+  const claimControl = useCallback(() => {
+    const client = clientRef.current;
+    if (client !== undefined) {
+      client.claimControl();
+    }
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -122,6 +136,10 @@ export function PtyTerminalPanel({
       sessionId: session.sessionId,
       clusterId: () => sessionClusterId(session.clusterId, getActiveClusterId()),
       ptyKind,
+      role: PtyAttachRole.CONTROLLER,
+      clientId: `${clientIdRef.current}:${session.sessionId}`,
+      takeControl: true,
+      onControlChange: (info) => setControl(info),
       onOutput: (data) => terminal.write(data),
       onExit: (code) => setExitCode(code),
       onError: (message) => setError(message),
@@ -137,6 +155,7 @@ export function PtyTerminalPanel({
         setStatus(nextStatus);
       },
     });
+    clientRef.current = client;
     const unsubscribeCluster = subscribeActiveCluster(() => {
       client.switchCluster();
     });
@@ -165,13 +184,33 @@ export function PtyTerminalPanel({
       resizeSubscription.dispose();
       observer.disconnect();
       unsubscribeCluster();
+      clientRef.current = undefined;
       client.stop();
       terminal.dispose();
     };
   }, [session.sessionId, session.clusterId, ptyKind]);
 
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container === null) {
+      return;
+    }
+    const onWindowFocus = () => claimControl();
+    container.addEventListener("focusin", claimControl);
+    container.addEventListener("pointerdown", claimControl);
+    globalThis.window?.addEventListener("focus", onWindowFocus);
+    return () => {
+      container.removeEventListener("focusin", claimControl);
+      container.removeEventListener("pointerdown", claimControl);
+      globalThis.window?.removeEventListener("focus", onWindowFocus);
+    };
+  }, [claimControl]);
+
   const tone = statusTone(status, exitCode);
   const providerId = session.providerId.trim();
+  // Drop the chip as soon as this view becomes controller again, including
+  // before the first `authAck` reports a granted role.
+  const viewOnly = control !== undefined && control.isController === false;
   return (
     <div className="flex h-full min-h-0 flex-col bg-terminal-background">
       <div className="flex h-8 shrink-0 items-center gap-3 px-3">
@@ -194,6 +233,16 @@ export function PtyTerminalPanel({
           {providerId.length > 0 ? ` · ${providerId}` : ""}
           {size === undefined ? "" : ` · ${size.cols}×${size.rows}`}
         </span>
+        {viewOnly ? (
+          <button
+            type="button"
+            onClick={claimControl}
+            className="ml-auto inline-flex h-[22px] shrink-0 items-center gap-1.5 bg-s2 px-2 text-[11px] font-medium text-tx2 transition-colors hover:bg-s3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <span className="size-1.5 shrink-0 bg-warn" aria-hidden="true" />
+            {m.terminal_view_only_take_control()}
+          </button>
+        ) : null}
       </div>
       {error ? (
         <div

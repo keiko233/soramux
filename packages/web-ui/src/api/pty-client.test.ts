@@ -2,6 +2,7 @@
 
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
+  PtyAttachRole,
   PtyExitSchema,
   PtyKind,
   WsClientFrameSchema,
@@ -11,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PtyClient,
   authHandshakeFrame,
+  claimControlFrame,
   decodeServerFrame,
   encodeClientFrame,
   pingFrame,
@@ -76,6 +78,98 @@ describe("PTY frame codecs", () => {
       case: "auth",
       value: { kind: PtyKind.TERMINAL },
     });
+  });
+
+  it("encodes controller role, stable client id, and take-control intent", () => {
+    const decoded = fromBinary(
+      WsClientFrameSchema,
+      encodeClientFrame(
+        authHandshakeFrame("token", {
+          kind: PtyKind.TERMINAL,
+          role: PtyAttachRole.CONTROLLER,
+          clientId: "window-main:terminal:terminal",
+          takeControl: true,
+        }),
+      ),
+    );
+    expect(decoded.payload).toMatchObject({
+      case: "auth",
+      value: {
+        role: PtyAttachRole.CONTROLLER,
+        clientId: "window-main:terminal:terminal",
+        takeControl: true,
+      },
+    });
+  });
+
+  it("defaults handshakes to controller and generates a client id when omitted", () => {
+    const decoded = fromBinary(WsClientFrameSchema, encodeClientFrame(authHandshakeFrame("token")));
+    expect(decoded.payload).toMatchObject({
+      case: "auth",
+      value: { role: PtyAttachRole.CONTROLLER, takeControl: true },
+    });
+    expect(decoded.payload.case).toBe("auth");
+    if (decoded.payload.case === "auth") {
+      expect(decoded.payload.value.clientId.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("encodes a claim-control frame", () => {
+    const decoded = fromBinary(WsClientFrameSchema, encodeClientFrame(claimControlFrame()));
+    expect(decoded.payload).toEqual({ case: "claimControl", value: true });
+  });
+
+  it("defers a claim issued before auth and sends claimControl after the ack", () => {
+    const sockets: FakeSocket[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        static readonly OPEN = 1;
+        constructor() {
+          const socket = new FakeSocket();
+          sockets.push(socket);
+          return socket;
+        }
+      },
+    );
+    const client = new PtyClient({
+      sessionId: "session-1",
+      clusterId: () => "local",
+      clientId: "window-a:terminal",
+      onOutput: () => undefined,
+      onExit: () => undefined,
+      onError: () => undefined,
+    });
+    client.start();
+    const socket = sockets[0];
+    expect(socket).toBeDefined();
+    client.claimControl();
+    socket?.open();
+    socket?.onopen?.();
+    expect(socket?.sent).toHaveLength(1);
+
+    const ack = toBinary(
+      WsServerFrameSchema,
+      create(WsServerFrameSchema, {
+        payload: {
+          case: "authAck",
+          value: {
+            ok: true,
+            message: "",
+            grantedRole: PtyAttachRole.CONTROLLER,
+            controllerClientId: "window-b:terminal",
+          },
+        },
+      }),
+    );
+    socket?.onmessage?.({ data: ack.buffer as ArrayBuffer });
+    const sent = socket?.sent.at(-1);
+    expect(sent).toBeDefined();
+    expect(fromBinary(WsClientFrameSchema, new Uint8Array(sent ?? [])).payload).toEqual({
+      case: "claimControl",
+      value: true,
+    });
+    client.stop();
   });
 
   it("sends the configured kind in the live auth handshake", () => {
@@ -185,6 +279,88 @@ describe("PTY frame codecs", () => {
       (frame) => fromBinary(WsClientFrameSchema, new Uint8Array(frame)).payload.case,
     );
     expect(decoded).toEqual(["auth", "resize"]);
+    client.stop();
+  });
+
+  it("tracks granted controller metadata and broadcasts control changes", () => {
+    const sockets: FakeSocket[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        static readonly OPEN = 1;
+        constructor() {
+          const socket = new FakeSocket();
+          sockets.push(socket);
+          return socket;
+        }
+      },
+    );
+    const changes: {
+      grantedRole: PtyAttachRole;
+      controllerClientId: string;
+      isController: boolean;
+      cols?: number;
+      rows?: number;
+    }[] = [];
+    const client = new PtyClient({
+      sessionId: "session-1",
+      clusterId: () => "local",
+      clientId: "window-a:terminal",
+      onOutput: () => undefined,
+      onExit: () => undefined,
+      onError: () => undefined,
+      onControlChange: (info) => changes.push(info),
+    });
+    client.start();
+    const socket = sockets[0];
+    socket?.open();
+    socket?.onopen?.();
+
+    const ack = toBinary(
+      WsServerFrameSchema,
+      create(WsServerFrameSchema, {
+        payload: {
+          case: "authAck",
+          value: {
+            ok: true,
+            message: "",
+            grantedRole: PtyAttachRole.CONTROLLER,
+            controllerClientId: "window-a:terminal",
+          },
+        },
+      }),
+    );
+    socket?.onmessage?.({ data: ack.buffer as ArrayBuffer });
+    expect(changes[0]).toMatchObject({
+      grantedRole: PtyAttachRole.CONTROLLER,
+      controllerClientId: "window-a:terminal",
+      isController: true,
+    });
+
+    const changed = toBinary(
+      WsServerFrameSchema,
+      create(WsServerFrameSchema, {
+        payload: {
+          case: "controlChanged",
+          value: { controllerClientId: "window-b:terminal", cols: 132, rows: 41 },
+        },
+      }),
+    );
+    socket?.onmessage?.({ data: changed.buffer as ArrayBuffer });
+    expect(changes[1]).toMatchObject({
+      controllerClientId: "window-b:terminal",
+      isController: false,
+      cols: 132,
+      rows: 41,
+    });
+
+    client.claimControl();
+    const sent = socket?.sent.at(-1);
+    expect(sent).toBeDefined();
+    expect(fromBinary(WsClientFrameSchema, new Uint8Array(sent ?? [])).payload).toEqual({
+      case: "claimControl",
+      value: true,
+    });
     client.stop();
   });
 

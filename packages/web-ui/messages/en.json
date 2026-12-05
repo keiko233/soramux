@@ -785,5 +785,17 @@
   "dock_panel_iframe": "Preview",
   "dock_iframe_title": "Preview",
   "dock_iframe_unavailable": "No preview URL configured",
-  "dock_close_tab": "Close panel"
+  "dock_close_tab": "Close panel",
+  "window_title_popout": "Pop-out Workspace",
+  "window_description_popout": "A standalone dock sub-workspace for popped-out panels.",
+  "popout_connecting": "Connecting to workspace",
+  "popout_waiting_for_host": "Waiting for the host workspace to hand over your panels…",
+  "popout_dock_back": "Dock back",
+  "popout_orphaned_title": "This pop-out lost its workspace",
+  "popout_orphaned_description": "The main window closed or the connection was lost. Return to the workspace to continue.",
+  "popout_return_to_workspace": "Return to workspace",
+  "popout_no_panels_title": "No panels to show",
+  "popout_no_panels_description": "The host did not send any dock panels to this window.",
+  "popout_loading_session": "Loading session…",
+  "terminal_view_only_take_control": "View-only size · Take control"
 }
