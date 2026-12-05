@@ -113,6 +113,7 @@ export function DockWorkspace(props: DockWorkspaceProps) {
   const initialPresetId = props.initialPresetId;
   const initialPanels = props.initialPanels;
   const initialPanelsAppliedRef = useRef(false);
+  const initialLayoutAppliedRef = useRef(false);
 
   const renderContext = useMemo(
     () => ({
@@ -166,11 +167,13 @@ export function DockWorkspace(props: DockWorkspaceProps) {
     [onExternalDrop, onReady],
   );
 
-  // Apply the active preset once persistence resolves and Dockview is ready.
+  // Apply the active preset once when persistence first resolves and Dockview is ready.
+  // Subsequent preset list updates (e.g. daemon sync) must not wipe live unsaved drags.
   useEffect(() => {
-    if (!ready || activePresetId === undefined) {
+    if (!ready || activePresetId === undefined || initialLayoutAppliedRef.current) {
       return;
     }
+    initialLayoutAppliedRef.current = true;
     const preset =
       findBuiltinPreset(activePresetId) ??
       customPresets.find((candidate) => candidate.id === activePresetId);
@@ -196,8 +199,8 @@ export function DockWorkspace(props: DockWorkspaceProps) {
     }
   }, [ready, activePresetId, initialPanels]);
 
-  // Re-materialize the current layout on session switches so every panel
-  // retargets the new session without losing the user's dock arrangement.
+  // Retarget panels in place on session switches so the user's live splits and
+  // floating groups stay intact without tearing down or re-deserializing the grid.
   const previousSessionRef = useRef(sessionId);
   useEffect(() => {
     if (previousSessionRef.current === sessionId) {
@@ -210,17 +213,15 @@ export function DockWorkspace(props: DockWorkspaceProps) {
     }
     for (const dockPanel of api.panels) {
       const params = dockPanel.params as DockPanelParams | undefined;
-      if (params !== undefined && params.sessionId !== sessionId) {
-        api.removePanel(dockPanel);
+      if (
+        params !== undefined &&
+        params.followActiveSession !== false &&
+        params.sessionId !== sessionId
+      ) {
+        dockPanel.api.updateParameters({ ...params, sessionId });
       }
     }
-    const presetId = activePresetId ?? DEFAULT_WORKSPACE_PRESET_ID;
-    const preset =
-      findBuiltinPreset(presetId) ?? customPresets.find((candidate) => candidate.id === presetId);
-    if (preset !== undefined) {
-      applyPresetLayout(api, materializePreset(preset, sessionId));
-    }
-  }, [sessionId, activePresetId, customPresets]);
+  }, [sessionId]);
 
   const openPanel = useCallback(
     (kind: DockPanelKind) => {
@@ -327,7 +328,9 @@ function openDockPanel(api: DockviewApi, params: DockPanelParams): void {
     component: params.kind,
     title: dockPanelTitle(params.kind),
     params,
-    ...(params.kind === "terminal" ? { renderer: "always" as const } : {}),
+    ...(params.kind === "terminal" || params.kind === "transcript"
+      ? { renderer: "always" as const }
+      : {}),
   });
 }
 

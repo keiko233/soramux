@@ -96,34 +96,49 @@ function SessionPage() {
     if (!dockReady || api === undefined) {
       return;
     }
-    if (!inspector.inspectorOpen) {
-      const transcript = api.getPanel(dockPanelId("transcript", "transcript"));
-      transcript?.api.maximize();
-      return;
-    }
-    if (api.hasMaximizedGroup()) {
-      api.exitMaximizedGroup();
-    }
-  }, [dockReady, inspector.inspectorOpen]);
-
-  useEffect(() => {
-    const api = dockApiRef.current;
-    if (!dockReady || api === undefined || inspector.inspectorOpen) {
-      return;
-    }
-    const enforceTranscriptMaximized = () => {
-      if (!api.hasMaximizedGroup()) {
-        api.getPanel(dockPanelId("transcript", "transcript"))?.api.maximize();
+    let cancelled = false;
+    let rafId: number | undefined;
+    const syncTranscriptMaximized = () => {
+      if (cancelled) {
+        return;
+      }
+      if (!inspector.inspectorOpen) {
+        if (!api.hasMaximizedGroup()) {
+          const transcript = api.getPanel(dockPanelId("transcript", "transcript"));
+          if (transcript !== undefined && transcript.group.api.location.type === "grid") {
+            try {
+              transcript.api.maximize();
+            } catch {
+              // Group may still be detaching or mid-transition; next layout event will settle it.
+            }
+          }
+        }
+        return;
+      }
+      if (api.hasMaximizedGroup()) {
+        api.exitMaximizedGroup();
       }
     };
-    const disposables = [
-      api.onDidAddPanel(enforceTranscriptMaximized),
-      api.onDidLayoutFromJSON(enforceTranscriptMaximized),
-    ];
-    return () => {
-      for (const disposable of disposables) {
-        disposable.dispose();
+    const scheduleSync = () => {
+      if (rafId !== undefined) {
+        cancelAnimationFrame(rafId);
       }
+      rafId = requestAnimationFrame(() => {
+        rafId = undefined;
+        syncTranscriptMaximized();
+      });
+    };
+    scheduleSync();
+    // Never call `maximize()` synchronously inside `onDidAddPanel` — dockview fires
+    // `onDidAddPanel` mid-`fromJSON` before groups attach to the grid, which throws
+    // `Error: Invalid grid element`. Defer until after `onDidLayoutFromJSON` settles.
+    const disposable = api.onDidLayoutFromJSON(scheduleSync);
+    return () => {
+      cancelled = true;
+      if (rafId !== undefined) {
+        cancelAnimationFrame(rafId);
+      }
+      disposable.dispose();
     };
   }, [dockReady, inspector.inspectorOpen]);
 
@@ -148,7 +163,7 @@ function SessionPage() {
         component: kind,
         title: dockPanelTitle(kind),
         params: buildPanelParams(kind, sessionId),
-        ...(kind === "terminal" ? { renderer: "always" as const } : {}),
+        ...(kind === "terminal" || kind === "transcript" ? { renderer: "always" as const } : {}),
       });
     },
     [inspector, sessionId],

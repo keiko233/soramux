@@ -648,7 +648,9 @@ export class PopoutManager {
       component: params.kind,
       ...(params.title === undefined ? {} : { title: params.title }),
       params,
-      ...(params.kind === "terminal" ? { renderer: "always" as const } : {}),
+      ...(params.kind === "terminal" || params.kind === "transcript"
+        ? { renderer: "always" as const }
+        : {}),
       ...(referenceGroup === undefined
         ? {}
         : { position: { referenceGroup, direction: "within" as const } }),

@@ -137,7 +137,7 @@ function panel(kind: DockPanelKind, sessionId: string): GroupviewPanelState {
     contentComponent: kind,
     title: kind,
     params: { kind, sessionId, instanceId: kind },
-    ...(kind === "terminal" ? { renderer: "always" as const } : {}),
+    ...(kind === "terminal" || kind === "transcript" ? { renderer: "always" as const } : {}),
   };
 }
 

@@ -353,4 +353,47 @@ describe("DockWorkspace", () => {
       "terminal-focus",
     ]);
   });
+
+  it("retargets panels in place across session switches without wiping live panels", async () => {
+    const { rerender } = render(
+      <div style={{ width: 1200, height: 800 }}>
+        <DockWorkspace
+          sessionId="sess-a"
+          storageAdapter={inMemoryStorage()}
+          transcript={(params) => <div data-testid="transcript-session">{params.sessionId}</div>}
+          onReady={(readyApi) => {
+            api = readyApi;
+          }}
+        />
+      </div>,
+    );
+
+    await waitFor(() => expect(api?.panels.length).toBe(5));
+    api?.addPanel({
+      id: "changes:extra",
+      component: "changes",
+      title: "Changes 2",
+      params: { kind: "changes", sessionId: "sess-a", instanceId: "extra" },
+    });
+    expect(api?.panels.length).toBe(6);
+
+    rerender(
+      <div style={{ width: 1200, height: 800 }}>
+        <DockWorkspace
+          sessionId="sess-b"
+          storageAdapter={inMemoryStorage()}
+          transcript={(params) => <div data-testid="transcript-session">{params.sessionId}</div>}
+          onReady={(readyApi) => {
+            api = readyApi;
+          }}
+        />
+      </div>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("transcript-session").textContent).toBe("sess-b");
+    });
+    expect(api?.panels.length).toBe(6);
+    expect(api?.getPanel("changes:extra")?.params).toMatchObject({ sessionId: "sess-b" });
+  });
 });
