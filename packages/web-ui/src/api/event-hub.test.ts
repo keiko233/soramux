@@ -272,6 +272,23 @@ describe("EventHubClient fallback leader multiplexing", () => {
     client.stop();
   });
 
+  it("discovers navigator.locks when no explicit lock manager is injected", async () => {
+    const locks = new MockLocks();
+    vi.stubGlobal("navigator", { locks });
+    const client = new EventHubClient(
+      options([daemonEvent(4n, "s1")], () => undefined, {
+        locks: undefined,
+        channelFactory: (name) => new MockBroadcastChannel(name) as unknown as BroadcastChannel,
+        windowId: "auto-lock",
+      }),
+    );
+    const seen: bigint[] = [];
+    client.subscribe((event) => seen.push(event.seq));
+    await vi.waitFor(() => expect(seen).toEqual([4n]));
+    expect(client.mode).toBe("broadcast-channel");
+    client.stop();
+  });
+
   it("promotes a follower after the leader closes", async () => {
     const locks = new MockLocks();
     const followerStreams: string[] = [];

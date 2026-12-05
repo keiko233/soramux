@@ -122,7 +122,7 @@ export class EventHubClient {
     this.#transportForCluster = options.transportForCluster;
     this.#sharedWorkerFactory = options.sharedWorkerFactory;
     this.#channelFactory = options.channelFactory;
-    this.#locks = options.locks;
+    this.#locks = options.locks ?? globalThis.navigator?.locks;
     this.#windowId = options.windowId ?? createId("window");
     this.#token = options.token;
     this.#stopGraceMs = options.stopGraceMs ?? EVENT_HUB_STOP_GRACE_MS;
