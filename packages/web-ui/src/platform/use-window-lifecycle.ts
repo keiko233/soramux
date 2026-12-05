@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect, useRef } from "react";
-import { getActiveClusterId, switchActiveCluster } from "../api/cluster-selection";
-import { EventStreamManager, type EventListener, type ResyncListener } from "../api/event-stream";
+import {
+  getActiveClusterId,
+  subscribeActiveCluster,
+  switchActiveCluster,
+} from "../api/cluster-selection";
+import { configureEventHub, getEventHub } from "../api/event-hub";
+import type { EventListener, ResyncListener } from "../api/event-stream";
 import {
   invalidateClusterScope,
   queryClient,
   type QueryInvalidationScope,
 } from "../api/query-client";
-import { getClusterTransport } from "../api/transport";
-import { applyLocaleLocally, LOCALE_STORAGE_KEY } from "./locale";
+import { readBearerToken } from "../api/transport";
+import { applyLocaleLocally, getActiveLocale, LOCALE_STORAGE_KEY } from "./locale";
+import { getWindowBridgeClient, getWindowBridgeHost } from "./window-bridge";
 import { getWindowBus, postToParentWindow } from "./window-bus";
 
 const windowEventListeners = new Set<EventListener>();
@@ -22,43 +28,62 @@ const windowResyncListeners = new Set<ResyncListener>();
  */
 export function useWindowLifecycle(): void {
   useEffect(() => {
-    const stream = new EventStreamManager(getClusterTransport, queryClient);
-    const unsubscribeEvents = stream.subscribe((event) => {
-      for (const listener of windowEventListeners) {
-        listener(event);
-      }
+    const hub = configureEventHub({
+      queryClient,
+      token: readBearerToken,
     });
-    const unsubscribeResync = stream.onResync(() => {
-      for (const listener of windowResyncListeners) {
-        listener();
-      }
+    const unsubscribeHub = hub.subscribe(
+      (event) => {
+        for (const listener of windowEventListeners) {
+          listener(event);
+        }
+      },
+      {},
+      () => {
+        for (const listener of windowResyncListeners) {
+          listener();
+        }
+      },
+    );
+
+    // Embedded windows adopt their host's `MessagePort`; pop-outs use their
+    // `opener`. The bridge client stores any handed-off bearer token before
+    // the EventHub reads it, so every window shares the origin's one stream.
+    getWindowBridgeClient();
+    const bridgeHost = getWindowBridgeHost();
+    bridgeHost.updateAuthToken(readBearerToken() ?? "");
+    const unsubscribeCluster = subscribeActiveCluster(() => {
+      bridgeHost.updateCluster(getActiveClusterId());
     });
-    stream.start();
+    bridgeHost.updateLocale(getActiveLocale());
 
     const bus = getWindowBus();
     const unsubscribeBus = bus.subscribe((message) => {
       if (message.type === "cluster:changed") {
         switchActiveCluster(queryClient, message.clusterId);
+        hub.setCluster(message.clusterId);
       } else if (message.type === "queries:invalidate") {
         void invalidateClusterScope(queryClient, message.clusterId, message.scope);
       } else if (message.type === "locale:changed") {
         applyLocaleLocally(message.locale);
+        bridgeHost.updateLocale(message.locale);
       }
     });
 
     const onStorage = (event: StorageEvent) => {
       if (event.key === LOCALE_STORAGE_KEY && event.newValue !== null) {
         applyLocaleLocally(event.newValue);
+        bridgeHost.updateLocale(event.newValue);
       }
     };
     globalThis.window?.addEventListener("storage", onStorage);
 
     return () => {
       globalThis.window?.removeEventListener("storage", onStorage);
+      unsubscribeCluster();
       unsubscribeBus();
-      unsubscribeEvents();
-      unsubscribeResync();
-      stream.stop();
+      unsubscribeHub();
+      hub.stop();
     };
   }, []);
 }
@@ -95,6 +120,7 @@ export function useWindowEvents(listener: EventListener, onResync?: ResyncListen
 export function switchClusterAcrossWindows(clusterId: string): boolean {
   const changed = switchActiveCluster(queryClient, clusterId);
   if (changed) {
+    getEventHub().setCluster(getActiveClusterId());
     const bus = getWindowBus();
     bus.publish({
       type: "cluster:changed",
@@ -128,6 +154,18 @@ export function postInspectorPrompt(sessionId: string, text: string): boolean {
   const trimmedText = text.trim();
   if (trimmedSessionId.length === 0 || trimmedText.length === 0) {
     return false;
+  }
+  const bridge = getWindowBridgeClient();
+  if (bridge !== undefined) {
+    const sent = bridge.send({
+      type: "panel:send-prompt",
+      sessionId: trimmedSessionId,
+      text: trimmedText,
+      clusterId: getActiveClusterId(),
+    });
+    if (sent) {
+      return true;
+    }
   }
   const bus = getWindowBus();
   return postToParentWindow({

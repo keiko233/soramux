@@ -4,7 +4,7 @@ import { cn } from "../../../../components/ui/cn";
 
 const BADGE_HUES = [285, 150, 30, 48, 205, 255, 165, 350] as const;
 
-export function projectInitials(name: string): string {
+function projectInitials(name: string): string {
   const letters = name.replace(/[^\p{L}\p{N}]/gu, "");
   return (letters.length > 0 ? letters.slice(0, 2) : "?").toUpperCase();
 }

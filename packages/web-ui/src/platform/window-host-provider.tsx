@@ -6,12 +6,17 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
+import { getActiveClusterId } from "../api/cluster-selection";
+import { readBearerToken } from "../api/transport";
 import { WindowDialog } from "./window-dialog";
+import { getWindowBridgeHost } from "./window-bridge";
 import { getWindowBus } from "./window-bus";
+import { getActiveLocale } from "./locale";
 import {
   resolveWindowTarget,
   WINDOW_DESCRIPTORS,
@@ -73,6 +78,41 @@ export function WindowHostProvider({ currentWindow, children }: WindowHostProvid
   const navigate = useNavigate();
   const [activeTarget, setActiveTarget] = useState<ResolvedWindowTarget | undefined>(undefined);
   const isEmbedded = useMemo(() => detectEmbedded(), []);
+  const bridgeHost = useMemo(() => {
+    if (isEmbedded) {
+      return undefined;
+    }
+    return getWindowBridgeHost({
+      workspaceId: `workspace-${currentWindow}`,
+      windowId: `window-${currentWindow}`,
+      clusterId: getActiveClusterId(),
+      locale: getActiveLocale(),
+      readAuthToken: readBearerToken,
+    });
+  }, [currentWindow, isEmbedded]);
+
+  useLayoutEffect(() => {
+    if (bridgeHost === undefined) {
+      return;
+    }
+    const unsubscribe = bridgeHost.subscribe((childWindowId, message) => {
+      if (message.type === "panel:dock-back" || message.type === "panel:closed") {
+        setActiveTarget(undefined);
+      } else if (message.type === "window:close") {
+        bridgeHost.unregisterChild(childWindowId);
+      }
+    });
+    return unsubscribe;
+  }, [bridgeHost]);
+
+  useEffect(() => {
+    if (bridgeHost === undefined) {
+      return undefined;
+    }
+    return () => {
+      bridgeHost.dispose();
+    };
+  }, [bridgeHost]);
 
   const openWindow = useCallback(
     (request: OpenWindowRequest) => {

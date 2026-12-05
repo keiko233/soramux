@@ -2,11 +2,12 @@
 
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import XIcon from "~icons/solar/close-linear";
 import { Button } from "../components/ui/button";
 import { m } from "../paraglide/messages.js";
 import { useLocale } from "./locale";
+import { getWindowBridgeHost } from "./window-bridge";
 import { getWindowBus } from "./window-bus";
 import { buildWebWindowUrl, type ResolvedWindowTarget } from "./window-spec";
 
@@ -19,12 +20,37 @@ function WindowFrame({
   src,
   title,
   loadingLabel,
+  windowId,
 }: {
   readonly src: string;
   readonly title: string;
   readonly loadingLabel: string;
+  readonly windowId: string;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const registeredRef = useRef(false);
+
+  useEffect(() => {
+    const host = getWindowBridgeHost();
+    return () => {
+      host.unregisterChild(windowId);
+    };
+  }, [windowId]);
+
+  const registerFrame = () => {
+    if (registeredRef.current) {
+      setLoaded(true);
+      return;
+    }
+    const contentWindow = iframeRef.current?.contentWindow;
+    if (contentWindow !== null && contentWindow !== undefined) {
+      getWindowBridgeHost().registerChildWithId(contentWindow, "iframe", windowId);
+      registeredRef.current = true;
+    }
+    setLoaded(true);
+  };
+
   return (
     <div className="relative min-h-0 flex-1 bg-background">
       {!loaded ? (
@@ -34,10 +60,11 @@ function WindowFrame({
       ) : null}
       {/* oxlint-disable-next-line react/iframe-missing-sandbox -- trusted same-origin app route */}
       <iframe
+        ref={iframeRef}
         title={title}
         src={src}
         className="h-full w-full border-0 bg-background"
-        onLoad={() => setLoaded(true)}
+        onLoad={registerFrame}
       />
     </div>
   );
@@ -109,6 +136,7 @@ export function WindowDialog({ target, onClose }: WindowDialogProps) {
               src={frameSrc}
               title={title}
               loadingLabel={m.window_loading()}
+              windowId={`dialog-${target.kind}`}
             />
           ) : null}
         </DialogPrimitive.Content>

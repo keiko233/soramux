@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../components/ui/cn";
 import { m } from "../paraglide/messages.js";
 import { useLocale } from "./locale";
+import { getWindowBridgeHost } from "./window-bridge";
 import {
   getWindowBus,
   isDirectedWindowMessage,
@@ -90,6 +91,36 @@ export function WindowPane({
   const frameSrc = useMemo(() => buildWebWindowUrl(target.path), [target.path]);
   const sessionIdRef = useRef(sessionId);
   const childReadyRef = useRef(false);
+  const bridgeWindowId = "inspector-pane";
+
+  const registerFrame = () => {
+    const frame = iframeRef.current;
+    const bridgeHost = getWindowBridgeHost();
+    const contentWindow = frame?.contentWindow;
+    if (contentWindow !== null && contentWindow !== undefined) {
+      bridgeHost.registerChildWithId(contentWindow, "iframe", bridgeWindowId);
+    }
+  };
+
+  useEffect(() => {
+    const bridgeHost = getWindowBridgeHost();
+    const unsubscribe = bridgeHost.subscribe((childWindowId, message) => {
+      if (childWindowId !== bridgeWindowId || message.type !== "panel:send-prompt") {
+        return;
+      }
+      onMessageRef.current?.({
+        type: "inspector:send-prompt",
+        sessionId: message.sessionId,
+        text: message.text,
+        clusterId: message.clusterId,
+        sourceId: getWindowBus().sourceId,
+      });
+    });
+    return () => {
+      unsubscribe();
+      bridgeHost.unregisterChild(bridgeWindowId);
+    };
+  }, [bridgeWindowId]);
 
   useEffect(() => {
     sessionIdRef.current = sessionId;
@@ -171,7 +202,10 @@ export function WindowPane({
         title={title ?? target.title}
         src={frameSrc}
         className="h-full w-full border-0 bg-sidebar"
-        onLoad={() => setLoadedSrc(frameSrc)}
+        onLoad={() => {
+          registerFrame();
+          setLoadedSrc(frameSrc);
+        }}
       />
     </div>
   );
