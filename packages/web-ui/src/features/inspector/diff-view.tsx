@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cn } from "../../../../components/ui/cn";
+import { cn } from "../../components/ui/cn";
 import type { DiffRow } from "./git-diff-parser";
 
 const ROW_STYLES: Record<DiffRow["kind"], string> = {

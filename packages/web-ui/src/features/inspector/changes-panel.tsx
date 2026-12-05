@@ -10,20 +10,20 @@ import FolderGit2 from "~icons/solar/folder-git-linear";
 import GitBranch from "~icons/solar/git-branch-linear";
 import GitPullRequest from "~icons/solar/git-pull-request-linear";
 import RefreshCw from "~icons/solar/refresh-linear";
-import { describeConnectError } from "../../../../api/errors";
+import { describeConnectError } from "../../api/errors";
 import {
   invalidateSessionWorkspace,
   useGitDiff,
   useGitStatus,
   usePrStatus,
   useReadFile,
-} from "../../../../api/workspace";
-import { Button } from "../../../../components/ui/button";
-import { cn } from "../../../../components/ui/cn";
-import { EmptyState } from "../../../../components/ui/empty-state";
-import { Input } from "../../../../components/ui/input";
-import { m } from "../../../../paraglide/messages.js";
-import { postInspectorPrompt } from "../../../../platform/use-window-lifecycle";
+} from "../../api/workspace";
+import { Button } from "../../components/ui/button";
+import { cn } from "../../components/ui/cn";
+import { EmptyState } from "../../components/ui/empty-state";
+import { Input } from "../../components/ui/input";
+import { m } from "../../paraglide/messages.js";
+import { postInspectorPrompt } from "../../platform/use-window-lifecycle";
 import { DiffCode } from "./diff-view";
 import {
   buildCommitPrompt,

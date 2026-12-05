@@ -2,7 +2,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { gitStatusQueryOptions, prStatusQueryOptions } from "../../../../api/workspace";
-import { ChangesPanel } from "../_modules/changes-panel";
+import { ChangesPanel } from "../../../../features/inspector/changes-panel";
 
 export const Route = createFileRoute("/(inspector)/inspector/$sessionId/changes")({
   loader: async ({ context, params }) => {

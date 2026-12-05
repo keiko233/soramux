@@ -2,10 +2,10 @@
 
 import { useMemo } from "react";
 import Gauge from "~icons/solar/pie-chart-2-linear";
-import { useSession, useTranscript } from "../../../../api/sessions";
-import { EmptyState } from "../../../../components/ui/empty-state";
-import { m } from "../../../../paraglide/messages.js";
-import { getActiveLocale, useLocale } from "../../../../platform/locale";
+import { useSession, useTranscript } from "../../api/sessions";
+import { EmptyState } from "../../components/ui/empty-state";
+import { m } from "../../paraglide/messages.js";
+import { getActiveLocale, useLocale } from "../../platform/locale";
 import { extractLatestTokenUsage, formatTokenCount } from "./git-diff-parser";
 
 export function ContextPanel({ sessionId }: { readonly sessionId: string }) {

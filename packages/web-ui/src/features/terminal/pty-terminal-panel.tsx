@@ -69,6 +69,10 @@ function statusTone(
   }
 }
 
+function hasLayoutSpace(container: HTMLElement): boolean {
+  return container.clientWidth > 0 && container.clientHeight > 0;
+}
+
 /**
  * xterm panel for a session's operator shell PTY. `ptyKind` defaults to
  * `PTY_KIND_TERMINAL`; only legacy `AGENT_TRANSPORT_PTY` sessions render their
@@ -108,7 +112,9 @@ export function PtyTerminalPanel({
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(container);
-    fit.fit();
+    if (hasLayoutSpace(container)) {
+      fit.fit();
+    }
     setSize({ cols: terminal.cols, rows: terminal.rows });
     let connectedBefore = false;
 
@@ -143,6 +149,12 @@ export function PtyTerminalPanel({
       client.resize(cols, rows);
     });
     const observer = new ResizeObserver(() => {
+      // Hidden or collapsed Dockview groups report a 0×0 container; fitting
+      // xterm against it collapses the buffer to one column and corrupts the
+      // terminal. Skip until the panel has real space again.
+      if (!hasLayoutSpace(container)) {
+        return;
+      }
       fit.fit();
       client.resize(terminal.cols, terminal.rows);
     });

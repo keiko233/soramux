@@ -2,7 +2,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { gitStatusQueryOptions, listDirectoryQueryOptions } from "../../../../api/workspace";
-import { WorktreeFileTree } from "../_modules/worktree-file-tree";
+import { WorktreeFileTree } from "../../../../features/inspector/worktree-file-tree";
 
 export const Route = createFileRoute("/(inspector)/inspector/$sessionId/files")({
   loader: async ({ context, params }) => {

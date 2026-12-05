@@ -8,16 +8,16 @@ import FileIcon from "~icons/solar/file-linear";
 import Folder from "~icons/solar/folder-2-linear";
 import GitBranch from "~icons/solar/git-branch-linear";
 import RefreshCw from "~icons/solar/refresh-linear";
-import { describeConnectError } from "../../../../api/errors";
+import { describeConnectError } from "../../api/errors";
 import {
   invalidateSessionWorkspace,
   useGitStatus,
   useListDirectory,
   useReadFile,
-} from "../../../../api/workspace";
-import { Button } from "../../../../components/ui/button";
-import { cn } from "../../../../components/ui/cn";
-import { m } from "../../../../paraglide/messages.js";
+} from "../../api/workspace";
+import { Button } from "../../components/ui/button";
+import { cn } from "../../components/ui/cn";
+import { m } from "../../paraglide/messages.js";
 import { DiffCode } from "./diff-view";
 import {
   buildChangedDirectorySet,

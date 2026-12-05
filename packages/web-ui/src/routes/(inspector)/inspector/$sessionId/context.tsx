@@ -2,7 +2,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { sessionQueryOptions, transcriptQueryOptions } from "../../../../api/sessions";
-import { ContextPanel } from "../_modules/context-panel";
+import { ContextPanel } from "../../../../features/inspector/context-panel";
 
 export const Route = createFileRoute("/(inspector)/inspector/$sessionId/context")({
   loader: async ({ context, params }) => {
