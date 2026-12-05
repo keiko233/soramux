@@ -122,6 +122,17 @@ impl<'a> ::buffa::MessageView<'a> for WsClientFrameView<'a> {
                     ),
                 );
             }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.payload = Some(
+                    super::super::__buffa::view::oneof::ws_client_frame::Payload::ClaimControl(
+                        ::buffa::types::decode_bool(&mut cur)?,
+                    ),
+                );
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -180,6 +191,13 @@ impl<'a> ::buffa::MessageView<'a> for WsClientFrameView<'a> {
                                     *v,
                                 )
                             }
+                            super::super::__buffa::view::oneof::ws_client_frame::Payload::ClaimControl(
+                                v,
+                            ) => {
+                                super::super::__buffa::oneof::ws_client_frame::Payload::ClaimControl(
+                                    *v,
+                                )
+                            }
                         },
                     )
                 }
@@ -228,6 +246,11 @@ impl<'a> ::buffa::ViewEncode<'a> for WsClientFrameView<'a> {
                 ) => {
                     size += 1u64 + ::buffa::types::uint64_encoded_len(*v) as u64;
                 }
+                super::super::__buffa::view::oneof::ws_client_frame::Payload::ClaimControl(
+                    _x,
+                ) => {
+                    size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+                }
             }
         }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
@@ -272,6 +295,11 @@ impl<'a> ::buffa::ViewEncode<'a> for WsClientFrameView<'a> {
                     x,
                 ) => {
                     ::buffa::types::put_uint64_field(4u32, *x, buf);
+                }
+                super::super::__buffa::view::oneof::ws_client_frame::Payload::ClaimControl(
+                    x,
+                ) => {
+                    ::buffa::types::put_bool_field(5u32, *x, buf);
                 }
             }
         }
@@ -325,6 +353,11 @@ impl<'__a> ::serde::Serialize for WsClientFrameView<'__a> {
                             "pingNonce",
                             &::buffa::json_helpers::ProtoJson(v),
                         )?;
+                }
+                super::super::__buffa::view::oneof::ws_client_frame::Payload::ClaimControl(
+                    v,
+                ) => {
+                    __map.serialize_entry("claimControl", v)?;
                 }
             }
         }
@@ -591,6 +624,37 @@ impl<'a> ::buffa::MessageView<'a> for WsServerFrameView<'a> {
                     ),
                 );
             }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                if let Some(
+                    super::super::__buffa::view::oneof::ws_server_frame::Payload::ControlChanged(
+                        ref mut existing,
+                    ),
+                ) = view.payload
+                {
+                    ::buffa::MessageView::merge_into_view(
+                        &mut **existing,
+                        sub,
+                        __sub_ctx,
+                    )?;
+                } else {
+                    view.payload = Some(
+                        super::super::__buffa::view::oneof::ws_server_frame::Payload::ControlChanged(
+                            ::buffa::alloc::boxed::Box::new(
+                                <super::super::__buffa::view::PtyControlChangedView as ::buffa::MessageView>::decode_view_ctx(
+                                    sub,
+                                    __sub_ctx,
+                                )?,
+                            ),
+                        ),
+                    );
+                }
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -656,6 +720,15 @@ impl<'a> ::buffa::MessageView<'a> for WsServerFrameView<'a> {
                                     v.to_string(),
                                 )
                             }
+                            super::super::__buffa::view::oneof::ws_server_frame::Payload::ControlChanged(
+                                v,
+                            ) => {
+                                super::super::__buffa::oneof::ws_server_frame::Payload::ControlChanged(
+                                    ::buffa::alloc::boxed::Box::new(
+                                        v.to_owned_from_source(__buffa_src)?,
+                                    ),
+                                )
+                            }
                         },
                     )
                 }
@@ -709,6 +782,16 @@ impl<'a> ::buffa::ViewEncode<'a> for WsServerFrameView<'a> {
                 ) => {
                     size += 1u64 + ::buffa::types::string_encoded_len(x) as u64;
                 }
+                super::super::__buffa::view::oneof::ws_server_frame::Payload::ControlChanged(
+                    x,
+                ) => {
+                    let __slot = __cache.reserve();
+                    let inner = x.compute_size(__cache);
+                    __cache.set(__slot, inner);
+                    size
+                        += 1u64 + ::buffa::encoding::varint_len(inner as u64) as u64
+                            + inner as u64;
+                }
             }
         }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
@@ -758,6 +841,16 @@ impl<'a> ::buffa::ViewEncode<'a> for WsServerFrameView<'a> {
                     x,
                 ) => {
                     ::buffa::types::put_string_field(5u32, x, buf);
+                }
+                super::super::__buffa::view::oneof::ws_server_frame::Payload::ControlChanged(
+                    x,
+                ) => {
+                    ::buffa::types::put_len_delimited_header(
+                        6u32,
+                        u64::from(__cache.consume_next()),
+                        buf,
+                    );
+                    x.write_to(__cache, buf);
                 }
             }
         }
@@ -816,6 +909,11 @@ impl<'__a> ::serde::Serialize for WsServerFrameView<'__a> {
                     v,
                 ) => {
                     __map.serialize_entry("error", v)?;
+                }
+                super::super::__buffa::view::oneof::ws_server_frame::Payload::ControlChanged(
+                    v,
+                ) => {
+                    __map.serialize_entry("controlChanged", v)?;
                 }
             }
         }
@@ -958,6 +1056,16 @@ pub struct AuthHandshakeView<'a> {
     pub replay_scrollback: bool,
     /// Field 3: `kind`
     pub kind: ::buffa::EnumValue<super::super::PtyKind>,
+    /// Field 4: `role`
+    pub role: ::buffa::EnumValue<super::super::PtyAttachRole>,
+    /// Stable per-window/panel client id; daemon assigns one if empty
+    ///
+    /// Field 5: `client_id`
+    pub client_id: &'a str,
+    /// When role is CONTROLLER, immediately claim active resize control
+    ///
+    /// Field 6: `take_control`
+    pub take_control: bool,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for AuthHandshakeView<'a> {
@@ -1013,6 +1121,29 @@ impl<'a> ::buffa::MessageView<'a> for AuthHandshakeView<'a> {
                     ::buffa::types::decode_int32(&mut cur)?,
                 );
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.role = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.client_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.take_control = ::buffa::types::decode_bool(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -1038,6 +1169,9 @@ impl<'a> ::buffa::MessageView<'a> for AuthHandshakeView<'a> {
             bearer_token: self.bearer_token.to_string(),
             replay_scrollback: self.replay_scrollback,
             kind: self.kind,
+            role: self.role,
+            client_id: self.client_id.to_string(),
+            take_control: self.take_control,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1061,6 +1195,18 @@ impl<'a> ::buffa::ViewEncode<'a> for AuthHandshakeView<'a> {
                 size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
             }
         }
+        {
+            let val = self.role.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.client_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.client_id) as u64;
+        }
+        if self.take_control {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1083,6 +1229,18 @@ impl<'a> ::buffa::ViewEncode<'a> for AuthHandshakeView<'a> {
             if val != 0 {
                 ::buffa::types::put_int32_field(3u32, val, buf);
             }
+        }
+        {
+            let val = self.role.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        if !self.client_id.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.client_id, buf);
+        }
+        if self.take_control {
+            ::buffa::types::put_bool_field(6u32, self.take_control, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1113,6 +1271,15 @@ impl<'__a> ::serde::Serialize for AuthHandshakeView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.kind) {
             __map.serialize_entry("kind", &self.kind)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.role) {
+            __map.serialize_entry("role", &self.role)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.client_id) {
+            __map.serialize_entry("clientId", self.client_id)?;
+        }
+        if self.take_control {
+            __map.serialize_entry("takeControl", &self.take_control)?;
         }
         __map.end()
     }
@@ -1220,6 +1387,25 @@ impl AuthHandshakeOwnedView {
     pub fn kind(&self) -> ::buffa::EnumValue<super::super::PtyKind> {
         self.0.reborrow().kind
     }
+    /// Field 4: `role`
+    #[must_use]
+    pub fn role(&self) -> ::buffa::EnumValue<super::super::PtyAttachRole> {
+        self.0.reborrow().role
+    }
+    /// Stable per-window/panel client id; daemon assigns one if empty
+    ///
+    /// Field 5: `client_id`
+    #[must_use]
+    pub fn client_id(&self) -> &'_ str {
+        self.0.reborrow().client_id
+    }
+    /// When role is CONTROLLER, immediately claim active resize control
+    ///
+    /// Field 6: `take_control`
+    #[must_use]
+    pub fn take_control(&self) -> bool {
+        self.0.reborrow().take_control
+    }
 }
 impl ::core::convert::From<::buffa::OwnedView<AuthHandshakeView<'static>>>
 for AuthHandshakeOwnedView {
@@ -1257,6 +1443,12 @@ pub struct AuthAckView<'a> {
     pub ok: bool,
     /// Field 2: `message`
     pub message: &'a str,
+    /// Field 3: `granted_role`
+    pub granted_role: ::buffa::EnumValue<super::super::PtyAttachRole>,
+    /// Client id currently holding PTY resize control
+    ///
+    /// Field 4: `controller_client_id`
+    pub controller_client_id: &'a str,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for AuthAckView<'a> {
@@ -1303,6 +1495,22 @@ impl<'a> ::buffa::MessageView<'a> for AuthAckView<'a> {
                 )?;
                 view.message = ::buffa::types::borrow_str(&mut cur)?;
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.granted_role = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(&mut cur)?,
+                );
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.controller_client_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -1327,6 +1535,8 @@ impl<'a> ::buffa::MessageView<'a> for AuthAckView<'a> {
         ::core::result::Result::Ok(super::super::AuthAck {
             ok: self.ok,
             message: self.message.to_string(),
+            granted_role: self.granted_role,
+            controller_client_id: self.controller_client_id.to_string(),
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -1344,6 +1554,18 @@ impl<'a> ::buffa::ViewEncode<'a> for AuthAckView<'a> {
         if !self.message.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.message) as u64;
         }
+        {
+            let val = self.granted_role.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.controller_client_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.controller_client_id)
+                        as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1360,6 +1582,15 @@ impl<'a> ::buffa::ViewEncode<'a> for AuthAckView<'a> {
         }
         if !self.message.is_empty() {
             ::buffa::types::put_string_field(2u32, &self.message, buf);
+        }
+        {
+            let val = self.granted_role.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(3u32, val, buf);
+            }
+        }
+        if !self.controller_client_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.controller_client_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1387,6 +1618,12 @@ impl<'__a> ::serde::Serialize for AuthAckView<'__a> {
         }
         if !::buffa::json_helpers::skip_if::is_empty_str(self.message) {
             __map.serialize_entry("message", self.message)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_default_enum_value(&self.granted_role) {
+            __map.serialize_entry("grantedRole", &self.granted_role)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.controller_client_id) {
+            __map.serialize_entry("controllerClientId", self.controller_client_id)?;
         }
         __map.end()
     }
@@ -1486,6 +1723,18 @@ impl AuthAckOwnedView {
     #[must_use]
     pub fn message(&self) -> &'_ str {
         self.0.reborrow().message
+    }
+    /// Field 3: `granted_role`
+    #[must_use]
+    pub fn granted_role(&self) -> ::buffa::EnumValue<super::super::PtyAttachRole> {
+        self.0.reborrow().granted_role
+    }
+    /// Client id currently holding PTY resize control
+    ///
+    /// Field 4: `controller_client_id`
+    #[must_use]
+    pub fn controller_client_id(&self) -> &'_ str {
+        self.0.reborrow().controller_client_id
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<AuthAckView<'static>>>
@@ -1782,6 +2031,308 @@ impl ::buffa::HasMessageView for super::super::PtyResize {
     type ViewHandle = PtyResizeOwnedView;
 }
 impl ::serde::Serialize for PtyResizeOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct PtyControlChangedView<'a> {
+    /// Field 1: `controller_client_id`
+    pub controller_client_id: &'a str,
+    /// Field 2: `cols`
+    pub cols: u32,
+    /// Field 3: `rows`
+    pub rows: u32,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for PtyControlChangedView<'a> {
+    type Owned = super::super::PtyControlChanged;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.controller_client_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.cols = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.rows = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<super::super::PtyControlChanged, ::buffa::DecodeError> {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<super::super::PtyControlChanged, ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::PtyControlChanged {
+            controller_client_id: self.controller_client_id.to_string(),
+            cols: self.cols,
+            rows: self.rows,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for PtyControlChangedView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.controller_client_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.controller_client_id)
+                        as u64;
+        }
+        if self.cols != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.cols) as u64;
+        }
+        if self.rows != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.rows) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.controller_client_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.controller_client_id, buf);
+        }
+        if self.cols != 0u32 {
+            ::buffa::types::put_uint32_field(2u32, self.cols, buf);
+        }
+        if self.rows != 0u32 {
+            ::buffa::types::put_uint32_field(3u32, self.rows, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for PtyControlChangedView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.controller_client_id) {
+            __map.serialize_entry("controllerClientId", self.controller_client_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.cols) {
+            __map
+                .serialize_entry("cols", &::buffa::json_helpers::ProtoJson(&self.cols))?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.rows) {
+            __map
+                .serialize_entry("rows", &::buffa::json_helpers::ProtoJson(&self.rows))?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for PtyControlChangedView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "PtyControlChanged";
+    const FULL_NAME: &'static str = "soramux.v1.PtyControlChanged";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.PtyControlChanged";
+}
+::buffa::impl_default_view_instance!(PtyControlChangedView);
+::buffa::impl_view_reborrow!(PtyControlChangedView);
+/** Self-contained, `'static` owned view of a `PtyControlChanged` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`PtyControlChangedView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`PtyControlChangedView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct PtyControlChangedOwnedView(
+    ::buffa::OwnedView<PtyControlChangedView<'static>>,
+);
+impl PtyControlChangedOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            PtyControlChangedOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            PtyControlChangedOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::PtyControlChanged,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            PtyControlChangedOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`PtyControlChangedView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &PtyControlChangedView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::PtyControlChanged {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `controller_client_id`
+    #[must_use]
+    pub fn controller_client_id(&self) -> &'_ str {
+        self.0.reborrow().controller_client_id
+    }
+    /// Field 2: `cols`
+    #[must_use]
+    pub fn cols(&self) -> u32 {
+        self.0.reborrow().cols
+    }
+    /// Field 3: `rows`
+    #[must_use]
+    pub fn rows(&self) -> u32 {
+        self.0.reborrow().rows
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<PtyControlChangedView<'static>>>
+for PtyControlChangedOwnedView {
+    fn from(inner: ::buffa::OwnedView<PtyControlChangedView<'static>>) -> Self {
+        PtyControlChangedOwnedView(inner)
+    }
+}
+impl ::core::convert::From<PtyControlChangedOwnedView>
+for ::buffa::OwnedView<PtyControlChangedView<'static>> {
+    fn from(wrapper: PtyControlChangedOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<PtyControlChangedView<'static>>>
+for PtyControlChangedOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<PtyControlChangedView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::PtyControlChanged {
+    type View<'a> = PtyControlChangedView<'a>;
+    type ViewHandle = PtyControlChangedOwnedView;
+}
+impl ::serde::Serialize for PtyControlChangedOwnedView {
     fn serialize<__S: ::serde::Serializer>(
         &self,
         __s: __S,

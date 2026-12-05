@@ -18,6 +18,7 @@ pub mod ws_client_frame {
             >,
         ),
         PingNonce(u64),
+        ClaimControl(bool),
     }
 }
 pub mod ws_server_frame {
@@ -38,5 +39,10 @@ pub mod ws_server_frame {
         ),
         PongNonce(u64),
         Error(&'a str),
+        ControlChanged(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::PtyControlChangedView<'a>,
+            >,
+        ),
     }
 }

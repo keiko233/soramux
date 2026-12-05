@@ -9313,3 +9313,2477 @@ impl ::serde::Serialize for BrowseHostDirectoryResponseOwnedView {
         ::serde::Serialize::serialize(&self.0, __s)
     }
 }
+#[derive(Clone, Debug, Default)]
+pub struct WorkspaceInvalidatedView<'a> {
+    /// Field 1: `session_id`
+    pub session_id: &'a str,
+    /// Field 2: `kinds`
+    pub kinds: ::buffa::RepeatedView<
+        'a,
+        ::buffa::EnumValue<super::super::WorkspaceInvalidationKind>,
+    >,
+    /// e.g. "turn_ended", "tool_completed", "worktree_updated"
+    ///
+    /// Field 3: `reason`
+    pub reason: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for WorkspaceInvalidatedView<'a> {
+    type Owned = super::super::WorkspaceInvalidated;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.session_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.reason = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                if tag.wire_type() == ::buffa::encoding::WireType::LengthDelimited {
+                    let payload = ::buffa::types::borrow_bytes(&mut cur)?;
+                    view.kinds.reserve(::buffa::encoding::count_varints(payload));
+                    let mut pcur: &[u8] = payload;
+                    while !pcur.is_empty() {
+                        view.kinds
+                            .push(
+                                ::buffa::EnumValue::from(
+                                    ::buffa::types::decode_int32_packed(&mut pcur)?,
+                                ),
+                            );
+                    }
+                } else if tag.wire_type() == ::buffa::encoding::WireType::Varint {
+                    view.kinds
+                        .push(
+                            ::buffa::EnumValue::from(
+                                ::buffa::types::decode_int32(&mut cur)?,
+                            ),
+                        );
+                } else {
+                    return Err(
+                        ::buffa::encoding::wire_type_mismatch(
+                            tag,
+                            ::buffa::encoding::WireType::LengthDelimited,
+                        ),
+                    );
+                }
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::WorkspaceInvalidated,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::WorkspaceInvalidated,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::WorkspaceInvalidated {
+            session_id: self.session_id.to_string(),
+            kinds: self.kinds.to_vec(),
+            reason: self.reason.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for WorkspaceInvalidatedView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.kinds.is_empty() {
+            let payload: u64 = self
+                .kinds
+                .iter()
+                .map(|v| ::buffa::types::int32_encoded_len(v.to_i32()) as u64)
+                .sum::<u64>();
+            size += 1u64 + ::buffa::encoding::varint_len(payload) as u64 + payload;
+        }
+        if !self.reason.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.reason) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.kinds.is_empty() {
+            let payload: u64 = self
+                .kinds
+                .iter()
+                .map(|v| ::buffa::types::int32_encoded_len(v.to_i32()) as u64)
+                .sum::<u64>();
+            ::buffa::types::put_len_delimited_header(2u32, payload, buf);
+            for v in &self.kinds {
+                ::buffa::types::encode_int32(v.to_i32(), buf);
+            }
+        }
+        if !self.reason.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.reason, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for WorkspaceInvalidatedView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.session_id) {
+            __map.serialize_entry("sessionId", self.session_id)?;
+        }
+        if !self.kinds.is_empty() {
+            __map
+                .serialize_entry(
+                    "kinds",
+                    &::buffa::json_helpers::EnumSeqJson(&self.kinds),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.reason) {
+            __map.serialize_entry("reason", self.reason)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for WorkspaceInvalidatedView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "WorkspaceInvalidated";
+    const FULL_NAME: &'static str = "soramux.v1.WorkspaceInvalidated";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.WorkspaceInvalidated";
+}
+::buffa::impl_default_view_instance!(WorkspaceInvalidatedView);
+::buffa::impl_view_reborrow!(WorkspaceInvalidatedView);
+/** Self-contained, `'static` owned view of a `WorkspaceInvalidated` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`WorkspaceInvalidatedView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`WorkspaceInvalidatedView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct WorkspaceInvalidatedOwnedView(
+    ::buffa::OwnedView<WorkspaceInvalidatedView<'static>>,
+);
+impl WorkspaceInvalidatedOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceInvalidatedOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceInvalidatedOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::WorkspaceInvalidated,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceInvalidatedOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`WorkspaceInvalidatedView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &WorkspaceInvalidatedView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::WorkspaceInvalidated {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `session_id`
+    #[must_use]
+    pub fn session_id(&self) -> &'_ str {
+        self.0.reborrow().session_id
+    }
+    /// Field 2: `kinds`
+    #[must_use]
+    pub fn kinds(
+        &self,
+    ) -> &::buffa::RepeatedView<
+        '_,
+        ::buffa::EnumValue<super::super::WorkspaceInvalidationKind>,
+    > {
+        &self.0.reborrow().kinds
+    }
+    /// e.g. "turn_ended", "tool_completed", "worktree_updated"
+    ///
+    /// Field 3: `reason`
+    #[must_use]
+    pub fn reason(&self) -> &'_ str {
+        self.0.reborrow().reason
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<WorkspaceInvalidatedView<'static>>>
+for WorkspaceInvalidatedOwnedView {
+    fn from(inner: ::buffa::OwnedView<WorkspaceInvalidatedView<'static>>) -> Self {
+        WorkspaceInvalidatedOwnedView(inner)
+    }
+}
+impl ::core::convert::From<WorkspaceInvalidatedOwnedView>
+for ::buffa::OwnedView<WorkspaceInvalidatedView<'static>> {
+    fn from(wrapper: WorkspaceInvalidatedOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<WorkspaceInvalidatedView<'static>>>
+for WorkspaceInvalidatedOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<WorkspaceInvalidatedView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::WorkspaceInvalidated {
+    type View<'a> = WorkspaceInvalidatedView<'a>;
+    type ViewHandle = WorkspaceInvalidatedOwnedView;
+}
+impl ::serde::Serialize for WorkspaceInvalidatedOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct WorkspaceLayoutPresetView<'a> {
+    /// Stable slug or UUIDv7 (e.g. "default", "review", or user id)
+    ///
+    /// Field 1: `preset_id`
+    pub preset_id: &'a str,
+    /// Human-readable label (1..=80 chars)
+    ///
+    /// Field 2: `name`
+    pub name: &'a str,
+    /// "global" | "project:\<project_id\>" | "session:\<session_id\>"
+    ///
+    /// Field 3: `scope`
+    pub scope: &'a str,
+    /// "web" | "native" | "universal"
+    ///
+    /// Field 4: `client_kind`
+    pub client_kind: &'a str,
+    /// Layout JSON schema version (currently 1)
+    ///
+    /// Field 5: `schema_version`
+    pub schema_version: u32,
+    /// Validated JSON string (max 256 KiB)
+    ///
+    /// Field 6: `layout_json`
+    pub layout_json: &'a str,
+    /// At most one default per (scope, client_kind)
+    ///
+    /// Field 7: `is_default`
+    pub is_default: bool,
+    /// Field 8: `updated_unix_ms`
+    pub updated_unix_ms: i64,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for WorkspaceLayoutPresetView<'a> {
+    type Owned = super::super::WorkspaceLayoutPreset;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.preset_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.name = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.scope = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.client_kind = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.schema_version = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.layout_json = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.is_default = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            8u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.updated_unix_ms = ::buffa::types::decode_int64(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::WorkspaceLayoutPreset,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::WorkspaceLayoutPreset,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::WorkspaceLayoutPreset {
+            preset_id: self.preset_id.to_string(),
+            name: self.name.to_string(),
+            scope: self.scope.to_string(),
+            client_kind: self.client_kind.to_string(),
+            schema_version: self.schema_version,
+            layout_json: self.layout_json.to_string(),
+            is_default: self.is_default,
+            updated_unix_ms: self.updated_unix_ms,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for WorkspaceLayoutPresetView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.preset_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.preset_id) as u64;
+        }
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.scope.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.scope) as u64;
+        }
+        if !self.client_kind.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.client_kind) as u64;
+        }
+        if self.schema_version != 0u32 {
+            size
+                += 1u64 + ::buffa::types::uint32_encoded_len(self.schema_version) as u64;
+        }
+        if !self.layout_json.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.layout_json) as u64;
+        }
+        if self.is_default {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.updated_unix_ms != 0i64 {
+            size
+                += 1u64 + ::buffa::types::int64_encoded_len(self.updated_unix_ms) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.preset_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.preset_id, buf);
+        }
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.name, buf);
+        }
+        if !self.scope.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.scope, buf);
+        }
+        if !self.client_kind.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.client_kind, buf);
+        }
+        if self.schema_version != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.schema_version, buf);
+        }
+        if !self.layout_json.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.layout_json, buf);
+        }
+        if self.is_default {
+            ::buffa::types::put_bool_field(7u32, self.is_default, buf);
+        }
+        if self.updated_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(8u32, self.updated_unix_ms, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for WorkspaceLayoutPresetView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.preset_id) {
+            __map.serialize_entry("presetId", self.preset_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.name) {
+            __map.serialize_entry("name", self.name)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.scope) {
+            __map.serialize_entry("scope", self.scope)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.client_kind) {
+            __map.serialize_entry("clientKind", self.client_kind)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.schema_version) {
+            __map
+                .serialize_entry(
+                    "schemaVersion",
+                    &::buffa::json_helpers::ProtoJson(&self.schema_version),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.layout_json) {
+            __map.serialize_entry("layoutJson", self.layout_json)?;
+        }
+        if self.is_default {
+            __map.serialize_entry("isDefault", &self.is_default)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_i64(&self.updated_unix_ms) {
+            __map
+                .serialize_entry(
+                    "updatedUnixMs",
+                    &::buffa::json_helpers::ProtoJson(&self.updated_unix_ms),
+                )?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for WorkspaceLayoutPresetView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "WorkspaceLayoutPreset";
+    const FULL_NAME: &'static str = "soramux.v1.WorkspaceLayoutPreset";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.WorkspaceLayoutPreset";
+}
+::buffa::impl_default_view_instance!(WorkspaceLayoutPresetView);
+::buffa::impl_view_reborrow!(WorkspaceLayoutPresetView);
+/** Self-contained, `'static` owned view of a `WorkspaceLayoutPreset` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`WorkspaceLayoutPresetView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`WorkspaceLayoutPresetView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct WorkspaceLayoutPresetOwnedView(
+    ::buffa::OwnedView<WorkspaceLayoutPresetView<'static>>,
+);
+impl WorkspaceLayoutPresetOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceLayoutPresetOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceLayoutPresetOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::WorkspaceLayoutPreset,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceLayoutPresetOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`WorkspaceLayoutPresetView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &WorkspaceLayoutPresetView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::WorkspaceLayoutPreset {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Stable slug or UUIDv7 (e.g. "default", "review", or user id)
+    ///
+    /// Field 1: `preset_id`
+    #[must_use]
+    pub fn preset_id(&self) -> &'_ str {
+        self.0.reborrow().preset_id
+    }
+    /// Human-readable label (1..=80 chars)
+    ///
+    /// Field 2: `name`
+    #[must_use]
+    pub fn name(&self) -> &'_ str {
+        self.0.reborrow().name
+    }
+    /// "global" | "project:\<project_id\>" | "session:\<session_id\>"
+    ///
+    /// Field 3: `scope`
+    #[must_use]
+    pub fn scope(&self) -> &'_ str {
+        self.0.reborrow().scope
+    }
+    /// "web" | "native" | "universal"
+    ///
+    /// Field 4: `client_kind`
+    #[must_use]
+    pub fn client_kind(&self) -> &'_ str {
+        self.0.reborrow().client_kind
+    }
+    /// Layout JSON schema version (currently 1)
+    ///
+    /// Field 5: `schema_version`
+    #[must_use]
+    pub fn schema_version(&self) -> u32 {
+        self.0.reborrow().schema_version
+    }
+    /// Validated JSON string (max 256 KiB)
+    ///
+    /// Field 6: `layout_json`
+    #[must_use]
+    pub fn layout_json(&self) -> &'_ str {
+        self.0.reborrow().layout_json
+    }
+    /// At most one default per (scope, client_kind)
+    ///
+    /// Field 7: `is_default`
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        self.0.reborrow().is_default
+    }
+    /// Field 8: `updated_unix_ms`
+    #[must_use]
+    pub fn updated_unix_ms(&self) -> i64 {
+        self.0.reborrow().updated_unix_ms
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<WorkspaceLayoutPresetView<'static>>>
+for WorkspaceLayoutPresetOwnedView {
+    fn from(inner: ::buffa::OwnedView<WorkspaceLayoutPresetView<'static>>) -> Self {
+        WorkspaceLayoutPresetOwnedView(inner)
+    }
+}
+impl ::core::convert::From<WorkspaceLayoutPresetOwnedView>
+for ::buffa::OwnedView<WorkspaceLayoutPresetView<'static>> {
+    fn from(wrapper: WorkspaceLayoutPresetOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<WorkspaceLayoutPresetView<'static>>>
+for WorkspaceLayoutPresetOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<WorkspaceLayoutPresetView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::WorkspaceLayoutPreset {
+    type View<'a> = WorkspaceLayoutPresetView<'a>;
+    type ViewHandle = WorkspaceLayoutPresetOwnedView;
+}
+impl ::serde::Serialize for WorkspaceLayoutPresetOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct ListWorkspaceLayoutsRequestView<'a> {
+    /// Optional filter; empty returns all scopes
+    ///
+    /// Field 1: `scope`
+    pub scope: &'a str,
+    /// Optional filter; empty returns all client kinds
+    ///
+    /// Field 2: `client_kind`
+    pub client_kind: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for ListWorkspaceLayoutsRequestView<'a> {
+    type Owned = super::super::ListWorkspaceLayoutsRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.scope = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.client_kind = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::ListWorkspaceLayoutsRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::ListWorkspaceLayoutsRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::ListWorkspaceLayoutsRequest {
+            scope: self.scope.to_string(),
+            client_kind: self.client_kind.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for ListWorkspaceLayoutsRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.scope.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.scope) as u64;
+        }
+        if !self.client_kind.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.client_kind) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.scope.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.scope, buf);
+        }
+        if !self.client_kind.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.client_kind, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for ListWorkspaceLayoutsRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.scope) {
+            __map.serialize_entry("scope", self.scope)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.client_kind) {
+            __map.serialize_entry("clientKind", self.client_kind)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for ListWorkspaceLayoutsRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListWorkspaceLayoutsRequest";
+    const FULL_NAME: &'static str = "soramux.v1.ListWorkspaceLayoutsRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListWorkspaceLayoutsRequest";
+}
+::buffa::impl_default_view_instance!(ListWorkspaceLayoutsRequestView);
+::buffa::impl_view_reborrow!(ListWorkspaceLayoutsRequestView);
+/** Self-contained, `'static` owned view of a `ListWorkspaceLayoutsRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`ListWorkspaceLayoutsRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`ListWorkspaceLayoutsRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct ListWorkspaceLayoutsRequestOwnedView(
+    ::buffa::OwnedView<ListWorkspaceLayoutsRequestView<'static>>,
+);
+impl ListWorkspaceLayoutsRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListWorkspaceLayoutsRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListWorkspaceLayoutsRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::ListWorkspaceLayoutsRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListWorkspaceLayoutsRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`ListWorkspaceLayoutsRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &ListWorkspaceLayoutsRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::ListWorkspaceLayoutsRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Optional filter; empty returns all scopes
+    ///
+    /// Field 1: `scope`
+    #[must_use]
+    pub fn scope(&self) -> &'_ str {
+        self.0.reborrow().scope
+    }
+    /// Optional filter; empty returns all client kinds
+    ///
+    /// Field 2: `client_kind`
+    #[must_use]
+    pub fn client_kind(&self) -> &'_ str {
+        self.0.reborrow().client_kind
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<ListWorkspaceLayoutsRequestView<'static>>>
+for ListWorkspaceLayoutsRequestOwnedView {
+    fn from(
+        inner: ::buffa::OwnedView<ListWorkspaceLayoutsRequestView<'static>>,
+    ) -> Self {
+        ListWorkspaceLayoutsRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<ListWorkspaceLayoutsRequestOwnedView>
+for ::buffa::OwnedView<ListWorkspaceLayoutsRequestView<'static>> {
+    fn from(wrapper: ListWorkspaceLayoutsRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<ListWorkspaceLayoutsRequestView<'static>>>
+for ListWorkspaceLayoutsRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<ListWorkspaceLayoutsRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::ListWorkspaceLayoutsRequest {
+    type View<'a> = ListWorkspaceLayoutsRequestView<'a>;
+    type ViewHandle = ListWorkspaceLayoutsRequestOwnedView;
+}
+impl ::serde::Serialize for ListWorkspaceLayoutsRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct ListWorkspaceLayoutsResponseView<'a> {
+    /// Field 1: `presets`
+    pub presets: ::buffa::RepeatedView<
+        'a,
+        super::super::__buffa::view::WorkspaceLayoutPresetView<'a>,
+    >,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for ListWorkspaceLayoutsResponseView<'a> {
+    type Owned = super::super::ListWorkspaceLayoutsResponse;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                ctx.register_element_memory(
+                    ::core::mem::size_of::<
+                        super::super::__buffa::view::WorkspaceLayoutPresetView,
+                    >(),
+                )?;
+                view.presets
+                    .push(
+                        <super::super::__buffa::view::WorkspaceLayoutPresetView as ::buffa::MessageView>::decode_view_ctx(
+                            sub,
+                            __sub_ctx,
+                        )?,
+                    );
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::ListWorkspaceLayoutsResponse,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::ListWorkspaceLayoutsResponse,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::ListWorkspaceLayoutsResponse {
+            presets: self
+                .presets
+                .iter()
+                .map(|v| v.to_owned_from_source(__buffa_src))
+                .collect::<::core::result::Result<_, ::buffa::DecodeError>>()?,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for ListWorkspaceLayoutsResponseView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.presets {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.presets {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for ListWorkspaceLayoutsResponseView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !self.presets.is_empty() {
+            __map.serialize_entry("presets", &*self.presets)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for ListWorkspaceLayoutsResponseView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "ListWorkspaceLayoutsResponse";
+    const FULL_NAME: &'static str = "soramux.v1.ListWorkspaceLayoutsResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.ListWorkspaceLayoutsResponse";
+}
+::buffa::impl_default_view_instance!(ListWorkspaceLayoutsResponseView);
+::buffa::impl_view_reborrow!(ListWorkspaceLayoutsResponseView);
+/** Self-contained, `'static` owned view of a `ListWorkspaceLayoutsResponse` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`ListWorkspaceLayoutsResponseView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`ListWorkspaceLayoutsResponseView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct ListWorkspaceLayoutsResponseOwnedView(
+    ::buffa::OwnedView<ListWorkspaceLayoutsResponseView<'static>>,
+);
+impl ListWorkspaceLayoutsResponseOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListWorkspaceLayoutsResponseOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListWorkspaceLayoutsResponseOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::ListWorkspaceLayoutsResponse,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            ListWorkspaceLayoutsResponseOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`ListWorkspaceLayoutsResponseView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &ListWorkspaceLayoutsResponseView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::ListWorkspaceLayoutsResponse {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `presets`
+    #[must_use]
+    pub fn presets(
+        &self,
+    ) -> &::buffa::RepeatedView<
+        '_,
+        super::super::__buffa::view::WorkspaceLayoutPresetView<'_>,
+    > {
+        &self.0.reborrow().presets
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<ListWorkspaceLayoutsResponseView<'static>>>
+for ListWorkspaceLayoutsResponseOwnedView {
+    fn from(
+        inner: ::buffa::OwnedView<ListWorkspaceLayoutsResponseView<'static>>,
+    ) -> Self {
+        ListWorkspaceLayoutsResponseOwnedView(inner)
+    }
+}
+impl ::core::convert::From<ListWorkspaceLayoutsResponseOwnedView>
+for ::buffa::OwnedView<ListWorkspaceLayoutsResponseView<'static>> {
+    fn from(wrapper: ListWorkspaceLayoutsResponseOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<
+    ::buffa::OwnedView<ListWorkspaceLayoutsResponseView<'static>>,
+> for ListWorkspaceLayoutsResponseOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<ListWorkspaceLayoutsResponseView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::ListWorkspaceLayoutsResponse {
+    type View<'a> = ListWorkspaceLayoutsResponseView<'a>;
+    type ViewHandle = ListWorkspaceLayoutsResponseOwnedView;
+}
+impl ::serde::Serialize for ListWorkspaceLayoutsResponseOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct SaveWorkspaceLayoutRequestView<'a> {
+    /// Empty = daemon assigns UUIDv7; non-empty = upsert
+    ///
+    /// Field 1: `preset_id`
+    pub preset_id: &'a str,
+    /// Field 2: `name`
+    pub name: &'a str,
+    /// Defaults to "global" when empty
+    ///
+    /// Field 3: `scope`
+    pub scope: &'a str,
+    /// Defaults to "web" when empty
+    ///
+    /// Field 4: `client_kind`
+    pub client_kind: &'a str,
+    /// Must be \>= 1
+    ///
+    /// Field 5: `schema_version`
+    pub schema_version: u32,
+    /// Must be valid JSON and \<= 262144 bytes
+    ///
+    /// Field 6: `layout_json`
+    pub layout_json: &'a str,
+    /// Field 7: `is_default`
+    pub is_default: bool,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for SaveWorkspaceLayoutRequestView<'a> {
+    type Owned = super::super::SaveWorkspaceLayoutRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.preset_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.name = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.scope = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.client_kind = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.schema_version = ::buffa::types::decode_uint32(&mut cur)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.layout_json = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.is_default = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::SaveWorkspaceLayoutRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::SaveWorkspaceLayoutRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::SaveWorkspaceLayoutRequest {
+            preset_id: self.preset_id.to_string(),
+            name: self.name.to_string(),
+            scope: self.scope.to_string(),
+            client_kind: self.client_kind.to_string(),
+            schema_version: self.schema_version,
+            layout_json: self.layout_json.to_string(),
+            is_default: self.is_default,
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for SaveWorkspaceLayoutRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.preset_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.preset_id) as u64;
+        }
+        if !self.name.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.name) as u64;
+        }
+        if !self.scope.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.scope) as u64;
+        }
+        if !self.client_kind.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.client_kind) as u64;
+        }
+        if self.schema_version != 0u32 {
+            size
+                += 1u64 + ::buffa::types::uint32_encoded_len(self.schema_version) as u64;
+        }
+        if !self.layout_json.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.layout_json) as u64;
+        }
+        if self.is_default {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.preset_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.preset_id, buf);
+        }
+        if !self.name.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.name, buf);
+        }
+        if !self.scope.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.scope, buf);
+        }
+        if !self.client_kind.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.client_kind, buf);
+        }
+        if self.schema_version != 0u32 {
+            ::buffa::types::put_uint32_field(5u32, self.schema_version, buf);
+        }
+        if !self.layout_json.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.layout_json, buf);
+        }
+        if self.is_default {
+            ::buffa::types::put_bool_field(7u32, self.is_default, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for SaveWorkspaceLayoutRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.preset_id) {
+            __map.serialize_entry("presetId", self.preset_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.name) {
+            __map.serialize_entry("name", self.name)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.scope) {
+            __map.serialize_entry("scope", self.scope)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.client_kind) {
+            __map.serialize_entry("clientKind", self.client_kind)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u32(&self.schema_version) {
+            __map
+                .serialize_entry(
+                    "schemaVersion",
+                    &::buffa::json_helpers::ProtoJson(&self.schema_version),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.layout_json) {
+            __map.serialize_entry("layoutJson", self.layout_json)?;
+        }
+        if self.is_default {
+            __map.serialize_entry("isDefault", &self.is_default)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for SaveWorkspaceLayoutRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "SaveWorkspaceLayoutRequest";
+    const FULL_NAME: &'static str = "soramux.v1.SaveWorkspaceLayoutRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.SaveWorkspaceLayoutRequest";
+}
+::buffa::impl_default_view_instance!(SaveWorkspaceLayoutRequestView);
+::buffa::impl_view_reborrow!(SaveWorkspaceLayoutRequestView);
+/** Self-contained, `'static` owned view of a `SaveWorkspaceLayoutRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`SaveWorkspaceLayoutRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`SaveWorkspaceLayoutRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct SaveWorkspaceLayoutRequestOwnedView(
+    ::buffa::OwnedView<SaveWorkspaceLayoutRequestView<'static>>,
+);
+impl SaveWorkspaceLayoutRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            SaveWorkspaceLayoutRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            SaveWorkspaceLayoutRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::SaveWorkspaceLayoutRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            SaveWorkspaceLayoutRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`SaveWorkspaceLayoutRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &SaveWorkspaceLayoutRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::SaveWorkspaceLayoutRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Empty = daemon assigns UUIDv7; non-empty = upsert
+    ///
+    /// Field 1: `preset_id`
+    #[must_use]
+    pub fn preset_id(&self) -> &'_ str {
+        self.0.reborrow().preset_id
+    }
+    /// Field 2: `name`
+    #[must_use]
+    pub fn name(&self) -> &'_ str {
+        self.0.reborrow().name
+    }
+    /// Defaults to "global" when empty
+    ///
+    /// Field 3: `scope`
+    #[must_use]
+    pub fn scope(&self) -> &'_ str {
+        self.0.reborrow().scope
+    }
+    /// Defaults to "web" when empty
+    ///
+    /// Field 4: `client_kind`
+    #[must_use]
+    pub fn client_kind(&self) -> &'_ str {
+        self.0.reborrow().client_kind
+    }
+    /// Must be \>= 1
+    ///
+    /// Field 5: `schema_version`
+    #[must_use]
+    pub fn schema_version(&self) -> u32 {
+        self.0.reborrow().schema_version
+    }
+    /// Must be valid JSON and \<= 262144 bytes
+    ///
+    /// Field 6: `layout_json`
+    #[must_use]
+    pub fn layout_json(&self) -> &'_ str {
+        self.0.reborrow().layout_json
+    }
+    /// Field 7: `is_default`
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        self.0.reborrow().is_default
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<SaveWorkspaceLayoutRequestView<'static>>>
+for SaveWorkspaceLayoutRequestOwnedView {
+    fn from(inner: ::buffa::OwnedView<SaveWorkspaceLayoutRequestView<'static>>) -> Self {
+        SaveWorkspaceLayoutRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<SaveWorkspaceLayoutRequestOwnedView>
+for ::buffa::OwnedView<SaveWorkspaceLayoutRequestView<'static>> {
+    fn from(wrapper: SaveWorkspaceLayoutRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<SaveWorkspaceLayoutRequestView<'static>>>
+for SaveWorkspaceLayoutRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<SaveWorkspaceLayoutRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::SaveWorkspaceLayoutRequest {
+    type View<'a> = SaveWorkspaceLayoutRequestView<'a>;
+    type ViewHandle = SaveWorkspaceLayoutRequestOwnedView;
+}
+impl ::serde::Serialize for SaveWorkspaceLayoutRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct DeleteWorkspaceLayoutRequestView<'a> {
+    /// Field 1: `preset_id`
+    pub preset_id: &'a str,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for DeleteWorkspaceLayoutRequestView<'a> {
+    type Owned = super::super::DeleteWorkspaceLayoutRequest;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.preset_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::DeleteWorkspaceLayoutRequest,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::DeleteWorkspaceLayoutRequest,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::DeleteWorkspaceLayoutRequest {
+            preset_id: self.preset_id.to_string(),
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for DeleteWorkspaceLayoutRequestView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.preset_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.preset_id) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.preset_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.preset_id, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for DeleteWorkspaceLayoutRequestView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.preset_id) {
+            __map.serialize_entry("presetId", self.preset_id)?;
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for DeleteWorkspaceLayoutRequestView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "DeleteWorkspaceLayoutRequest";
+    const FULL_NAME: &'static str = "soramux.v1.DeleteWorkspaceLayoutRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.DeleteWorkspaceLayoutRequest";
+}
+::buffa::impl_default_view_instance!(DeleteWorkspaceLayoutRequestView);
+::buffa::impl_view_reborrow!(DeleteWorkspaceLayoutRequestView);
+/** Self-contained, `'static` owned view of a `DeleteWorkspaceLayoutRequest` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`DeleteWorkspaceLayoutRequestView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`DeleteWorkspaceLayoutRequestView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct DeleteWorkspaceLayoutRequestOwnedView(
+    ::buffa::OwnedView<DeleteWorkspaceLayoutRequestView<'static>>,
+);
+impl DeleteWorkspaceLayoutRequestOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            DeleteWorkspaceLayoutRequestOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            DeleteWorkspaceLayoutRequestOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::DeleteWorkspaceLayoutRequest,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            DeleteWorkspaceLayoutRequestOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`DeleteWorkspaceLayoutRequestView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &DeleteWorkspaceLayoutRequestView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::DeleteWorkspaceLayoutRequest {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `preset_id`
+    #[must_use]
+    pub fn preset_id(&self) -> &'_ str {
+        self.0.reborrow().preset_id
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<DeleteWorkspaceLayoutRequestView<'static>>>
+for DeleteWorkspaceLayoutRequestOwnedView {
+    fn from(
+        inner: ::buffa::OwnedView<DeleteWorkspaceLayoutRequestView<'static>>,
+    ) -> Self {
+        DeleteWorkspaceLayoutRequestOwnedView(inner)
+    }
+}
+impl ::core::convert::From<DeleteWorkspaceLayoutRequestOwnedView>
+for ::buffa::OwnedView<DeleteWorkspaceLayoutRequestView<'static>> {
+    fn from(wrapper: DeleteWorkspaceLayoutRequestOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<
+    ::buffa::OwnedView<DeleteWorkspaceLayoutRequestView<'static>>,
+> for DeleteWorkspaceLayoutRequestOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<DeleteWorkspaceLayoutRequestView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::DeleteWorkspaceLayoutRequest {
+    type View<'a> = DeleteWorkspaceLayoutRequestView<'a>;
+    type ViewHandle = DeleteWorkspaceLayoutRequestOwnedView;
+}
+impl ::serde::Serialize for DeleteWorkspaceLayoutRequestOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct WorkspaceLayoutChangedView<'a> {
+    /// Field 1: `preset_id`
+    pub preset_id: &'a str,
+    /// Field 2: `scope`
+    pub scope: &'a str,
+    /// Field 3: `client_kind`
+    pub client_kind: &'a str,
+    /// Field 4: `deleted`
+    pub deleted: bool,
+    /// Populated when deleted == false
+    ///
+    /// Field 5: `preset`
+    pub preset: ::buffa::MessageFieldView<
+        super::super::__buffa::view::WorkspaceLayoutPresetView<'a>,
+    >,
+    pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
+}
+impl<'a> ::buffa::MessageView<'a> for WorkspaceLayoutChangedView<'a> {
+    type Owned = super::super::WorkspaceLayoutChanged;
+    fn decode_view(buf: &'a [u8]) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        let __limit = ::core::cell::Cell::new(::buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+        let __elem = ::core::cell::Cell::new(::buffa::DEFAULT_ELEMENT_MEMORY_LIMIT);
+        <Self as ::buffa::MessageView>::decode_view_ctx(
+            buf,
+            ::buffa::DecodeContext::new(::buffa::RECURSION_LIMIT, &__limit)
+                .with_element_memory(&__elem),
+        )
+    }
+    fn decode_view_with_ctx(
+        buf: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        <Self as ::buffa::MessageView>::decode_view_ctx(buf, ctx)
+    }
+    #[inline]
+    fn merge_view_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        cur: &'a [u8],
+        before_tag: &'a [u8],
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<&'a [u8], ::buffa::DecodeError> {
+        let _ = ctx;
+        #[allow(unused_variables)]
+        let view = self;
+        let mut cur = cur;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.preset_id = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.scope = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                view.client_kind = ::buffa::types::borrow_str(&mut cur)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.deleted = ::buffa::types::decode_bool(&mut cur)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __sub_ctx = ctx.descend()?;
+                let sub = ::buffa::types::borrow_bytes(&mut cur)?;
+                match view.preset.as_mut() {
+                    Some(existing) => {
+                        ::buffa::MessageView::merge_into_view(existing, sub, __sub_ctx)?
+                    }
+                    None => {
+                        view.preset = ::buffa::MessageFieldView::set(
+                            <super::super::__buffa::view::WorkspaceLayoutPresetView as ::buffa::MessageView>::decode_view_ctx(
+                                sub,
+                                __sub_ctx,
+                            )?,
+                        );
+                    }
+                }
+            }
+            _ => {
+                ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
+                let span_len = before_tag.len() - cur.len();
+                view.__buffa_unknown_fields.push_record(before_tag, span_len, ctx)?;
+            }
+        }
+        ::core::result::Result::Ok(cur)
+    }
+    fn to_owned_message(
+        &self,
+    ) -> ::core::result::Result<
+        super::super::WorkspaceLayoutChanged,
+        ::buffa::DecodeError,
+    > {
+        self.to_owned_from_source(None)
+    }
+    #[allow(clippy::useless_conversion, clippy::needless_update)]
+    fn to_owned_from_source(
+        &self,
+        __buffa_src: ::core::option::Option<&::buffa::bytes::Bytes>,
+    ) -> ::core::result::Result<
+        super::super::WorkspaceLayoutChanged,
+        ::buffa::DecodeError,
+    > {
+        #[allow(unused_imports)]
+        use ::buffa::alloc::string::ToString as _;
+        let _ = __buffa_src;
+        ::core::result::Result::Ok(super::super::WorkspaceLayoutChanged {
+            preset_id: self.preset_id.to_string(),
+            scope: self.scope.to_string(),
+            client_kind: self.client_kind.to_string(),
+            deleted: self.deleted,
+            preset: match self.preset.as_option() {
+                Some(v) => {
+                    ::buffa::MessageField::<
+                        super::super::WorkspaceLayoutPreset,
+                        ::buffa::Inline<super::super::WorkspaceLayoutPreset>,
+                    >::some(v.to_owned_from_source(__buffa_src)?)
+                }
+                None => ::buffa::MessageField::none(),
+            },
+            __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
+            ..::core::default::Default::default()
+        })
+    }
+}
+impl<'a> ::buffa::ViewEncode<'a> for WorkspaceLayoutChangedView<'a> {
+    #[allow(clippy::needless_borrow, clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.preset_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.preset_id) as u64;
+        }
+        if !self.scope.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.scope) as u64;
+        }
+        if !self.client_kind.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.client_kind) as u64;
+        }
+        if self.deleted {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        if self.preset.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.preset.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    #[allow(clippy::needless_borrow)]
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.preset_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.preset_id, buf);
+        }
+        if !self.scope.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.scope, buf);
+        }
+        if !self.client_kind.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.client_kind, buf);
+        }
+        if self.deleted {
+            ::buffa::types::put_bool_field(4u32, self.deleted, buf);
+        }
+        if self.preset.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                5u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.preset.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+}
+/// Serializes this view as protobuf JSON.
+///
+/// Implicit-presence fields with default values are omitted, `required`
+/// fields are always emitted, explicit-presence (`optional`) fields are
+/// emitted only when set, bytes fields are base64-encoded, and enum
+/// values are their proto name strings.
+///
+/// This impl uses `serialize_map(None)` because the number of emitted
+/// fields depends on default-omission rules; serializers that require
+/// known map lengths (e.g. `bincode`) will return a runtime error.
+/// Use the owned message type for those formats.
+impl<'__a> ::serde::Serialize for WorkspaceLayoutChangedView<'__a> {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        use ::serde::ser::SerializeMap as _;
+        let mut __map = __s.serialize_map(::core::option::Option::None)?;
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.preset_id) {
+            __map.serialize_entry("presetId", self.preset_id)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.scope) {
+            __map.serialize_entry("scope", self.scope)?;
+        }
+        if !::buffa::json_helpers::skip_if::is_empty_str(self.client_kind) {
+            __map.serialize_entry("clientKind", self.client_kind)?;
+        }
+        if self.deleted {
+            __map.serialize_entry("deleted", &self.deleted)?;
+        }
+        {
+            if let ::core::option::Option::Some(__v) = self.preset.as_option() {
+                __map.serialize_entry("preset", __v)?;
+            }
+        }
+        __map.end()
+    }
+}
+impl<'a> ::buffa::MessageName for WorkspaceLayoutChangedView<'a> {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "WorkspaceLayoutChanged";
+    const FULL_NAME: &'static str = "soramux.v1.WorkspaceLayoutChanged";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.WorkspaceLayoutChanged";
+}
+::buffa::impl_default_view_instance!(WorkspaceLayoutChangedView);
+::buffa::impl_view_reborrow!(WorkspaceLayoutChangedView);
+/** Self-contained, `'static` owned view of a `WorkspaceLayoutChanged` message.
+
+ Wraps [`::buffa::OwnedView`]`<`[`WorkspaceLayoutChangedView`]`<'static>>`: the decoded view and the [`::buffa::bytes::Bytes`] buffer it borrows from travel together, so the handle is `'static` and `Send + Sync` — suitable for async handlers, spawned tasks, and anywhere a `'static` bound is required.
+
+ Field accessors return borrows tied to `&self`. Use [`Self::view`] to get the full [`WorkspaceLayoutChangedView`] when you need struct patterns, iteration helpers, or to pass the view to lifetime-parameterised code.*/
+#[derive(Clone, Debug)]
+pub struct WorkspaceLayoutChangedOwnedView(
+    ::buffa::OwnedView<WorkspaceLayoutChangedView<'static>>,
+);
+impl WorkspaceLayoutChangedOwnedView {
+    /// Decode an owned view from a [`::buffa::bytes::Bytes`] buffer.
+    ///
+    /// The view borrows directly from the buffer's data; the buffer is
+    /// retained inside the returned handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer contains invalid
+    /// protobuf data.
+    pub fn decode(
+        bytes: ::buffa::bytes::Bytes,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceLayoutChangedOwnedView(::buffa::OwnedView::decode(bytes)?),
+        )
+    }
+    /// Decode with custom [`::buffa::DecodeOptions`] (recursion limit,
+    /// max message size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError`] if the buffer is invalid or
+    /// exceeds the configured limits.
+    pub fn decode_with_options(
+        bytes: ::buffa::bytes::Bytes,
+        opts: &::buffa::DecodeOptions,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceLayoutChangedOwnedView(
+                ::buffa::OwnedView::decode_with_options(bytes, opts)?,
+            ),
+        )
+    }
+    /// Build from an owned message via an encode → decode round-trip.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`::buffa::DecodeError::MessageTooLarge`] if the
+    /// message's encoded size exceeds the 2 GiB protobuf limit, or
+    /// another [`::buffa::DecodeError`] if the re-encoded bytes are
+    /// somehow invalid (should not happen for well-formed messages).
+    pub fn from_owned(
+        msg: &super::super::WorkspaceLayoutChanged,
+    ) -> ::core::result::Result<Self, ::buffa::DecodeError> {
+        ::core::result::Result::Ok(
+            WorkspaceLayoutChangedOwnedView(::buffa::OwnedView::from_owned(msg)?),
+        )
+    }
+    /// Borrow the full [`WorkspaceLayoutChangedView`] with its lifetime tied to `&self`.
+    #[must_use]
+    pub fn view(&self) -> &WorkspaceLayoutChangedView<'_> {
+        self.0.reborrow()
+    }
+    /// Convert to the owned message type.
+    ///
+    /// Infallible: this type's constructors wire-decode their
+    /// buffer, and a view produced by wire decoding always
+    /// converts. Delegates to [`::buffa::OwnedView::to_owned_message`],
+    /// whose contract also governs handles converted from a raw
+    /// [`::buffa::OwnedView`].
+    #[must_use]
+    pub fn to_owned_message(&self) -> super::super::WorkspaceLayoutChanged {
+        self.0.to_owned_message()
+    }
+    /// The underlying bytes buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &::buffa::bytes::Bytes {
+        self.0.bytes()
+    }
+    /// Consume the handle, returning the underlying bytes buffer.
+    #[must_use]
+    pub fn into_bytes(self) -> ::buffa::bytes::Bytes {
+        self.0.into_bytes()
+    }
+    /// Field 1: `preset_id`
+    #[must_use]
+    pub fn preset_id(&self) -> &'_ str {
+        self.0.reborrow().preset_id
+    }
+    /// Field 2: `scope`
+    #[must_use]
+    pub fn scope(&self) -> &'_ str {
+        self.0.reborrow().scope
+    }
+    /// Field 3: `client_kind`
+    #[must_use]
+    pub fn client_kind(&self) -> &'_ str {
+        self.0.reborrow().client_kind
+    }
+    /// Field 4: `deleted`
+    #[must_use]
+    pub fn deleted(&self) -> bool {
+        self.0.reborrow().deleted
+    }
+    /// Populated when deleted == false
+    ///
+    /// Field 5: `preset`
+    #[must_use]
+    pub fn preset(
+        &self,
+    ) -> &::buffa::MessageFieldView<
+        super::super::__buffa::view::WorkspaceLayoutPresetView<'_>,
+    > {
+        &self.0.reborrow().preset
+    }
+}
+impl ::core::convert::From<::buffa::OwnedView<WorkspaceLayoutChangedView<'static>>>
+for WorkspaceLayoutChangedOwnedView {
+    fn from(inner: ::buffa::OwnedView<WorkspaceLayoutChangedView<'static>>) -> Self {
+        WorkspaceLayoutChangedOwnedView(inner)
+    }
+}
+impl ::core::convert::From<WorkspaceLayoutChangedOwnedView>
+for ::buffa::OwnedView<WorkspaceLayoutChangedView<'static>> {
+    fn from(wrapper: WorkspaceLayoutChangedOwnedView) -> Self {
+        wrapper.0
+    }
+}
+impl ::core::convert::AsRef<::buffa::OwnedView<WorkspaceLayoutChangedView<'static>>>
+for WorkspaceLayoutChangedOwnedView {
+    fn as_ref(&self) -> &::buffa::OwnedView<WorkspaceLayoutChangedView<'static>> {
+        &self.0
+    }
+}
+impl ::buffa::HasMessageView for super::super::WorkspaceLayoutChanged {
+    type View<'a> = WorkspaceLayoutChangedView<'a>;
+    type ViewHandle = WorkspaceLayoutChangedOwnedView;
+}
+impl ::serde::Serialize for WorkspaceLayoutChangedOwnedView {
+    fn serialize<__S: ::serde::Serializer>(
+        &self,
+        __s: __S,
+    ) -> ::core::result::Result<__S::Ok, __S::Error> {
+        ::serde::Serialize::serialize(&self.0, __s)
+    }
+}

@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/pty.proto.
  */
 export const file_soramux_v1_pty: GenFile = /*@__PURE__*/
-  fileDesc("ChRzb3JhbXV4L3YxL3B0eS5wcm90bxIKc29yYW11eC52MSKaAQoNV3NDbGllbnRGcmFtZRIpCgRhdXRoGAEgASgLMhkuc29yYW11eC52MS5BdXRoSGFuZHNoYWtlSAASFAoKc3RkaW5fZGF0YRgCIAEoDEgAEicKBnJlc2l6ZRgDIAEoCzIVLnNvcmFtdXgudjEuUHR5UmVzaXplSAASFAoKcGluZ19ub25jZRgEIAEoBEgAQgkKB3BheWxvYWQiqAEKDVdzU2VydmVyRnJhbWUSJwoIYXV0aF9hY2sYASABKAsyEy5zb3JhbXV4LnYxLkF1dGhBY2tIABIVCgtzdGRvdXRfZGF0YRgCIAEoDEgAEiUKBmV4aXRlZBgDIAEoCzITLnNvcmFtdXgudjEuUHR5RXhpdEgAEhQKCnBvbmdfbm9uY2UYBCABKARIABIPCgVlcnJvchgFIAEoCUgAQgkKB3BheWxvYWQiYwoNQXV0aEhhbmRzaGFrZRIUCgxiZWFyZXJfdG9rZW4YASABKAkSGQoRcmVwbGF5X3Njcm9sbGJhY2sYAiABKAgSIQoEa2luZBgDIAEoDjITLnNvcmFtdXgudjEuUHR5S2luZCImCgdBdXRoQWNrEgoKAm9rGAEgASgIEg8KB21lc3NhZ2UYAiABKAkiJwoJUHR5UmVzaXplEgwKBGNvbHMYASABKA0SDAoEcm93cxgCIAEoDSIcCgdQdHlFeGl0EhEKCWV4aXRfY29kZRgBIAEoBSpOCgdQdHlLaW5kEhgKFFBUWV9LSU5EX1VOU1BFQ0lGSUVEEAASEgoOUFRZX0tJTkRfQUdFTlQQARIVChFQVFlfS0lORF9URVJNSU5BTBACYgZwcm90bzM");
+  fileDesc("ChRzb3JhbXV4L3YxL3B0eS5wcm90bxIKc29yYW11eC52MSKzAQoNV3NDbGllbnRGcmFtZRIpCgRhdXRoGAEgASgLMhkuc29yYW11eC52MS5BdXRoSGFuZHNoYWtlSAASFAoKc3RkaW5fZGF0YRgCIAEoDEgAEicKBnJlc2l6ZRgDIAEoCzIVLnNvcmFtdXgudjEuUHR5UmVzaXplSAASFAoKcGluZ19ub25jZRgEIAEoBEgAEhcKDWNsYWltX2NvbnRyb2wYBSABKAhIAEIJCgdwYXlsb2FkIuIBCg1Xc1NlcnZlckZyYW1lEicKCGF1dGhfYWNrGAEgASgLMhMuc29yYW11eC52MS5BdXRoQWNrSAASFQoLc3Rkb3V0X2RhdGEYAiABKAxIABIlCgZleGl0ZWQYAyABKAsyEy5zb3JhbXV4LnYxLlB0eUV4aXRIABIUCgpwb25nX25vbmNlGAQgASgESAASDwoFZXJyb3IYBSABKAlIABI4Cg9jb250cm9sX2NoYW5nZWQYBiABKAsyHS5zb3JhbXV4LnYxLlB0eUNvbnRyb2xDaGFuZ2VkSABCCQoHcGF5bG9hZCK1AQoNQXV0aEhhbmRzaGFrZRIUCgxiZWFyZXJfdG9rZW4YASABKAkSGQoRcmVwbGF5X3Njcm9sbGJhY2sYAiABKAgSIQoEa2luZBgDIAEoDjITLnNvcmFtdXgudjEuUHR5S2luZBInCgRyb2xlGAQgASgOMhkuc29yYW11eC52MS5QdHlBdHRhY2hSb2xlEhEKCWNsaWVudF9pZBgFIAEoCRIUCgx0YWtlX2NvbnRyb2wYBiABKAgidQoHQXV0aEFjaxIKCgJvaxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEi8KDGdyYW50ZWRfcm9sZRgDIAEoDjIZLnNvcmFtdXgudjEuUHR5QXR0YWNoUm9sZRIcChRjb250cm9sbGVyX2NsaWVudF9pZBgEIAEoCSInCglQdHlSZXNpemUSDAoEY29scxgBIAEoDRIMCgRyb3dzGAIgASgNIk0KEVB0eUNvbnRyb2xDaGFuZ2VkEhwKFGNvbnRyb2xsZXJfY2xpZW50X2lkGAEgASgJEgwKBGNvbHMYAiABKA0SDAoEcm93cxgDIAEoDSIcCgdQdHlFeGl0EhEKCWV4aXRfY29kZRgBIAEoBSpOCgdQdHlLaW5kEhgKFFBUWV9LSU5EX1VOU1BFQ0lGSUVEEAASEgoOUFRZX0tJTkRfQUdFTlQQARIVChFQVFlfS0lORF9URVJNSU5BTBACKm4KDVB0eUF0dGFjaFJvbGUSHwobUFRZX0FUVEFDSF9ST0xFX1VOU1BFQ0lGSUVEEAASHgoaUFRZX0FUVEFDSF9ST0xFX0NPTlRST0xMRVIQARIcChhQVFlfQVRUQUNIX1JPTEVfT0JTRVJWRVIQAmIGcHJvdG8z");
 
 /**
  * @generated from message soramux.v1.WsClientFrame
@@ -50,6 +50,12 @@ export type WsClientFrame = Message<"soramux.v1.WsClientFrame"> & {
      */
     value: bigint;
     case: "pingNonce";
+  } | {
+    /**
+     * @generated from field: bool claim_control = 5;
+     */
+    value: boolean;
+    case: "claimControl";
   } | { case: undefined; value?: undefined };
 };
 
@@ -97,6 +103,12 @@ export type WsServerFrame = Message<"soramux.v1.WsServerFrame"> & {
      */
     value: string;
     case: "error";
+  } | {
+    /**
+     * @generated from field: soramux.v1.PtyControlChanged control_changed = 6;
+     */
+    value: PtyControlChanged;
+    case: "controlChanged";
   } | { case: undefined; value?: undefined };
 };
 
@@ -125,6 +137,25 @@ export type AuthHandshake = Message<"soramux.v1.AuthHandshake"> & {
    * @generated from field: soramux.v1.PtyKind kind = 3;
    */
   kind: PtyKind;
+
+  /**
+   * @generated from field: soramux.v1.PtyAttachRole role = 4;
+   */
+  role: PtyAttachRole;
+
+  /**
+   * Stable per-window/panel client id; daemon assigns one if empty
+   *
+   * @generated from field: string client_id = 5;
+   */
+  clientId: string;
+
+  /**
+   * When role is CONTROLLER, immediately claim active resize control
+   *
+   * @generated from field: bool take_control = 6;
+   */
+  takeControl: boolean;
 };
 
 /**
@@ -147,6 +178,18 @@ export type AuthAck = Message<"soramux.v1.AuthAck"> & {
    * @generated from field: string message = 2;
    */
   message: string;
+
+  /**
+   * @generated from field: soramux.v1.PtyAttachRole granted_role = 3;
+   */
+  grantedRole: PtyAttachRole;
+
+  /**
+   * Client id currently holding PTY resize control
+   *
+   * @generated from field: string controller_client_id = 4;
+   */
+  controllerClientId: string;
 };
 
 /**
@@ -179,6 +222,33 @@ export const PtyResizeSchema: GenMessage<PtyResize> = /*@__PURE__*/
   messageDesc(file_soramux_v1_pty, 4);
 
 /**
+ * @generated from message soramux.v1.PtyControlChanged
+ */
+export type PtyControlChanged = Message<"soramux.v1.PtyControlChanged"> & {
+  /**
+   * @generated from field: string controller_client_id = 1;
+   */
+  controllerClientId: string;
+
+  /**
+   * @generated from field: uint32 cols = 2;
+   */
+  cols: number;
+
+  /**
+   * @generated from field: uint32 rows = 3;
+   */
+  rows: number;
+};
+
+/**
+ * Describes the message soramux.v1.PtyControlChanged.
+ * Use `create(PtyControlChangedSchema)` to create a new message.
+ */
+export const PtyControlChangedSchema: GenMessage<PtyControlChanged> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_pty, 5);
+
+/**
  * @generated from message soramux.v1.PtyExit
  */
 export type PtyExit = Message<"soramux.v1.PtyExit"> & {
@@ -193,7 +263,7 @@ export type PtyExit = Message<"soramux.v1.PtyExit"> & {
  * Use `create(PtyExitSchema)` to create a new message.
  */
 export const PtyExitSchema: GenMessage<PtyExit> = /*@__PURE__*/
-  messageDesc(file_soramux_v1_pty, 5);
+  messageDesc(file_soramux_v1_pty, 6);
 
 /**
  * Distinguishes the legacy agent-TUI PTY from the operator-only interactive shell PTY (ADR 0010).
@@ -226,4 +296,38 @@ export enum PtyKind {
  */
 export const PtyKindSchema: GenEnum<PtyKind> = /*@__PURE__*/
   enumDesc(file_soramux_v1_pty, 0);
+
+/**
+ * Controls whether a /ws/pty client may write stdin / resize the PTY or only observe output.
+ *
+ * @generated from enum soramux.v1.PtyAttachRole
+ */
+export enum PtyAttachRole {
+  /**
+   * Backward-compatible default: treated as CONTROLLER with take_control = true
+   *
+   * @generated from enum value: PTY_ATTACH_ROLE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * May write stdin and resize when holding active resize control
+   *
+   * @generated from enum value: PTY_ATTACH_ROLE_CONTROLLER = 1;
+   */
+  CONTROLLER = 1,
+
+  /**
+   * Read-only stream (stdout + exited + ping/pong); stdin/resize rejected
+   *
+   * @generated from enum value: PTY_ATTACH_ROLE_OBSERVER = 2;
+   */
+  OBSERVER = 2,
+}
+
+/**
+ * Describes the enum soramux.v1.PtyAttachRole.
+ */
+export const PtyAttachRoleSchema: GenEnum<PtyAttachRole> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_pty, 1);
 

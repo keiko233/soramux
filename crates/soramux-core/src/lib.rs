@@ -16,6 +16,7 @@ pub mod orchestration;
 pub mod prompt;
 pub mod runtime;
 pub mod storage;
+pub mod workspace_layout;
 pub mod worktree;
 
 pub use error::CoreError;

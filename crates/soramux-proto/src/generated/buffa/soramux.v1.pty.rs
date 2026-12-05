@@ -147,6 +147,161 @@ impl ::buffa::Enumeration for PtyKind {
         &[Self::PTY_KIND_UNSPECIFIED, Self::PTY_KIND_AGENT, Self::PTY_KIND_TERMINAL]
     }
 }
+/// Controls whether a /ws/pty client may write stdin / resize the PTY or only observe output.
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(i32)]
+pub enum PtyAttachRole {
+    /// Backward-compatible default: treated as CONTROLLER with take_control = true
+    PTY_ATTACH_ROLE_UNSPECIFIED = 0i32,
+    /// May write stdin and resize when holding active resize control
+    PTY_ATTACH_ROLE_CONTROLLER = 1i32,
+    /// Read-only stream (stdout + exited + ping/pong); stdin/resize rejected
+    PTY_ATTACH_ROLE_OBSERVER = 2i32,
+}
+impl PtyAttachRole {
+    ///Idiomatic alias for [`Self::PTY_ATTACH_ROLE_UNSPECIFIED`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Unspecified: Self = Self::PTY_ATTACH_ROLE_UNSPECIFIED;
+    ///Idiomatic alias for [`Self::PTY_ATTACH_ROLE_CONTROLLER`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Controller: Self = Self::PTY_ATTACH_ROLE_CONTROLLER;
+    ///Idiomatic alias for [`Self::PTY_ATTACH_ROLE_OBSERVER`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Observer: Self = Self::PTY_ATTACH_ROLE_OBSERVER;
+}
+impl ::core::default::Default for PtyAttachRole {
+    fn default() -> Self {
+        Self::PTY_ATTACH_ROLE_UNSPECIFIED
+    }
+}
+impl ::serde::Serialize for PtyAttachRole {
+    fn serialize<S: ::serde::Serializer>(
+        &self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        s.serialize_str(::buffa::Enumeration::proto_name(self))
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PtyAttachRole {
+    fn deserialize<D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        struct _V;
+        impl ::serde::de::Visitor<'_> for _V {
+            type Value = PtyAttachRole;
+            fn expecting(
+                &self,
+                f: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                f.write_str(
+                    concat!("a string, integer, or null for ", stringify!(PtyAttachRole)),
+                )
+            }
+            fn visit_str<E: ::serde::de::Error>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<PtyAttachRole, E> {
+                <PtyAttachRole as ::buffa::Enumeration>::from_proto_name(v)
+                    .ok_or_else(|| { ::serde::de::Error::unknown_variant(v, &[]) })
+            }
+            fn visit_i64<E: ::serde::de::Error>(
+                self,
+                v: i64,
+            ) -> ::core::result::Result<PtyAttachRole, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <PtyAttachRole as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_u64<E: ::serde::de::Error>(
+                self,
+                v: u64,
+            ) -> ::core::result::Result<PtyAttachRole, E> {
+                let v32 = i32::try_from(v)
+                    .map_err(|_| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("enum value {v} out of i32 range"),
+                        )
+                    })?;
+                <PtyAttachRole as ::buffa::Enumeration>::from_i32(v32)
+                    .ok_or_else(|| {
+                        ::serde::de::Error::custom(
+                            ::buffa::alloc::format!("unknown enum value {v32}"),
+                        )
+                    })
+            }
+            fn visit_unit<E: ::serde::de::Error>(
+                self,
+            ) -> ::core::result::Result<PtyAttachRole, E> {
+                ::core::result::Result::Ok(::core::default::Default::default())
+            }
+        }
+        d.deserialize_any(_V)
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for PtyAttachRole {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+impl ::buffa::Enumeration for PtyAttachRole {
+    fn from_i32(value: i32) -> ::core::option::Option<Self> {
+        match value {
+            0i32 => ::core::option::Option::Some(Self::PTY_ATTACH_ROLE_UNSPECIFIED),
+            1i32 => ::core::option::Option::Some(Self::PTY_ATTACH_ROLE_CONTROLLER),
+            2i32 => ::core::option::Option::Some(Self::PTY_ATTACH_ROLE_OBSERVER),
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn to_i32(&self) -> i32 {
+        *self as i32
+    }
+    fn proto_name(&self) -> &'static str {
+        match self {
+            Self::PTY_ATTACH_ROLE_UNSPECIFIED => "PTY_ATTACH_ROLE_UNSPECIFIED",
+            Self::PTY_ATTACH_ROLE_CONTROLLER => "PTY_ATTACH_ROLE_CONTROLLER",
+            Self::PTY_ATTACH_ROLE_OBSERVER => "PTY_ATTACH_ROLE_OBSERVER",
+        }
+    }
+    fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
+        match name {
+            "PTY_ATTACH_ROLE_UNSPECIFIED" => {
+                ::core::option::Option::Some(Self::PTY_ATTACH_ROLE_UNSPECIFIED)
+            }
+            "PTY_ATTACH_ROLE_CONTROLLER" => {
+                ::core::option::Option::Some(Self::PTY_ATTACH_ROLE_CONTROLLER)
+            }
+            "PTY_ATTACH_ROLE_OBSERVER" => {
+                ::core::option::Option::Some(Self::PTY_ATTACH_ROLE_OBSERVER)
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+    fn values() -> &'static [Self] {
+        &[
+            Self::PTY_ATTACH_ROLE_UNSPECIFIED,
+            Self::PTY_ATTACH_ROLE_CONTROLLER,
+            Self::PTY_ATTACH_ROLE_OBSERVER,
+        ]
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 #[derive(::serde::Serialize)]
 #[serde(default)]
@@ -213,6 +368,9 @@ impl ::buffa::Message for WsClientFrame {
                 __buffa::oneof::ws_client_frame::Payload::PingNonce(v) => {
                     size += 1u64 + ::buffa::types::uint64_encoded_len(*v) as u64;
                 }
+                __buffa::oneof::ws_client_frame::Payload::ClaimControl(_x) => {
+                    size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+                }
             }
         }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
@@ -248,6 +406,9 @@ impl ::buffa::Message for WsClientFrame {
                 }
                 __buffa::oneof::ws_client_frame::Payload::PingNonce(x) => {
                     ::buffa::types::put_uint64_field(4u32, *x, buf);
+                }
+                __buffa::oneof::ws_client_frame::Payload::ClaimControl(x) => {
+                    ::buffa::types::put_bool_field(5u32, *x, buf);
                 }
             }
         }
@@ -323,6 +484,17 @@ impl ::buffa::Message for WsClientFrame {
                 self.payload = ::core::option::Option::Some(
                     __buffa::oneof::ws_client_frame::Payload::PingNonce(
                         ::buffa::types::decode_uint64(buf)?,
+                    ),
+                );
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.payload = ::core::option::Option::Some(
+                    __buffa::oneof::ws_client_frame::Payload::ClaimControl(
+                        ::buffa::types::decode_bool(buf)?,
                     ),
                 );
             }
@@ -479,6 +651,26 @@ impl<'de> ::serde::Deserialize<'de> for WsClientFrame {
                                 );
                             }
                         }
+                        "claimControl" | "claim_control" => {
+                            let v: ::core::option::Option<bool> = map
+                                .next_value_seed(
+                                    ::buffa::json_helpers::NullableDeserializeSeed(
+                                        ::buffa::json_helpers::DefaultDeserializeSeed::<bool>::new(),
+                                    ),
+                                )?;
+                            if let Some(v) = v {
+                                if __oneof_payload.is_some() {
+                                    return Err(
+                                        ::serde::de::Error::custom(
+                                            "multiple oneof fields set for 'payload'",
+                                        ),
+                                    );
+                                }
+                                __oneof_payload = Some(
+                                    __buffa::oneof::ws_client_frame::Payload::ClaimControl(v),
+                                );
+                            }
+                        }
                         _ => {
                             map.next_value::<::serde::de::IgnoredAny>()?;
                         }
@@ -589,6 +781,14 @@ impl ::buffa::Message for WsServerFrame {
                 __buffa::oneof::ws_server_frame::Payload::Error(x) => {
                     size += 1u64 + ::buffa::types::string_encoded_len(x) as u64;
                 }
+                __buffa::oneof::ws_server_frame::Payload::ControlChanged(x) => {
+                    let __slot = __cache.reserve();
+                    let inner = x.compute_size(__cache);
+                    __cache.set(__slot, inner);
+                    size
+                        += 1u64 + ::buffa::encoding::varint_len(inner as u64) as u64
+                            + inner as u64;
+                }
             }
         }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
@@ -627,6 +827,14 @@ impl ::buffa::Message for WsServerFrame {
                 }
                 __buffa::oneof::ws_server_frame::Payload::Error(x) => {
                     ::buffa::types::put_string_field(5u32, x, buf);
+                }
+                __buffa::oneof::ws_server_frame::Payload::ControlChanged(x) => {
+                    ::buffa::types::put_len_delimited_header(
+                        6u32,
+                        u64::from(__cache.consume_next()),
+                        buf,
+                    );
+                    x.write_to(__cache, buf);
                 }
             }
         }
@@ -715,6 +923,28 @@ impl ::buffa::Message for WsServerFrame {
                         ::buffa::types::decode_string(buf)?,
                     ),
                 );
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                if let ::core::option::Option::Some(
+                    __buffa::oneof::ws_server_frame::Payload::ControlChanged(
+                        ref mut existing,
+                    ),
+                ) = self.payload
+                {
+                    ::buffa::Message::merge_length_delimited(&mut **existing, buf, ctx)?;
+                } else {
+                    let mut val = ::core::default::Default::default();
+                    ::buffa::Message::merge_length_delimited(&mut val, buf, ctx)?;
+                    self.payload = ::core::option::Option::Some(
+                        __buffa::oneof::ws_server_frame::Payload::ControlChanged(
+                            ::buffa::alloc::boxed::Box::new(val),
+                        ),
+                    );
+                }
             }
             _ => {
                 self.__buffa_unknown_fields
@@ -893,6 +1123,30 @@ impl<'de> ::serde::Deserialize<'de> for WsServerFrame {
                                 );
                             }
                         }
+                        "controlChanged" | "control_changed" => {
+                            let v: ::core::option::Option<PtyControlChanged> = map
+                                .next_value_seed(
+                                    ::buffa::json_helpers::NullableDeserializeSeed(
+                                        ::buffa::json_helpers::DefaultDeserializeSeed::<
+                                            PtyControlChanged,
+                                        >::new(),
+                                    ),
+                                )?;
+                            if let Some(v) = v {
+                                if __oneof_payload.is_some() {
+                                    return Err(
+                                        ::serde::de::Error::custom(
+                                            "multiple oneof fields set for 'payload'",
+                                        ),
+                                    );
+                                }
+                                __oneof_payload = Some(
+                                    __buffa::oneof::ws_server_frame::Payload::ControlChanged(
+                                        ::buffa::alloc::boxed::Box::new(v),
+                                    ),
+                                );
+                            }
+                        }
                         _ => {
                             map.next_value::<::serde::de::IgnoredAny>()?;
                         }
@@ -961,6 +1215,33 @@ pub struct AuthHandshake {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
     )]
     pub kind: ::buffa::EnumValue<PtyKind>,
+    /// Field 4: `role`
+    #[serde(
+        rename = "role",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub role: ::buffa::EnumValue<PtyAttachRole>,
+    /// Stable per-window/panel client id; daemon assigns one if empty
+    ///
+    /// Field 5: `client_id`
+    #[serde(
+        rename = "clientId",
+        alias = "client_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub client_id: ::buffa::alloc::string::String,
+    /// When role is CONTROLLER, immediately claim active resize control
+    ///
+    /// Field 6: `take_control`
+    #[serde(
+        rename = "takeControl",
+        alias = "take_control",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub take_control: bool,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -971,6 +1252,9 @@ impl ::core::fmt::Debug for AuthHandshake {
             .field("bearer_token", &self.bearer_token)
             .field("replay_scrollback", &self.replay_scrollback)
             .field("kind", &self.kind)
+            .field("role", &self.role)
+            .field("client_id", &self.client_id)
+            .field("take_control", &self.take_control)
             .finish()
     }
 }
@@ -1013,6 +1297,18 @@ impl ::buffa::Message for AuthHandshake {
                 size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
             }
         }
+        {
+            let val = self.role.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.client_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.client_id) as u64;
+        }
+        if self.take_control {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1034,6 +1330,18 @@ impl ::buffa::Message for AuthHandshake {
             if val != 0 {
                 ::buffa::types::put_int32_field(3u32, val, buf);
             }
+        }
+        {
+            let val = self.role.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(4u32, val, buf);
+            }
+        }
+        if !self.client_id.is_empty() {
+            ::buffa::types::put_string_field(5u32, &self.client_id, buf);
+        }
+        if self.take_control {
+            ::buffa::types::put_bool_field(6u32, self.take_control, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1069,6 +1377,27 @@ impl ::buffa::Message for AuthHandshake {
                 )?;
                 self.kind = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.role = ::buffa::EnumValue::from(::buffa::types::decode_int32(buf)?);
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.client_id, buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.take_control = ::buffa::types::decode_bool(buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1080,6 +1409,9 @@ impl ::buffa::Message for AuthHandshake {
         self.bearer_token.clear();
         self.replay_scrollback = false;
         self.kind = ::buffa::EnumValue::from(0);
+        self.role = ::buffa::EnumValue::from(0);
+        self.client_id.clear();
+        self.take_control = false;
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1130,6 +1462,24 @@ pub struct AuthAck {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
     )]
     pub message: ::buffa::alloc::string::String,
+    /// Field 3: `granted_role`
+    #[serde(
+        rename = "grantedRole",
+        alias = "granted_role",
+        with = "::buffa::json_helpers::proto_enum",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
+    )]
+    pub granted_role: ::buffa::EnumValue<PtyAttachRole>,
+    /// Client id currently holding PTY resize control
+    ///
+    /// Field 4: `controller_client_id`
+    #[serde(
+        rename = "controllerClientId",
+        alias = "controller_client_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub controller_client_id: ::buffa::alloc::string::String,
     #[serde(skip)]
     #[doc(hidden)]
     pub __buffa_unknown_fields: ::buffa::UnknownFields,
@@ -1139,6 +1489,8 @@ impl ::core::fmt::Debug for AuthAck {
         f.debug_struct("AuthAck")
             .field("ok", &self.ok)
             .field("message", &self.message)
+            .field("granted_role", &self.granted_role)
+            .field("controller_client_id", &self.controller_client_id)
             .finish()
     }
 }
@@ -1175,6 +1527,18 @@ impl ::buffa::Message for AuthAck {
         if !self.message.is_empty() {
             size += 1u64 + ::buffa::types::string_encoded_len(&self.message) as u64;
         }
+        {
+            let val = self.granted_role.to_i32();
+            if val != 0 {
+                size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
+            }
+        }
+        if !self.controller_client_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.controller_client_id)
+                        as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -1190,6 +1554,15 @@ impl ::buffa::Message for AuthAck {
         }
         if !self.message.is_empty() {
             ::buffa::types::put_string_field(2u32, &self.message, buf);
+        }
+        {
+            let val = self.granted_role.to_i32();
+            if val != 0 {
+                ::buffa::types::put_int32_field(3u32, val, buf);
+            }
+        }
+        if !self.controller_client_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.controller_client_id, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -1218,6 +1591,22 @@ impl ::buffa::Message for AuthAck {
                 )?;
                 ::buffa::types::merge_string(&mut self.message, buf)?;
             }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.granted_role = ::buffa::EnumValue::from(
+                    ::buffa::types::decode_int32(buf)?,
+                );
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.controller_client_id, buf)?;
+            }
             _ => {
                 self.__buffa_unknown_fields
                     .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
@@ -1228,6 +1617,8 @@ impl ::buffa::Message for AuthAck {
     fn clear(&mut self) {
         self.ok = false;
         self.message.clear();
+        self.granted_role = ::buffa::EnumValue::from(0);
+        self.controller_client_id.clear();
         self.__buffa_unknown_fields.clear();
     }
 }
@@ -1406,6 +1797,180 @@ pub const __PTY_RESIZE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa:
     type_url: "type.googleapis.com/soramux.v1.PtyResize",
     to_json: ::buffa::type_registry::any_to_json::<PtyResize>,
     from_json: ::buffa::type_registry::any_from_json::<PtyResize>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PtyControlChanged {
+    /// Field 1: `controller_client_id`
+    #[serde(
+        rename = "controllerClientId",
+        alias = "controller_client_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub controller_client_id: ::buffa::alloc::string::String,
+    /// Field 2: `cols`
+    #[serde(
+        rename = "cols",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub cols: u32,
+    /// Field 3: `rows`
+    #[serde(
+        rename = "rows",
+        with = "::buffa::json_helpers::uint32",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_u32"
+    )]
+    pub rows: u32,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for PtyControlChanged {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("PtyControlChanged")
+            .field("controller_client_id", &self.controller_client_id)
+            .field("cols", &self.cols)
+            .field("rows", &self.rows)
+            .finish()
+    }
+}
+impl PtyControlChanged {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.PtyControlChanged";
+}
+::buffa::impl_default_instance!(PtyControlChanged);
+impl ::buffa::MessageName for PtyControlChanged {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "PtyControlChanged";
+    const FULL_NAME: &'static str = "soramux.v1.PtyControlChanged";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.PtyControlChanged";
+}
+impl ::buffa::Message for PtyControlChanged {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.controller_client_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.controller_client_id)
+                        as u64;
+        }
+        if self.cols != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.cols) as u64;
+        }
+        if self.rows != 0u32 {
+            size += 1u64 + ::buffa::types::uint32_encoded_len(self.rows) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.controller_client_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.controller_client_id, buf);
+        }
+        if self.cols != 0u32 {
+            ::buffa::types::put_uint32_field(2u32, self.cols, buf);
+        }
+        if self.rows != 0u32 {
+            ::buffa::types::put_uint32_field(3u32, self.rows, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.controller_client_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.cols = ::buffa::types::decode_uint32(buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.rows = ::buffa::types::decode_uint32(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.controller_client_id.clear();
+        self.cols = 0u32;
+        self.rows = 0u32;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for PtyControlChanged {
+    const PROTO_FQN: &'static str = "soramux.v1.PtyControlChanged";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for PtyControlChanged {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __PTY_CONTROL_CHANGED_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.PtyControlChanged",
+    to_json: ::buffa::type_registry::any_to_json::<PtyControlChanged>,
+    from_json: ::buffa::type_registry::any_from_json::<PtyControlChanged>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]

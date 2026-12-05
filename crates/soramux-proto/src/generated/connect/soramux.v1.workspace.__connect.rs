@@ -94,6 +94,26 @@ pub type OwnedBrowseHostDirectoryRequestView = ::buffa::view::OwnedView<
 pub type OwnedBrowseHostDirectoryResponseView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::BrowseHostDirectoryResponseView<'static>,
 >;
+///Shorthand for `OwnedView<ListWorkspaceLayoutsRequestView<'static>>`.
+pub type OwnedListWorkspaceLayoutsRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListWorkspaceLayoutsResponseView<'static>>`.
+pub type OwnedListWorkspaceLayoutsResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<SaveWorkspaceLayoutRequestView<'static>>`.
+pub type OwnedSaveWorkspaceLayoutRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SaveWorkspaceLayoutRequestView<'static>,
+>;
+///Shorthand for `OwnedView<WorkspaceLayoutPresetView<'static>>`.
+pub type OwnedWorkspaceLayoutPresetView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::WorkspaceLayoutPresetView<'static>,
+>;
+///Shorthand for `OwnedView<DeleteWorkspaceLayoutRequestView<'static>>`.
+pub type OwnedDeleteWorkspaceLayoutRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::DeleteWorkspaceLayoutRequestView<'static>,
+>;
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::Project>
 for crate::proto::soramux::v1::__buffa::view::ProjectView<'_> {
     fn encode(
@@ -502,6 +522,74 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListWorkspaceLayoutsResponse>
+for crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListWorkspaceLayoutsResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::WorkspaceLayoutPreset>
+for crate::proto::soramux::v1::__buffa::view::WorkspaceLayoutPresetView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::WorkspaceLayoutPreset>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::WorkspaceLayoutPresetView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const WORKSPACE_SERVICE_SERVICE_NAME: &str = "soramux.v1.WorkspaceService";
 /// Static [`Spec`](::connectrpc::Spec) for the `RegisterProject` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
@@ -579,6 +667,24 @@ pub const WORKSPACE_SERVICE_SEARCH_WORKSPACE_FILES_SPEC: ::connectrpc::Spec = ::
 /// Static [`Spec`](::connectrpc::Spec) for the `BrowseHostDirectory` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const WORKSPACE_SERVICE_BROWSE_HOST_DIRECTORY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.WorkspaceService/BrowseHostDirectory",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListWorkspaceLayouts` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const WORKSPACE_SERVICE_LIST_WORKSPACE_LAYOUTS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.WorkspaceService/ListWorkspaceLayouts",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SaveWorkspaceLayout` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const WORKSPACE_SERVICE_SAVE_WORKSPACE_LAYOUT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.WorkspaceService/SaveWorkspaceLayout",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `DeleteWorkspaceLayout` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const WORKSPACE_SERVICE_DELETE_WORKSPACE_LAYOUT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.WorkspaceService/DeleteWorkspaceLayout",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -928,6 +1034,76 @@ pub trait WorkspaceService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::BrowseHostDirectoryResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Daemon-persisted named workspace layout presets shared by Web UI and native clients.
+    /// Operator-only (denied to scoped agent tokens).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_workspace_layouts<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ListWorkspaceLayoutsRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListWorkspaceLayoutsResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the SaveWorkspaceLayout RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn save_workspace_layout<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::SaveWorkspaceLayoutRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::WorkspaceLayoutPreset,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the DeleteWorkspaceLayout RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn delete_workspace_layout<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::DeleteWorkspaceLayoutRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Empty,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -1332,6 +1508,91 @@ impl<S: WorkspaceService> WorkspaceServiceExt for S {
                 },
             )
             .with_spec(WORKSPACE_SERVICE_BROWSE_HOST_DIRECTORY_SPEC)
+            .route_view(
+                WORKSPACE_SERVICE_SERVICE_NAME,
+                "ListWorkspaceLayouts",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ListWorkspaceLayoutsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_workspace_layouts(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListWorkspaceLayoutsResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(WORKSPACE_SERVICE_LIST_WORKSPACE_LAYOUTS_SPEC)
+            .route_view(
+                WORKSPACE_SERVICE_SERVICE_NAME,
+                "SaveWorkspaceLayout",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::SaveWorkspaceLayoutRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::SaveWorkspaceLayoutRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.save_workspace_layout(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::WorkspaceLayoutPreset,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(WORKSPACE_SERVICE_SAVE_WORKSPACE_LAYOUT_SPEC)
+            .route_view(
+                WORKSPACE_SERVICE_SERVICE_NAME,
+                "DeleteWorkspaceLayout",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::DeleteWorkspaceLayoutRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::DeleteWorkspaceLayoutRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.delete_workspace_layout(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Empty>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(WORKSPACE_SERVICE_DELETE_WORKSPACE_LAYOUT_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -1462,6 +1723,24 @@ impl<T: WorkspaceService> ::connectrpc::Dispatcher for WorkspaceServiceServer<T>
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(WORKSPACE_SERVICE_BROWSE_HOST_DIRECTORY_SPEC),
+                )
+            }
+            "ListWorkspaceLayouts" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(WORKSPACE_SERVICE_LIST_WORKSPACE_LAYOUTS_SPEC),
+                )
+            }
+            "SaveWorkspaceLayout" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(WORKSPACE_SERVICE_SAVE_WORKSPACE_LAYOUT_SPEC),
+                )
+            }
+            "DeleteWorkspaceLayout" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(WORKSPACE_SERVICE_DELETE_WORKSPACE_LAYOUT_SPEC),
                 )
             }
             _ => None,
@@ -1749,6 +2028,70 @@ impl<T: WorkspaceService> ::connectrpc::Dispatcher for WorkspaceServiceServer<T>
                         .encode::<
                             crate::proto::soramux::v1::BrowseHostDirectoryResponse,
                         >(format)
+                })
+            }
+            "ListWorkspaceLayouts" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ListWorkspaceLayoutsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ListWorkspaceLayoutsRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_workspace_layouts(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListWorkspaceLayoutsResponse,
+                        >(format)
+                })
+            }
+            "SaveWorkspaceLayout" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::SaveWorkspaceLayoutRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::SaveWorkspaceLayoutRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::SaveWorkspaceLayoutRequest,
+                    >::from_parts(&req, &body);
+                    svc.save_workspace_layout(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::WorkspaceLayoutPreset,
+                        >(format)
+                })
+            }
+            "DeleteWorkspaceLayout" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::DeleteWorkspaceLayoutRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::DeleteWorkspaceLayoutRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::DeleteWorkspaceLayoutRequest,
+                    >::from_parts(&req, &body);
+                    svc.delete_workspace_layout(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Empty>(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -2438,6 +2781,137 @@ where
                 &self.transport,
                 &self.config,
                 WORKSPACE_SERVICE_BROWSE_HOST_DIRECTORY_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListWorkspaceLayouts RPC. Sends a request to /soramux.v1.WorkspaceService/ListWorkspaceLayouts.
+    pub async fn list_workspace_layouts(
+        &self,
+        request: crate::proto::soramux::v1::ListWorkspaceLayoutsRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_workspace_layouts_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListWorkspaceLayouts RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_workspace_layouts_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ListWorkspaceLayoutsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListWorkspaceLayoutsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                WORKSPACE_SERVICE_LIST_WORKSPACE_LAYOUTS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SaveWorkspaceLayout RPC. Sends a request to /soramux.v1.WorkspaceService/SaveWorkspaceLayout.
+    pub async fn save_workspace_layout(
+        &self,
+        request: crate::proto::soramux::v1::SaveWorkspaceLayoutRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::WorkspaceLayoutPresetView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.save_workspace_layout_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SaveWorkspaceLayout RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn save_workspace_layout_with_options(
+        &self,
+        request: crate::proto::soramux::v1::SaveWorkspaceLayoutRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::WorkspaceLayoutPresetView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                WORKSPACE_SERVICE_SAVE_WORKSPACE_LAYOUT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the DeleteWorkspaceLayout RPC. Sends a request to /soramux.v1.WorkspaceService/DeleteWorkspaceLayout.
+    pub async fn delete_workspace_layout(
+        &self,
+        request: crate::proto::soramux::v1::DeleteWorkspaceLayoutRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.delete_workspace_layout_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the DeleteWorkspaceLayout RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn delete_workspace_layout_with_options(
+        &self,
+        request: crate::proto::soramux::v1::DeleteWorkspaceLayoutRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                WORKSPACE_SERVICE_DELETE_WORKSPACE_LAYOUT_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

@@ -12,6 +12,7 @@ import "soramux/v1/acp.proto";
 import "soramux/v1/cluster.proto";
 import "soramux/v1/common.proto";
 import "soramux/v1/coordination.proto";
+import "soramux/v1/workspace.proto";
 
 service SessionService {
   rpc CreateSession(CreateSessionRequest) returns (Session);
@@ -221,5 +222,7 @@ message DaemonEvent {
     AdapterInstallEvent adapter_install_updated = 20;
     DelegatedTask delegated_task_updated = 21;
     AccountStatus account_status_updated = 22;
+    WorkspaceInvalidated workspace_invalidated = 23;
+    WorkspaceLayoutChanged workspace_layout_changed = 24;
   }
 }

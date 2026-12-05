@@ -14,6 +14,7 @@ message WsClientFrame {
     bytes stdin_data = 2;
     PtyResize resize = 3;
     uint64 ping_nonce = 4;
+    bool claim_control = 5;
   }
 }
 
@@ -24,6 +25,7 @@ message WsServerFrame {
     PtyExit exited = 3;
     uint64 pong_nonce = 4;
     string error = 5;
+    PtyControlChanged control_changed = 6;
   }
 }
 
@@ -34,20 +36,38 @@ enum PtyKind {
   PTY_KIND_TERMINAL = 2; // Operator-only interactive shell PTY (scoped agent tokens rejected)
 }
 
+// Controls whether a /ws/pty client may write stdin / resize the PTY or only observe output.
+enum PtyAttachRole {
+  PTY_ATTACH_ROLE_UNSPECIFIED = 0; // Backward-compatible default: treated as CONTROLLER with take_control = true
+  PTY_ATTACH_ROLE_CONTROLLER = 1; // May write stdin and resize when holding active resize control
+  PTY_ATTACH_ROLE_OBSERVER = 2; // Read-only stream (stdout + exited + ping/pong); stdin/resize rejected
+}
+
 message AuthHandshake {
   string bearer_token = 1;
   bool replay_scrollback = 2;
   PtyKind kind = 3;
+  PtyAttachRole role = 4;
+  string client_id = 5; // Stable per-window/panel client id; daemon assigns one if empty
+  bool take_control = 6; // When role is CONTROLLER, immediately claim active resize control
 }
 
 message AuthAck {
   bool ok = 1;
   string message = 2;
+  PtyAttachRole granted_role = 3;
+  string controller_client_id = 4; // Client id currently holding PTY resize control
 }
 
 message PtyResize {
   uint32 cols = 1;
   uint32 rows = 2;
+}
+
+message PtyControlChanged {
+  string controller_client_id = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
 }
 
 message PtyExit {

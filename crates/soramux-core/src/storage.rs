@@ -11,11 +11,39 @@ use crate::attachment::AttachmentRecord;
 use crate::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AskRequest, AskResolution, ClusterRef,
     DelegatedTask, PeerNode, Project, Session, SessionStatus, TaskReport, UsageSummaryResponse,
-    WorktreeInfo,
+    WorkspaceLayoutPreset, WorktreeInfo,
 };
 
 /// `(seq, encoded DaemonEvent)` pairs, oldest first.
 pub type ReplayBatch = Vec<(u64, Vec<u8>)>;
+
+/// Relational store for daemon-persisted workspace layout presets
+/// (docs/architecture/flexible-multi-window-dock.md §2.3).
+pub trait WorkspaceLayoutStore: Send + Sync {
+    /// Storage error type.
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Lists presets, optionally filtered by exact `scope` and `client_kind`
+    /// (empty filters return all), most recently updated first.
+    fn list_workspace_layouts(
+        &self,
+        scope: &str,
+        client_kind: &str,
+    ) -> impl Future<Output = Result<Vec<WorkspaceLayoutPreset>, Self::Error>> + Send;
+
+    /// Inserts or updates a preset. When `is_default` is true, clears the flag on sibling rows
+    /// sharing `(scope, client_kind)` inside one transaction.
+    fn save_workspace_layout(
+        &self,
+        preset: &WorkspaceLayoutPreset,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Deletes a preset by id. Returns `true` if a row was removed (idempotent otherwise).
+    fn delete_workspace_layout(
+        &self,
+        preset_id: &str,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
 
 /// Append-only, seq-ordered event log backing `WatchEvents(after_seq)` replay (`redb` `events_v1`).
 pub trait EventLog: Send + Sync {

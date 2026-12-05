@@ -10,6 +10,7 @@ pub mod ws_client_frame {
         StdinData(::buffa::alloc::vec::Vec<u8>),
         Resize(::buffa::alloc::boxed::Box<super::super::super::PtyResize>),
         PingNonce(u64),
+        ClaimControl(bool),
     }
     impl ::buffa::Oneof for Payload {}
     impl From<super::super::super::AuthHandshake> for Payload {
@@ -58,6 +59,9 @@ pub mod ws_client_frame {
                         &::buffa::json_helpers::ProtoJson(v),
                     )?;
                 }
+                Self::ClaimControl(v) => {
+                    map.serialize_entry("claimControl", v)?;
+                }
             }
             map.end()
         }
@@ -73,6 +77,9 @@ pub mod ws_server_frame {
         Exited(::buffa::alloc::boxed::Box<super::super::super::PtyExit>),
         PongNonce(u64),
         Error(::buffa::alloc::string::String),
+        ControlChanged(
+            ::buffa::alloc::boxed::Box<super::super::super::PtyControlChanged>,
+        ),
     }
     impl ::buffa::Oneof for Payload {}
     impl From<super::super::super::AuthAck> for Payload {
@@ -92,6 +99,17 @@ pub mod ws_server_frame {
     }
     impl From<super::super::super::PtyExit> for ::core::option::Option<Payload> {
         fn from(v: super::super::super::PtyExit) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::PtyControlChanged> for Payload {
+        fn from(v: super::super::super::PtyControlChanged) -> Self {
+            Self::ControlChanged(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::PtyControlChanged>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::PtyControlChanged) -> Self {
             Self::Some(Payload::from(v))
         }
     }
@@ -123,6 +141,9 @@ pub mod ws_server_frame {
                 }
                 Self::Error(v) => {
                     map.serialize_entry("error", v)?;
+                }
+                Self::ControlChanged(v) => {
+                    map.serialize_entry("controlChanged", &**v)?;
                 }
             }
             map.end()

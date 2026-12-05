@@ -3,6 +3,10 @@
 /// Errors produced by pure domain logic.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum CoreError {
+    /// A request payload failed domain validation.
+    #[error("invalid argument: {0}")]
+    InvalidArgument(String),
+
     /// An identifier failed validation.
     #[error("invalid {kind} id `{value}`: {reason}")]
     InvalidId {

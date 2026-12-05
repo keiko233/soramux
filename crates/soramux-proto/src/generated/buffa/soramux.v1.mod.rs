@@ -6,8 +6,8 @@ include!("soramux.v1.acp.rs");
 include!("soramux.v1.cluster.rs");
 include!("soramux.v1.coordination.rs");
 include!("soramux.v1.pty.rs");
-include!("soramux.v1.session.rs");
 include!("soramux.v1.workspace.rs");
+include!("soramux.v1.session.rs");
 #[allow(
     non_camel_case_types,
     dead_code,
@@ -31,8 +31,8 @@ pub mod __buffa {
         include!("soramux.v1.cluster.__view.rs");
         include!("soramux.v1.coordination.__view.rs");
         include!("soramux.v1.pty.__view.rs");
-        include!("soramux.v1.session.__view.rs");
         include!("soramux.v1.workspace.__view.rs");
+        include!("soramux.v1.session.__view.rs");
         pub mod oneof {
             #[allow(unused_imports)]
             use super::*;
@@ -132,30 +132,8 @@ pub mod __buffa {
         reg.register_json_any(super::__AUTH_HANDSHAKE_JSON_ANY);
         reg.register_json_any(super::__AUTH_ACK_JSON_ANY);
         reg.register_json_any(super::__PTY_RESIZE_JSON_ANY);
+        reg.register_json_any(super::__PTY_CONTROL_CHANGED_JSON_ANY);
         reg.register_json_any(super::__PTY_EXIT_JSON_ANY);
-        reg.register_json_any(super::__SESSION_JSON_ANY);
-        reg.register_json_any(super::__CREATE_SESSION_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__LIST_SESSIONS_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__LIST_SESSIONS_RESPONSE_JSON_ANY);
-        reg.register_json_any(super::__GET_SESSION_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__STOP_SESSION_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__SEND_PROMPT_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__CANCEL_PROMPT_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__SET_SESSION_MODE_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__SET_SESSION_MODEL_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__SET_SESSION_RUNTIME_MODE_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__GET_TRANSCRIPT_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__GET_TRANSCRIPT_RESPONSE_JSON_ANY);
-        reg.register_json_any(super::__RENAME_SESSION_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__ARCHIVE_SESSION_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__DELETE_SESSION_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__SWITCH_SESSION_ACCOUNT_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__ATTACHMENT_JSON_ANY);
-        reg.register_json_any(super::__UPLOAD_ATTACHMENT_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__GET_ATTACHMENT_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__GET_ATTACHMENT_RESPONSE_JSON_ANY);
-        reg.register_json_any(super::__WATCH_EVENTS_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__DAEMON_EVENT_JSON_ANY);
         reg.register_json_any(super::__PROJECT_JSON_ANY);
         reg.register_json_any(super::__REGISTER_PROJECT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_PROJECTS_RESPONSE_JSON_ANY);
@@ -184,6 +162,36 @@ pub mod __buffa {
         reg.register_json_any(super::__BROWSE_HOST_DIRECTORY_REQUEST_JSON_ANY);
         reg.register_json_any(super::__HOST_DIR_ENTRY_JSON_ANY);
         reg.register_json_any(super::__BROWSE_HOST_DIRECTORY_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__WORKSPACE_INVALIDATED_JSON_ANY);
+        reg.register_json_any(super::__WORKSPACE_LAYOUT_PRESET_JSON_ANY);
+        reg.register_json_any(super::__LIST_WORKSPACE_LAYOUTS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_WORKSPACE_LAYOUTS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SAVE_WORKSPACE_LAYOUT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DELETE_WORKSPACE_LAYOUT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__WORKSPACE_LAYOUT_CHANGED_JSON_ANY);
+        reg.register_json_any(super::__SESSION_JSON_ANY);
+        reg.register_json_any(super::__CREATE_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_SESSIONS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_SESSIONS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__STOP_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SEND_PROMPT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CANCEL_PROMPT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_SESSION_MODE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_SESSION_MODEL_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_SESSION_RUNTIME_MODE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_TRANSCRIPT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_TRANSCRIPT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__RENAME_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ARCHIVE_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DELETE_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SWITCH_SESSION_ACCOUNT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ATTACHMENT_JSON_ANY);
+        reg.register_json_any(super::__UPLOAD_ATTACHMENT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_ATTACHMENT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_ATTACHMENT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__WATCH_EVENTS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DAEMON_EVENT_JSON_ANY);
     }
 }
 #[doc(inline)]
@@ -523,101 +531,13 @@ pub use self::__buffa::view::PtyResizeView;
 #[doc(inline)]
 pub use self::__buffa::view::PtyResizeOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::PtyControlChangedView;
+#[doc(inline)]
+pub use self::__buffa::view::PtyControlChangedOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::PtyExitView;
 #[doc(inline)]
 pub use self::__buffa::view::PtyExitOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SessionView;
-#[doc(inline)]
-pub use self::__buffa::view::SessionOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::CreateSessionRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::CreateSessionRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::ListSessionsRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::ListSessionsRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::ListSessionsResponseView;
-#[doc(inline)]
-pub use self::__buffa::view::ListSessionsResponseOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::GetSessionRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::GetSessionRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::StopSessionRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::StopSessionRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SendPromptRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::SendPromptRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::CancelPromptRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::CancelPromptRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SetSessionModeRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::SetSessionModeRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SetSessionModelRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::SetSessionModelRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SetSessionRuntimeModeRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::SetSessionRuntimeModeRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::GetTranscriptRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::GetTranscriptRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::GetTranscriptResponseView;
-#[doc(inline)]
-pub use self::__buffa::view::GetTranscriptResponseOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::RenameSessionRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::RenameSessionRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::ArchiveSessionRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::ArchiveSessionRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::DeleteSessionRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::DeleteSessionRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SwitchSessionAccountRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::SwitchSessionAccountRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::AttachmentView;
-#[doc(inline)]
-pub use self::__buffa::view::AttachmentOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::UploadAttachmentRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::UploadAttachmentRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::GetAttachmentRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::GetAttachmentRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::GetAttachmentResponseView;
-#[doc(inline)]
-pub use self::__buffa::view::GetAttachmentResponseOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::WatchEventsRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::WatchEventsRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::DaemonEventView;
-#[doc(inline)]
-pub use self::__buffa::view::DaemonEventOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::ProjectView;
 #[doc(inline)]
@@ -730,5 +650,125 @@ pub use self::__buffa::view::HostDirEntryOwnedView;
 pub use self::__buffa::view::BrowseHostDirectoryResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::BrowseHostDirectoryResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceInvalidatedView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceInvalidatedOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceLayoutPresetView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceLayoutPresetOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListWorkspaceLayoutsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListWorkspaceLayoutsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListWorkspaceLayoutsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListWorkspaceLayoutsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SaveWorkspaceLayoutRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SaveWorkspaceLayoutRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteWorkspaceLayoutRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteWorkspaceLayoutRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceLayoutChangedView;
+#[doc(inline)]
+pub use self::__buffa::view::WorkspaceLayoutChangedOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SessionView;
+#[doc(inline)]
+pub use self::__buffa::view::SessionOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CreateSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CreateSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSessionsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSessionsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSessionsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListSessionsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::StopSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::StopSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SendPromptRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SendPromptRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelPromptRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelPromptRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionModeRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionModeRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionModelRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionModelRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionRuntimeModeRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionRuntimeModeRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTranscriptRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTranscriptRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTranscriptResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTranscriptResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RenameSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RenameSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ArchiveSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ArchiveSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SwitchSessionAccountRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SwitchSessionAccountRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AttachmentView;
+#[doc(inline)]
+pub use self::__buffa::view::AttachmentOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UploadAttachmentRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UploadAttachmentRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAttachmentResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchEventsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchEventsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DaemonEventView;
+#[doc(inline)]
+pub use self::__buffa::view::DaemonEventOwnedView;
 #[doc(inline)]
 pub use self::__buffa::register_types;

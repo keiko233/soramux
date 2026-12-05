@@ -16,12 +16,13 @@ use soramux_core::proto::{
     AccountProfile, AcpUpdate, AgentMessage, AgentProvider, AgentTransport, AskKind, AskRequest,
     AskResolution, ClusterRef, DelegatedTask, ModelUsageRow, PeerNode, Project, RuntimeKind,
     RuntimeMode, Session, SessionStatus, TaskIsolation, TaskReport, TaskWorkState,
-    UsageSummaryResponse,
+    UsageSummaryResponse, WorkspaceLayoutPreset,
 };
 use soramux_core::storage::{
     AccountStore, AgentConfigStore, AskStore, AttachmentStore, ClusterRecord, ClusterStore,
     DelegatedTaskStore, MessageStore, ProjectStore, SessionStore, TaskReportStore, TranscriptPage,
-    TranscriptStore, UsageStore, UsageTurnRecord, WorktreeRecord, WorktreeStore,
+    TranscriptStore, UsageStore, UsageTurnRecord, WorkspaceLayoutStore, WorktreeRecord,
+    WorktreeStore,
 };
 use sqlx::ConnectOptions as _;
 use sqlx::Connection as _;
@@ -254,6 +255,20 @@ fn delegated_task_from_row(row: &SqliteRow) -> Result<DelegatedTask, StorageErro
         provider_id: required_text(row, "provider_id")?,
         model_id: required_text(row, "model_id")?,
         reasoning_effort: required_text(row, "reasoning_effort")?,
+        ..Default::default()
+    })
+}
+
+fn workspace_layout_from_row(row: &SqliteRow) -> Result<WorkspaceLayoutPreset, StorageError> {
+    Ok(WorkspaceLayoutPreset {
+        preset_id: required_text(row, "preset_id")?,
+        name: required_text(row, "name")?,
+        scope: required_text(row, "scope")?,
+        client_kind: required_text(row, "client_kind")?,
+        schema_version: to_u32(required_integer(row, "schema_version")?, "schema_version")?,
+        layout_json: required_text(row, "layout_json")?,
+        is_default: required_bool(row, "is_default")?,
+        updated_unix_ms: required_integer(row, "updated_unix_ms")?,
         ..Default::default()
     })
 }
@@ -811,6 +826,80 @@ impl WorktreeStore for SqliteStore {
     async fn delete_worktree_by_path(&self, path: &str) -> Result<bool, Self::Error> {
         let result = sqlx::query("DELETE FROM worktrees WHERE path = ?")
             .bind(path)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+impl WorkspaceLayoutStore for SqliteStore {
+    type Error = StorageError;
+
+    async fn list_workspace_layouts(
+        &self,
+        scope: &str,
+        client_kind: &str,
+    ) -> Result<Vec<WorkspaceLayoutPreset>, Self::Error> {
+        let rows = sqlx::query(
+            "SELECT * FROM workspace_layouts
+             WHERE (?1 = '' OR scope = ?1)
+               AND (?2 = '' OR client_kind = ?2)
+             ORDER BY updated_unix_ms DESC, preset_id ASC",
+        )
+        .bind(scope)
+        .bind(client_kind)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(workspace_layout_from_row).collect()
+    }
+
+    async fn save_workspace_layout(
+        &self,
+        preset: &WorkspaceLayoutPreset,
+    ) -> Result<(), Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        if preset.is_default {
+            sqlx::query(
+                "UPDATE workspace_layouts SET is_default = 0
+                 WHERE scope = ? AND client_kind = ? AND preset_id != ?",
+            )
+            .bind(&preset.scope)
+            .bind(&preset.client_kind)
+            .bind(&preset.preset_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        sqlx::query(
+            "INSERT INTO workspace_layouts (
+                preset_id, name, scope, client_kind, schema_version, layout_json,
+                is_default, updated_unix_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (preset_id) DO UPDATE SET
+                name = excluded.name,
+                scope = excluded.scope,
+                client_kind = excluded.client_kind,
+                schema_version = excluded.schema_version,
+                layout_json = excluded.layout_json,
+                is_default = excluded.is_default,
+                updated_unix_ms = excluded.updated_unix_ms",
+        )
+        .bind(&preset.preset_id)
+        .bind(&preset.name)
+        .bind(&preset.scope)
+        .bind(&preset.client_kind)
+        .bind(i64::from(preset.schema_version))
+        .bind(&preset.layout_json)
+        .bind(preset.is_default)
+        .bind(preset.updated_unix_ms)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn delete_workspace_layout(&self, preset_id: &str) -> Result<bool, Self::Error> {
+        let result = sqlx::query("DELETE FROM workspace_layouts WHERE preset_id = ?")
+            .bind(preset_id)
             .execute(&self.pool)
             .await?;
         Ok(result.rows_affected() > 0)
@@ -2778,6 +2867,123 @@ mod tests {
         assert_eq!(index, "idx_attachments_created_unix_ms");
 
         store.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn workspace_layout_crud_filtering_and_transactional_default_switch() {
+        let dir = TempDir::new().unwrap();
+        let store = open_store(&dir).await;
+
+        let layout = |preset_id: &str, scope: &str, client_kind: &str, is_default: bool, at| {
+            WorkspaceLayoutPreset {
+                preset_id: preset_id.to_owned(),
+                name: format!("Layout {preset_id}"),
+                scope: scope.to_owned(),
+                client_kind: client_kind.to_owned(),
+                schema_version: 1,
+                layout_json: format!(r#"{{"preset":"{preset_id}"}}"#),
+                is_default,
+                updated_unix_ms: at,
+                ..Default::default()
+            }
+        };
+
+        let first = layout("default", "global", "web", true, 1_000);
+        store.save_workspace_layout(&first).await.unwrap();
+        assert_eq!(
+            store.list_workspace_layouts("", "").await.unwrap(),
+            vec![first.clone()]
+        );
+
+        // Saving a sibling default in the same (scope, client_kind) clears the previous flag.
+        let second = layout("review", "global", "web", true, 2_000);
+        store.save_workspace_layout(&second).await.unwrap();
+        let web = store.list_workspace_layouts("global", "web").await.unwrap();
+        assert_eq!(web.len(), 2);
+        assert_eq!(web[0].preset_id, "review");
+        assert!(web[0].is_default);
+        assert_eq!(web[1].preset_id, "default");
+        assert!(!web[1].is_default);
+
+        // Defaults in another scope or client kind are independent.
+        let native = layout("native-default", "global", "native", true, 3_000);
+        store.save_workspace_layout(&native).await.unwrap();
+        let project = layout("project-default", "project:proj-1", "web", true, 4_000);
+        store.save_workspace_layout(&project).await.unwrap();
+        assert_eq!(
+            store
+                .list_workspace_layouts("global", "web")
+                .await
+                .unwrap()
+                .iter()
+                .filter(|preset| preset.is_default)
+                .count(),
+            1
+        );
+        assert!(
+            store
+                .list_workspace_layouts("global", "native")
+                .await
+                .unwrap()
+                .iter()
+                .any(|preset| preset.preset_id == "native-default" && preset.is_default)
+        );
+
+        // Upsert updates content without creating a duplicate; `is_default = false` leaves
+        // the current default alone.
+        let mut updated = second.clone();
+        updated.name = "Review (updated)".to_owned();
+        updated.layout_json = r#"{"preset":"review","v":2}"#.to_owned();
+        updated.is_default = false;
+        store.save_workspace_layout(&updated).await.unwrap();
+        let web = store.list_workspace_layouts("global", "web").await.unwrap();
+        assert_eq!(web.len(), 2);
+        let review = web.iter().find(|p| p.preset_id == "review").unwrap();
+        assert_eq!(review.name, "Review (updated)");
+        assert_eq!(review.layout_json, updated.layout_json);
+        assert!(!review.is_default);
+
+        // Scoped and client-kind filters combine.
+        let scoped = store
+            .list_workspace_layouts("project:proj-1", "web")
+            .await
+            .unwrap();
+        assert_eq!(scoped.len(), 1);
+        assert_eq!(scoped[0].preset_id, "project-default");
+
+        // Delete is idempotent for callers that check the return value.
+        assert!(
+            store
+                .delete_workspace_layout("project-default")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .delete_workspace_layout("project-default")
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .list_workspace_layouts("project:proj-1", "")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            store.list_workspace_layouts("", "native").await.unwrap(),
+            vec![native]
+        );
+
+        // The migration survives close/reopen.
+        store.close().await.unwrap();
+        let reopened = SqliteStore::open(&db_path(&dir)).await.unwrap();
+        assert_eq!(
+            reopened.list_workspace_layouts("", "").await.unwrap().len(),
+            3
+        );
+        reopened.close().await.unwrap();
     }
 
     #[tokio::test]

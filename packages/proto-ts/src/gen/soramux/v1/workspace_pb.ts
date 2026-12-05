@@ -8,8 +8,8 @@
 // @generated from file soramux/v1/workspace.proto (package soramux.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { EmptySchema, RuntimeKind } from "./common_pb.js";
 import { file_soramux_v1_common } from "./common_pb.js";
 import type { Message } from "@bufbuild/protobuf";
@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/workspace.proto.
  */
 export const file_soramux_v1_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSLyAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIEhkKEWxhc3RfdXNlZF91bml4X21zGAcgASgDEhwKFGNsdXN0ZXJfZGlzcGxheV9uYW1lGAggASgJEhMKC2lzX2dpdF9yZXBvGAkgASgIIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCK5AQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNEgwKBHNsdWcYByABKAkSDgoGbG9ja2VkGAggASgIEhMKC2xvY2tfcmVhc29uGAkgASgJIkcKE0xvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI5ChVVbmxvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIikKE0dldEdpdFN0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSKIAQoNR2l0RmlsZUNoYW5nZRIMCgRwYXRoGAEgASgJEhAKCG9sZF9wYXRoGAIgASgJEg4KBnN0YXR1cxgDIAEoCRISCgppbnNlcnRpb25zGAQgASgNEhEKCWRlbGV0aW9ucxgFIAEoDRIOCgZzdGFnZWQYBiABKAgSEAoIdW5zdGFnZWQYByABKAgi+AEKFEdldEdpdFN0YXR1c1Jlc3BvbnNlEhMKC2lzX2dpdF9yZXBvGAEgASgIEg4KBmJyYW5jaBgCIAEoCRITCgtiYXNlX2JyYW5jaBgDIAEoCRINCgVhaGVhZBgEIAEoDRIOCgZiZWhpbmQYBSABKA0SEwoLaXNfd29ya3RyZWUYBiABKAgSFQoNd29ya3RyZWVfcGF0aBgHIAEoCRIYChB0b3RhbF9pbnNlcnRpb25zGAggASgNEhcKD3RvdGFsX2RlbGV0aW9ucxgJIAEoDRIoCgVmaWxlcxgKIAMoCzIZLnNvcmFtdXgudjEuR2l0RmlsZUNoYW5nZSIoChJHZXRQclN0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSJ2ChNHZXRQclN0YXR1c1Jlc3BvbnNlEg4KBmhhc19wchgBIAEoCBIRCglwcl9udW1iZXIYAiABKA0SDQoFdGl0bGUYAyABKAkSCwoDdXJsGAQgASgJEg0KBXN0YXRlGAUgASgJEhEKCWNpX3N0YXR1cxgGIAEoCSJjChtTZWFyY2hXb3Jrc3BhY2VGaWxlc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEg0KBXF1ZXJ5GAMgASgJEg0KBWxpbWl0GAQgASgNIk0KEldvcmtzcGFjZUZpbGVNYXRjaBIVCg1yZWxhdGl2ZV9wYXRoGAEgASgJEgwKBG5hbWUYAiABKAkSEgoKc2l6ZV9ieXRlcxgDIAEoBCJgChxTZWFyY2hXb3Jrc3BhY2VGaWxlc1Jlc3BvbnNlEi0KBWZpbGVzGAEgAygLMh4uc29yYW11eC52MS5Xb3Jrc3BhY2VGaWxlTWF0Y2gSEQoJdHJ1bmNhdGVkGAIgASgIIkIKGkJyb3dzZUhvc3REaXJlY3RvcnlSZXF1ZXN0EgwKBHBhdGgYASABKAkSFgoOaW5jbHVkZV9oaWRkZW4YAiABKAgiYwoMSG9zdERpckVudHJ5EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIOCgZpc19kaXIYAyABKAgSEwoLaXNfZ2l0X3JlcG8YBCABKAgSEgoKZ2l0X2JyYW5jaBgFIAEoCSKdAQobQnJvd3NlSG9zdERpcmVjdG9yeVJlc3BvbnNlEhQKDGN1cnJlbnRfcGF0aBgBIAEoCRITCgtwYXJlbnRfcGF0aBgCIAEoCRIRCglob21lX3BhdGgYAyABKAkSFQoNYWxsb3dlZF9yb290cxgEIAMoCRIpCgdlbnRyaWVzGAUgAygLMhguc29yYW11eC52MS5Ib3N0RGlyRW50cnky1QgKEFdvcmtzcGFjZVNlcnZpY2USSgoPUmVnaXN0ZXJQcm9qZWN0EiIuc29yYW11eC52MS5SZWdpc3RlclByb2plY3RSZXF1ZXN0GhMuc29yYW11eC52MS5Qcm9qZWN0EkMKDExpc3RQcm9qZWN0cxIRLnNvcmFtdXgudjEuRW1wdHkaIC5zb3JhbXV4LnYxLkxpc3RQcm9qZWN0c1Jlc3BvbnNlEl0KEEFuYWx5emVXb3JrdHJlZXMSIy5zb3JhbXV4LnYxLkFuYWx5emVXb3JrdHJlZXNSZXF1ZXN0GiQuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVzcG9uc2USVwoOUHJ1bmVXb3JrdHJlZXMSIS5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVxdWVzdBoiLnNvcmFtdXgudjEuUHJ1bmVXb3JrdHJlZXNSZXNwb25zZRJJCgxMb2NrV29ya3RyZWUSHy5zb3JhbXV4LnYxLkxvY2tXb3JrdHJlZVJlcXVlc3QaGC5zb3JhbXV4LnYxLldvcmt0cmVlSW5mbxJNCg5VbmxvY2tXb3JrdHJlZRIhLnNvcmFtdXgudjEuVW5sb2NrV29ya3RyZWVSZXF1ZXN0Ghguc29yYW11eC52MS5Xb3JrdHJlZUluZm8SVAoNTGlzdERpcmVjdG9yeRIgLnNvcmFtdXgudjEuTGlzdERpcmVjdG9yeVJlcXVlc3QaIS5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXNwb25zZRJFCghSZWFkRmlsZRIbLnNvcmFtdXgudjEuUmVhZEZpbGVSZXF1ZXN0Ghwuc29yYW11eC52MS5SZWFkRmlsZVJlc3BvbnNlEksKCkdldEdpdERpZmYSHS5zb3JhbXV4LnYxLkdldEdpdERpZmZSZXF1ZXN0Gh4uc29yYW11eC52MS5HZXRHaXREaWZmUmVzcG9uc2USUQoMR2V0R2l0U3RhdHVzEh8uc29yYW11eC52MS5HZXRHaXRTdGF0dXNSZXF1ZXN0GiAuc29yYW11eC52MS5HZXRHaXRTdGF0dXNSZXNwb25zZRJOCgtHZXRQclN0YXR1cxIeLnNvcmFtdXgudjEuR2V0UHJTdGF0dXNSZXF1ZXN0Gh8uc29yYW11eC52MS5HZXRQclN0YXR1c1Jlc3BvbnNlEmkKFFNlYXJjaFdvcmtzcGFjZUZpbGVzEicuc29yYW11eC52MS5TZWFyY2hXb3Jrc3BhY2VGaWxlc1JlcXVlc3QaKC5zb3JhbXV4LnYxLlNlYXJjaFdvcmtzcGFjZUZpbGVzUmVzcG9uc2USZgoTQnJvd3NlSG9zdERpcmVjdG9yeRImLnNvcmFtdXgudjEuQnJvd3NlSG9zdERpcmVjdG9yeVJlcXVlc3QaJy5zb3JhbXV4LnYxLkJyb3dzZUhvc3REaXJlY3RvcnlSZXNwb25zZWIGcHJvdG8z", [file_soramux_v1_common]);
+  fileDesc("Chpzb3JhbXV4L3YxL3dvcmtzcGFjZS5wcm90bxIKc29yYW11eC52MSLyAQoHUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmNsdXN0ZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCglyZXBvX3Jvb3QYBCABKAkSMAoPZGVmYXVsdF9ydW50aW1lGAUgASgOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIeChZzaGFyZV9ydXN0X2J1aWxkX2NhY2hlGAYgASgIEhkKEWxhc3RfdXNlZF91bml4X21zGAcgASgDEhwKFGNsdXN0ZXJfZGlzcGxheV9uYW1lGAggASgJEhMKC2lzX2dpdF9yZXBvGAkgASgIIosBChZSZWdpc3RlclByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEQoJcmVwb19yb290GAIgASgJEjAKD2RlZmF1bHRfcnVudGltZRgDIAEoDjIXLnNvcmFtdXgudjEuUnVudGltZUtpbmQSHgoWc2hhcmVfcnVzdF9idWlsZF9jYWNoZRgEIAEoCCI9ChRMaXN0UHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnNvcmFtdXgudjEuUHJvamVjdCK5AQoMV29ya3RyZWVJbmZvEgwKBHBhdGgYASABKAkSDgoGYnJhbmNoGAIgASgJEhgKEGJvdW5kX3Nlc3Npb25faWQYAyABKAkSEgoKZGlza19ieXRlcxgEIAEoBBIQCghpc19kaXJ0eRgFIAEoCBIYChB1bm1lcmdlZF9jb21taXRzGAYgASgNEgwKBHNsdWcYByABKAkSDgoGbG9ja2VkGAggASgIEhMKC2xvY2tfcmVhc29uGAkgASgJIkcKE0xvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI5ChVVbmxvY2tXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRzbHVnGAIgASgJIi0KF0FuYWx5emVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkieQoYQW5hbHl6ZVdvcmt0cmVlc1Jlc3BvbnNlEisKCXdvcmt0cmVlcxgBIAMoCzIYLnNvcmFtdXgudjEuV29ya3RyZWVJbmZvEhgKEHRvdGFsX2Rpc2tfYnl0ZXMYAiABKAQSFgoOb3JwaGFuZWRfY291bnQYAyABKA0iUwoVUHJ1bmVXb3JrdHJlZXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHZHJ5X3J1bhgCIAEoCBIVCg1pbmNsdWRlX2RpcnR5GAMgASgIIkgKFlBydW5lV29ya3RyZWVzUmVzcG9uc2USFQoNcmVtb3ZlZF9wYXRocxgBIAMoCRIXCg9yZWNsYWltZWRfYnl0ZXMYAiABKAQiQQoUTGlzdERpcmVjdG9yeVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIVCg1yZWxhdGl2ZV9wYXRoGAIgASgJIlYKCERpckVudHJ5EgwKBG5hbWUYASABKAkSDgoGaXNfZGlyGAIgASgIEhIKCnNpemVfYnl0ZXMYAyABKAQSGAoQbW9kaWZpZWRfdW5peF9tcxgEIAEoAyI+ChVMaXN0RGlyZWN0b3J5UmVzcG9uc2USJQoHZW50cmllcxgBIAMoCzIULnNvcmFtdXgudjEuRGlyRW50cnkiTwoPUmVhZEZpbGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSFQoNcmVsYXRpdmVfcGF0aBgCIAEoCRIRCgltYXhfYnl0ZXMYAyABKA0iSQoQUmVhZEZpbGVSZXNwb25zZRIPCgdjb250ZW50GAEgASgMEhEKCXRydW5jYXRlZBgCIAEoCBIRCglpc19iaW5hcnkYAyABKAgiNwoRR2V0R2l0RGlmZlJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzdGFnZWQYAiABKAgiaAoSR2V0R2l0RGlmZlJlc3BvbnNlEhQKDHVuaWZpZWRfZGlmZhgBIAEoCRIVCg1maWxlc19jaGFuZ2VkGAIgASgNEhIKCmluc2VydGlvbnMYAyABKA0SEQoJZGVsZXRpb25zGAQgASgNIikKE0dldEdpdFN0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSKIAQoNR2l0RmlsZUNoYW5nZRIMCgRwYXRoGAEgASgJEhAKCG9sZF9wYXRoGAIgASgJEg4KBnN0YXR1cxgDIAEoCRISCgppbnNlcnRpb25zGAQgASgNEhEKCWRlbGV0aW9ucxgFIAEoDRIOCgZzdGFnZWQYBiABKAgSEAoIdW5zdGFnZWQYByABKAgi+AEKFEdldEdpdFN0YXR1c1Jlc3BvbnNlEhMKC2lzX2dpdF9yZXBvGAEgASgIEg4KBmJyYW5jaBgCIAEoCRITCgtiYXNlX2JyYW5jaBgDIAEoCRINCgVhaGVhZBgEIAEoDRIOCgZiZWhpbmQYBSABKA0SEwoLaXNfd29ya3RyZWUYBiABKAgSFQoNd29ya3RyZWVfcGF0aBgHIAEoCRIYChB0b3RhbF9pbnNlcnRpb25zGAggASgNEhcKD3RvdGFsX2RlbGV0aW9ucxgJIAEoDRIoCgVmaWxlcxgKIAMoCzIZLnNvcmFtdXgudjEuR2l0RmlsZUNoYW5nZSIoChJHZXRQclN0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSJ2ChNHZXRQclN0YXR1c1Jlc3BvbnNlEg4KBmhhc19wchgBIAEoCBIRCglwcl9udW1iZXIYAiABKA0SDQoFdGl0bGUYAyABKAkSCwoDdXJsGAQgASgJEg0KBXN0YXRlGAUgASgJEhEKCWNpX3N0YXR1cxgGIAEoCSJjChtTZWFyY2hXb3Jrc3BhY2VGaWxlc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEg0KBXF1ZXJ5GAMgASgJEg0KBWxpbWl0GAQgASgNIk0KEldvcmtzcGFjZUZpbGVNYXRjaBIVCg1yZWxhdGl2ZV9wYXRoGAEgASgJEgwKBG5hbWUYAiABKAkSEgoKc2l6ZV9ieXRlcxgDIAEoBCJgChxTZWFyY2hXb3Jrc3BhY2VGaWxlc1Jlc3BvbnNlEi0KBWZpbGVzGAEgAygLMh4uc29yYW11eC52MS5Xb3Jrc3BhY2VGaWxlTWF0Y2gSEQoJdHJ1bmNhdGVkGAIgASgIIkIKGkJyb3dzZUhvc3REaXJlY3RvcnlSZXF1ZXN0EgwKBHBhdGgYASABKAkSFgoOaW5jbHVkZV9oaWRkZW4YAiABKAgiYwoMSG9zdERpckVudHJ5EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIOCgZpc19kaXIYAyABKAgSEwoLaXNfZ2l0X3JlcG8YBCABKAgSEgoKZ2l0X2JyYW5jaBgFIAEoCSKdAQobQnJvd3NlSG9zdERpcmVjdG9yeVJlc3BvbnNlEhQKDGN1cnJlbnRfcGF0aBgBIAEoCRITCgtwYXJlbnRfcGF0aBgCIAEoCRIRCglob21lX3BhdGgYAyABKAkSFQoNYWxsb3dlZF9yb290cxgEIAMoCRIpCgdlbnRyaWVzGAUgAygLMhguc29yYW11eC52MS5Ib3N0RGlyRW50cnkicAoUV29ya3NwYWNlSW52YWxpZGF0ZWQSEgoKc2Vzc2lvbl9pZBgBIAEoCRI0CgVraW5kcxgCIAMoDjIlLnNvcmFtdXgudjEuV29ya3NwYWNlSW52YWxpZGF0aW9uS2luZBIOCgZyZWFzb24YAyABKAkitgEKFVdvcmtzcGFjZUxheW91dFByZXNldBIRCglwcmVzZXRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVzY29wZRgDIAEoCRITCgtjbGllbnRfa2luZBgEIAEoCRIWCg5zY2hlbWFfdmVyc2lvbhgFIAEoDRITCgtsYXlvdXRfanNvbhgGIAEoCRISCgppc19kZWZhdWx0GAcgASgIEhcKD3VwZGF0ZWRfdW5peF9tcxgIIAEoAyJBChtMaXN0V29ya3NwYWNlTGF5b3V0c1JlcXVlc3QSDQoFc2NvcGUYASABKAkSEwoLY2xpZW50X2tpbmQYAiABKAkiUgocTGlzdFdvcmtzcGFjZUxheW91dHNSZXNwb25zZRIyCgdwcmVzZXRzGAEgAygLMiEuc29yYW11eC52MS5Xb3Jrc3BhY2VMYXlvdXRQcmVzZXQiogEKGlNhdmVXb3Jrc3BhY2VMYXlvdXRSZXF1ZXN0EhEKCXByZXNldF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBXNjb3BlGAMgASgJEhMKC2NsaWVudF9raW5kGAQgASgJEhYKDnNjaGVtYV92ZXJzaW9uGAUgASgNEhMKC2xheW91dF9qc29uGAYgASgJEhIKCmlzX2RlZmF1bHQYByABKAgiMQocRGVsZXRlV29ya3NwYWNlTGF5b3V0UmVxdWVzdBIRCglwcmVzZXRfaWQYASABKAkikwEKFldvcmtzcGFjZUxheW91dENoYW5nZWQSEQoJcHJlc2V0X2lkGAEgASgJEg0KBXNjb3BlGAIgASgJEhMKC2NsaWVudF9raW5kGAMgASgJEg8KB2RlbGV0ZWQYBCABKAgSMQoGcHJlc2V0GAUgASgLMiEuc29yYW11eC52MS5Xb3Jrc3BhY2VMYXlvdXRQcmVzZXQqxgEKGVdvcmtzcGFjZUludmFsaWRhdGlvbktpbmQSKwonV09SS1NQQUNFX0lOVkFMSURBVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASKgomV09SS1NQQUNFX0lOVkFMSURBVElPTl9LSU5EX0dJVF9TVEFUVVMQARIlCiFXT1JLU1BBQ0VfSU5WQUxJREFUSU9OX0tJTkRfRklMRVMQAhIpCiVXT1JLU1BBQ0VfSU5WQUxJREFUSU9OX0tJTkRfUFJfU1RBVFVTEAMy+AoKEFdvcmtzcGFjZVNlcnZpY2USSgoPUmVnaXN0ZXJQcm9qZWN0EiIuc29yYW11eC52MS5SZWdpc3RlclByb2plY3RSZXF1ZXN0GhMuc29yYW11eC52MS5Qcm9qZWN0EkMKDExpc3RQcm9qZWN0cxIRLnNvcmFtdXgudjEuRW1wdHkaIC5zb3JhbXV4LnYxLkxpc3RQcm9qZWN0c1Jlc3BvbnNlEl0KEEFuYWx5emVXb3JrdHJlZXMSIy5zb3JhbXV4LnYxLkFuYWx5emVXb3JrdHJlZXNSZXF1ZXN0GiQuc29yYW11eC52MS5BbmFseXplV29ya3RyZWVzUmVzcG9uc2USVwoOUHJ1bmVXb3JrdHJlZXMSIS5zb3JhbXV4LnYxLlBydW5lV29ya3RyZWVzUmVxdWVzdBoiLnNvcmFtdXgudjEuUHJ1bmVXb3JrdHJlZXNSZXNwb25zZRJJCgxMb2NrV29ya3RyZWUSHy5zb3JhbXV4LnYxLkxvY2tXb3JrdHJlZVJlcXVlc3QaGC5zb3JhbXV4LnYxLldvcmt0cmVlSW5mbxJNCg5VbmxvY2tXb3JrdHJlZRIhLnNvcmFtdXgudjEuVW5sb2NrV29ya3RyZWVSZXF1ZXN0Ghguc29yYW11eC52MS5Xb3JrdHJlZUluZm8SVAoNTGlzdERpcmVjdG9yeRIgLnNvcmFtdXgudjEuTGlzdERpcmVjdG9yeVJlcXVlc3QaIS5zb3JhbXV4LnYxLkxpc3REaXJlY3RvcnlSZXNwb25zZRJFCghSZWFkRmlsZRIbLnNvcmFtdXgudjEuUmVhZEZpbGVSZXF1ZXN0Ghwuc29yYW11eC52MS5SZWFkRmlsZVJlc3BvbnNlEksKCkdldEdpdERpZmYSHS5zb3JhbXV4LnYxLkdldEdpdERpZmZSZXF1ZXN0Gh4uc29yYW11eC52MS5HZXRHaXREaWZmUmVzcG9uc2USUQoMR2V0R2l0U3RhdHVzEh8uc29yYW11eC52MS5HZXRHaXRTdGF0dXNSZXF1ZXN0GiAuc29yYW11eC52MS5HZXRHaXRTdGF0dXNSZXNwb25zZRJOCgtHZXRQclN0YXR1cxIeLnNvcmFtdXgudjEuR2V0UHJTdGF0dXNSZXF1ZXN0Gh8uc29yYW11eC52MS5HZXRQclN0YXR1c1Jlc3BvbnNlEmkKFFNlYXJjaFdvcmtzcGFjZUZpbGVzEicuc29yYW11eC52MS5TZWFyY2hXb3Jrc3BhY2VGaWxlc1JlcXVlc3QaKC5zb3JhbXV4LnYxLlNlYXJjaFdvcmtzcGFjZUZpbGVzUmVzcG9uc2USZgoTQnJvd3NlSG9zdERpcmVjdG9yeRImLnNvcmFtdXgudjEuQnJvd3NlSG9zdERpcmVjdG9yeVJlcXVlc3QaJy5zb3JhbXV4LnYxLkJyb3dzZUhvc3REaXJlY3RvcnlSZXNwb25zZRJpChRMaXN0V29ya3NwYWNlTGF5b3V0cxInLnNvcmFtdXgudjEuTGlzdFdvcmtzcGFjZUxheW91dHNSZXF1ZXN0Giguc29yYW11eC52MS5MaXN0V29ya3NwYWNlTGF5b3V0c1Jlc3BvbnNlEmAKE1NhdmVXb3Jrc3BhY2VMYXlvdXQSJi5zb3JhbXV4LnYxLlNhdmVXb3Jrc3BhY2VMYXlvdXRSZXF1ZXN0GiEuc29yYW11eC52MS5Xb3Jrc3BhY2VMYXlvdXRQcmVzZXQSVAoVRGVsZXRlV29ya3NwYWNlTGF5b3V0Eiguc29yYW11eC52MS5EZWxldGVXb3Jrc3BhY2VMYXlvdXRSZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eWIGcHJvdG8z", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.Project
@@ -943,6 +943,288 @@ export const BrowseHostDirectoryResponseSchema: GenMessage<BrowseHostDirectoryRe
   messageDesc(file_soramux_v1_workspace, 27);
 
 /**
+ * @generated from message soramux.v1.WorkspaceInvalidated
+ */
+export type WorkspaceInvalidated = Message<"soramux.v1.WorkspaceInvalidated"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: repeated soramux.v1.WorkspaceInvalidationKind kinds = 2;
+   */
+  kinds: WorkspaceInvalidationKind[];
+
+  /**
+   * e.g. "turn_ended", "tool_completed", "worktree_updated"
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message soramux.v1.WorkspaceInvalidated.
+ * Use `create(WorkspaceInvalidatedSchema)` to create a new message.
+ */
+export const WorkspaceInvalidatedSchema: GenMessage<WorkspaceInvalidated> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 28);
+
+/**
+ * @generated from message soramux.v1.WorkspaceLayoutPreset
+ */
+export type WorkspaceLayoutPreset = Message<"soramux.v1.WorkspaceLayoutPreset"> & {
+  /**
+   * Stable slug or UUIDv7 (e.g. "default", "review", or user id)
+   *
+   * @generated from field: string preset_id = 1;
+   */
+  presetId: string;
+
+  /**
+   * Human-readable label (1..=80 chars)
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * "global" | "project:<project_id>" | "session:<session_id>"
+   *
+   * @generated from field: string scope = 3;
+   */
+  scope: string;
+
+  /**
+   * "web" | "native" | "universal"
+   *
+   * @generated from field: string client_kind = 4;
+   */
+  clientKind: string;
+
+  /**
+   * Layout JSON schema version (currently 1)
+   *
+   * @generated from field: uint32 schema_version = 5;
+   */
+  schemaVersion: number;
+
+  /**
+   * Validated JSON string (max 256 KiB)
+   *
+   * @generated from field: string layout_json = 6;
+   */
+  layoutJson: string;
+
+  /**
+   * At most one default per (scope, client_kind)
+   *
+   * @generated from field: bool is_default = 7;
+   */
+  isDefault: boolean;
+
+  /**
+   * @generated from field: int64 updated_unix_ms = 8;
+   */
+  updatedUnixMs: bigint;
+};
+
+/**
+ * Describes the message soramux.v1.WorkspaceLayoutPreset.
+ * Use `create(WorkspaceLayoutPresetSchema)` to create a new message.
+ */
+export const WorkspaceLayoutPresetSchema: GenMessage<WorkspaceLayoutPreset> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 29);
+
+/**
+ * @generated from message soramux.v1.ListWorkspaceLayoutsRequest
+ */
+export type ListWorkspaceLayoutsRequest = Message<"soramux.v1.ListWorkspaceLayoutsRequest"> & {
+  /**
+   * Optional filter; empty returns all scopes
+   *
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+
+  /**
+   * Optional filter; empty returns all client kinds
+   *
+   * @generated from field: string client_kind = 2;
+   */
+  clientKind: string;
+};
+
+/**
+ * Describes the message soramux.v1.ListWorkspaceLayoutsRequest.
+ * Use `create(ListWorkspaceLayoutsRequestSchema)` to create a new message.
+ */
+export const ListWorkspaceLayoutsRequestSchema: GenMessage<ListWorkspaceLayoutsRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 30);
+
+/**
+ * @generated from message soramux.v1.ListWorkspaceLayoutsResponse
+ */
+export type ListWorkspaceLayoutsResponse = Message<"soramux.v1.ListWorkspaceLayoutsResponse"> & {
+  /**
+   * @generated from field: repeated soramux.v1.WorkspaceLayoutPreset presets = 1;
+   */
+  presets: WorkspaceLayoutPreset[];
+};
+
+/**
+ * Describes the message soramux.v1.ListWorkspaceLayoutsResponse.
+ * Use `create(ListWorkspaceLayoutsResponseSchema)` to create a new message.
+ */
+export const ListWorkspaceLayoutsResponseSchema: GenMessage<ListWorkspaceLayoutsResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 31);
+
+/**
+ * @generated from message soramux.v1.SaveWorkspaceLayoutRequest
+ */
+export type SaveWorkspaceLayoutRequest = Message<"soramux.v1.SaveWorkspaceLayoutRequest"> & {
+  /**
+   * Empty = daemon assigns UUIDv7; non-empty = upsert
+   *
+   * @generated from field: string preset_id = 1;
+   */
+  presetId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * Defaults to "global" when empty
+   *
+   * @generated from field: string scope = 3;
+   */
+  scope: string;
+
+  /**
+   * Defaults to "web" when empty
+   *
+   * @generated from field: string client_kind = 4;
+   */
+  clientKind: string;
+
+  /**
+   * Must be >= 1
+   *
+   * @generated from field: uint32 schema_version = 5;
+   */
+  schemaVersion: number;
+
+  /**
+   * Must be valid JSON and <= 262144 bytes
+   *
+   * @generated from field: string layout_json = 6;
+   */
+  layoutJson: string;
+
+  /**
+   * @generated from field: bool is_default = 7;
+   */
+  isDefault: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.SaveWorkspaceLayoutRequest.
+ * Use `create(SaveWorkspaceLayoutRequestSchema)` to create a new message.
+ */
+export const SaveWorkspaceLayoutRequestSchema: GenMessage<SaveWorkspaceLayoutRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 32);
+
+/**
+ * @generated from message soramux.v1.DeleteWorkspaceLayoutRequest
+ */
+export type DeleteWorkspaceLayoutRequest = Message<"soramux.v1.DeleteWorkspaceLayoutRequest"> & {
+  /**
+   * @generated from field: string preset_id = 1;
+   */
+  presetId: string;
+};
+
+/**
+ * Describes the message soramux.v1.DeleteWorkspaceLayoutRequest.
+ * Use `create(DeleteWorkspaceLayoutRequestSchema)` to create a new message.
+ */
+export const DeleteWorkspaceLayoutRequestSchema: GenMessage<DeleteWorkspaceLayoutRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 33);
+
+/**
+ * @generated from message soramux.v1.WorkspaceLayoutChanged
+ */
+export type WorkspaceLayoutChanged = Message<"soramux.v1.WorkspaceLayoutChanged"> & {
+  /**
+   * @generated from field: string preset_id = 1;
+   */
+  presetId: string;
+
+  /**
+   * @generated from field: string scope = 2;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string client_kind = 3;
+   */
+  clientKind: string;
+
+  /**
+   * @generated from field: bool deleted = 4;
+   */
+  deleted: boolean;
+
+  /**
+   * Populated when deleted == false
+   *
+   * @generated from field: soramux.v1.WorkspaceLayoutPreset preset = 5;
+   */
+  preset?: WorkspaceLayoutPreset | undefined;
+};
+
+/**
+ * Describes the message soramux.v1.WorkspaceLayoutChanged.
+ * Use `create(WorkspaceLayoutChangedSchema)` to create a new message.
+ */
+export const WorkspaceLayoutChangedSchema: GenMessage<WorkspaceLayoutChanged> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_workspace, 34);
+
+/**
+ * @generated from enum soramux.v1.WorkspaceInvalidationKind
+ */
+export enum WorkspaceInvalidationKind {
+  /**
+   * @generated from enum value: WORKSPACE_INVALIDATION_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: WORKSPACE_INVALIDATION_KIND_GIT_STATUS = 1;
+   */
+  GIT_STATUS = 1,
+
+  /**
+   * @generated from enum value: WORKSPACE_INVALIDATION_KIND_FILES = 2;
+   */
+  FILES = 2,
+
+  /**
+   * @generated from enum value: WORKSPACE_INVALIDATION_KIND_PR_STATUS = 3;
+   */
+  PR_STATUS = 3,
+}
+
+/**
+ * Describes the enum soramux.v1.WorkspaceInvalidationKind.
+ */
+export const WorkspaceInvalidationKindSchema: GenEnum<WorkspaceInvalidationKind> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_workspace, 0);
+
+/**
  * @generated from service soramux.v1.WorkspaceService
  */
 export const WorkspaceService: GenService<{
@@ -1061,6 +1343,33 @@ export const WorkspaceService: GenService<{
     methodKind: "unary";
     input: typeof BrowseHostDirectoryRequestSchema;
     output: typeof BrowseHostDirectoryResponseSchema;
+  },
+  /**
+   * Daemon-persisted named workspace layout presets shared by Web UI and native clients.
+   * Operator-only (denied to scoped agent tokens).
+   *
+   * @generated from rpc soramux.v1.WorkspaceService.ListWorkspaceLayouts
+   */
+  listWorkspaceLayouts: {
+    methodKind: "unary";
+    input: typeof ListWorkspaceLayoutsRequestSchema;
+    output: typeof ListWorkspaceLayoutsResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.WorkspaceService.SaveWorkspaceLayout
+   */
+  saveWorkspaceLayout: {
+    methodKind: "unary";
+    input: typeof SaveWorkspaceLayoutRequestSchema;
+    output: typeof WorkspaceLayoutPresetSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.WorkspaceService.DeleteWorkspaceLayout
+   */
+  deleteWorkspaceLayout: {
+    methodKind: "unary";
+    input: typeof DeleteWorkspaceLayoutRequestSchema;
+    output: typeof EmptySchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_soramux_v1_workspace, 0);

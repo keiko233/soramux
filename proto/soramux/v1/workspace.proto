@@ -33,6 +33,12 @@ service WorkspaceService {
   // Operator-only (denied to agent tokens), directories-only, confined to configured browse roots.
   // Routes through ClusterRouterLayer via x-cluster-id so operators can browse paired peers.
   rpc BrowseHostDirectory(BrowseHostDirectoryRequest) returns (BrowseHostDirectoryResponse);
+
+  // Daemon-persisted named workspace layout presets shared by Web UI and native clients.
+  // Operator-only (denied to scoped agent tokens).
+  rpc ListWorkspaceLayouts(ListWorkspaceLayoutsRequest) returns (ListWorkspaceLayoutsResponse);
+  rpc SaveWorkspaceLayout(SaveWorkspaceLayoutRequest) returns (WorkspaceLayoutPreset);
+  rpc DeleteWorkspaceLayout(DeleteWorkspaceLayoutRequest) returns (Empty);
 }
 
 message Project {
@@ -223,4 +229,59 @@ message BrowseHostDirectoryResponse {
   string home_path = 3; // Default starting directory (user home if allowed, else allowed_roots[0])
   repeated string allowed_roots = 4; // Canonical browse roots configured on this daemon
   repeated HostDirEntry entries = 5; // Immediate child directories, sorted by name
+}
+
+enum WorkspaceInvalidationKind {
+  WORKSPACE_INVALIDATION_KIND_UNSPECIFIED = 0;
+  WORKSPACE_INVALIDATION_KIND_GIT_STATUS = 1;
+  WORKSPACE_INVALIDATION_KIND_FILES = 2;
+  WORKSPACE_INVALIDATION_KIND_PR_STATUS = 3;
+}
+
+message WorkspaceInvalidated {
+  string session_id = 1;
+  repeated WorkspaceInvalidationKind kinds = 2;
+  string reason = 3; // e.g. "turn_ended", "tool_completed", "worktree_updated"
+}
+
+message WorkspaceLayoutPreset {
+  string preset_id = 1; // Stable slug or UUIDv7 (e.g. "default", "review", or user id)
+  string name = 2; // Human-readable label (1..=80 chars)
+  string scope = 3; // "global" | "project:<project_id>" | "session:<session_id>"
+  string client_kind = 4; // "web" | "native" | "universal"
+  uint32 schema_version = 5; // Layout JSON schema version (currently 1)
+  string layout_json = 6; // Validated JSON string (max 256 KiB)
+  bool is_default = 7; // At most one default per (scope, client_kind)
+  int64 updated_unix_ms = 8;
+}
+
+message ListWorkspaceLayoutsRequest {
+  string scope = 1; // Optional filter; empty returns all scopes
+  string client_kind = 2; // Optional filter; empty returns all client kinds
+}
+
+message ListWorkspaceLayoutsResponse {
+  repeated WorkspaceLayoutPreset presets = 1;
+}
+
+message SaveWorkspaceLayoutRequest {
+  string preset_id = 1; // Empty = daemon assigns UUIDv7; non-empty = upsert
+  string name = 2;
+  string scope = 3; // Defaults to "global" when empty
+  string client_kind = 4; // Defaults to "web" when empty
+  uint32 schema_version = 5; // Must be >= 1
+  string layout_json = 6; // Must be valid JSON and <= 262144 bytes
+  bool is_default = 7;
+}
+
+message DeleteWorkspaceLayoutRequest {
+  string preset_id = 1;
+}
+
+message WorkspaceLayoutChanged {
+  string preset_id = 1;
+  string scope = 2;
+  string client_kind = 3;
+  bool deleted = 4;
+  WorkspaceLayoutPreset preset = 5; // Populated when deleted == false
 }

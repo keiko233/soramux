@@ -2,5 +2,5 @@
 include!("soramux.v1.account.__connect.rs");
 include!("soramux.v1.cluster.__connect.rs");
 include!("soramux.v1.coordination.__connect.rs");
-include!("soramux.v1.session.__connect.rs");
 include!("soramux.v1.workspace.__connect.rs");
+include!("soramux.v1.session.__connect.rs");

@@ -491,6 +491,30 @@ impl WorkspaceService for MockDaemon {
     ) -> ServiceResult<soramux_sdk::v1::SearchWorkspaceFilesResponse> {
         accepted(soramux_sdk::v1::SearchWorkspaceFilesResponse::default())
     }
+
+    async fn list_workspace_layouts(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::ListWorkspaceLayoutsRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::ListWorkspaceLayoutsResponse> {
+        accepted(soramux_sdk::v1::ListWorkspaceLayoutsResponse::default())
+    }
+
+    async fn save_workspace_layout(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::SaveWorkspaceLayoutRequest>,
+    ) -> ServiceResult<soramux_sdk::v1::WorkspaceLayoutPreset> {
+        accepted(soramux_sdk::v1::WorkspaceLayoutPreset::default())
+    }
+
+    async fn delete_workspace_layout(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_sdk::v1::DeleteWorkspaceLayoutRequest>,
+    ) -> ServiceResult<Empty> {
+        accepted(Empty::default())
+    }
 }
 
 impl SessionService for MockDaemon {

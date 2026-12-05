@@ -27,6 +27,12 @@ pub mod daemon_event {
         AccountStatusUpdated(
             ::buffa::alloc::boxed::Box<super::super::super::AccountStatus>,
         ),
+        WorkspaceInvalidated(
+            ::buffa::alloc::boxed::Box<super::super::super::WorkspaceInvalidated>,
+        ),
+        WorkspaceLayoutChanged(
+            ::buffa::alloc::boxed::Box<super::super::super::WorkspaceLayoutChanged>,
+        ),
     }
     impl ::buffa::Oneof for Payload {}
     impl From<super::super::super::Session> for Payload {
@@ -150,6 +156,28 @@ pub mod daemon_event {
             Self::Some(Payload::from(v))
         }
     }
+    impl From<super::super::super::WorkspaceInvalidated> for Payload {
+        fn from(v: super::super::super::WorkspaceInvalidated) -> Self {
+            Self::WorkspaceInvalidated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::WorkspaceInvalidated>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::WorkspaceInvalidated) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::WorkspaceLayoutChanged> for Payload {
+        fn from(v: super::super::super::WorkspaceLayoutChanged) -> Self {
+            Self::WorkspaceLayoutChanged(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::WorkspaceLayoutChanged>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::WorkspaceLayoutChanged) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
     impl ::serde::Serialize for Payload {
         fn serialize<S: ::serde::Serializer>(
             &self,
@@ -196,6 +224,12 @@ pub mod daemon_event {
                 }
                 Self::AccountStatusUpdated(v) => {
                     map.serialize_entry("accountStatusUpdated", &**v)?;
+                }
+                Self::WorkspaceInvalidated(v) => {
+                    map.serialize_entry("workspaceInvalidated", &**v)?;
+                }
+                Self::WorkspaceLayoutChanged(v) => {
+                    map.serialize_entry("workspaceLayoutChanged", &**v)?;
                 }
             }
             map.end()

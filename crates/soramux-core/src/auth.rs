@@ -140,5 +140,16 @@ mod tests {
                 "agent token must be refused for operator RPC {procedure}"
             );
         }
+        // ADR 0014 daemon-synced workspace layouts are operator-only.
+        for procedure in [
+            "/soramux.v1.WorkspaceService/ListWorkspaceLayouts",
+            "/soramux.v1.WorkspaceService/SaveWorkspaceLayout",
+            "/soramux.v1.WorkspaceService/DeleteWorkspaceLayout",
+        ] {
+            assert!(
+                !is_procedure_allowed_for_agent(procedure),
+                "agent token must be refused for operator RPC {procedure}"
+            );
+        }
     }
 }
