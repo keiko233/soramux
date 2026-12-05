@@ -9,19 +9,22 @@ import { Button } from "../../../../components/ui/button";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { PtyTerminalPanel } from "../../../../features/terminal/pty-terminal-panel";
 import { AcpTranscriptPanel } from "../../../../features/transcript/acp-transcript-panel";
+import type { DockPanelKind } from "../../../../features/dock/dock-types";
 import { m } from "../../../../paraglide/messages.js";
 import { useMainShell } from "./main-shell";
 import { SessionStrip } from "./session-strip";
 
-export function SessionView({
+export function SessionHeader({
   session,
   inspectorOpen,
   onToggleInspector,
+  onOpenPanel,
   onNewSession,
 }: {
   readonly session: Session;
   readonly inspectorOpen: boolean;
   readonly onToggleInspector: () => void;
+  readonly onOpenPanel: (kind: DockPanelKind) => void;
   readonly onNewSession: (projectId?: string) => void;
 }) {
   const shell = useMainShell();
@@ -31,7 +34,7 @@ export function SessionView({
   )?.name;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="flex shrink-0 flex-col">
       <SessionStrip
         session={session}
         {...(projectName === undefined ? {} : { projectName })}
@@ -39,17 +42,24 @@ export function SessionView({
         inspectorOpen={inspectorOpen}
         onToggleSidebar={shell.toggleSidebar}
         onToggleInspector={onToggleInspector}
+        onOpenPanel={onOpenPanel}
         onNewSession={onNewSession}
       />
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {session.transport === AgentTransport.PTY ? (
-          <PtyTerminalPanel session={session} ptyKind={PtyKind.AGENT} />
-        ) : session.transport === AgentTransport.TERMINAL ? (
-          <PtyTerminalPanel session={session} ptyKind={PtyKind.TERMINAL} />
-        ) : (
-          <AcpTranscriptPanel session={session} />
-        )}
-      </div>
+    </div>
+  );
+}
+
+/** Transcript / terminal panel body hosted inside `DockWorkspace`. */
+export function SessionBody({ session }: { readonly session: Session }) {
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {session.transport === AgentTransport.PTY ? (
+        <PtyTerminalPanel session={session} ptyKind={PtyKind.AGENT} />
+      ) : session.transport === AgentTransport.TERMINAL ? (
+        <PtyTerminalPanel session={session} ptyKind={PtyKind.TERMINAL} />
+      ) : (
+        <AcpTranscriptPanel session={session} />
+      )}
     </div>
   );
 }

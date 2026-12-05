@@ -1,20 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { AgentProvider, type Session } from "@soramux/proto-ts";
+import ChevronDown from "~icons/solar/alt-arrow-down-linear";
+import CodeSquare from "~icons/solar/code-square-linear";
+import Folder from "~icons/solar/folder-2-linear";
 import GitBranch from "~icons/solar/git-branch-linear";
+import GitPullRequest from "~icons/solar/git-pull-request-linear";
 import PanelRight from "~icons/solar/panel-right-linear";
+import PieChart from "~icons/solar/pie-chart-2-linear";
 import { useGitStatus } from "../../../../api/workspace";
 import { AgentLogo } from "../../../../components/agent-logo";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
 import { Kbd } from "../../../../components/ui/kbd";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../../../components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip";
 import {
   sessionStatusPresentation,
   type SessionStatusPill,
 } from "../../../../features/sessions/session-status";
 import { describeSessionModel } from "../../../../features/transcript/session-model";
+import type { DockPanelKind } from "../../../../features/dock/dock-types";
 import { m } from "../../../../paraglide/messages.js";
 import { SidebarCollapsedControls } from "./sidebar-collapsed-controls";
 
@@ -58,6 +70,7 @@ export function SessionStrip({
   inspectorOpen,
   onToggleSidebar,
   onToggleInspector,
+  onOpenPanel,
   onNewSession,
 }: {
   readonly session: Session;
@@ -66,6 +79,7 @@ export function SessionStrip({
   readonly inspectorOpen: boolean;
   readonly onToggleSidebar: () => void;
   readonly onToggleInspector: () => void;
+  readonly onOpenPanel?: (kind: DockPanelKind) => void;
   readonly onNewSession: (projectId?: string) => void;
 }) {
   const status = sessionStatusPresentation(session.status);
@@ -137,6 +151,31 @@ export function SessionStrip({
         </span>
       ) : null}
 
+      {onOpenPanel !== undefined ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={m.dock_panels()}
+              title={m.dock_panels()}
+              className="h-6 shrink-0 gap-1 px-1.5 text-tx2 hover:bg-s3 hover:text-tx"
+            >
+              <PanelRight className="size-4" aria-hidden="true" />
+              <ChevronDown className="size-3" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            {DOCK_PANEL_MENU_ITEMS.map((item) => (
+              <DropdownMenuItem key={item.kind} onSelect={() => onOpenPanel(item.kind)}>
+                <item.icon className="size-3.5" />
+                {item.label()}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -165,3 +204,14 @@ export function SessionStrip({
     </header>
   );
 }
+
+const DOCK_PANEL_MENU_ITEMS: readonly {
+  readonly kind: DockPanelKind;
+  readonly label: () => string;
+  readonly icon: typeof GitPullRequest;
+}[] = [
+  { kind: "changes", label: () => m.inspector_tab_changes(), icon: GitPullRequest },
+  { kind: "context", label: () => m.inspector_tab_context(), icon: PieChart },
+  { kind: "files", label: () => m.inspector_tab_files(), icon: Folder },
+  { kind: "terminal", label: () => m.inspector_tab_terminal(), icon: CodeSquare },
+];
