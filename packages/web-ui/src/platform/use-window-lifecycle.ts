@@ -49,7 +49,10 @@ export function useWindowLifecycle(): void {
     // Embedded windows adopt their host's `MessagePort`; pop-outs use their
     // `opener`. The bridge client stores any handed-off bearer token before
     // the EventHub reads it, so every window shares the origin's one stream.
-    getWindowBridgeClient();
+    const bridgeClient = getWindowBridgeClient();
+    const unsubscribeBridgeToken = bridgeClient?.onAuthToken((token) => {
+      hub.updateToken(token);
+    });
     const bridgeHost = getWindowBridgeHost();
     bridgeHost.updateAuthToken(readBearerToken() ?? "");
     const unsubscribeCluster = subscribeActiveCluster(() => {
@@ -81,6 +84,7 @@ export function useWindowLifecycle(): void {
     return () => {
       globalThis.window?.removeEventListener("storage", onStorage);
       unsubscribeCluster();
+      unsubscribeBridgeToken?.();
       unsubscribeBus();
       unsubscribeHub();
       hub.stop();

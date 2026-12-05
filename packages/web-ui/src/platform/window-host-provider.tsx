@@ -14,7 +14,11 @@ import {
 import { getActiveClusterId } from "../api/cluster-selection";
 import { readBearerToken } from "../api/transport";
 import { WindowDialog } from "./window-dialog";
-import { getWindowBridgeHost } from "./window-bridge";
+import {
+  connectWindowBridgeClient,
+  getWindowBridgeClient,
+  getWindowBridgeHost,
+} from "./window-bridge";
 import { getWindowBus } from "./window-bus";
 import { getActiveLocale } from "./locale";
 import {
@@ -78,18 +82,29 @@ export function WindowHostProvider({ currentWindow, children }: WindowHostProvid
   const navigate = useNavigate();
   const [activeTarget, setActiveTarget] = useState<ResolvedWindowTarget | undefined>(undefined);
   const isEmbedded = useMemo(() => detectEmbedded(), []);
+  const bridgeWindowId = useMemo(
+    () => (isEmbedded ? getWindowBridgeClient()?.windowId : undefined),
+    [isEmbedded],
+  );
   const bridgeHost = useMemo(() => {
     if (isEmbedded) {
       return undefined;
     }
     return getWindowBridgeHost({
       workspaceId: `workspace-${currentWindow}`,
-      windowId: `window-${currentWindow}`,
+      windowId: bridgeWindowId ?? `window-${currentWindow}`,
       clusterId: getActiveClusterId(),
       locale: getActiveLocale(),
       readAuthToken: readBearerToken,
     });
-  }, [currentWindow, isEmbedded]);
+  }, [bridgeWindowId, currentWindow, isEmbedded]);
+
+  useEffect(() => {
+    if (!isEmbedded) {
+      return;
+    }
+    connectWindowBridgeClient(bridgeWindowId ?? `window-${currentWindow}`, "iframe");
+  }, [bridgeWindowId, currentWindow, isEmbedded]);
 
   useLayoutEffect(() => {
     if (bridgeHost === undefined) {

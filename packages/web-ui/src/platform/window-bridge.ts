@@ -31,6 +31,7 @@ export interface WindowBridgeClientOptions {
   readonly windowId: string;
   readonly kind?: WindowBridgeChildKind;
   readonly onMessage?: WindowBridgeClientMessageListener;
+  readonly onAuthToken?: (token: string) => void;
   readonly handshakeTimeoutMs?: number;
 }
 
@@ -393,6 +394,7 @@ export class WindowBridgeHost {
 export class WindowBridgeClient {
   readonly #options: WindowBridgeClientOptions;
   readonly #listeners = new Set<WindowBridgeClientMessageListener>();
+  readonly #authTokenListeners = new Set<(token: string) => void>();
   readonly #origin: string;
   #host: Window | undefined;
   #port: MessagePort | undefined;
@@ -456,6 +458,13 @@ export class WindowBridgeClient {
     };
   }
 
+  onAuthToken(listener: (token: string) => void): () => void {
+    this.#authTokenListeners.add(listener);
+    return () => {
+      this.#authTokenListeners.delete(listener);
+    };
+  }
+
   close(): void {
     this.#closed = true;
     if (this.#handshakeTimer !== undefined) {
@@ -470,6 +479,7 @@ export class WindowBridgeClient {
     this.#port?.close();
     this.#port = undefined;
     this.#listeners.clear();
+    this.#authTokenListeners.clear();
   }
 
   #sendHello(): void {
@@ -520,6 +530,10 @@ export class WindowBridgeClient {
     port.start();
     if (init.authToken !== undefined && init.authToken.length > 0) {
       setBearerToken(init.authToken);
+      this.#options.onAuthToken?.(init.authToken);
+      for (const listener of this.#authTokenListeners) {
+        listener(init.authToken);
+      }
     }
     if (init.locale.length > 0) {
       applyLocaleLocally(init.locale);
@@ -533,6 +547,10 @@ export class WindowBridgeClient {
     switch (message.type) {
       case "auth:token-updated":
         setBearerToken(message.token);
+        this.#options.onAuthToken?.(message.token);
+        for (const listener of this.#authTokenListeners) {
+          listener(message.token);
+        }
         break;
       case "bridge:ping":
         this.send({ type: "bridge:pong", nonce: message.nonce });
@@ -616,6 +634,7 @@ export function resetWindowBridgeForTest(): void {
   sharedHost = undefined;
 }
 
+const sharedClientWindowId = createId("window");
 let sharedClient: WindowBridgeClient | undefined;
 
 /**
@@ -634,11 +653,28 @@ export function getWindowBridgeClient(): WindowBridgeClient | undefined {
   if (host === undefined) {
     return undefined;
   }
-  sharedClient = new WindowBridgeClient({
-    windowId: createId("window"),
-    kind,
-  });
+  ensureSharedClient(sharedClientWindowId, kind);
   return sharedClient;
+}
+
+function ensureSharedClient(windowId: string, kind: WindowBridgeChildKind): WindowBridgeClient {
+  if (sharedClient !== undefined) {
+    return sharedClient;
+  }
+  sharedClient = new WindowBridgeClient({ windowId, kind });
+  return sharedClient;
+}
+
+/**
+ * Embedded panes know their host-assigned id from `WindowPane`, so they can
+ * start the handshake before `useWindowLifecycle` runs and reuse the same id
+ * when the shared client is created.
+ */
+export function connectWindowBridgeClient(windowId: string, kind: WindowBridgeChildKind): void {
+  if (typeof globalThis.window === "undefined") {
+    return;
+  }
+  ensureSharedClient(windowId, kind);
 }
 
 /** Test-only reset for the process-wide child bridge. */

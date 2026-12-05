@@ -248,6 +248,35 @@ describe("WindowBridgeClient", () => {
     resetWindowBridgeForTest();
   });
 
+  it("notifies token listeners when a host hands off a refreshed bearer token", () => {
+    const opener = new MockWindow();
+    const child = new MockWindow();
+    vi.stubGlobal("window", {
+      ...mockGlobalWindow(child),
+      parent: child,
+      opener,
+    });
+    const client = new WindowBridgeClient({
+      windowId: "child-1",
+      kind: "popout",
+    });
+    const tokens: string[] = [];
+    client.onAuthToken((token) => {
+      tokens.push(token);
+    });
+    const port = new MockMessagePort();
+    child.dispatch({
+      data: createWindowBridgeInit(hostConfig(), "child-1", "secret-token"),
+      origin: ORIGIN,
+      source: opener,
+      ports: [port],
+    } as unknown as MessageEvent<unknown>);
+    expect(tokens).toEqual(["secret-token"]);
+    port.onmessage?.({ data: { type: "auth:token-updated", token: "refresh-token" } });
+    expect(tokens).toEqual(["secret-token", "refresh-token"]);
+    client.close();
+  });
+
   it("ignores init from the wrong origin or source", () => {
     const opener = new MockWindow();
     const child = new MockWindow();

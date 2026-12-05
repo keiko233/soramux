@@ -103,6 +103,7 @@ export class EventHubClient {
   readonly #token: (() => string | undefined) | undefined;
   readonly #stopGraceMs: number;
   readonly #state: EventHubWindowState;
+  readonly #tokenListeners = new Set<(token: string) => void>();
   #transport: EventHubTransport | undefined;
   #mode: EventHubTransportMode | undefined;
   #leaderBroker: EventHubBroker | undefined;
@@ -140,6 +141,19 @@ export class EventHubClient {
 
   get mode(): EventHubTransportMode | undefined {
     return this.#mode;
+  }
+
+  /**
+   * Called whenever a window receives or refreshes a bearer token (for
+   * example over `WindowBridge` after a pop-out connects). The shared broker
+   * then restarts `WatchEvents` with the new credential without exposing it
+   * outside memory.
+   */
+  onToken(listener: (token: string) => void): () => void {
+    this.#tokenListeners.add(listener);
+    return () => {
+      this.#tokenListeners.delete(listener);
+    };
   }
 
   /** Attaches a listener and per-window filter to the shared stream. */
@@ -194,11 +208,13 @@ export class EventHubClient {
 
   /** Supplies a refreshed bearer token without logging or persisting it. */
   updateToken(token: string, clusterId = getActiveClusterId()): void {
-    this.#ensureStarted();
     if (token.length === 0) {
       return;
     }
     this.#currentTokenValue = token;
+    for (const listener of this.#tokenListeners) {
+      listener(token);
+    }
     this.#syncAuth(clusterId);
   }
 
