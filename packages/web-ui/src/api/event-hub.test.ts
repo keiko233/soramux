@@ -41,8 +41,6 @@ class MockLocks {
   readonly #waiters: (() => void)[] = [];
   #held = false;
   #failNext = false;
-  readonly #callbacks = new Map<number, () => Promise<void>>();
-  #nextId = 1;
 
   failNext(): void {
     this.#failNext = true;
@@ -57,12 +55,8 @@ class MockLocks {
       return Promise.reject(new Error("locks unavailable"));
     }
     return new Promise((resolve) => {
-      const id = this.#nextId;
-      this.#nextId += 1;
-      this.#callbacks.set(id, callback);
       const run = () => {
         this.#held = true;
-        this.#callbacks.delete(id);
         void callback().finally(() => {
           this.#held = false;
           resolve();
@@ -75,14 +69,6 @@ class MockLocks {
         run();
       }
     });
-  }
-
-  releaseLeader(): void {
-    for (const callback of this.#callbacks.values()) {
-      void callback().then(() => {
-        this.#held = false;
-      });
-    }
   }
 }
 
@@ -288,7 +274,7 @@ describe("EventHubClient fallback leader multiplexing", () => {
 
   it("promotes a follower after the leader closes", async () => {
     const locks = new MockLocks();
-    const leaderStopped = Promise.withResolvers<void>();
+    const followerStreams: string[] = [];
     const leader = new EventHubClient(
       options([daemonEvent(7n, "s1")], () => undefined, {
         locks: locks as unknown as LockManager,
@@ -297,7 +283,6 @@ describe("EventHubClient fallback leader multiplexing", () => {
         transportForCluster: () =>
           ({
             async stream() {
-            leaderStopped.resolve();
               return {
                 stream: true as const,
                 method: {},
@@ -320,6 +305,10 @@ describe("EventHubClient fallback leader multiplexing", () => {
         locks: locks as unknown as LockManager,
         channelFactory: (name) => new MockBroadcastChannel(name) as unknown as BroadcastChannel,
         windowId: "follower",
+        transportForCluster: () => {
+          followerStreams.push("follower");
+          return transportWithEvents([daemonEvent(8n, "s1")], () => undefined);
+        },
       }),
     );
     const seen: bigint[] = [];
@@ -328,9 +317,8 @@ describe("EventHubClient fallback leader multiplexing", () => {
     await vi.waitFor(() => expect(seen).toEqual([7n]));
 
     leader.stop();
-    await leaderStopped.promise;
-    locks.releaseLeader();
-    await vi.waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(1));
+    await vi.waitFor(() => expect(seen).toEqual([7n, 8n]));
+    expect(followerStreams).toHaveLength(1);
     follower.stop();
   });
 });
