@@ -3,7 +3,8 @@
 use buffa::Message as _;
 use futures::{SinkExt, StreamExt};
 use soramux_proto::v1::{
-    AgentTransport, AuthHandshake, PtyKind, PtyResize, Session, WsClientFrame, WsServerFrame,
+    AgentTransport, AuthHandshake, PtyAttachRole, PtyKind, PtyResize, Session, WsClientFrame,
+    WsServerFrame,
 };
 use soramux_transport::{LocalStream, connect_local_stream};
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
@@ -14,6 +15,23 @@ use crate::{SdkError, SoramuxClient};
 #[derive(Debug)]
 pub struct PtyConnection {
     socket: WebSocketStream<LocalStream>,
+    granted_role: PtyAttachRole,
+    controller_client_id: String,
+}
+
+/// Optional multi-view handshake parameters for [`PtyConnection::connect_with_options`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PtyAttachOptions {
+    /// Replay up to 256 KiB of retained scrollback after authentication.
+    pub replay_scrollback: bool,
+    /// PTY kind; `PTY_KIND_UNSPECIFIED` resolves from the session transport.
+    pub kind: PtyKind,
+    /// Controller (`/ws/pty` write+resize) or read-only observer.
+    pub role: PtyAttachRole,
+    /// Stable per-window/panel client id; empty lets the daemon assign `sub-<id>`.
+    pub client_id: String,
+    /// Claim resize control immediately when `role` is `CONTROLLER`.
+    pub take_control: bool,
 }
 
 /// The `PtyKind` to request for a session's Terminal view.
@@ -62,6 +80,29 @@ impl PtyConnection {
         replay_scrollback: bool,
         kind: PtyKind,
     ) -> Result<Self, SdkError> {
+        Self::connect_with_options(
+            client,
+            session_id,
+            PtyAttachOptions {
+                replay_scrollback,
+                kind,
+                role: PtyAttachRole::PTY_ATTACH_ROLE_UNSPECIFIED,
+                client_id: String::new(),
+                take_control: false,
+            },
+        )
+        .await
+    }
+
+    /// Connects with explicit multi-view role/client id control.
+    ///
+    /// # Errors
+    /// Returns a typed error for IPC, WebSocket, authorization, or framing failures.
+    pub async fn connect_with_options(
+        client: &SoramuxClient,
+        session_id: &str,
+        options: PtyAttachOptions,
+    ) -> Result<Self, SdkError> {
         let path = format!(
             "ws://localhost/ws/pty?session_id={}&cluster_id={}",
             percent_encode(session_id),
@@ -89,8 +130,11 @@ impl PtyConnection {
                                 .session_token()
                                 .unwrap_or_default()
                                 .to_owned(),
-                            replay_scrollback,
-                            kind: kind.into(),
+                            replay_scrollback: options.replay_scrollback,
+                            kind: options.kind.into(),
+                            role: options.role.into(),
+                            client_id: options.client_id,
+                            take_control: options.take_control,
                             ..Default::default()
                         },
                     )),
@@ -99,30 +143,72 @@ impl PtyConnection {
             },
         )
         .await?;
-        let mut connection = Self { socket };
+        let mut connection = Self {
+            socket,
+            granted_role: PtyAttachRole::PTY_ATTACH_ROLE_UNSPECIFIED,
+            controller_client_id: String::new(),
+        };
         match connection.recv().await {
-            Some(Ok(frame)) => {
-                match frame.payload {
-                    Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::AuthAck(
-                        ack,
-                    )) if ack.ok => Ok(connection),
-                    Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::AuthAck(
-                        ack,
-                    )) => Err(SdkError::Unauthenticated(ack.message.clone())),
-                    Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::Error(
-                        reason,
-                    )) => Err(SdkError::PermissionDenied(reason.clone())),
-                    _ => Err(SdkError::Rpc {
-                        code: "protocol".to_owned(),
-                        message: "expected PTY authentication acknowledgement".to_owned(),
-                    }),
+            Some(Ok(frame)) => match frame.payload {
+                Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::AuthAck(ack))
+                    if ack.ok =>
+                {
+                    connection.granted_role = ack
+                        .granted_role
+                        .as_known()
+                        .unwrap_or(PtyAttachRole::PTY_ATTACH_ROLE_UNSPECIFIED);
+                    connection
+                        .controller_client_id
+                        .clone_from(&ack.controller_client_id);
+                    Ok(connection)
                 }
-            }
+                Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::AuthAck(ack)) => {
+                    Err(SdkError::Unauthenticated(ack.message.clone()))
+                }
+                Some(soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload::Error(
+                    reason,
+                )) => Err(SdkError::PermissionDenied(reason.clone())),
+                _ => Err(SdkError::Rpc {
+                    code: "protocol".to_owned(),
+                    message: "expected PTY authentication acknowledgement".to_owned(),
+                }),
+            },
             Some(Err(error)) => Err(error),
             None => Err(SdkError::Unavailable(
                 "PTY socket closed during authentication".to_owned(),
             )),
         }
+    }
+
+    /// Role granted by the daemon (never `UNSPECIFIED` after a successful attach).
+    #[must_use]
+    pub fn granted_role(&self) -> PtyAttachRole {
+        self.granted_role
+    }
+
+    /// Client id currently holding resize control, empty when none.
+    #[must_use]
+    pub fn controller_client_id(&self) -> &str {
+        &self.controller_client_id
+    }
+
+    /// Claims or releases PTY resize control without reconnecting.
+    ///
+    /// # Errors
+    /// Returns an error if the WebSocket send fails.
+    pub async fn claim_control(&mut self, claim: bool) -> Result<(), SdkError> {
+        send_frame(
+            &mut self.socket,
+            WsClientFrame {
+                payload: Some(
+                    soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload::ClaimControl(
+                        claim,
+                    ),
+                ),
+                ..Default::default()
+            },
+        )
+        .await
     }
 
     /// Sends input bytes to the session PTY.
@@ -260,6 +346,19 @@ mod tests {
         let mut bytes = encoded.as_slice();
         let decoded = WsClientFrame::decode(&mut bytes).expect("valid frame");
         assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn attach_options_preserve_role_and_client_id() {
+        let options = PtyAttachOptions {
+            replay_scrollback: true,
+            kind: PtyKind::PTY_KIND_TERMINAL,
+            role: PtyAttachRole::PTY_ATTACH_ROLE_OBSERVER,
+            client_id: "window-a".to_owned(),
+            take_control: false,
+        };
+        assert_eq!(options.role, PtyAttachRole::PTY_ATTACH_ROLE_OBSERVER);
+        assert_eq!(options.client_id, "window-a");
     }
 
     #[test]

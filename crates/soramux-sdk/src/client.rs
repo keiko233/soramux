@@ -11,14 +11,14 @@ use soramux_proto::connect::soramux::v1::{
 use soramux_proto::v1::{
     AgentCapability, AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse,
     AskHumanRequest, AskRequest, AskResolution, ClusterInfoResponse, DelegateTaskRequest,
-    DelegateTaskResponse, Empty, GetProfileCapabilitiesRequest, InstallAgentAdapterRequest,
-    InstallAgentAdapterResponse, ListAcpRegistryRequest, ListAcpRegistryResponse,
-    ListAgentCapabilitiesResponse, ListMessagesRequest, ListMessagesResponse, ListPeersResponse,
-    ListPendingAsksResponse, LockWorktreeRequest, PeerNode, PingRequest, PingResponse,
-    PruneWorktreesRequest, PruneWorktreesResponse, RefreshAgentCapabilitiesRequest,
-    RegisterPeerRequest, RemoveCustomAgentRequest, RemovePeerRequest, ReportTaskStatusRequest,
-    ResolveAskRequest, SendMessageRequest, TaskReport, UnlockWorktreeRequest,
-    UpsertCustomAgentRequest, WorktreeInfo,
+    DelegateTaskResponse, DeleteWorkspaceLayoutRequest, Empty, GetProfileCapabilitiesRequest,
+    InstallAgentAdapterRequest, InstallAgentAdapterResponse, ListAcpRegistryRequest,
+    ListAcpRegistryResponse, ListAgentCapabilitiesResponse, ListMessagesRequest,
+    ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse, LockWorktreeRequest,
+    PeerNode, PingRequest, PingResponse, PruneWorktreesRequest, PruneWorktreesResponse,
+    RefreshAgentCapabilitiesRequest, RegisterPeerRequest, RemoveCustomAgentRequest,
+    RemovePeerRequest, ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, TaskReport,
+    UnlockWorktreeRequest, UpsertCustomAgentRequest, WorktreeInfo,
 };
 use soramux_transport::{LocalConnector, LocalEndpoint};
 
@@ -766,6 +766,33 @@ impl SoramuxClient {
         SearchWorkspaceFilesRequest,
         SearchWorkspaceFilesResponse
     );
+    unary_rpc!(
+        list_workspace_layouts,
+        workspace,
+        ListWorkspaceLayoutsRequest,
+        ListWorkspaceLayoutsResponse
+    );
+    unary_rpc!(
+        save_workspace_layout,
+        workspace,
+        SaveWorkspaceLayoutRequest,
+        WorkspaceLayoutPreset
+    );
+
+    /// Deletes a daemon-persisted workspace layout preset.
+    ///
+    /// # Errors
+    /// Returns a typed error for transport and RPC failures.
+    pub async fn delete_workspace_layout(
+        &self,
+        request: DeleteWorkspaceLayoutRequest,
+    ) -> Result<(), SdkError> {
+        self.workspace()
+            .delete_workspace_layout(request)
+            .await
+            .map(|_| ())
+            .map_err(SdkError::from)
+    }
 
     /// Deletes an account profile.
     ///

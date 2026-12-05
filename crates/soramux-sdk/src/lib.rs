@@ -27,7 +27,7 @@ pub use events::{
     EventStreamConfig, EventStreamSignal, adapter_install_finished, install_agent_adapter_and_wait,
     spawn_event_stream,
 };
-pub use pty::{PtyConnection, terminal_pty_kind};
+pub use pty::{PtyAttachOptions, PtyConnection, terminal_pty_kind};
 pub use requests::{create_session_request_with_provider, delegate_request_with_provider};
 pub use transcript::{ContentKind, TranscriptEntry, TranscriptState};
 
