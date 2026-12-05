@@ -265,8 +265,30 @@ describe("EventHubClient fallback leader multiplexing", () => {
     client.stop();
   });
 
+  it("restarts one stream on cluster switch through the hub cluster message", async () => {
+    const locks = new MockLocks();
+    const clusters: string[] = [];
+    const client = new EventHubClient(
+      options([], () => undefined, {
+        locks: locks as unknown as LockManager,
+        channelFactory: (name) => new MockBroadcastChannel(name) as unknown as BroadcastChannel,
+        windowId: "switcher",
+        transportForCluster: (clusterId) => {
+          clusters.push(clusterId);
+          return transportWithEvents([], () => undefined);
+        },
+      }),
+    );
+    client.subscribe(() => undefined);
+    await vi.waitFor(() => expect(clusters).toEqual(["local"]));
+    client.setCluster("peer-a");
+    await vi.waitFor(() => expect(clusters).toEqual(["local", "peer-a"]));
+    client.stop();
+  });
+
   it("promotes a follower after the leader closes", async () => {
     const locks = new MockLocks();
+    const leaderStopped = Promise.withResolvers<void>();
     const leader = new EventHubClient(
       options([daemonEvent(7n, "s1")], () => undefined, {
         locks: locks as unknown as LockManager,
@@ -275,6 +297,7 @@ describe("EventHubClient fallback leader multiplexing", () => {
         transportForCluster: () =>
           ({
             async stream() {
+            leaderStopped.resolve();
               return {
                 stream: true as const,
                 method: {},
@@ -305,6 +328,7 @@ describe("EventHubClient fallback leader multiplexing", () => {
     await vi.waitFor(() => expect(seen).toEqual([7n]));
 
     leader.stop();
+    await leaderStopped.promise;
     locks.releaseLeader();
     await vi.waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(1));
     follower.stop();
