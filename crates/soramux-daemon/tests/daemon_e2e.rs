@@ -26,19 +26,21 @@ use soramux_proto::v1::__buffa::oneof::daemon_event::Payload;
 use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
 use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
 use soramux_proto::v1::{
-    AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthHandshake,
-    BrowseHostDirectoryRequest, CancelPromptRequest, CapabilitySource, CheckAccountStatusRequest,
-    CheckAllAccountStatusesRequest, CreateAccountProfileRequest, CreateSessionRequest,
-    DeleteAccountProfileRequest, Empty, GetAttachmentRequest, GetGitStatusRequest,
-    GetPrStatusRequest, GetProfileCapabilitiesRequest, GetQuotaSnapshotsRequest, GetSessionRequest,
-    ImportLocalProvidersRequest, InstallAgentAdapterRequest, ListAccountsRequest,
-    ListAcpRegistryRequest, ListMessagesRequest, ListSessionsRequest, PingRequest, PtyKind,
+    AgentProvider, AgentTransport, AnalyzeWorktreesRequest, AskHumanRequest, AuthAck,
+    AuthHandshake, BrowseHostDirectoryRequest, CancelPromptRequest, CapabilitySource,
+    CheckAccountStatusRequest, CheckAllAccountStatusesRequest, CreateAccountProfileRequest,
+    CreateSessionRequest, DeleteAccountProfileRequest, DeleteWorkspaceLayoutRequest, Empty,
+    GetAttachmentRequest, GetGitStatusRequest, GetPrStatusRequest, GetProfileCapabilitiesRequest,
+    GetQuotaSnapshotsRequest, GetSessionRequest, ImportLocalProvidersRequest,
+    InstallAgentAdapterRequest, ListAccountsRequest, ListAcpRegistryRequest, ListMessagesRequest,
+    ListSessionsRequest, ListWorkspaceLayoutsRequest, PingRequest, PtyAttachRole, PtyKind,
     PtyResize, RefreshAgentCapabilitiesRequest, RefreshQuotaRequest, RegisterPeerRequest,
     RegisterProjectRequest, RemoveCustomAgentRequest, ReportTaskStatusRequest, ResolveAskRequest,
-    RuntimeKind, SearchWorkspaceFilesRequest, SendMessageRequest, SendPromptRequest, Session,
-    SessionStatus, SetSessionModeRequest, SetSessionModelRequest, StopSessionRequest,
-    SwitchSessionAccountRequest, UpdateAccountProfileRequest, UploadAttachmentRequest,
-    UpsertCustomAgentRequest, WatchEventsRequest, WsClientFrame, WsServerFrame,
+    RuntimeKind, SaveWorkspaceLayoutRequest, SearchWorkspaceFilesRequest, SendMessageRequest,
+    SendPromptRequest, Session, SessionStatus, SetSessionModeRequest, SetSessionModelRequest,
+    StopSessionRequest, SwitchSessionAccountRequest, UpdateAccountProfileRequest,
+    UploadAttachmentRequest, UpsertCustomAgentRequest, WatchEventsRequest, WorkspaceLayoutPreset,
+    WsClientFrame, WsServerFrame,
 };
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -1128,6 +1130,463 @@ async fn ws_read_until(ws: &mut Ws, needle: &str) -> String {
         }
     }
     out
+}
+
+async fn ws_auth(ws: &mut Ws, handshake: AuthHandshake) -> (AuthAck, Vec<WsServerFrame>) {
+    ws_send(ws, ClientPayload::Auth(Box::new(handshake))).await;
+    let mut frames = Vec::new();
+    loop {
+        let frame = ws_next(ws).await.expect("auth_ack");
+        match frame.payload {
+            Some(ServerPayload::AuthAck(ack)) => return (*ack, frames),
+            _ => frames.push(frame),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ws_pty_controller_observer_control_plane_and_handoff() {
+    let daemon = TestDaemon::start().await;
+    let session = pty_session(&daemon, "", false).await;
+    let sid = session.session_id.clone();
+    let token = daemon.handle().mint_session_token(&sid, None);
+
+    let mut observer = ws_connect(&daemon, &sid).await;
+    let (observer_ack, observer_early) = ws_auth(
+        &mut observer,
+        AuthHandshake {
+            bearer_token: token.clone(),
+            role: PtyAttachRole::PTY_ATTACH_ROLE_OBSERVER.into(),
+            client_id: "observer-window".to_owned(),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(observer_ack.ok, "{}", observer_ack.message);
+    assert_eq!(
+        observer_ack.granted_role.as_known(),
+        Some(PtyAttachRole::PTY_ATTACH_ROLE_OBSERVER)
+    );
+    // An observer can observe output.
+    ws_send(&mut observer, ClientPayload::PingNonce(9)).await;
+    loop {
+        match ws_next(&mut observer).await.unwrap().payload {
+            Some(ServerPayload::PongNonce(n)) => {
+                assert_eq!(n, 9);
+                break;
+            }
+            Some(ServerPayload::StdoutData(_) | ServerPayload::ControlChanged(_)) => {}
+            other => panic!("unexpected observer frame: {other:?}"),
+        }
+    }
+    assert!(observer_early.is_empty());
+
+    let mut controller = ws_connect(&daemon, &sid).await;
+    let (controller_ack, _controller_frames) = ws_auth(
+        &mut controller,
+        AuthHandshake {
+            bearer_token: token.clone(),
+            replay_scrollback: false,
+            role: PtyAttachRole::PTY_ATTACH_ROLE_CONTROLLER.into(),
+            client_id: "controller-window".to_owned(),
+            take_control: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(controller_ack.ok, "{}", controller_ack.message);
+    assert_eq!(
+        controller_ack.granted_role.as_known(),
+        Some(PtyAttachRole::PTY_ATTACH_ROLE_CONTROLLER)
+    );
+    assert_eq!(controller_ack.controller_client_id, "controller-window");
+
+    // The controller's resize is applied and fanned out as control_changed.
+    ws_send(
+        &mut controller,
+        ClientPayload::Resize(Box::new(PtyResize {
+            cols: 100,
+            rows: 30,
+            ..Default::default()
+        })),
+    )
+    .await;
+    loop {
+        match ws_next(&mut controller).await.unwrap().payload {
+            Some(ServerPayload::ControlChanged(control))
+                if control.controller_client_id == "controller-window"
+                    && (control.cols, control.rows) == (100, 30) =>
+            {
+                break;
+            }
+            Some(ServerPayload::ControlChanged(_) | ServerPayload::StdoutData(_)) => {}
+            other => panic!("expected resized control_changed, got {other:?}"),
+        }
+    }
+
+    // The observer gets control_changed too, and writing/resizing is rejected non-fatally.
+    ws_send(
+        &mut observer,
+        ClientPayload::StdinData(b"observer-write\n".to_vec()),
+    )
+    .await;
+    loop {
+        match ws_next(&mut observer).await.unwrap().payload {
+            Some(ServerPayload::Error(reason)) => {
+                assert!(reason.contains("observer cannot write"), "{reason}");
+                break;
+            }
+            Some(ServerPayload::ControlChanged(_) | ServerPayload::StdoutData(_)) => {}
+            other => panic!("unexpected observer frame: {other:?}"),
+        }
+    }
+    ws_send(
+        &mut observer,
+        ClientPayload::Resize(Box::new(PtyResize {
+            cols: 80,
+            rows: 24,
+            ..Default::default()
+        })),
+    )
+    .await;
+    loop {
+        match ws_next(&mut observer).await.unwrap().payload {
+            Some(ServerPayload::Error(reason)) => {
+                assert!(reason.contains("observer cannot write"), "{reason}");
+                break;
+            }
+            Some(ServerPayload::ControlChanged(_) | ServerPayload::StdoutData(_)) => {}
+            other => panic!("unexpected observer frame: {other:?}"),
+        }
+    }
+    // The observer remains attached after rejection.
+    ws_send(&mut observer, ClientPayload::PingNonce(10)).await;
+    loop {
+        match ws_next(&mut observer).await.unwrap().payload {
+            Some(ServerPayload::PongNonce(10)) => break,
+            Some(ServerPayload::StdoutData(_) | ServerPayload::ControlChanged(_)) => {}
+            other => panic!("observer closed or got unexpected frame: {other:?}"),
+        }
+    }
+
+    // A second controller can claim control without reconnecting.
+    let mut second = ws_connect(&daemon, &sid).await;
+    let (second_ack, _) = ws_auth(
+        &mut second,
+        AuthHandshake {
+            bearer_token: token.clone(),
+            role: PtyAttachRole::PTY_ATTACH_ROLE_CONTROLLER.into(),
+            client_id: "second-window".to_owned(),
+            take_control: false,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(second_ack.ok);
+    assert_eq!(second_ack.controller_client_id, "controller-window");
+    ws_send(&mut second, ClientPayload::ClaimControl(true)).await;
+    loop {
+        match ws_next(&mut second).await.unwrap().payload {
+            Some(ServerPayload::ControlChanged(control))
+                if control.controller_client_id == "second-window" =>
+            {
+                break;
+            }
+            Some(ServerPayload::StdoutData(_)) => {}
+            other => panic!("expected claim control_changed, got {other:?}"),
+        }
+    }
+    // The former controller sees the handoff.
+    loop {
+        match ws_next(&mut controller).await.unwrap().payload {
+            Some(ServerPayload::ControlChanged(control))
+                if control.controller_client_id == "second-window" =>
+            {
+                break;
+            }
+            Some(ServerPayload::StdoutData(_)) => {}
+            other => panic!("expected handoff control_changed, got {other:?}"),
+        }
+    }
+
+    // Resize from the non-controlling controller is ignored without closing it.
+    ws_send(
+        &mut controller,
+        ClientPayload::Resize(Box::new(PtyResize {
+            cols: 40,
+            rows: 10,
+            ..Default::default()
+        })),
+    )
+    .await;
+    ws_send(&mut controller, ClientPayload::PingNonce(11)).await;
+    loop {
+        match ws_next(&mut controller).await.unwrap().payload {
+            Some(ServerPayload::PongNonce(11)) => break,
+            Some(ServerPayload::StdoutData(_) | ServerPayload::ControlChanged(_)) => {}
+            other => panic!("non-controlling controller closed: {other:?}"),
+        }
+    }
+
+    // Dropping the active controller promotes the remaining controller.
+    drop(second);
+    loop {
+        match ws_next(&mut controller).await.unwrap().payload {
+            Some(ServerPayload::ControlChanged(control))
+                if control.controller_client_id == "controller-window" =>
+            {
+                break;
+            }
+            Some(ServerPayload::StdoutData(_)) => {}
+            other => panic!("expected automatic controller handoff, got {other:?}"),
+        }
+    }
+
+    // Backward-compatible legacy handshake: UNSPECIFIED resolves to a bracketed controller.
+    let mut legacy = ws_connect(&daemon, &sid).await;
+    let (legacy_ack, _) = ws_auth(
+        &mut legacy,
+        AuthHandshake {
+            bearer_token: token,
+            replay_scrollback: false,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(legacy_ack.ok);
+    assert_eq!(
+        legacy_ack.granted_role.as_known(),
+        Some(PtyAttachRole::PTY_ATTACH_ROLE_CONTROLLER)
+    );
+
+    daemon
+        .session(None)
+        .stop_session(StopSessionRequest {
+            session_id: sid,
+            ..Default::default()
+        })
+        .await
+        .expect("StopSession");
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn workspace_layout_crud_defaults_events_and_operator_only() {
+    let daemon = TestDaemon::start().await;
+    let mut events = daemon
+        .session(None)
+        .watch_events(WatchEventsRequest::default())
+        .await
+        .expect("WatchEvents");
+
+    let save = |preset_id: &str, name: &str, client_kind: &str, is_default: bool| {
+        SaveWorkspaceLayoutRequest {
+            preset_id: preset_id.to_owned(),
+            name: name.to_owned(),
+            scope: "global".to_owned(),
+            client_kind: client_kind.to_owned(),
+            schema_version: 1,
+            layout_json: r#"{"version":1,"grid":{"root":{"type":"branch"}}}"#.to_owned(),
+            is_default,
+            ..Default::default()
+        }
+    };
+
+    let first = daemon
+        .workspace(None)
+        .save_workspace_layout(save("default", "Default", "web", true))
+        .await
+        .expect("SaveWorkspaceLayout")
+        .into_owned();
+    assert_eq!(first.preset_id, "default");
+    assert!(first.is_default);
+    assert!(first.updated_unix_ms > 0);
+    let (event, _) = wait_for(&mut events, |event| {
+        matches!(event.payload, Some(Payload::WorkspaceLayoutChanged(_)))
+    })
+    .await;
+    let Some(Payload::WorkspaceLayoutChanged(changed)) = event.payload else {
+        unreachable!()
+    };
+    assert_eq!(changed.preset_id, "default");
+    assert!(!changed.deleted);
+    assert_eq!(
+        changed.preset.into_option().map(|p| p.name),
+        Some("Default".to_owned())
+    );
+
+    // A second default replaces the first within (scope, client_kind).
+    let second = daemon
+        .workspace(None)
+        .save_workspace_layout(save("review", "Review", "web", true))
+        .await
+        .expect("SaveWorkspaceLayout review")
+        .into_owned();
+    assert!(second.is_default);
+    let listed = daemon
+        .workspace(None)
+        .list_workspace_layouts(ListWorkspaceLayoutsRequest {
+            scope: "global".to_owned(),
+            client_kind: "web".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("ListWorkspaceLayouts")
+        .into_owned();
+    assert_eq!(listed.presets.len(), 2);
+    assert_eq!(listed.presets[0].preset_id, "review");
+    assert!(listed.presets[0].is_default);
+    assert!(!listed.presets[1].is_default);
+
+    // Empty preset_id assigns a UUIDv7; empty scope/client_kind use defaults.
+    let generated = daemon
+        .workspace(None)
+        .save_workspace_layout(SaveWorkspaceLayoutRequest {
+            name: "Generated".to_owned(),
+            layout_json: "{}".to_owned(),
+            schema_version: 1,
+            ..Default::default()
+        })
+        .await
+        .expect("SaveWorkspaceLayout generated")
+        .into_owned();
+    assert!(!generated.preset_id.is_empty());
+    assert_eq!(generated.scope, "global");
+    assert_eq!(generated.client_kind, "web");
+
+    // Validation is typed invalid_argument.
+    for request in [
+        SaveWorkspaceLayoutRequest {
+            name: "bad-id".to_owned(),
+            preset_id: "with space".to_owned(),
+            scope: "global".to_owned(),
+            client_kind: "web".to_owned(),
+            schema_version: 1,
+            layout_json: "{}".to_owned(),
+            ..Default::default()
+        },
+        SaveWorkspaceLayoutRequest {
+            name: "bad-json".to_owned(),
+            scope: "global".to_owned(),
+            client_kind: "web".to_owned(),
+            schema_version: 1,
+            layout_json: "not json".to_owned(),
+            ..Default::default()
+        },
+        SaveWorkspaceLayoutRequest {
+            name: "bad-scope".to_owned(),
+            scope: "workspace:x".to_owned(),
+            client_kind: "web".to_owned(),
+            schema_version: 1,
+            layout_json: "{}".to_owned(),
+            ..Default::default()
+        },
+        SaveWorkspaceLayoutRequest {
+            name: "bad-client".to_owned(),
+            scope: "global".to_owned(),
+            client_kind: "desktop".to_owned(),
+            schema_version: 1,
+            layout_json: "{}".to_owned(),
+            ..Default::default()
+        },
+        SaveWorkspaceLayoutRequest {
+            name: "bad-schema".to_owned(),
+            scope: "global".to_owned(),
+            client_kind: "web".to_owned(),
+            schema_version: 0,
+            layout_json: "{}".to_owned(),
+            ..Default::default()
+        },
+    ] {
+        assert_code(
+            daemon.workspace(None).save_workspace_layout(request).await,
+            ErrorCode::InvalidArgument,
+        );
+    }
+
+    // Delete publishes a tombstone and is idempotent at the RPC surface.
+    let (delete_event, _) = {
+        daemon
+            .workspace(None)
+            .delete_workspace_layout(DeleteWorkspaceLayoutRequest {
+                preset_id: "review".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("DeleteWorkspaceLayout");
+        wait_for(&mut events, |event| {
+            matches!(
+                &event.payload,
+                Some(Payload::WorkspaceLayoutChanged(changed))
+                    if changed.deleted && changed.preset_id == "review"
+            )
+        })
+        .await
+    };
+    let Some(Payload::WorkspaceLayoutChanged(delete_event)) = delete_event.payload else {
+        unreachable!()
+    };
+    assert!(delete_event.deleted);
+    let remaining = daemon
+        .workspace(None)
+        .list_workspace_layouts(ListWorkspaceLayoutsRequest {
+            client_kind: "web".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("ListWorkspaceLayouts after delete")
+        .into_owned();
+    assert!(
+        remaining
+            .presets
+            .iter()
+            .all(|preset| preset.preset_id != "review")
+    );
+    daemon
+        .workspace(None)
+        .delete_workspace_layout(DeleteWorkspaceLayoutRequest {
+            preset_id: "review".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .expect("idempotent delete");
+    assert_code(
+        daemon
+            .workspace(None)
+            .delete_workspace_layout(DeleteWorkspaceLayoutRequest::default())
+            .await,
+        ErrorCode::InvalidArgument,
+    );
+
+    // Agent tokens are denied all three layout procedures before validation.
+    let agent_token = daemon.handle().mint_session_token("s-agent", None);
+    assert_code(
+        daemon
+            .workspace(Some(&agent_token))
+            .list_workspace_layouts(ListWorkspaceLayoutsRequest::default())
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        daemon
+            .workspace(Some(&agent_token))
+            .save_workspace_layout(save("agent", "Agent", "web", false))
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+    assert_code(
+        daemon
+            .workspace(Some(&agent_token))
+            .delete_workspace_layout(DeleteWorkspaceLayoutRequest {
+                preset_id: "default".to_owned(),
+                ..Default::default()
+            })
+            .await,
+        ErrorCode::PermissionDenied,
+    );
+
+    let _: &WorkspaceLayoutPreset = &first;
+    daemon.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -7,19 +7,25 @@ use std::path::{Path, PathBuf};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use soramux_core::proto::{
     AnalyzeWorktreesRequest, AnalyzeWorktreesResponse, BrowseHostDirectoryRequest,
-    BrowseHostDirectoryResponse, Empty, GetGitDiffRequest, GetGitDiffResponse, GetGitStatusRequest,
-    GetGitStatusResponse, GetPrStatusRequest, GetPrStatusResponse, ListDirectoryRequest,
-    ListDirectoryResponse, ListProjectsResponse, LockWorktreeRequest, Project,
+    BrowseHostDirectoryResponse, DeleteWorkspaceLayoutRequest, Empty, GetGitDiffRequest,
+    GetGitDiffResponse, GetGitStatusRequest, GetGitStatusResponse, GetPrStatusRequest,
+    GetPrStatusResponse, ListDirectoryRequest, ListDirectoryResponse, ListProjectsResponse,
+    ListWorkspaceLayoutsRequest, ListWorkspaceLayoutsResponse, LockWorktreeRequest, Project,
     PruneWorktreesRequest, PruneWorktreesResponse, ReadFileRequest, ReadFileResponse,
-    RegisterProjectRequest, SearchWorkspaceFilesRequest, SearchWorkspaceFilesResponse, Session,
-    UnlockWorktreeRequest, WorktreeInfo,
+    RegisterProjectRequest, SaveWorkspaceLayoutRequest, SearchWorkspaceFilesRequest,
+    SearchWorkspaceFilesResponse, Session, UnlockWorktreeRequest, WorkspaceLayoutChanged,
+    WorkspaceLayoutPreset, WorktreeInfo,
 };
-use soramux_core::storage::{ProjectStore as _, SessionStore as _};
+use soramux_core::storage::{ProjectStore as _, SessionStore as _, WorkspaceLayoutStore as _};
+use soramux_core::workspace_layout::{
+    WORKSPACE_LAYOUT_CLIENT_WEB, WORKSPACE_LAYOUT_SCOPE_GLOBAL, validate_layout_filters,
+    validate_layout_save,
+};
 use soramux_proto::connect::soramux::v1::WorkspaceService;
 use soramux_runtime::{RuntimeError, workspace};
 
 use crate::actors::worktree::WorktreeMsg;
-use crate::context::{SharedCtx, call};
+use crate::context::{SharedCtx, call, now_ms};
 use crate::error::{DaemonError, DaemonResult};
 use crate::rpc::{Caller, rpc};
 
@@ -347,4 +353,124 @@ impl WorkspaceService for WorkspaceRpc {
         });
         rpc(result)
     }
+
+    async fn list_workspace_layouts(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, ListWorkspaceLayoutsRequest>,
+    ) -> ServiceResult<ListWorkspaceLayoutsResponse> {
+        let request = request.to_owned_message();
+        let result = async {
+            let (scope, client_kind) =
+                validate_layout_filters(&request.scope, &request.client_kind)?;
+            let presets = self
+                .ctx
+                .sqlite
+                .list_workspace_layouts(scope.unwrap_or_default(), client_kind.unwrap_or_default())
+                .await?;
+            Ok(ListWorkspaceLayoutsResponse {
+                presets,
+                ..Default::default()
+            })
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn save_workspace_layout(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, SaveWorkspaceLayoutRequest>,
+    ) -> ServiceResult<WorkspaceLayoutPreset> {
+        let request = request.to_owned_message();
+        let result = async {
+            let scope = if request.scope.trim().is_empty() {
+                WORKSPACE_LAYOUT_SCOPE_GLOBAL
+            } else {
+                request.scope.trim()
+            };
+            let client_kind = if request.client_kind.trim().is_empty() {
+                WORKSPACE_LAYOUT_CLIENT_WEB
+            } else {
+                request.client_kind.trim()
+            };
+            validate_layout_save(
+                &request.preset_id,
+                &request.name,
+                scope,
+                client_kind,
+                request.schema_version,
+                &request.layout_json,
+            )?;
+            let preset = WorkspaceLayoutPreset {
+                preset_id: if request.preset_id.is_empty() {
+                    uuid::Uuid::now_v7().to_string()
+                } else {
+                    request.preset_id
+                },
+                name: request.name.trim().to_owned(),
+                scope: scope.to_owned(),
+                client_kind: client_kind.to_owned(),
+                schema_version: request.schema_version,
+                layout_json: request.layout_json,
+                is_default: request.is_default,
+                updated_unix_ms: now_ms(),
+                ..Default::default()
+            };
+            self.ctx.sqlite.save_workspace_layout(&preset).await?;
+            publish_layout_changed(&self.ctx, &preset);
+            Ok(preset)
+        }
+        .await;
+        rpc(result)
+    }
+
+    async fn delete_workspace_layout(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, DeleteWorkspaceLayoutRequest>,
+    ) -> ServiceResult<Empty> {
+        let request = request.to_owned_message();
+        let result = async {
+            if request.preset_id.is_empty() {
+                return Err(DaemonError::invalid("preset_id is required"));
+            }
+            let removed = self
+                .ctx
+                .sqlite
+                .delete_workspace_layout(&request.preset_id)
+                .await?;
+            if removed {
+                publish_layout_deleted(&self.ctx, &request.preset_id);
+            }
+            Ok(Empty::default())
+        }
+        .await;
+        rpc(result)
+    }
+}
+
+fn publish_layout_changed(ctx: &SharedCtx, preset: &WorkspaceLayoutPreset) {
+    ctx.publish(
+        WorkspaceLayoutChanged {
+            preset_id: preset.preset_id.clone(),
+            scope: preset.scope.clone(),
+            client_kind: preset.client_kind.clone(),
+            deleted: false,
+            preset: preset.clone().into(),
+            ..Default::default()
+        }
+        .into(),
+    );
+}
+
+fn publish_layout_deleted(ctx: &SharedCtx, preset_id: &str) {
+    ctx.publish(
+        WorkspaceLayoutChanged {
+            preset_id: preset_id.to_owned(),
+            deleted: true,
+            ..Default::default()
+        }
+        .into(),
+    );
 }

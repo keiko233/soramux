@@ -35,7 +35,8 @@ use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
     CapabilitySource, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded, PtyKind,
-    RuntimeKind, RuntimeMode, SendPromptRequest, Session, SessionStatus,
+    RuntimeKind, RuntimeMode, SendPromptRequest, Session, SessionStatus, WorkspaceInvalidated,
+    WorkspaceInvalidationKind,
 };
 use soramux_core::runtime::{
     AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
@@ -516,6 +517,23 @@ fn permission_question(tool_call_json: &str) -> String {
             || "The agent requests permission to run a tool".to_owned(),
             |title| format!("Allow the agent to: {title}?"),
         )
+}
+
+/// Whether a relayed ACP `session/update` is a completed `tool_call` / `tool_call_update`.
+#[must_use]
+pub fn completed_tool_call(update_json: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(update_json) else {
+        return false;
+    };
+    let kind = value
+        .get("sessionUpdate")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    matches!(kind, "tool_call" | "tool_call_update")
+        && value
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|status| status == "completed")
 }
 
 /// True when every path referenced by the ACP tool call resolves inside `working_dir`.
@@ -1840,7 +1858,7 @@ impl SessionState {
                     return Err(DaemonError::invalid("text is required for PTY sessions"));
                 }
                 return io
-                    .send_message(PtyIoMsg::Input(request.text.into_bytes()))
+                    .send_message(PtyIoMsg::DaemonInput(request.text.into_bytes()))
                     .map_err(|_| DaemonError::unavailable("PTY channel is gone"));
             }
             Channel::Acp {
@@ -1922,7 +1940,11 @@ impl SessionState {
             "usage_update" => self.forward_usage(&update),
             _ => {}
         }
+        let completed_tool = completed_tool_call(&update.update_json);
         self.ctx.publish(update.into());
+        if completed_tool {
+            self.publish_workspace_invalidated("tool_completed");
+        }
     }
 
     fn forward_usage(&self, update: &soramux_core::proto::AcpUpdate) {
@@ -2099,6 +2121,7 @@ impl SessionState {
             .as_known()
             .is_some_and(|reason| reason == PromptStopReason::PROMPT_STOP_REASON_ERROR);
         self.ctx.publish(ended.into());
+        self.publish_workspace_invalidated("turn_ended");
         if let Some(status) = self.settled_status()
             && status != status_of(&self.session)
         {
@@ -2134,6 +2157,23 @@ impl SessionState {
                 "post-turn quota refresh not delivered"
             );
         }
+    }
+
+    /// Tells attached Web/native views that workspace-derived panes are stale.
+    fn publish_workspace_invalidated(&self, reason: &str) {
+        self.ctx.publish(
+            WorkspaceInvalidated {
+                session_id: self.session.session_id.clone(),
+                kinds: vec![
+                    WorkspaceInvalidationKind::WORKSPACE_INVALIDATION_KIND_GIT_STATUS.into(),
+                    WorkspaceInvalidationKind::WORKSPACE_INVALIDATION_KIND_FILES.into(),
+                    WorkspaceInvalidationKind::WORKSPACE_INVALIDATION_KIND_PR_STATUS.into(),
+                ],
+                reason: reason.to_owned(),
+                ..Default::default()
+            }
+            .into(),
+        );
     }
 
     /// Queues a delegated-child notification, delivering immediately when the parent is idle.
@@ -2700,6 +2740,24 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn completed_tool_call_only_matches_completed_tool_updates() {
+        assert!(completed_tool_call(
+            r#"{"sessionUpdate":"tool_call_update","toolCallId":"c-1","status":"completed"}"#
+        ));
+        assert!(completed_tool_call(
+            r#"{"sessionUpdate":"tool_call","toolCallId":"c-2","status":"completed"}"#
+        ));
+        for json in [
+            r#"{"sessionUpdate":"tool_call_update","toolCallId":"c-1","status":"in_progress"}"#,
+            r#"{"sessionUpdate":"tool_call","toolCallId":"c-1","status":"failed"}"#,
+            r#"{"sessionUpdate":"agent_message_chunk","status":"completed"}"#,
+            "not json",
+        ] {
+            assert!(!completed_tool_call(json), "{json}");
+        }
+    }
 
     #[test]
     fn capabilities_from_config_options_extracts_models_and_active_model_efforts() {

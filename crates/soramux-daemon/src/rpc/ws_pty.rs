@@ -40,7 +40,7 @@ use soramux_core::ids::SessionId;
 use soramux_core::proto::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
 use soramux_core::proto::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
 use soramux_core::proto::{
-    AgentTransport, AuthAck, AuthHandshake, PtyKind, WsClientFrame, WsServerFrame,
+    AgentTransport, AuthAck, AuthHandshake, PtyAttachRole, PtyKind, WsClientFrame, WsServerFrame,
 };
 use soramux_core::storage::SessionStore as _;
 use soramux_transport::TransportKind;
@@ -50,7 +50,7 @@ use tokio_tungstenite::tungstenite::Message as PeerMessage;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame as PeerCloseFrame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode as PeerCloseCode;
 
-use crate::actors::pty_io::PtyIoMsg;
+use crate::actors::pty_io::{PtyAttachAck, PtyIoMsg};
 use crate::actors::session::SessionMsg;
 use crate::actors::session_supervisor::SessionSupervisorMsg;
 use crate::context::{SharedCtx, call, call_infallible, now_ms};
@@ -110,15 +110,30 @@ async fn close(socket: &mut WebSocket, code: u16, reason: &str) {
     }
 }
 
-async fn ack(socket: &mut WebSocket, ok: bool, message: &str) -> bool {
+async fn ack(
+    socket: &mut WebSocket,
+    ok: bool,
+    message: &str,
+    granted_role: PtyAttachRole,
+    controller_client_id: &str,
+) -> bool {
     socket
         .send(server_frame(ServerPayload::AuthAck(Box::new(AuthAck {
             ok,
             message: message.to_owned(),
+            granted_role: granted_role.into(),
+            controller_client_id: controller_client_id.to_owned(),
             ..Default::default()
         }))))
         .await
         .is_ok()
+}
+
+fn resolve_requested_role(role: buffa::EnumValue<PtyAttachRole>) -> Result<PtyAttachRole, String> {
+    let role = role
+        .as_known()
+        .ok_or_else(|| format!("unknown PtyAttachRole value `{}`", role.to_i32()))?;
+    Ok(crate::actors::pty_io::resolve_attach_role(role))
 }
 
 /// Reads the `auth` frame (decoded, plus its original bytes for verbatim relaying),
@@ -374,15 +389,34 @@ fn map_session_lookup_error(error: DaemonError) -> (u16, String) {
 }
 
 /// Applies one client frame. Returns `false` when the socket must close.
-async fn on_client_frame(socket: &mut WebSocket, io: &ActorRef<PtyIoMsg>, bytes: &[u8]) -> bool {
+async fn on_client_frame(
+    socket: &mut WebSocket,
+    io: &ActorRef<PtyIoMsg>,
+    subscriber_id: u64,
+    bytes: &[u8],
+) -> bool {
     let Ok(frame) = WsClientFrame::decode_from_slice(bytes) else {
         close(socket, close_code::POLICY, "malformed WsClientFrame").await;
         return false;
     };
     match frame.payload {
         Some(ClientPayload::StdinData(data)) => {
-            if io.send_message(PtyIoMsg::Input(data)).is_err() {
-                close(socket, CLOSE_INTERNAL, "PTY is gone").await;
+            let result = call(
+                io,
+                |r| PtyIoMsg::Input {
+                    subscriber_id,
+                    bytes: data,
+                    reply: r,
+                },
+                None,
+            )
+            .await;
+            if let Err(error) = result
+                && socket
+                    .send(server_frame(ServerPayload::Error(error.to_string())))
+                    .await
+                    .is_err()
+            {
                 return false;
             }
         }
@@ -390,6 +424,7 @@ async fn on_client_frame(socket: &mut WebSocket, io: &ActorRef<PtyIoMsg>, bytes:
             let resized = call(
                 io,
                 |r| PtyIoMsg::Resize {
+                    subscriber_id,
                     cols: size.cols,
                     rows: size.rows,
                     reply: r,
@@ -398,6 +433,25 @@ async fn on_client_frame(socket: &mut WebSocket, io: &ActorRef<PtyIoMsg>, bytes:
             )
             .await;
             if let Err(error) = resized
+                && socket
+                    .send(server_frame(ServerPayload::Error(error.to_string())))
+                    .await
+                    .is_err()
+            {
+                return false;
+            }
+        }
+        Some(ClientPayload::ClaimControl(claim)) => {
+            if let Err(error) = call(
+                io,
+                |r| PtyIoMsg::ClaimControl {
+                    subscriber_id,
+                    claim,
+                    reply: r,
+                },
+                None,
+            )
+            .await
                 && socket
                     .send(server_frame(ServerPayload::Error(error.to_string())))
                     .await
@@ -420,6 +474,67 @@ async fn on_client_frame(socket: &mut WebSocket, io: &ActorRef<PtyIoMsg>, bytes:
     true
 }
 
+/// Authorizes the handshake and attaches the socket to the PTY, answering with `auth_ack`.
+/// Returns the PTY actor, its outbound frame stream and the subscriber id, or `None` after
+/// closing the socket.
+async fn attach_pty_socket(
+    ctx: &SharedCtx,
+    transport: TransportKind,
+    peer_caller: bool,
+    query: &PtyQuery,
+    handshake: &AuthHandshake,
+    resolved_role: PtyAttachRole,
+    socket: &mut WebSocket,
+) -> Option<(
+    ActorRef<PtyIoMsg>,
+    mpsc::Receiver<WsServerFrame>,
+    Arc<AtomicBool>,
+    u64,
+)> {
+    let io = match authorize(ctx, transport, peer_caller, query, handshake).await {
+        Ok(io) => io,
+        Err((code, reason)) => {
+            if ack(socket, false, &reason, resolved_role, "").await {
+                close(socket, code, &reason).await;
+            }
+            return None;
+        }
+    };
+    let (sink, frames) = mpsc::channel(FRAME_QUEUE);
+    let lagged = Arc::new(AtomicBool::new(false));
+    let attach = call_infallible(
+        &io,
+        |r| PtyIoMsg::Attach {
+            replay_scrollback: handshake.replay_scrollback,
+            role: resolved_role,
+            client_id: handshake.client_id.clone(),
+            take_control: handshake.take_control,
+            legacy_default: handshake.role.as_known()
+                == Some(PtyAttachRole::PTY_ATTACH_ROLE_UNSPECIFIED),
+            sink,
+            lagged: Arc::clone(&lagged),
+            reply: r,
+        },
+        None,
+    )
+    .await;
+    let Ok(ack_info) = attach else {
+        close(socket, CLOSE_INTERNAL, "PTY is gone").await;
+        return None;
+    };
+    let PtyAttachAck {
+        subscriber_id,
+        granted_role,
+        controller_client_id,
+        ..
+    } = ack_info;
+    if !ack(socket, true, "", granted_role, &controller_client_id).await {
+        let _ = io.send_message(PtyIoMsg::Detach(subscriber_id));
+        return None;
+    }
+    Some((io, frames, lagged, subscriber_id))
+}
+
 async fn serve(
     ctx: SharedCtx,
     transport: TransportKind,
@@ -434,38 +549,28 @@ async fn serve(
             return;
         }
     };
+    let resolved_role = match resolve_requested_role(handshake.role) {
+        Ok(role) => role,
+        Err(reason) => {
+            close(&mut socket, close_code::POLICY, &reason).await;
+            return;
+        }
+    };
     if !ctx.is_local_cluster(&query.cluster_id) && transport != TransportKind::PeerFederation {
         relay_remote(&ctx, transport, &query, &handshake, auth_bytes, socket).await;
         return;
     }
-    let io = match authorize(&ctx, transport, peer_caller, &query, &handshake).await {
-        Ok(io) => io,
-        Err((code, reason)) => {
-            if ack(&mut socket, false, &reason).await {
-                close(&mut socket, code, &reason).await;
-            }
-            return;
-        }
-    };
-    if !ack(&mut socket, true, "").await {
-        return;
-    }
-
-    let (sink, mut frames) = mpsc::channel(FRAME_QUEUE);
-    let lagged = Arc::new(AtomicBool::new(false));
-    let Ok(subscriber) = call_infallible(
-        &io,
-        |r| PtyIoMsg::Attach {
-            replay_scrollback: handshake.replay_scrollback,
-            sink,
-            lagged: Arc::clone(&lagged),
-            reply: r,
-        },
-        None,
+    let Some((io, mut frames, lagged, subscriber_id)) = attach_pty_socket(
+        &ctx,
+        transport,
+        peer_caller,
+        &query,
+        &handshake,
+        resolved_role,
+        &mut socket,
     )
     .await
     else {
-        close(&mut socket, CLOSE_INTERNAL, "PTY is gone").await;
         return;
     };
 
@@ -502,7 +607,7 @@ async fn serve(
                 idle.as_mut().reset(tokio::time::Instant::now() + IDLE_TIMEOUT);
                 match message {
                     Some(Ok(Message::Binary(bytes))) => {
-                        if !on_client_frame(&mut socket, &io, &bytes).await {
+                        if !on_client_frame(&mut socket, &io, subscriber_id, &bytes).await {
                             break;
                         }
                     }
@@ -516,12 +621,20 @@ async fn serve(
             }
         }
     }
-    let _ = io.send_message(PtyIoMsg::Detach(subscriber));
+    let _ = io.send_message(PtyIoMsg::Detach(subscriber_id));
 }
 
 /// Rejects a remote attach before any upstream exists: `auth_ack{ok=false}` then `code`.
 async fn refuse(socket: &mut WebSocket, code: u16, reason: &str) {
-    if ack(socket, false, reason).await {
+    if ack(
+        socket,
+        false,
+        reason,
+        PtyAttachRole::PTY_ATTACH_ROLE_UNSPECIFIED,
+        "",
+    )
+    .await
+    {
         close(socket, code, reason).await;
     }
 }
@@ -534,6 +647,9 @@ fn rewrite_web_operator_auth(handshake: &AuthHandshake) -> Bytes {
             bearer_token: String::new(),
             replay_scrollback: handshake.replay_scrollback,
             kind: handshake.kind,
+            role: handshake.role,
+            client_id: handshake.client_id.clone(),
+            take_control: handshake.take_control,
             ..Default::default()
         }))),
         ..Default::default()
@@ -804,6 +920,9 @@ mod tests {
             bearer_token: "secret-web-token".to_owned(),
             replay_scrollback: true,
             kind: PtyKind::PTY_KIND_TERMINAL.into(),
+            role: PtyAttachRole::PTY_ATTACH_ROLE_OBSERVER.into(),
+            client_id: "observer-window".to_owned(),
+            take_control: true,
             ..Default::default()
         };
         let encoded = rewrite_web_operator_auth(&handshake);
@@ -814,5 +933,11 @@ mod tests {
         assert_eq!(relayed.bearer_token, "");
         assert!(relayed.replay_scrollback);
         assert_eq!(relayed.kind.as_known(), Some(PtyKind::PTY_KIND_TERMINAL));
+        assert_eq!(
+            relayed.role.as_known(),
+            Some(PtyAttachRole::PTY_ATTACH_ROLE_OBSERVER)
+        );
+        assert_eq!(relayed.client_id, "observer-window");
+        assert!(relayed.take_control);
     }
 }

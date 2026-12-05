@@ -110,41 +110,43 @@ impl std::fmt::Debug for EventBusState {
 }
 
 /// Which sessions an event concerns; `None` means "cannot tell" (delivered to every filter).
-fn concerned_sessions(state: &mut EventBusState, payload: &Payload) -> Option<Vec<String>> {
-    let parent_of = |state: &EventBusState, id: &str| state.session_parents.get(id).cloned();
+fn concerned_sessions(
+    ask_sessions: &mut BoundedMap,
+    session_parents: &mut BoundedMap,
+    payload: &Payload,
+) -> Option<Vec<String>> {
+    let parent_of = |id: &str| session_parents.get(id).cloned();
     match payload {
         Payload::SessionUpserted(s) => {
             if !s.parent_session_id.is_empty() {
-                state
-                    .session_parents
-                    .insert(s.session_id.clone(), s.parent_session_id.clone());
+                session_parents.insert(s.session_id.clone(), s.parent_session_id.clone());
             }
             Some(vec![s.session_id.clone(), s.parent_session_id.clone()])
         }
         Payload::SessionRemovedId(id) => Some(vec![id.clone()]),
         Payload::AskCreated(a) => {
-            state
-                .ask_sessions
-                .insert(a.ask_id.clone(), a.session_id.clone());
+            ask_sessions.insert(a.ask_id.clone(), a.session_id.clone());
             Some(vec![a.session_id.clone()])
         }
-        Payload::AskResolved(r) => state.ask_sessions.get(&r.ask_id).map(|s| vec![s.clone()]),
+        Payload::AskResolved(r) => ask_sessions.get(&r.ask_id).map(|s| vec![s.clone()]),
         Payload::MessagePosted(m) => Some(vec![m.from_session_id.clone(), m.to_session_id.clone()]),
         Payload::QuotaUpdated(_) => Some(Vec::new()),
         Payload::TaskReported(t) => {
             let mut ids = vec![t.session_id.clone()];
-            ids.extend(parent_of(state, &t.session_id));
+            ids.extend(parent_of(&t.session_id));
             Some(ids)
         }
         Payload::AcpUpdate(u) => Some(vec![u.session_id.clone()]),
         Payload::TurnEnded(t) => Some(vec![t.session_id.clone()]),
+        Payload::WorkspaceInvalidated(w) => Some(vec![w.session_id.clone()]),
         Payload::DelegatedTaskUpdated(t) => Some(vec![
             t.parent_session_id.clone(),
             t.child_session_id.clone(),
         ]),
         Payload::CapabilityUpdated(_)
         | Payload::AdapterInstallUpdated(_)
-        | Payload::AccountStatusUpdated(_) => None,
+        | Payload::AccountStatusUpdated(_)
+        | Payload::WorkspaceLayoutChanged(_) => None,
     }
 }
 
@@ -169,7 +171,7 @@ impl EventBusState {
         let concerns = event
             .payload
             .as_ref()
-            .and_then(|p| concerned_sessions(self, p));
+            .and_then(|p| concerned_sessions(&mut self.ask_sessions, &mut self.session_parents, p));
         self.subscribers.retain(|id, sub| {
             if !matches(&sub.filter, concerns.as_deref()) {
                 return true;
@@ -217,10 +219,9 @@ impl EventBusState {
                     DaemonError::Internal(format!("corrupt event {seq} in the ring: {e}"))
                 })?;
                 event.seq = seq;
-                let concerns = event
-                    .payload
-                    .as_ref()
-                    .and_then(|p| concerned_sessions(self, p));
+                let concerns = event.payload.as_ref().and_then(|p| {
+                    concerned_sessions(&mut self.ask_sessions, &mut self.session_parents, p)
+                });
                 if matches(filter, concerns.as_deref()) {
                     out.push(event);
                 }
@@ -304,5 +305,45 @@ impl Actor for EventBusActor {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use soramux_core::proto::{
+        WorkspaceInvalidated, WorkspaceInvalidationKind, WorkspaceLayoutChanged,
+    };
+
+    use super::*;
+
+    #[test]
+    fn workspace_invalidation_routes_to_its_session_and_layouts_broadcast_globally() {
+        let mut ask_sessions = BoundedMap::default();
+        let mut session_parents = BoundedMap::default();
+        assert_eq!(
+            concerned_sessions(
+                &mut ask_sessions,
+                &mut session_parents,
+                &Payload::WorkspaceInvalidated(Box::new(WorkspaceInvalidated {
+                    session_id: "s-1".to_owned(),
+                    kinds: vec![
+                        WorkspaceInvalidationKind::WORKSPACE_INVALIDATION_KIND_FILES.into()
+                    ],
+                    ..Default::default()
+                }))
+            ),
+            Some(vec!["s-1".to_owned()])
+        );
+        assert_eq!(
+            concerned_sessions(
+                &mut ask_sessions,
+                &mut session_parents,
+                &Payload::WorkspaceLayoutChanged(Box::new(WorkspaceLayoutChanged {
+                    preset_id: "default".to_owned(),
+                    ..Default::default()
+                }))
+            ),
+            None
+        );
     }
 }

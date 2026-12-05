@@ -22,7 +22,7 @@ mod common;
 
 use std::process::ExitCode;
 
-const TESTS: [&str; 8] = [
+const TESTS: [&str; 9] = [
     "acp_prompt_permission_ask_resolve_and_fs_sandbox",
     "acp_prompt_attachments_and_inline_references",
     "delegate_child_turn_end_wakes_parent",
@@ -31,6 +31,7 @@ const TESTS: [&str; 8] = [
     "operator_terminal_lifecycle_and_ws_pty_auth_matrix",
     "parent_wakeup_queued_while_running",
     "runtime_mode_auto_approves_permission",
+    "workspace_invalidated_on_turn_and_tool_completion",
 ];
 
 fn main() -> ExitCode {
@@ -93,6 +94,9 @@ fn main() -> ExitCode {
                         "parent_wakeup_queued_while_running" => {
                             e2e::parent_wakeup_queued_while_running().await;
                         }
+                        "workspace_invalidated_on_turn_and_tool_completion" => {
+                            e2e::workspace_invalidated_on_turn_and_tool_completion().await;
+                        }
                         _ => e2e::acp_prompt_permission_ask_resolve_and_fs_sandbox().await,
                     }
                 });
@@ -130,8 +134,8 @@ mod mock_agent {
         SessionConfigOptionCategory, SessionConfigSelectOption, SessionMode, SessionModeState,
         SessionNotification, SessionUpdate, SetSessionConfigOptionRequest,
         SetSessionConfigOptionResponse, SetSessionModeRequest, SetSessionModeResponse, StopReason,
-        TextContent, ToolCallLocation, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
-        WriteTextFileRequest,
+        TextContent, ToolCallLocation, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields,
+        ToolKind, WriteTextFileRequest,
     };
     use agent_client_protocol::{Agent, ByteStreams, ErrorCode};
     use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
@@ -248,6 +252,19 @@ mod mock_agent {
             SessionUpdate::AgentMessageChunk(ContentChunk::new(ContentBlock::Text(
                 TextContent::new(text),
             ))),
+        )
+    }
+
+    fn completed_tool_call() -> SessionNotification {
+        SessionNotification::new(
+            ACP_SESSION,
+            SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+                "call-completed",
+                ToolCallUpdateFields::new()
+                    .title("refresh workspace")
+                    .kind(ToolKind::Edit)
+                    .status(ToolCallStatus::Completed),
+            )),
         )
     }
 
@@ -407,6 +424,9 @@ mod mock_agent {
                     // Talking back to the client must happen off the dispatch loop.
                     cx.spawn(async move {
                         let cx = cx2;
+                        if std::env::args().any(|a| a == "--completed-tool-on-prompt") {
+                            cx.send_notification(completed_tool_call())?;
+                        }
                         cx.send_notification(chunk("Hello "))?;
                         cx.send_notification(chunk("world"))?;
                         let permission = cx
@@ -516,13 +536,13 @@ mod e2e {
         SendToSessionRequest, Session, SessionStatus, SetSessionModeRequest,
         SetSessionModelRequest, SetSessionRuntimeModeRequest, StopSessionRequest, TaskIsolation,
         TaskWorkState, UploadAttachmentRequest, UpsertCustomAgentRequest, WatchEventsRequest,
-        WsClientFrame, WsServerFrame,
+        WorkspaceInvalidationKind, WsClientFrame, WsServerFrame,
     };
     use soramux_storage::{HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
     use tokio_tungstenite::tungstenite::Message as WsMessage;
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-    use crate::common::{EventStream, TestDaemon, assert_code, git_repo, wait_for};
+    use crate::common::{EventStream, TestDaemon, assert_code, git_repo, next_event, wait_for};
     use crate::mock_agent::ACP_SESSION;
 
     fn is_status(event: &DaemonEvent, session_id: &str, status: SessionStatus) -> bool {
@@ -594,6 +614,118 @@ mod e2e {
             |e| matches!(&e.payload, Some(Payload::TurnEnded(t)) if t.session_id == session_id),
         )
         .await
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one end-to-end scenario, asserted step by step"
+    )]
+    pub async fn workspace_invalidated_on_turn_and_tool_completion() {
+        let daemon = TestDaemon::start().await;
+        let repo = git_repo(daemon.dir.path(), "repo-invalidate");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("RegisterProject")
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "invalidate-mock".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let session = create_mock_session(
+            &daemon,
+            "mock-invalidate",
+            &project.project_id,
+            &profile.profile_id,
+            "--completed-tool-on-prompt",
+            RuntimeMode::RUNTIME_MODE_AUTO,
+        )
+        .await;
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+        let sid = session.session_id.clone();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: sid.clone(),
+                text: "hello".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("SendPrompt");
+        let (ended, during) = wait_turn_end(&mut events, &sid).await;
+        let Some(Payload::TurnEnded(turn)) = ended.payload else {
+            unreachable!()
+        };
+        assert_eq!(
+            turn.stop_reason,
+            PromptStopReason::PROMPT_STOP_REASON_END_TURN
+        );
+        let mut turn_invalidations = Vec::new();
+        let mut tool_invalidations = Vec::new();
+        for event in &during {
+            if let Some(Payload::WorkspaceInvalidated(invalidated)) = &event.payload
+                && invalidated.session_id == sid
+            {
+                match invalidated.reason.as_str() {
+                    "turn_ended" => turn_invalidations.push(invalidated.clone()),
+                    "tool_completed" => tool_invalidations.push(invalidated.clone()),
+                    _ => {}
+                }
+            }
+        }
+        // Invalidation events are published after `TurnEnded`; read until both arrive.
+        while turn_invalidations.is_empty() || tool_invalidations.is_empty() {
+            let event = next_event(&mut events).await;
+            if let Some(Payload::WorkspaceInvalidated(invalidated)) = event.payload {
+                if invalidated.session_id != sid {
+                    continue;
+                }
+                match invalidated.reason.as_str() {
+                    "turn_ended" => turn_invalidations.push(invalidated),
+                    "tool_completed" => tool_invalidations.push(invalidated),
+                    _ => {}
+                }
+            }
+        }
+        let Some(turn_invalidation) = turn_invalidations.first() else {
+            unreachable!()
+        };
+        assert_eq!(
+            turn_invalidation.kinds,
+            vec![
+                WorkspaceInvalidationKind::WORKSPACE_INVALIDATION_KIND_GIT_STATUS,
+                WorkspaceInvalidationKind::WORKSPACE_INVALIDATION_KIND_FILES,
+                WorkspaceInvalidationKind::WORKSPACE_INVALIDATION_KIND_PR_STATUS,
+            ]
+        );
+        let Some(tool_invalidation) = tool_invalidations.first() else {
+            unreachable!()
+        };
+        assert_eq!(tool_invalidation.kinds, turn_invalidation.kinds);
+
+        daemon
+            .session(None)
+            .stop_session(StopSessionRequest {
+                session_id: sid,
+                ..Default::default()
+            })
+            .await
+            .expect("StopSession");
+        daemon.stop().await;
     }
 
     #[expect(

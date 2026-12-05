@@ -158,9 +158,9 @@ impl From<DaemonError> for ConnectError {
             }
             DaemonError::Storage(StorageError::Core(e)) | DaemonError::Core(e) => match e {
                 CoreError::TransportUnavailable { .. } => Self::failed_precondition(e.to_string()),
-                CoreError::InvalidId { .. } | CoreError::InvalidSlug { .. } => {
-                    Self::invalid_argument(e.to_string())
-                }
+                CoreError::InvalidArgument(_)
+                | CoreError::InvalidId { .. }
+                | CoreError::InvalidSlug { .. } => Self::invalid_argument(e.to_string()),
             },
             DaemonError::Storage(e) => {
                 tracing::error!(error = %e, "storage failure");
