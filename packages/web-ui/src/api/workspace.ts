@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createQueryOptions, skipToken, useMutation, useQuery } from "@connectrpc/connect-query";
-import { WorkspaceService } from "@soramux/proto-ts";
+import { WorkspaceInvalidationKind, WorkspaceService } from "@soramux/proto-ts";
 import { clusterTransportKey, getActiveClusterId } from "./cluster-selection";
 import { queryClient } from "./query-client";
 import { getClusterTransport, useClusterTransport } from "./transport";
 
+const GIT_STATUS_METHODS = new Set(["GetGitStatus", "GetGitDiff"]);
+const FILES_METHODS = new Set(["ListDirectory", "ReadFile"]);
+const PR_STATUS_METHODS = new Set(["GetPrStatus"]);
 const SESSION_WORKSPACE_METHODS = new Set([
-  "GetGitStatus",
-  "GetGitDiff",
-  "GetPrStatus",
-  "ListDirectory",
-  "ReadFile",
+  ...GIT_STATUS_METHODS,
+  ...FILES_METHODS,
+  ...PR_STATUS_METHODS,
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -19,14 +20,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Invalidates cached workspace inspection queries (`GetGitStatus`, `GetGitDiff`,
- * `GetPrStatus`, `ListDirectory`, `ReadFile`) for one session on the given cluster.
+ * Invalidates cached workspace inspection queries for one session on the given
+ * cluster. Empty/unspecified `kinds` preserve the legacy full refresh; callers
+ * consuming authoritative `WorkspaceInvalidated` events can invalidate only
+ * the reported groups.
  */
 export function invalidateSessionWorkspace(
   sessionId: string,
   clusterId = getActiveClusterId(),
+  kinds: readonly WorkspaceInvalidationKind[] = [],
 ): Promise<void> {
   const transportKey = clusterTransportKey(clusterId);
+  const methods = workspaceMethodsForKinds(kinds);
   return queryClient.invalidateQueries({
     predicate: (query) => {
       const meta = query.queryKey[1];
@@ -37,13 +42,45 @@ export function invalidateSessionWorkspace(
         meta.transport !== transportKey ||
         meta.serviceName !== "soramux.v1.WorkspaceService" ||
         typeof meta.methodName !== "string" ||
-        !SESSION_WORKSPACE_METHODS.has(meta.methodName)
+        !methods.has(meta.methodName)
       ) {
         return false;
       }
       return isRecord(meta.input) && meta.input.sessionId === sessionId;
     },
   });
+}
+
+function workspaceMethodsForKinds(
+  kinds: readonly WorkspaceInvalidationKind[],
+): ReadonlySet<string> {
+  const normalized = kinds.filter((kind) => kind !== WorkspaceInvalidationKind.UNSPECIFIED);
+  if (normalized.length === 0) {
+    return SESSION_WORKSPACE_METHODS;
+  }
+  const methods = new Set<string>();
+  for (const kind of normalized) {
+    switch (kind) {
+      case WorkspaceInvalidationKind.GIT_STATUS:
+        for (const method of GIT_STATUS_METHODS) {
+          methods.add(method);
+        }
+        break;
+      case WorkspaceInvalidationKind.FILES:
+        for (const method of FILES_METHODS) {
+          methods.add(method);
+        }
+        break;
+      case WorkspaceInvalidationKind.PR_STATUS:
+        for (const method of PR_STATUS_METHODS) {
+          methods.add(method);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  return methods.size === 0 ? SESSION_WORKSPACE_METHODS : methods;
 }
 
 export function projectsQueryOptions(clusterId = getActiveClusterId()) {

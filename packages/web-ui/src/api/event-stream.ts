@@ -20,6 +20,7 @@ import {
 import { backoffDelay } from "./backoff";
 import { recordAdapterInstallEvent } from "./adapter-installs";
 import { patchCachedAccountStatus } from "./accounts";
+import { applyWorkspaceLayoutChange } from "./workspace-layouts";
 import {
   clusterTransportKey,
   getActiveClusterId,
@@ -419,6 +420,9 @@ export function patchQueryCache(
       break;
     case "accountStatusUpdated":
       patchCachedAccountStatus(queryClient, event.payload.value, clusterId);
+      break;
+    case "workspaceLayoutChanged":
+      applyWorkspaceLayoutChange(queryClient, event.payload.value, clusterId);
       break;
     case "turnEnded": {
       const status =

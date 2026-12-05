@@ -19,11 +19,15 @@ import {
   ListPendingAsksResponseSchema,
   ListAccountsResponseSchema,
   ListSessionsResponseSchema,
+  ListWorkspaceLayoutsResponseSchema,
   PromptStopReason,
   QuotaSnapshotSchema,
   SessionSchema,
   SessionStatus,
   TaskWorkState,
+  WorkspaceLayoutChangedSchema,
+  WorkspaceLayoutPresetSchema,
+  type WorkspaceLayoutPreset,
 } from "@soramux/proto-ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCAL_CLUSTER_ID, clusterTransportKey, setActiveClusterId } from "./cluster-selection";
@@ -671,5 +675,71 @@ describe("patchQueryCache", () => {
       client.getQueryData<{ agents: { displayName: string }[] }>(gooseKey)?.agents[0]?.displayName,
     ).toBe("Goose");
     expect(client.getQueryData<{ agents: unknown[] }>(clineKey)?.agents).toHaveLength(0);
+  });
+
+  it("upserts and removes workspace layout presets in matching list caches", () => {
+    const client = queryClient();
+    const webKey = queryKey("soramux.v1.WorkspaceService", "ListWorkspaceLayouts", {
+      scope: "global",
+      clientKind: "web",
+    });
+    const nativeKey = queryKey("soramux.v1.WorkspaceService", "ListWorkspaceLayouts", {
+      scope: "global",
+      clientKind: "native",
+    });
+    client.setQueryData(webKey, create(ListWorkspaceLayoutsResponseSchema, { presets: [] }));
+    client.setQueryData(nativeKey, create(ListWorkspaceLayoutsResponseSchema, { presets: [] }));
+    const preset = create(WorkspaceLayoutPresetSchema, {
+      presetId: "review-layout",
+      name: "Review layout",
+      scope: "global",
+      clientKind: "web",
+      schemaVersion: 1,
+      layoutJson: "{}",
+      updatedUnixMs: 1_760_000_000_000n,
+    });
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 12n,
+        payload: {
+          case: "workspaceLayoutChanged",
+          value: create(WorkspaceLayoutChangedSchema, {
+            presetId: "review-layout",
+            scope: "global",
+            clientKind: "web",
+            deleted: false,
+            preset,
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(
+      client
+        .getQueryData<{ presets: WorkspaceLayoutPreset[] }>(webKey)
+        ?.presets.map((item) => item.presetId),
+    ).toEqual(["review-layout"]);
+    expect(
+      client.getQueryData<{ presets: WorkspaceLayoutPreset[] }>(nativeKey)?.presets,
+    ).toHaveLength(0);
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 13n,
+        payload: {
+          case: "workspaceLayoutChanged",
+          value: create(WorkspaceLayoutChangedSchema, {
+            presetId: "review-layout",
+            deleted: true,
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(client.getQueryData<{ presets: WorkspaceLayoutPreset[] }>(webKey)?.presets).toHaveLength(
+      0,
+    );
   });
 });

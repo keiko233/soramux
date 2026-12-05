@@ -7,6 +7,8 @@ import {
   PromptStopReason,
   PromptTurnEndedSchema,
   SessionSchema,
+  WorkspaceInvalidatedSchema,
+  WorkspaceInvalidationKind,
 } from "@soramux/proto-ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { applyLocaleLocally } from "../../platform/locale";
@@ -15,6 +17,7 @@ import {
   INSPECTOR_TABS,
   inspectorTabBadge,
   shouldRefreshInspectorForEvent,
+  workspaceInvalidationForEvent,
 } from "./tabs";
 
 describe("inspector tab registry", () => {
@@ -133,5 +136,28 @@ describe("shouldRefreshInspectorForEvent", () => {
     expect(shouldRefreshInspectorForEvent(completedTool, "sess-2")).toBe(false);
     expect(shouldRefreshInspectorForEvent(runningTool, "sess-1")).toBe(false);
     expect(shouldRefreshInspectorForEvent(textChunk, "sess-1")).toBe(false);
+  });
+
+  it("refreshes only on authoritative workspace invalidations for the session", () => {
+    const invalidated = create(DaemonEventSchema, {
+      seq: 6n,
+      payload: {
+        case: "workspaceInvalidated",
+        value: create(WorkspaceInvalidatedSchema, {
+          sessionId: "sess-1",
+          kinds: [WorkspaceInvalidationKind.GIT_STATUS, WorkspaceInvalidationKind.FILES],
+          reason: "turn_ended",
+        }),
+      },
+    });
+
+    expect(shouldRefreshInspectorForEvent(invalidated, "sess-1")).toBe(true);
+    expect(shouldRefreshInspectorForEvent(invalidated, "sess-2")).toBe(false);
+    expect(shouldRefreshInspectorForEvent(invalidated, "")).toBe(false);
+    expect(workspaceInvalidationForEvent(invalidated, "sess-1")).toEqual([
+      WorkspaceInvalidationKind.GIT_STATUS,
+      WorkspaceInvalidationKind.FILES,
+    ]);
+    expect(workspaceInvalidationForEvent(invalidated, "sess-2")).toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { DaemonEvent } from "@soramux/proto-ts";
+import type { DaemonEvent, WorkspaceInvalidationKind } from "@soramux/proto-ts";
 import type { ComponentType } from "react";
 import GitPullRequest from "~icons/solar/git-pull-request-linear";
 import PieChart from "~icons/solar/pie-chart-2-linear";
@@ -109,7 +109,26 @@ export function shouldRefreshInspectorForEvent(event: DaemonEvent, sessionId: st
         event.payload.value.sessionId === sessionId &&
         isCompletedToolAcpUpdate(event.payload.value.updateJson)
       );
+    case "workspaceInvalidated":
+      return event.payload.value.sessionId === sessionId;
     default:
       return false;
   }
+}
+
+/**
+ * Returns the authoritative invalidation kinds for the matching session.
+ * Empty/unspecified kinds mean "all workspace queries".
+ */
+export function workspaceInvalidationForEvent(
+  event: DaemonEvent,
+  sessionId: string,
+): readonly WorkspaceInvalidationKind[] | undefined {
+  if (event.payload.case !== "workspaceInvalidated") {
+    return undefined;
+  }
+  if (sessionId.length === 0 || event.payload.value.sessionId !== sessionId) {
+    return undefined;
+  }
+  return [...event.payload.value.kinds];
 }

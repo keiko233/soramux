@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef } from "react";
-import { invalidateSessionWorkspace, useGitStatus } from "../../../../api/workspace";
+import { useEffect, useRef } from "react";
+import { useGitStatus } from "../../../../api/workspace";
 import { cn } from "../../../../components/ui/cn";
 import { EmptyState } from "../../../../components/ui/empty-state";
 import { m } from "../../../../paraglide/messages.js";
-import {
-  INSPECTOR_TABS,
-  inspectorTabBadge,
-  shouldRefreshInspectorForEvent,
-} from "../../../../features/inspector/tabs";
-import { useWindowEvents } from "../../../../platform/use-window-lifecycle";
+import { INSPECTOR_TABS, inspectorTabBadge } from "../../../../features/inspector/tabs";
+import { useWorkspaceRefresh } from "../../../../features/inspector/use-workspace-refresh";
 import { WindowHostProvider } from "../../../../platform/window-host-provider";
 import {
   getWindowBus,
   isWindowBusEnvelope,
   postToParentWindow,
 } from "../../../../platform/window-bus";
-
-const EVENT_REFRESH_DEBOUNCE_MS = 500;
 
 export function InspectorWindowShell() {
   const params = useParams({ strict: false });
@@ -61,39 +55,7 @@ export function InspectorWindowShell() {
   const gitStatus = useGitStatus(sessionId.length > 0 ? sessionId : undefined);
   const changedFileCount = gitStatus.data?.isGitRepo ? gitStatus.data.files.length : 0;
 
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const scheduleWorkspaceRefresh = useCallback(() => {
-    if (sessionId.length === 0) {
-      return;
-    }
-    if (refreshTimerRef.current !== undefined) {
-      clearTimeout(refreshTimerRef.current);
-    }
-    refreshTimerRef.current = setTimeout(() => {
-      refreshTimerRef.current = undefined;
-      void invalidateSessionWorkspace(sessionId);
-    }, EVENT_REFRESH_DEBOUNCE_MS);
-  }, [sessionId]);
-
-  useEffect(
-    () => () => {
-      if (refreshTimerRef.current !== undefined) {
-        clearTimeout(refreshTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  useWindowEvents(
-    (event) => {
-      if (shouldRefreshInspectorForEvent(event, sessionId)) {
-        scheduleWorkspaceRefresh();
-      }
-    },
-    () => {
-      scheduleWorkspaceRefresh();
-    },
-  );
+  useWorkspaceRefresh(sessionId);
 
   return (
     <WindowHostProvider currentWindow="inspector">

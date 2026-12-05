@@ -24,6 +24,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { Input } from "../../components/ui/input";
 import { m } from "../../paraglide/messages.js";
 import { postInspectorPrompt } from "../../platform/use-window-lifecycle";
+import { useSessionPromptDispatch } from "./session-prompt-bridge";
 import { DiffCode } from "./diff-view";
 import {
   buildCommitPrompt,
@@ -196,6 +197,7 @@ function TrackedFileDiff({
 export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
   const gitStatus = useGitStatus(sessionId);
   const prStatus = usePrStatus(sessionId);
+  const promptDispatch = useSessionPromptDispatch();
   const [expandedFile, setExpandedFile] = useState<string | undefined>(undefined);
   const [commitMessage, setCommitMessage] = useState("");
   const [promptFeedback, setPromptFeedback] = useState<string | undefined>(undefined);
@@ -228,7 +230,9 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
   const noHostFeedback = () => m.inspector_prompt_no_host();
 
   const handleCommit = () => {
-    if (!postInspectorPrompt(sessionId, buildCommitPrompt(commitMessage))) {
+    const prompt = buildCommitPrompt(commitMessage);
+    const dispatchedLocally = promptDispatch(sessionId, prompt);
+    if (!dispatchedLocally && !postInspectorPrompt(sessionId, prompt)) {
       showPromptFeedback(noHostFeedback());
       return;
     }
@@ -237,7 +241,9 @@ export function ChangesPanel({ sessionId }: { readonly sessionId: string }) {
   };
 
   const handleCreatePr = () => {
-    if (!postInspectorPrompt(sessionId, buildCreatePrPrompt(gitStatus.data?.branch))) {
+    const prompt = buildCreatePrPrompt(gitStatus.data?.branch);
+    const dispatchedLocally = promptDispatch(sessionId, prompt);
+    if (!dispatchedLocally && !postInspectorPrompt(sessionId, prompt)) {
       showPromptFeedback(noHostFeedback());
       return;
     }
