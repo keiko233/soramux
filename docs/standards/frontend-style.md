@@ -36,19 +36,21 @@ Banned: `openapi-typescript`, `openapi-fetch`, `openapi-react-query`, `rspc` (ch
 
 ## Layering (`packages/web-ui/src`)
 
-| Folder              | Allowed contents                                                                                                                                                                                                                      |
-| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `api/`              | Connect transport, connect-query options/hooks, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere.                                                          |
-| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                                                                                     |
-| `platform/`         | Portable multi-window host abstractions (`window-spec`, `window-bus`, `window-host-provider`, `window-dialog`, `window-pane`, `locale`). Encapsulates Web-only `iframe`/`BroadcastChannel` hosting behind native-portable interfaces. |
-| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`, `settings/`, `inspector/`. May use `api/`, `components/ui/`, and `platform/`, not other slices' internals.                                |
-| `routes/`           | TanStack Router route groups (`(main)/`, `(settings)/`, `(inspector)/`): window lifecycles, route `loader`s, search validation, and composition only. Route-local private code lives in nested `_modules/` directories.               |
+| Folder              | Allowed contents                                                                                                                                                                                                                                                        |
+| :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`              | Connect transport, connect-query options/hooks, `EventStreamManager`. **The only place** that talks to the daemon. No raw `fetch`, no hand-built `WebSocket` URLs elsewhere.                                                                                            |
+| `components/ui/`    | Headless primitives (Radix + Tailwind tokens). Zero domain logic, no API imports.                                                                                                                                                                                       |
+| `platform/`         | Portable multi-window host abstractions (`window-spec`, `window-bus`, `window-bridge`, `window-host-provider`, `window-dialog`, `window-pane`, `locale`). Encapsulates Web-only `iframe`/`BroadcastChannel`/`MessageChannel` hosting behind native-portable interfaces. |
+| `features/<slice>/` | Domain slices: `sessions/`, `asks/`, `accounts/`, `transcript/`, `terminal/`, `workspace/`, `settings/`, `inspector/`, `dock/`. May use `api/`, `components/ui/`, and `platform/`, not other slices' internals.                                                         |
+| `routes/`           | TanStack Router route groups (`(main)/`, `(settings)/`, `(inspector)/`): window lifecycles, route `loader`s, search validation, and composition only. Route-local private code lives in nested `_modules/` directories.                                                 |
 
 ## Multi-Window & Native-First Rules
 
-- **Window route groups**: Top-level windows live in TanStack Router route groups (`(main)/_main` for `/` and `/session/$sessionId`, `(settings)/settings` for `/settings/*`, and `(inspector)/inspector` for `/inspector/$sessionId/*`). Each window layout owns its `useWindowLifecycle()` (`EventStreamManager` + `WindowBus`) rather than starting global background streams in `main.tsx`.
-- **Web hosting**: Secondary windows use two same-origin `iframe` presentations (ADR 0007): **dialog** (`WindowDialog` for Settings) and **embedded pane** (`WindowPane` / `SessionInspectorPane` for the session Inspector, kept mounted across internal tab `<Link>` transitions and reloaded only when `sessionId` changes). Never spawn new browser tabs or mix secondary route trees into Main's router.
-- **Native portability**: Feature slices must never touch `window`, `document`, `iframe`, `BroadcastChannel`, or `location.hash` directly; always use `useWindowHost()`, `WindowPane`, and `platform/` helpers so native clients can map `OpenWindowRequest` / embedded panes directly to OS windows or split panes.
+- **Window route groups**: Top-level windows live in TanStack Router route groups (`(main)/_main` for `/` and `/session/$sessionId`, `(settings)/settings` for `/settings/*`, `(inspector)/inspector` for `/inspector/$sessionId/*`, and `(popout)/window/$windowId` for `window.open` dock pop-outs). Each window layout owns its `useWindowLifecycle()` rather than starting global background streams in `main.tsx`.
+- **Single event stream**: `useWindowLifecycle()` wires `EventHub` (`src/api/event-hub.ts`) so the whole browser origin shares one `WatchEvents` connection across Main, Settings, the legacy Inspector iframe, and pop-outs; `useWindowEvents()` keeps the window-local subscription API. Never add a second `WatchEvents` stream per panel or per window.
+- **Web hosting**: In-window panels (including the session Inspector surfaces) render directly in Main through `features/dock/` (`DockviewReact` + `WorkspaceLayoutStorage`), not in per-panel iframes. Secondary windows retain two same-origin `iframe` presentations (ADR 0007): **dialog** (`WindowDialog` for Settings) and the legacy **embedded pane** (`WindowPane` for `/inspector/$sessionId/*`). `window.open` pop-outs use `/(popout)/window/$windowId` and the `WindowBridge` `MessageChannel` (bearer token in memory, never in the URL). Never spawn new browser tabs or mix secondary route trees into Main's router.
+- **Prompt dispatch**: `ChangesPanel` Commit / Create PR actions call `useSessionPromptDispatch()` first. When docked in Main a `SessionPromptProvider` sends `SessionService.SendPrompt` directly; when hosted in a pop-out or iframe the panel falls back to `postInspectorPrompt()`, which travels over `WindowBridge` / `WindowBus` to the owning Main window.
+- **Native portability**: Feature slices must never touch `window`, `document`, `iframe`, `BroadcastChannel`, or `location.hash` directly; always use `useWindowHost()`, `WindowPane`, `useWindowEvents()`, `WindowBridge`, and `platform/` helpers so native clients can map `OpenWindowRequest` / embedded panes directly to OS windows or split panes.
 
 ## Data flow
 
@@ -90,11 +92,11 @@ peers, agent diagnostics, account management, and worktree analysis live in the 
   Map session state to `Running`, `Needs approval` (amber, pulsing), `Stopped`, or `Error`; keep the
   composer's Stop control available while a turn is in flight, including `WAITING_ASK`.
 - **Session inspector**: scoped to the session surface and toggled per window by
-  `useSessionInspector` (`localStorage` with `try/catch`, ⌘I). It occupies a fill-separated right
-  column (no border);
-  `SessionInspectorSlot({ sessionId })` hosts the embedded Inspector iframe with
-  Changes/Context/Terminal/Files. Its Terminal tab always connects `/ws/pty` with
-  `PTY_KIND_TERMINAL` (ADR 0010 §5.3), including on ACP and legacy PTY sessions.
+  `useSessionInspector` (`localStorage` with `try/catch`, ⌘I, panel menu). In Main it is a dock
+  group inside `DockWorkspace` with Changes/Context/Terminal/Files panels (`features/dock/` +
+  `features/inspector/`); closing the inspector maximizes the transcript group. The legacy
+  `(inspector)` iframe route remains for `WindowPane` hosts. The Terminal panel always connects
+  `/ws/pty` with `PTY_KIND_TERMINAL` (ADR 0010 §5.3), including on ACP and legacy PTY sessions.
 - **Transcript**: centred at `max-width: 760px`. User messages are right-aligned muted bubbles;
   agent text is rendered as plain markdown-ish prose without adding a markdown dependency. Fold
   consecutive tool calls into collapsible `Explored N files` / `Ran N commands` / `Edited N files`

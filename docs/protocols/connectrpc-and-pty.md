@@ -220,20 +220,23 @@ not apply an event for one profile or catalog entry to a different query.
 
 ### WorkspaceService
 
-| RPC                   | Purpose                                                                                                                                                                                                                                                                                                 |
-| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `RegisterProject`     | Register `<repo_root>`, default runtime, shared-build-cache flag (admin). Idempotent on `(cluster_id, repo_root)`: re-opening an existing repo returns the existing `Project` and updates `last_used_unix_ms`. Accepts plain (non-git) folders; `Project.is_git_repo` reports which can host worktrees. |
-| `ListProjects`        | List registered projects ordered by `last_used_unix_ms DESC, name ASC`, including `cluster_display_name`.                                                                                                                                                                                               |
-| `AnalyzeWorktrees`    | Per-worktree disk usage, dirty state, unmerged commits, orphans (agent-scoped).                                                                                                                                                                                                                         |
-| `PruneWorktrees`      | Remove orphaned/clean worktrees; `dry_run` by default unless explicitly applied (agent-scoped for own project).                                                                                                                                                                                         |
-| `LockWorktree`        | Lock a worktree (`git worktree lock --reason`) so cleanup/prune never removes it.                                                                                                                                                                                                                       |
-| `UnlockWorktree`      | Remove the lock.                                                                                                                                                                                                                                                                                        |
-| `ListDirectory`       | Read-only directory listing relative to a session's working dir.                                                                                                                                                                                                                                        |
-| `ReadFile`            | Read-only file read with `max_bytes`, `truncated`, `is_binary`.                                                                                                                                                                                                                                         |
-| `GetGitDiff`          | Unified diff for a session (staged or unstaged).                                                                                                                                                                                                                                                        |
-| `GetGitStatus`        | Branch, base/upstream branch, ahead/behind counts, worktree flag/path, and per-file `M`/`A`/`D`/`R`/`C`/`?`/`U` line stats (agent-scoped to own session).                                                                                                                                               |
-| `GetPrStatus`         | `gh pr view` PR number/title/url/state and summarized CI status for a session (Phase 3).                                                                                                                                                                                                                |
-| `BrowseHostDirectory` | Operator-only, read-only, directories-only host browser confined to configured `--browse-root` directories (default: user home) with git repo/branch badges; routes via `x-cluster-id` to browse peers (admin).                                                                                         |
+| RPC                     | Purpose                                                                                                                                                                                                                                                                                                 |
+| :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RegisterProject`       | Register `<repo_root>`, default runtime, shared-build-cache flag (admin). Idempotent on `(cluster_id, repo_root)`: re-opening an existing repo returns the existing `Project` and updates `last_used_unix_ms`. Accepts plain (non-git) folders; `Project.is_git_repo` reports which can host worktrees. |
+| `ListProjects`          | List registered projects ordered by `last_used_unix_ms DESC, name ASC`, including `cluster_display_name`.                                                                                                                                                                                               |
+| `AnalyzeWorktrees`      | Per-worktree disk usage, dirty state, unmerged commits, orphans (agent-scoped).                                                                                                                                                                                                                         |
+| `PruneWorktrees`        | Remove orphaned/clean worktrees; `dry_run` by default unless explicitly applied (agent-scoped for own project).                                                                                                                                                                                         |
+| `LockWorktree`          | Lock a worktree (`git worktree lock --reason`) so cleanup/prune never removes it.                                                                                                                                                                                                                       |
+| `UnlockWorktree`        | Remove the lock.                                                                                                                                                                                                                                                                                        |
+| `ListDirectory`         | Read-only directory listing relative to a session's working dir.                                                                                                                                                                                                                                        |
+| `ReadFile`              | Read-only file read with `max_bytes`, `truncated`, `is_binary`.                                                                                                                                                                                                                                         |
+| `GetGitDiff`            | Unified diff for a session (staged or unstaged).                                                                                                                                                                                                                                                        |
+| `GetGitStatus`          | Branch, base/upstream branch, ahead/behind counts, worktree flag/path, and per-file `M`/`A`/`D`/`R`/`C`/`?`/`U` line stats (agent-scoped to own session).                                                                                                                                               |
+| `GetPrStatus`           | `gh pr view` PR number/title/url/state and summarized CI status for a session (Phase 3).                                                                                                                                                                                                                |
+| `BrowseHostDirectory`   | Operator-only, read-only, directories-only host browser confined to configured `--browse-root` directories (default: user home) with git repo/branch badges; routes via `x-cluster-id` to browse peers (admin).                                                                                         |
+| `ListWorkspaceLayouts`  | Operator-only: list daemon-persisted `WorkspaceLayoutPreset` rows; optional `scope` / `clientKind` filters, empty means all. Native clients call this after startup to merge settings with their local startup cache.                                                                                   |
+| `SaveWorkspaceLayout`   | Operator-only: upsert a custom Dockview layout preset (`presetId`, `name`, `scope` default `"global"`, `clientKind` default `"web"`, `schemaVersion >= 1`, `layoutJson` <= 256 KiB, `isDefault`). Returns the stored row and emits `workspace_layout_changed`.                                          |
+| `DeleteWorkspaceLayout` | Operator-only: delete a preset by `presetId`, emitting `workspace_layout_changed{deleted = true}`.                                                                                                                                                                                                      |
 
 `GetGitStatus` runs `git status --porcelain=v2 --branch -z --untracked-files=all` and
 `git diff --numstat -M -z` (with bounded worktree-confined line counting for untracked text
@@ -253,11 +256,40 @@ returns `has_pr = false` (an empty response), never an RPC error. `ci_status` is
 `failing`, `pending`, or `none`, summarizing both `CheckRun` (`status` / `conclusion`) and
 `StatusContext` (`state`) rollup entries.
 
+`ListWorkspaceLayouts` / `SaveWorkspaceLayout` / `DeleteWorkspaceLayout` are scoped to the
+operator surface and denied to scoped agent tokens. `layoutJson` is a Dockview
+`SerializedDockview` document validated by the daemon as JSON (bounded to 256 KiB); clients must
+still validate `schemaVersion` and the JSON shape before applying a preset so a future schema
+cannot corrupt a live workspace. `WorkspaceLayoutPreset.scope` is `"global"`,
+`"project:<project_id>"`, or `"session:<session_id>"`; `clientKind` is `"web"`, `"native"`, or
+`"universal"`. At most one row per `(scope, clientKind)` may have `isDefault = true`.
+
+`WorkspaceInvalidated` (`DaemonEvent.workspace_invalidated = 23`) is routed to the session in its
+`session_id` and names the workspace groups that may have changed:
+
+| `WorkspaceInvalidationKind` | Client invalidation                                                                       |
+| :-------------------------- | :---------------------------------------------------------------------------------------- |
+| `GIT_STATUS`                | `WorkspaceService.GetGitStatus` and `GetGitDiff` for that session.                        |
+| `FILES`                     | `WorkspaceService.ListDirectory` and `ReadFile` for that session.                         |
+| `PR_STATUS`                 | `WorkspaceService.GetPrStatus` for that session.                                          |
+| `UNSPECIFIED` / empty       | Fallback: invalidate all four groups above (older daemons and clients valid at any time). |
+
+The daemon emits `workspace_invalidated` on a completed turn and on mutating tool completions
+with a human-readable `reason` such as `"turn_ended"` or `"tool_completed"`. Clients should
+debounce per window and invalidate only the reported `kinds`; ACP JSON is never the source of
+truth for workspace state.
+
+`WorkspaceLayoutChanged` (`DaemonEvent.workspace_layout_changed = 24`) is a broadcast event (not
+session-filtered) carrying `preset_id`, `scope`, `client_kind`, `deleted`, and the full `preset`
+when `deleted = false`. Web and native clients patch their `ListWorkspaceLayouts` caches and
+local startup mirrors from it instead of polling.
+
 ### PTY (not a Connect service)
 
-`proto/soramux/v1/pty.proto` defines `WsClientFrame` / `WsServerFrame` (including `AuthHandshake.kind`
-of type `PtyKind`, ADR 0010). They are **protobuf messages, not RPCs**, and are carried by a
-WebSocket upgrade at `GET /ws/pty`. They are not part of the connect service registry.
+`proto/soramux/v1/pty.proto` defines `WsClientFrame` / `WsServerFrame` (`AuthHandshake.kind` of
+type `PtyKind`, ADR 0010, plus ADR 0014 attach roles). They are **protobuf messages, not RPCs**,
+and are carried by a WebSocket upgrade at `GET /ws/pty`. They are not part of the connect service
+registry.
 
 `/ws/pty` serves two distinct channel kinds selected by `AuthHandshake.kind` (ADR 0010 §5.3):
 
@@ -400,6 +432,17 @@ this socket is only a view.
   verified paired peer over federation); `replay_scrollback = true` asks for
   terminal history; `kind` selects `PTY_KIND_AGENT`, `PTY_KIND_TERMINAL`, or
   `PTY_KIND_UNSPECIFIED` (resolved from the session's stored transport).
+- `AuthHandshake.role` (`PtyAttachRole`) selects `PTY_ATTACH_ROLE_CONTROLLER` or
+  `PTY_ATTACH_ROLE_OBSERVER`; omitted/unspecified is the backward-compatible controller default
+  (`take_control = true`). `client_id` is a stable per-window/panel identity (the daemon assigns
+  one when empty, and `AuthAck.controller_client_id` names the current resize controller).
+  `take_control = true` immediately claims resize control for a controller; a later
+  `WsClientFrame.claim_control = true` steals it. Every control change broadcasts
+  `WsServerFrame.control_changed` (`PtyControlChanged{controller_client_id, cols, rows}`) so all
+  attached views can relabel their local resize authority without guessing from output.
+- Only the active controller may write `stdin_data` or (re)size (`PtyResize`) the PTY; observers
+  receive output, `exited`, and ping/pong but have stdin/resize rejected. Legacy clients that
+  omit `role`/`client_id`/`take_control` remain controllers.
 - **Scrollback replay & hygiene**: when `replay_scrollback` is true, after
   `auth_ack` the server first sends **up to 256 KiB** of scrollback as one or
   more `stdout_data` frames, then switches to live output. The client must not
@@ -408,6 +451,11 @@ this socket is only a view.
   it keeps only the in-memory ring for live reconnects and discards it on exit.
 - **Input**: `stdin_data` bytes are written to the PTY master. `resize`
   (`cols`, `rows`) resizes the PTY; both are `u32` and must be non-zero.
+- **Attach/control**: `AuthAck.granted_role` echoes the effective role. An observer never
+  receives stdin/resize authority; a controller can `claim_control` to take over from a stale
+  panel, and `control_changed` announces the new `controller_client_id` plus the controller's
+  current size. Closing a controller promotes/reassigns control according to daemon policy
+  without killing the attached observers or the child process.
 - **App-level heartbeat**: client sends `ping_nonce` every 15 s; server
   echoes `pong_nonce`. **2 missed pongs** (30 s of silence) closes the
   connection; the client reconnects.
