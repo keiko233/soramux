@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createFileRoute } from "@tanstack/react-router";
-import type { DockviewApi } from "dockview-react";
+import type { DockviewApi, DockviewDidDropEvent } from "dockview-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeConnectError } from "../../../api/errors";
@@ -10,8 +10,10 @@ import { createDaemonWorkspaceLayoutStorage } from "../../../api/workspace-layou
 import { DockWorkspace } from "../../../features/dock/dock-workspace";
 import { dockPanelTitle } from "../../../features/dock/dock-panel-registry";
 import { buildPanelParams } from "../../../features/dock/dock-presets";
+import { PopoutManager } from "../../../features/dock/popout-manager";
 import {
   dockPanelId,
+  type DockDragPayload,
   type DockPanelKind,
   type DockPanelParams,
   type WorkspaceLayoutStorage,
@@ -127,11 +129,6 @@ function SessionPage() {
 
   useWorkspaceRefresh(sessionId);
 
-  const handleReady = useCallback((api: DockviewApi) => {
-    dockApiRef.current = api;
-    setDockReady(true);
-  }, []);
-
   const openPanel = useCallback(
     (kind: DockPanelKind) => {
       const api = dockApiRef.current;
@@ -171,6 +168,58 @@ function SessionPage() {
     },
     [sendPrompt],
   );
+  const [popoutManager] = useState(() => new PopoutManager());
+
+  useEffect(() => {
+    popoutManager.setOnPromptMessage(({ sessionId: targetSessionId, text }) => {
+      dispatchPrompt(targetSessionId, text);
+    });
+  }, [dispatchPrompt, popoutManager]);
+
+  useEffect(() => () => popoutManager.dispose(), [popoutManager]);
+
+  useEffect(() => {
+    popoutManager.retargetSession(sessionId);
+  }, [popoutManager, sessionId]);
+
+  const handleReady = useCallback(
+    (api: DockviewApi) => {
+      dockApiRef.current = api;
+      popoutManager.attachHostApi(api);
+      setDockReady(true);
+    },
+    [popoutManager],
+  );
+
+  const handlePopoutPanel = useCallback(
+    (panelId: string) => {
+      const api = dockApiRef.current;
+      if (api !== undefined) {
+        popoutManager.popoutPanel(api, panelId);
+      }
+    },
+    [popoutManager],
+  );
+
+  const handlePopoutGroup = useCallback(
+    (groupId: string) => {
+      const api = dockApiRef.current;
+      if (api !== undefined) {
+        popoutManager.popoutGroup(api, groupId);
+      }
+    },
+    [popoutManager],
+  );
+
+  const handleExternalDrop = useCallback(
+    (payload: DockDragPayload, event: DockviewDidDropEvent) => {
+      const api = dockApiRef.current;
+      if (api !== undefined) {
+        popoutManager.handleExternalDrop(api, payload, event);
+      }
+    },
+    [popoutManager],
+  );
 
   const transcriptFactory = useCallback(
     (_params: DockPanelParams) => {
@@ -205,8 +254,11 @@ function SessionPage() {
             sessionId={sessionId}
             storageAdapter={revisionedStorage}
             transcript={transcriptFactory}
-            workspaceId={`session-workspace-${sessionId}`}
-            windowId="main-window"
+            workspaceId={popoutManager.workspaceId}
+            windowId={popoutManager.windowId}
+            onPopoutPanel={handlePopoutPanel}
+            onPopoutGroup={handlePopoutGroup}
+            onExternalDrop={handleExternalDrop}
             onReady={handleReady}
             className="min-h-0 flex-1"
           />

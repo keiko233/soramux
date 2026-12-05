@@ -161,7 +161,7 @@ export class PopoutManager {
   readonly #createWindowId: () => string;
   readonly #claimTimeoutMs: number;
   readonly #pollIntervalMs: number;
-  readonly #onPromptMessage: PopoutManagerOptions["onPromptMessage"];
+  #onPromptMessage: PopoutManagerOptions["onPromptMessage"];
   readonly #onClaimChanged: PopoutManagerOptions["onClaimChanged"];
   readonly #tracked = new Map<string, TrackedPopout>();
   readonly #claimedPanelIds = new Set<string>();
@@ -209,6 +209,19 @@ export class PopoutManager {
   /** Called by `DockWorkspace.onReady` to bind the live host layout. */
   attachHostApi(api: DockviewApi): void {
     this.#hostApi = api;
+  }
+
+  /** Updates the handler invoked when a pop-out posts `panel:send-prompt`. */
+  setOnPromptMessage(handler: PopoutManagerOptions["onPromptMessage"]): void {
+    this.#onPromptMessage = handler;
+  }
+
+  get workspaceId(): string {
+    return this.#host.workspaceId;
+  }
+
+  get windowId(): string {
+    return this.#host.windowId;
   }
 
   get popoutCount(): number {
@@ -416,7 +429,7 @@ export class PopoutManager {
     switch (message.type) {
       case "panel:mount":
       case "window:state":
-        if (entry !== undefined) {
+        if (entry !== undefined && !entry.connected) {
           entry.connected = true;
           this.mountTrackedPanels(windowId);
         }

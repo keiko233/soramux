@@ -111,7 +111,11 @@ export function WindowHostProvider({ currentWindow, children }: WindowHostProvid
       return;
     }
     const unsubscribe = bridgeHost.subscribe((childWindowId, message) => {
-      if (message.type === "panel:dock-back" || message.type === "panel:closed") {
+      const childKind = bridgeHost.getChild(childWindowId)?.kind;
+      if (
+        (message.type === "panel:dock-back" || message.type === "panel:closed") &&
+        childKind === "iframe"
+      ) {
         setActiveTarget(undefined);
       } else if (message.type === "window:close") {
         bridgeHost.unregisterChild(childWindowId);
