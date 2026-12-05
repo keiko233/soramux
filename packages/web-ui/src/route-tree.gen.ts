@@ -13,6 +13,7 @@ import { Route as inspectorInspectorRouteImport } from './routes/(inspector)/ins
 import { Route as mainMainRouteImport } from './routes/(main)/_main'
 import { Route as settingsSettingsRouteImport } from './routes/(settings)/settings'
 import { Route as mainMainIndexRouteImport } from './routes/(main)/_main/index'
+import { Route as popoutWindowWindowIdRouteImport } from './routes/(popout)/window.$windowId'
 import { Route as settingsSettingsIndexRouteImport } from './routes/(settings)/settings/index'
 import { Route as settingsSettingsAgentsRouteImport } from './routes/(settings)/settings/agents'
 import { Route as settingsSettingsPeersRouteImport } from './routes/(settings)/settings/peers'
@@ -44,6 +45,11 @@ const mainMainIndexRoute = mainMainIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => mainMainRoute,
+} as any)
+const popoutWindowWindowIdRoute = popoutWindowWindowIdRouteImport.update({
+  id: '/(popout)/window/$windowId',
+  path: '/window/$windowId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const settingsSettingsIndexRoute = settingsSettingsIndexRouteImport.update({
   id: '/',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/inspector': typeof inspectorInspectorRouteWithChildren
   '/': typeof mainMainIndexRoute
   '/settings': typeof settingsSettingsRouteWithChildren
+  '/window/$windowId': typeof popoutWindowWindowIdRoute
   '/settings/agents': typeof settingsSettingsAgentsRoute
   '/settings/peers': typeof settingsSettingsPeersRoute
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/inspector': typeof inspectorInspectorRouteWithChildren
+  '/window/$windowId': typeof popoutWindowWindowIdRoute
   '/settings/agents': typeof settingsSettingsAgentsRoute
   '/settings/peers': typeof settingsSettingsPeersRoute
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
@@ -153,6 +161,7 @@ export interface FileRoutesById {
   '/(inspector)/inspector': typeof inspectorInspectorRouteWithChildren
   '/(main)/_main': typeof mainMainRouteWithChildren
   '/(settings)/settings': typeof settingsSettingsRouteWithChildren
+  '/(popout)/window/$windowId': typeof popoutWindowWindowIdRoute
   '/(settings)/settings/agents': typeof settingsSettingsAgentsRoute
   '/(settings)/settings/peers': typeof settingsSettingsPeersRoute
   '/(settings)/settings/worktrees': typeof settingsSettingsWorktreesRoute
@@ -173,6 +182,7 @@ export interface FileRouteTypes {
     | '/inspector'
     | '/'
     | '/settings'
+    | '/window/$windowId'
     | '/settings/agents'
     | '/settings/peers'
     | '/settings/worktrees'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/inspector'
+    | '/window/$windowId'
     | '/settings/agents'
     | '/settings/peers'
     | '/settings/worktrees'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/(inspector)/inspector'
     | '/(main)/_main'
     | '/(settings)/settings'
+    | '/(popout)/window/$windowId'
     | '/(settings)/settings/agents'
     | '/(settings)/settings/peers'
     | '/(settings)/settings/worktrees'
@@ -225,6 +237,7 @@ export interface RootRouteChildren {
   inspectorInspectorRoute: typeof inspectorInspectorRouteWithChildren
   mainMainRoute: typeof mainMainRouteWithChildren
   settingsSettingsRoute: typeof settingsSettingsRouteWithChildren
+  popoutWindowWindowIdRoute: typeof popoutWindowWindowIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -256,6 +269,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof mainMainIndexRouteImport
       parentRoute: typeof mainMainRoute
+    }
+    '/(popout)/window/$windowId': {
+      id: '/(popout)/window/$windowId'
+      path: '/window/$windowId'
+      fullPath: '/window/$windowId'
+      preLoaderRoute: typeof popoutWindowWindowIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(settings)/settings/': {
       id: '/(settings)/settings/'
@@ -405,6 +425,7 @@ const rootRouteChildren: RootRouteChildren = {
   inspectorInspectorRoute: inspectorInspectorRouteWithChildren,
   mainMainRoute: mainMainRouteWithChildren,
   settingsSettingsRoute: settingsSettingsRouteWithChildren,
+  popoutWindowWindowIdRoute: popoutWindowWindowIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
