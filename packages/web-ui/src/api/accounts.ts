@@ -101,6 +101,33 @@ function findAccountListQueries(queryClient: QueryClient, clusterId?: string) {
   });
 }
 
+/** Invalidates the account profile list and this profile's integration status. */
+function invalidateProviderIntegrationQueries(queryClient: QueryClient, profileId: string): void {
+  void queryClient.invalidateQueries({
+    predicate: (query) => {
+      const meta = query.queryKey[1];
+      if (
+        !isRecord(meta) ||
+        (meta as ConnectQueryMeta).serviceName !== "soramux.v1.AccountService"
+      ) {
+        return false;
+      }
+      const methodName = (meta as ConnectQueryMeta).methodName;
+      if (methodName === "ListAccounts") {
+        return true;
+      }
+      if (methodName !== "GetProviderIntegration") {
+        return false;
+      }
+      const input = (meta as { readonly input?: unknown }).input;
+      if (!isRecord(input) || typeof input.profileId !== "string") {
+        return true;
+      }
+      return input.profileId === profileId;
+    },
+  });
+}
+
 /** Patches an existing profile in every cached `ListAccounts` response. */
 function patchCachedAccountProfile(queryClient: QueryClient, profile: AccountProfile): void {
   for (const query of findAccountListQueries(queryClient)) {
@@ -203,6 +230,15 @@ export function useQuotaSnapshots(profileIds: readonly string[]) {
   );
 }
 
+export function useProviderIntegration(profileId: string) {
+  const transport = useClusterTransport();
+  return useQuery(
+    AccountService.method.getProviderIntegration,
+    profileId.length === 0 ? skipToken : { profileId },
+    { transport },
+  );
+}
+
 export function useUsageSummary(profileId: string, enabled = true) {
   const transport = useClusterTransport();
   const [toUnixMs] = useState(() => BigInt(Date.now()));
@@ -249,7 +285,27 @@ export function useUpdateAccountProfile() {
   const queryClient = useQueryClient();
   return useMutation(AccountService.method.updateAccountProfile, {
     transport,
-    onSuccess: (profile) => patchCachedAccountProfile(queryClient, profile),
+    onSuccess: (profile, request) => {
+      patchCachedAccountProfile(queryClient, profile);
+      if (request.toolIntegrationMode !== undefined || request.mcpSurface !== undefined) {
+        invalidateProviderIntegrationQueries(queryClient, profile.profileId);
+      }
+    },
+  });
+}
+
+export function useApplyProviderIntegration() {
+  const transport = useClusterTransport();
+  const queryClient = useQueryClient();
+  return useMutation(AccountService.method.applyProviderIntegration, {
+    transport,
+    onSuccess: (_status, request) => {
+      const profileId = request.profileId ?? "";
+      if (profileId.length === 0) {
+        return;
+      }
+      invalidateProviderIntegrationQueries(queryClient, profileId);
+    },
   });
 }
 

@@ -30,6 +30,19 @@ vi.mock("../../../api/accounts", () => ({
   useCreateAccountProfile: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useImportLocalProviders: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useCheckAllAccountStatuses: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useProviderIntegration: () => ({
+    data: undefined,
+    isPending: false,
+    isError: false,
+    error: undefined,
+    refetch: vi.fn(),
+  }),
+  useApplyProviderIntegration: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: undefined,
+  }),
 }));
 
 vi.mock("../../../api/cluster", () => ({

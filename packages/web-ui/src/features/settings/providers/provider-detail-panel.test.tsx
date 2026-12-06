@@ -21,6 +21,19 @@ vi.mock("../../../api/accounts", () => ({
   useUpdateAccountProfile: () => ({ mutate, isPending: false, isError: false, isSuccess: false }),
   useDeleteAccountProfile: () => ({ mutate, isPending: false, isError: false }),
   useCheckAccountStatus: () => ({ mutate, isPending: false, isError: false }),
+  useProviderIntegration: () => ({
+    data: undefined,
+    isPending: false,
+    isError: false,
+    error: undefined,
+    refetch: vi.fn(),
+  }),
+  useApplyProviderIntegration: () => ({
+    mutate: mutate,
+    isPending: false,
+    isError: false,
+    error: undefined,
+  }),
 }));
 
 vi.mock("../../../api/cluster", () => ({

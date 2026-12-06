@@ -42,6 +42,13 @@ flowchart LR
   (permission asks, `terminal/wait_for_exit`) is moved off it with `ConnectionTo::spawn`.
   `session/update` is decoded only to `{sessionId, update: Value}` so `update_json` is the agent's
   object verbatim. `session/cancel` also answers pending permission asks with `cancelled`.
+- **Native `SystemPrompt`** (ADR 0015 §6.1): `AcpSessionConfig.system_prompt` is attached as ACP v1
+  `SystemPrompt { mode: Append, content }` to **both** `session/new` and `session/load` when the
+  agent's `InitializeResponse` advertises `sessionCapabilities.systemPrompt`. `AcpInitInfo` records
+  `system_prompt_supported` (capability advertised) and `system_prompt_applied` (actually sent) so
+  `SessionActor` can decide whether the first-turn primer is still needed. **Probe guard**:
+  `config.probe_only == true` never attaches a `SystemPrompt`, even if one was set, and capability
+  probes disable all client capabilities. No `_meta` workarounds and no custom schema (ADR 0006).
 
 ### 1.2 Agent & adapter resolution
 
@@ -69,7 +76,7 @@ sequenceDiagram
     D->>AG: RuntimeDriver.spawn_agent(argv, piped stdio, isolated env)
     AC->>AG: initialize(protocolVersion=1, clientCapabilities{fs, terminal})
     AG-->>AC: InitializeResponse(agentInfo, agentCapabilities, authMethods)
-    AC->>AG: session/new(cwd=worktree, mcpServers=[soramux mcp])
+    AC->>AG: session/new(cwd=worktree, mcpServers=[soramux mcp], systemPrompt?)
     AG-->>AC: sessionId, modes
     D-->>UI: Session{status=IDLE, acp_session_id}
     UI->>D: SendPrompt(text)
@@ -93,21 +100,21 @@ sequenceDiagram
 
 ### 1.4 Method mapping
 
-| soramux                   | ACP                                                          | Notes                                                                                                                                        |
-| :------------------------ | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CreateSession`           | `initialize` → `session/new` (+ `session/set_config_option`) | `cwd` = `Session.working_dir`; `mcpServers` includes `soramux mcp`; applies requested `model_id` then `reasoning_effort` via `configOptions` |
-| `SendPrompt`              | `session/prompt`                                             | `text` → text block; `resource_paths` → `resource_link`; `content_json` verbatim                                                             |
-| `CancelPrompt`            | `session/cancel` (notification)                              | Turn ends with `PROMPT_STOP_REASON_CANCELLED`                                                                                                |
-| `SetSessionMode`          | `session/set_mode`                                           | Valid ids come from the agent's advertised modes                                                                                             |
-| `SetSessionModel`         | `session/set_config_option`                                  | Targets `Model` and `ThoughtLevel` `configOptions` categories (model first, then effort)                                                     |
-| `StopSession`             | `session/close` if supported, then `RuntimeDriver.teardown`  |                                                                                                                                              |
-| `GetTranscript`           | —                                                            | Served from storage                                                                                                                          |
-| `DaemonEvent.acp_update`  | `session/update`                                             | Verbatim `params.update` JSON                                                                                                                |
-| `DaemonEvent.turn_ended`  | `session/prompt` response                                    | `stopReason` → `PromptStopReason`                                                                                                            |
-| `AskRequest{PERMISSION}`  | `session/request_permission` (agent → client)                | `options[]` ↔ `AskOption`                                                                                                                    |
-| `AskRequest{ELICITATION}` | `elicitation/create` (agent → client)                        | Schema in `acp_schema_json`; answer JSON in `ResolveAskRequest.answer`                                                                       |
-| —                         | `fs/read_text_file`, `fs/write_text_file`                    | Implemented by soramuxd, worktree-confined                                                                                                   |
-| —                         | `terminal/*`                                                 | `AcpTerminalActor` via `RuntimeDriver::exec_helper`                                                                                          |
+| soramux                   | ACP                                                          | Notes                                                                                                                                                                                                                                     |
+| :------------------------ | :----------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreateSession`           | `initialize` → `session/new` (+ `session/set_config_option`) | `cwd` = `Session.working_dir`; `mcpServers` includes `soramux mcp` only when the resolved `ToolIntegrationMode` uses MCP; native `SystemPrompt` when advertised; applies requested `model_id` then `reasoning_effort` via `configOptions` |
+| `SendPrompt`              | `session/prompt`                                             | `text` → text block; `resource_paths` → `resource_link`; `content_json` verbatim                                                                                                                                                          |
+| `CancelPrompt`            | `session/cancel` (notification)                              | Turn ends with `PROMPT_STOP_REASON_CANCELLED`                                                                                                                                                                                             |
+| `SetSessionMode`          | `session/set_mode`                                           | Valid ids come from the agent's advertised modes                                                                                                                                                                                          |
+| `SetSessionModel`         | `session/set_config_option`                                  | Targets `Model` and `ThoughtLevel` `configOptions` categories (model first, then effort)                                                                                                                                                  |
+| `StopSession`             | `session/close` if supported, then `RuntimeDriver.teardown`  |                                                                                                                                                                                                                                           |
+| `GetTranscript`           | —                                                            | Served from storage                                                                                                                                                                                                                       |
+| `DaemonEvent.acp_update`  | `session/update`                                             | Verbatim `params.update` JSON                                                                                                                                                                                                             |
+| `DaemonEvent.turn_ended`  | `session/prompt` response                                    | `stopReason` → `PromptStopReason`                                                                                                                                                                                                         |
+| `AskRequest{PERMISSION}`  | `session/request_permission` (agent → client)                | `options[]` ↔ `AskOption`                                                                                                                                                                                                                 |
+| `AskRequest{ELICITATION}` | `elicitation/create` (agent → client)                        | Schema in `acp_schema_json`; answer JSON in `ResolveAskRequest.answer`                                                                                                                                                                    |
+| —                         | `fs/read_text_file`, `fs/write_text_file`                    | Implemented by soramuxd, worktree-confined                                                                                                                                                                                                |
+| —                         | `terminal/*`                                                 | `AcpTerminalActor` via `RuntimeDriver::exec_helper`                                                                                                                                                                                       |
 
 ### 1.5 Session status derivation
 
@@ -166,6 +173,19 @@ sequenceDiagram
   `AGENT_TRANSPORT_PTY` sessions, `model_id` / `reasoning_effort` are mapped to CLI flags only
   for built-in providers where soramux constructs argv, and ignored with a logged warning for
   custom commands.
+
+### 1.6.2 `mcpServers` environment contract (ADR 0015)
+
+When the resolved `ToolIntegrationMode` uses MCP, `SessionActor` injects one stdio server:
+`name = "soramux"`, `command = <resolved soramux binary>`, `args = ["mcp"]`, and an `env` carrying
+`SORAMUX_SOCKET`, `SORAMUX_SESSION_TOKEN`, `SORAMUX_SESSION_ID`, `SORAMUX_CLUSTER_ID`,
+`SORAMUX_MANAGED_AGENT=1`, `SORAMUX_OUTPUT=json`, `SORAMUX_MCP_TIER` (`full`/`worker`),
+`SORAMUX_MCP_SURFACE` (`all`/`core`/`deferred`), `SORAMUX_CALLER_DEPTH` (`0..=2`), and
+`SORAMUX_MCP_BLOCK_TIMEOUT_SECS` only when configured. The command resolves from
+`soramuxd --mcp-command`, a sibling `soramux`, or `SORAMUX_OCI_MCP_COMMAND` in containers; WSL has
+no reachable socket proxy yet and therefore injects no server. `HYBRID`/`SKILL_CLI`/`PROMPT_CLI`
+also prepend the `<data_dir>/bin/soramux` shim to the host `PATH`; `DISABLED` injects none of it.
+`session/load` reuses the same env and re-sends the native `SystemPrompt` when supported.
 
 ### 1.7 Permission policy
 

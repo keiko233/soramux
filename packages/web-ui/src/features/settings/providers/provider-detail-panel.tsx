@@ -76,6 +76,7 @@ import {
   providerStatusView,
   type ProviderStatusView,
 } from "./provider-display";
+import { ProviderIntegrationCard } from "./provider-integration-card";
 
 interface EnvRow {
   readonly id: number;
@@ -849,6 +850,10 @@ export function ProviderDetailPanel({ profile, onDeleted }: ProviderDetailPanelP
               />
             </SettingsToggleRow>
           </SettingsCard>
+
+          {profile.profileId.length > 0 ? (
+            <ProviderIntegrationCard profileId={profile.profileId} />
+          ) : null}
 
           <div className="flex items-center gap-4 px-1 pt-1">
             <div className="min-w-0 flex-1">
