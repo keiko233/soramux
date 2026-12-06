@@ -14,13 +14,14 @@ use std::time::Duration;
 use agent_client_protocol::v1::schema::{
     AgentCapabilities, AuthMethod, AuthMethodAgent, CloseSessionRequest, CloseSessionResponse,
     ContentBlock, ContentChunk, CreateTerminalRequest, Implementation, InitializeRequest,
-    InitializeResponse, NewSessionRequest, NewSessionResponse, PermissionOption,
-    PermissionOptionKind, PromptRequest, PromptResponse, ReadTextFileRequest,
-    RequestPermissionOutcome, RequestPermissionRequest, SessionCapabilities,
+    InitializeResponse, LoadSessionRequest, LoadSessionResponse, NewSessionRequest,
+    NewSessionResponse, PermissionOption, PermissionOptionKind, PromptRequest, PromptResponse,
+    ReadTextFileRequest, RequestPermissionOutcome, RequestPermissionRequest, SessionCapabilities,
     SessionCloseCapabilities, SessionConfigOption, SessionConfigOptionCategory,
-    SessionConfigSelectOption, SessionMode, SessionModeState, SessionNotification, SessionUpdate,
-    SetSessionModeRequest, SetSessionModeResponse, StopReason, TerminalOutputRequest, TextContent,
-    ToolCallUpdate, ToolCallUpdateFields, WaitForTerminalExitRequest, WriteTextFileRequest,
+    SessionConfigSelectOption, SessionMode, SessionModeState, SessionNotification,
+    SessionSystemPromptCapabilities, SessionUpdate, SetSessionModeRequest, SetSessionModeResponse,
+    StopReason, SystemPrompt, SystemPromptMode, TerminalOutputRequest, TextContent, ToolCallUpdate,
+    ToolCallUpdateFields, WaitForTerminalExitRequest, WriteTextFileRequest,
 };
 use agent_client_protocol::{Agent, ByteStreams, ErrorCode};
 use tokio::io::{DuplexStream, ReadHalf, WriteHalf};
@@ -435,6 +436,34 @@ async fn prompt_permission_fs_and_terminal_roundtrip() {
     tokio::time::timeout(TIMEOUT, agent).await.unwrap().unwrap();
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the probe mock advertises each capability independently"
+)]
+#[derive(Debug, Clone, Copy, Default)]
+struct ProbeAgentOptions {
+    advertise_close: bool,
+    advertise_system_prompt: bool,
+    advertise_load_session: bool,
+    require_auth: bool,
+}
+
+/// Whether a lifecycle request carried a system prompt (distinguishes "not reached", "omitted",
+/// and "attached" with the full payload).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+enum ObservedPrompt {
+    #[default]
+    NotReached,
+    Omitted,
+    Attached(Box<SystemPrompt>),
+}
+
+impl ObservedPrompt {
+    fn from_request(prompt: Option<SystemPrompt>) -> Self {
+        prompt.map_or(Self::Omitted, |prompt| Self::Attached(Box::new(prompt)))
+    }
+}
+
 #[derive(Debug, Default)]
 struct ProbeAgentLog {
     fs_read: Option<bool>,
@@ -446,16 +475,28 @@ struct ProbeAgentLog {
     new_session_calls: u32,
     close_session_calls: u32,
     prompt_calls: u32,
+    system_prompt_on_new: ObservedPrompt,
+    system_prompt_on_load: ObservedPrompt,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the probe mock agent's whole script in one place"
+)]
 async fn run_probe_mock_agent(
     reader: ReadHalf<DuplexStream>,
     writer: WriteHalf<DuplexStream>,
-    advertise_close: bool,
-    require_auth: bool,
+    options: ProbeAgentOptions,
     log: Arc<Mutex<ProbeAgentLog>>,
 ) {
-    let (l1, l2, l3, l4) = (
+    let ProbeAgentOptions {
+        advertise_close,
+        advertise_system_prompt,
+        advertise_load_session,
+        require_auth,
+    } = options;
+    let (l1, l2, l3, l4, l5) = (
+        Arc::clone(&log),
         Arc::clone(&log),
         Arc::clone(&log),
         Arc::clone(&log),
@@ -477,7 +518,13 @@ async fn run_probe_mock_agent(
                 if advertise_close {
                     session_caps = session_caps.close(SessionCloseCapabilities::new());
                 }
-                let caps = AgentCapabilities::new().session_capabilities(session_caps);
+                if advertise_system_prompt {
+                    session_caps =
+                        session_caps.system_prompt(SessionSystemPromptCapabilities::new());
+                }
+                let caps = AgentCapabilities::new()
+                    .load_session(advertise_load_session)
+                    .session_capabilities(session_caps);
                 let mut resp = InitializeResponse::new(req.protocol_version)
                     .agent_capabilities(caps)
                     .agent_info(Implementation::new("mock-probe-agent", "0.9.0"));
@@ -498,6 +545,8 @@ async fn run_probe_mock_agent(
                     g.new_session_calls += 1;
                     g.cwd = Some(req.cwd.clone());
                     g.mcp_servers_len = Some(req.mcp_servers.len());
+                    g.system_prompt_on_new =
+                        ObservedPrompt::from_request(req.system_prompt.clone());
                 }
                 if require_auth {
                     return responder.respond_with_error(agent_client_protocol::Error::new(
@@ -536,6 +585,14 @@ async fn run_probe_mock_agent(
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
+            async move |req: LoadSessionRequest, responder, _cx| {
+                l5.lock().unwrap().system_prompt_on_load =
+                    ObservedPrompt::from_request(req.system_prompt.clone());
+                responder.respond(LoadSessionResponse::new())
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
             async move |_req: CloseSessionRequest, responder, _cx| {
                 l3.lock().unwrap().close_session_calls += 1;
                 responder.respond(CloseSessionResponse::new())
@@ -565,8 +622,10 @@ async fn probe_only_mode_advertises_disabled_capabilities_closes_when_supported_
     let agent = tokio::spawn(run_probe_mock_agent(
         agent_r,
         agent_w,
-        true,
-        false,
+        ProbeAgentOptions {
+            advertise_close: true,
+            ..Default::default()
+        },
         Arc::clone(&log),
     ));
 
@@ -625,8 +684,7 @@ async fn probe_only_mode_skips_session_close_when_unsupported() {
     let agent = tokio::spawn(run_probe_mock_agent(
         agent_r,
         agent_w,
-        false,
-        false,
+        ProbeAgentOptions::default(),
         Arc::clone(&log),
     ));
 
@@ -668,8 +726,11 @@ async fn probe_only_mode_captures_auth_required_and_auth_methods() {
     let agent = tokio::spawn(run_probe_mock_agent(
         agent_r,
         agent_w,
-        true,
-        true,
+        ProbeAgentOptions {
+            advertise_close: true,
+            require_auth: true,
+            ..Default::default()
+        },
         Arc::clone(&log),
     ));
 
@@ -713,8 +774,7 @@ async fn probe_only_connect_refuses_session_prompt() {
     let agent = tokio::spawn(run_probe_mock_agent(
         agent_r,
         agent_w,
-        false,
-        false,
+        ProbeAgentOptions::default(),
         Arc::clone(&log),
     ));
 
@@ -744,4 +804,158 @@ async fn probe_only_connect_refuses_session_prompt() {
     handle.shutdown().await;
     tokio::time::timeout(TIMEOUT, agent).await.unwrap().unwrap();
     assert_eq!(log.lock().unwrap().prompt_calls, 0);
+}
+
+async fn connect_with_system_prompt(
+    scratch: &std::path::Path,
+    advertise_system_prompt: bool,
+    advertise_load_session: bool,
+    resume: Option<String>,
+    system_prompt: Option<String>,
+) -> (Arc<Mutex<ProbeAgentLog>>, soramux_runtime::acp::AcpInitInfo) {
+    let (client_io, agent_io) = tokio::io::duplex(64 * 1024);
+    let (agent_r, agent_w) = tokio::io::split(agent_io);
+    let log = Arc::new(Mutex::new(ProbeAgentLog::default()));
+    let agent = tokio::spawn(run_probe_mock_agent(
+        agent_r,
+        agent_w,
+        ProbeAgentOptions {
+            advertise_system_prompt,
+            advertise_load_session,
+            ..Default::default()
+        },
+        Arc::clone(&log),
+    ));
+
+    let mut config = AcpSessionConfig::new("sys-sess", scratch, BTreeMap::new());
+    config.resume_acp_session_id = resume;
+    config.system_prompt = system_prompt;
+    let (client_r, client_w) = tokio::io::split(client_io);
+    let (handle, info, _events) = tokio::time::timeout(
+        TIMEOUT,
+        AcpSessionHandle::connect(client_w, client_r, config),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    handle.shutdown().await;
+    // The mock agent task exits when the client pipe closes; its `Result` is deliberately ignored
+    // because a clean shutdown surfaces as a transport-closed error.
+    let _ = tokio::time::timeout(TIMEOUT, agent).await;
+    (log, info)
+}
+
+#[tokio::test]
+async fn system_prompt_is_attached_to_new_and_load_when_supported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = tmp.path().canonicalize().unwrap();
+
+    // Fresh session/new.
+    let (log, info) = connect_with_system_prompt(
+        &scratch,
+        true,
+        false,
+        None,
+        Some("soramux primer".to_owned()),
+    )
+    .await;
+    assert!(info.system_prompt_supported);
+    assert!(info.system_prompt_applied);
+    let attached = {
+        let observed = log.lock().unwrap();
+        match &observed.system_prompt_on_new {
+            ObservedPrompt::Attached(prompt) => prompt.clone(),
+            other => panic!("expected system prompt on session/new, got {other:?}"),
+        }
+    };
+    assert_eq!(attached.mode, SystemPromptMode::Append);
+    assert_eq!(attached.content.len(), 1);
+    assert!(matches!(
+        &attached.content[0],
+        ContentBlock::Text(text) if text.text == "soramux primer"
+    ));
+
+    // Resume via session/load.
+    let (log, info) = connect_with_system_prompt(
+        &scratch,
+        true,
+        true,
+        Some(ACP_SESSION.to_owned()),
+        Some("soramux primer".to_owned()),
+    )
+    .await;
+    assert!(info.resumed);
+    assert!(info.system_prompt_supported);
+    assert!(info.system_prompt_applied);
+    let attached = {
+        let observed = log.lock().unwrap();
+        match &observed.system_prompt_on_load {
+            ObservedPrompt::Attached(prompt) => prompt.clone(),
+            other => panic!("expected system prompt on session/load, got {other:?}"),
+        }
+    };
+    assert_eq!(attached.mode, SystemPromptMode::Append);
+    assert_eq!(attached.content.len(), 1);
+    assert!(matches!(
+        &attached.content[0],
+        ContentBlock::Text(text) if text.text == "soramux primer"
+    ));
+}
+
+#[tokio::test]
+async fn system_prompt_is_not_attached_when_unsupported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = tmp.path().canonicalize().unwrap();
+    let (log, info) = connect_with_system_prompt(
+        &scratch,
+        false,
+        false,
+        None,
+        Some("must not leak".to_owned()),
+    )
+    .await;
+    assert!(!info.system_prompt_supported);
+    assert!(!info.system_prompt_applied);
+    assert_eq!(
+        log.lock().unwrap().system_prompt_on_new,
+        ObservedPrompt::Omitted
+    );
+}
+
+#[tokio::test]
+async fn probe_only_never_attaches_system_prompt() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = tmp.path().canonicalize().unwrap();
+    let (client_io, agent_io) = tokio::io::duplex(64 * 1024);
+    let (agent_r, agent_w) = tokio::io::split(agent_io);
+    let log = Arc::new(Mutex::new(ProbeAgentLog::default()));
+    let agent = tokio::spawn(run_probe_mock_agent(
+        agent_r,
+        agent_w,
+        ProbeAgentOptions {
+            advertise_system_prompt: true,
+            ..Default::default()
+        },
+        Arc::clone(&log),
+    ));
+
+    let mut config = AcpSessionConfig::probe_only("probe", &scratch);
+    config.system_prompt = Some("must not leak".to_owned());
+    let (client_r, client_w) = tokio::io::split(client_io);
+    let (handle, info, _events) = tokio::time::timeout(
+        TIMEOUT,
+        AcpSessionHandle::connect(client_w, client_r, config),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    // The agent advertises the capability, but probe-only never attaches a prompt.
+    assert!(info.system_prompt_supported);
+    assert!(!info.system_prompt_applied);
+    handle.shutdown().await;
+    let _ = tokio::time::timeout(TIMEOUT, agent).await;
+    assert_eq!(
+        log.lock().unwrap().system_prompt_on_new,
+        ObservedPrompt::Omitted
+    );
 }

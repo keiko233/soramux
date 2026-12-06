@@ -36,8 +36,8 @@ use agent_client_protocol::v1::schema::{
     RequestPermissionResponse, ResourceLink, SelectedPermissionOutcome, SessionConfigKind,
     SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
     SessionConfigSelectOptions, SessionId, SetSessionConfigOptionRequest, SetSessionModeRequest,
-    StopReason, TerminalExitStatus, TerminalOutputRequest, TerminalOutputResponse, TextContent,
-    WaitForTerminalExitRequest, WaitForTerminalExitResponse, WriteTextFileRequest,
+    StopReason, SystemPrompt, TerminalExitStatus, TerminalOutputRequest, TerminalOutputResponse,
+    TextContent, WaitForTerminalExitRequest, WaitForTerminalExitResponse, WriteTextFileRequest,
     WriteTextFileResponse,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
@@ -109,6 +109,10 @@ pub struct AcpSessionConfig {
     /// always sends `mcp_servers = []`, never calls `session/load` or `session/prompt`, and
     /// rejects any client-capability callback invoked by the agent.
     pub probe_only: bool,
+    /// Native ACP v1 system prompt (ADR 0015 §6.1). Attached to both `session/new` and
+    /// `session/load` in `SystemPromptMode::Append` when the agent advertises
+    /// `sessionCapabilities.systemPrompt` and this is not a probe.
+    pub system_prompt: Option<String>,
 }
 
 impl AcpSessionConfig {
@@ -131,6 +135,7 @@ impl AcpSessionConfig {
             client_name: "soramuxd".to_owned(),
             client_version: env!("CARGO_PKG_VERSION").to_owned(),
             probe_only: false,
+            system_prompt: None,
         }
     }
 
@@ -161,6 +166,10 @@ pub struct PromptCapabilities {
 }
 
 /// What the agent reported during `initialize` and session setup.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent ACP capability flags (load/close/resume/system-prompt) reported verbatim"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AcpInitInfo {
     /// Negotiated ACP protocol version (always [`ACP_PROTOCOL_VERSION`]).
@@ -193,6 +202,10 @@ pub struct AcpInitInfo {
     pub prompt_capabilities: PromptCapabilities,
     /// Verbatim `_meta` object of the `session/new` (or `session/load`) response, if present.
     pub session_meta_json: Option<String>,
+    /// `agentCapabilities.sessionCapabilities.systemPrompt.is_some()` (ADR 0015 §6.1).
+    pub system_prompt_supported: bool,
+    /// `true` when a configured system prompt was attached to `session/new` or `session/load`.
+    pub system_prompt_applied: bool,
 }
 
 /// One attachment resolved from SQLite and the daemon's immutable attachment store.
@@ -1141,36 +1154,43 @@ impl AcpSessionHandle {
         } else {
             config.mcp_servers.clone()
         };
+        let system_prompt_supported = init
+            .agent_capabilities
+            .session_capabilities
+            .system_prompt
+            .is_some();
+        // Probe-only sessions never attach a system prompt, even if one was configured
+        // (ADR 0015 §6.1).
+        let system_prompt = (system_prompt_supported && !config.probe_only)
+            .then_some(config.system_prompt.as_deref())
+            .flatten()
+            .map(|text| SystemPrompt::new(vec![ContentBlock::from(text)]));
+        let system_prompt_applied = system_prompt.is_some();
 
-        let (acp_session_id, modes, config_options, session_meta, resumed) = match &config
-            .resume_acp_session_id
-        {
-            Some(id) if !config.probe_only && load_session_supported => {
-                let id = SessionId::new(id.as_str());
-                let resp = self
-                    .cx
-                    .send_request(
-                        LoadSessionRequest::new(id.clone(), cwd.clone()).mcp_servers(mcp_servers),
+        let (acp_session_id, modes, config_options, session_meta, resumed) =
+            match &config.resume_acp_session_id {
+                Some(id) if !config.probe_only && load_session_supported => {
+                    let id = SessionId::new(id.as_str());
+                    let request = LoadSessionRequest::new(id.clone(), cwd.clone())
+                        .mcp_servers(mcp_servers)
+                        .system_prompt(system_prompt);
+                    let resp = self.cx.send_request(request).block_task().await?;
+                    (id, resp.modes, resp.config_options, resp.meta, true)
+                }
+                _ => {
+                    let request = NewSessionRequest::new(cwd.clone())
+                        .mcp_servers(mcp_servers)
+                        .system_prompt(system_prompt);
+                    let resp = self.cx.send_request(request).block_task().await?;
+                    (
+                        resp.session_id,
+                        resp.modes,
+                        resp.config_options,
+                        resp.meta,
+                        false,
                     )
-                    .block_task()
-                    .await?;
-                (id, resp.modes, resp.config_options, resp.meta, true)
-            }
-            _ => {
-                let resp = self
-                    .cx
-                    .send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(mcp_servers))
-                    .block_task()
-                    .await?;
-                (
-                    resp.session_id,
-                    resp.modes,
-                    resp.config_options,
-                    resp.meta,
-                    false,
-                )
-            }
-        };
+                }
+            };
 
         let config_options_json = config_options
             .as_ref()
@@ -1209,6 +1229,8 @@ impl AcpSessionHandle {
                 .map(serde_json::to_string)
                 .transpose()
                 .map_err(|e| RuntimeError::InvalidSpec(format!("session _meta: {e}")))?,
+            system_prompt_supported,
+            system_prompt_applied,
         };
         Ok((acp_session_id, info))
     }
