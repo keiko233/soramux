@@ -16,9 +16,10 @@ use soramux_sdk::{
 
 use crate::ask::ask_and_wait;
 use crate::cli::{
-    AskArgs, AskCommand, CapabilitiesArgs, ClusterCommand, Command, DelegateArgs, GlobalOptions,
-    LockArgs, ManagedSessionCommand, MsgCommand, OrchestratorCommand, PairArgs, PruneArgs,
-    ReportArgs, SendArgs, TaskCommand, UnlockArgs, WorktreeCommand,
+    AskArgs, AskCommand, CapabilitiesArgs, ClusterCommand, Command, DelegateArgs,
+    DelegateInputJson, GlobalOptions, LockArgs, ManagedSessionCommand, MsgCommand,
+    OrchestratorCommand, PairArgs, PruneArgs, ReportArgs, SendArgs, SessionLaunchInputJson,
+    TaskCommand, UnlockArgs, WorktreeCommand, read_input_json,
 };
 use crate::output::format_bytes;
 
@@ -92,7 +93,8 @@ pub async fn execute(
         Command::Account(_)
         | Command::Agents(_)
         | Command::Session(_)
-        | Command::Mcp
+        | Command::Mcp(_)
+        | Command::Integrate(_)
         | Command::Acp => {
             bail!("internal dispatch error")
         }
@@ -396,27 +398,42 @@ async fn handle_ask(
         };
     }
 
-    let question = args.question.or(args.question_flag).ok_or_else(|| {
-        SdkError::InvalidArgument("missing question for `soramux ask`".to_owned())
-    })?;
+    let flags = if let Some(value) = read_input_json(args.input_json.as_deref(), std::io::stdin())?
+    {
+        crate::cli::parse_ask_input_json(value)?.merged(&args)?
+    } else {
+        crate::cli::AskInputJson::default().merged(&args)?
+    };
     let session = options.require_session()?.to_owned();
+    let wait_timeout_ms = crate::ask::timeout_secs_to_millis(flags.timeout_secs);
     let request = AskHumanRequest {
         session_id: session,
-        question,
-        suggested_options: args.options,
-        blocking: args.blocking,
+        question: flags.question,
+        suggested_options: flags.options,
+        blocking: flags.blocking,
+        wait_timeout_ms,
         ..Default::default()
     };
 
-    if args.blocking {
-        let (ask, resolution) = ask_and_wait(client, request).await?;
-        if options.json {
+    if flags.blocking {
+        let ask = ask_and_wait(client, request).await?;
+        if let Some(resolution) = crate::ask::resolution_of(&ask) {
+            if options.json {
+                print_json(&serde_json::json!({
+                    "ask": ask,
+                    "resolution": resolution,
+                }))?;
+            } else {
+                println!("{}", resolution_text(resolution));
+            }
+        } else if options.json {
             print_json(&serde_json::json!({
+                "status": "still_pending",
                 "ask": ask,
-                "resolution": resolution,
+                "next_hint": STILL_PENDING_HINT,
             }))?;
         } else {
-            println!("{}", resolution_text(&resolution));
+            println!("{STILL_PENDING_HINT}");
         }
     } else {
         let ask = client.ask_human(request).await?;
@@ -428,6 +445,10 @@ async fn handle_ask(
     }
     Ok(())
 }
+
+/// Shared guidance printed when a bounded blocking wait expires.
+pub const STILL_PENDING_HINT: &str = "The human has not answered yet. End your turn; soramux will wake you automatically when \
+     they answer.";
 
 fn resolution_text(resolution: &soramux_sdk::v1::AskResolution) -> String {
     if resolution.cancelled {
@@ -510,19 +531,17 @@ async fn handle_send(
     args: SendArgs,
 ) -> anyhow::Result<()> {
     let from_session = options.require_session()?.to_owned();
-    let to_session = args.recipient().map(str::to_owned).ok_or_else(|| {
-        SdkError::InvalidArgument("missing recipient for `soramux msg send`".to_owned())
-    })?;
-    let body = args.message_body().map(str::to_owned).ok_or_else(|| {
-        SdkError::InvalidArgument("missing body for `soramux msg send`".to_owned())
-    })?;
+    let flags = match read_input_json(args.input_json.as_deref(), std::io::stdin())? {
+        Some(value) => crate::cli::parse_send_input_json(value)?.merged(&args)?,
+        None => crate::cli::SendInputJson::default().merged(&args)?,
+    };
     let message = client
         .send_message(SendMessageRequest {
             from_session_id: from_session,
-            to_session_id: to_session,
-            to_cluster_id: args.to_cluster.unwrap_or_default(),
-            body,
-            artifact_paths: args.artifacts,
+            to_session_id: flags.to_session_id,
+            to_cluster_id: flags.to_cluster_id,
+            body: flags.body,
+            artifact_paths: flags.artifact_paths,
             ..Default::default()
         })
         .await?;
@@ -580,18 +599,16 @@ async fn handle_report(
     args: ReportArgs,
 ) -> anyhow::Result<()> {
     let session = options.require_session()?.to_owned();
-    let state = args.task_state().ok_or_else(|| {
-        SdkError::InvalidArgument("missing state for `soramux task report`".to_owned())
-    })?;
-    let summary = args.task_summary().ok_or_else(|| {
-        SdkError::InvalidArgument("missing summary for `soramux task report`".to_owned())
-    })?;
+    let flags = match read_input_json(args.input_json.as_deref(), std::io::stdin())? {
+        Some(value) => crate::cli::parse_report_input_json(value)?.merged(&args)?,
+        None => crate::cli::ReportInputJson::default().merged(&args)?,
+    };
     let report = client
         .report_task_status(ReportTaskStatusRequest {
             session_id: session,
-            state: state.as_str().to_owned(),
-            summary: summary.to_owned(),
-            artifact_paths: args.artifacts,
+            state: flags.state.as_str().to_owned(),
+            summary: flags.summary,
+            artifact_paths: flags.artifact_paths,
             ..Default::default()
         })
         .await?;
@@ -609,50 +626,43 @@ async fn handle_delegate(
     args: DelegateArgs,
 ) -> anyhow::Result<()> {
     let parent = options.require_session()?.to_owned();
-    let prompt = args.task_prompt().map(str::to_owned).ok_or_else(|| {
-        SdkError::InvalidArgument("missing prompt for `soramux delegate`".to_owned())
-    })?;
-    let target = args.target_cluster.unwrap_or_default();
-    if !target.is_empty() {
-        soramux_sdk::ClusterId::parse(&target)
+    let input = match read_input_json(args.input_json.as_deref(), std::io::stdin())? {
+        Some(value) => Some(crate::cli::parse_delegate_input_json(value)?),
+        None => None,
+    };
+    let flags = match input {
+        Some(input) => input.merged(&args)?,
+        None => DelegateInputJson::default().merged(&args)?,
+    };
+    if !flags.target_cluster_id.is_empty() {
+        soramux_sdk::ClusterId::parse(&flags.target_cluster_id)
             .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
     }
-    let provider_id = args.provider_id.unwrap_or_default();
-    if !provider_id.trim().is_empty() {
-        soramux_core::agent::ProviderId::parse(provider_id.trim())
+    if !flags.provider_id.trim().is_empty() {
+        soramux_core::agent::ProviderId::parse(flags.provider_id.trim())
             .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
     }
-    let isolation = crate::cli::parse_task_isolation_slug(&args.isolation)
-        .ok_or_else(|| anyhow::anyhow!("unknown isolation `{}`", args.isolation))?;
-    let mode = crate::cli::parse_delegate_mode_slug(&args.mode)
-        .ok_or_else(|| anyhow::anyhow!("unknown delegation mode `{}`", args.mode))?;
-    let runtime_mode = crate::cli::parse_runtime_mode_slug(&args.runtime_mode)
-        .ok_or_else(|| anyhow::anyhow!("unknown runtime mode `{}`", args.runtime_mode))?;
     let response = client
         .delegate_task(DelegateTaskRequest {
             parent_session_id: parent,
-            target_cluster_id: target,
-            provider: args
-                .provider
-                .map_or_else(Default::default, |p| p.to_proto().into()),
-            provider_id,
-            profile_id: args.profile.unwrap_or_default(),
-            runtime_kind: args
-                .runtime
-                .map_or_else(Default::default, |r| r.to_proto().into()),
-            project_id: args.project.unwrap_or_default(),
-            prompt,
-            create_worktree: args.worktree,
-            model_id: args.model.unwrap_or_default(),
-            reasoning_effort: args.reasoning_effort.unwrap_or_default(),
-            role: args.role,
-            isolation: isolation.into(),
-            mode: mode.into(),
-            timeout_ms: args.timeout_ms,
-            runtime_mode: runtime_mode.into(),
-            interaction_mode: args.interaction_mode,
-            title: args.title,
-            client_request_id: args.client_request_id,
+            target_cluster_id: flags.target_cluster_id,
+            provider: flags.provider.unwrap_or_default().into(),
+            provider_id: flags.provider_id,
+            profile_id: flags.profile_id,
+            runtime_kind: flags.runtime.unwrap_or_default().into(),
+            project_id: flags.project_id,
+            prompt: flags.prompt,
+            create_worktree: flags.create_worktree,
+            model_id: flags.model_id,
+            reasoning_effort: flags.reasoning_effort,
+            role: flags.role,
+            isolation: flags.isolation.into(),
+            mode: flags.mode.into(),
+            timeout_ms: flags.timeout_ms,
+            runtime_mode: flags.runtime_mode.into(),
+            interaction_mode: flags.interaction_mode,
+            title: flags.title,
+            client_request_id: flags.client_request_id,
             ..Default::default()
         })
         .await?;
@@ -926,23 +936,29 @@ async fn handle_managed_session(
 ) -> anyhow::Result<()> {
     match command {
         ManagedSessionCommand::Launch(args) => {
-            let runtime_mode = crate::cli::parse_runtime_mode_slug(&args.runtime_mode)
-                .ok_or_else(|| anyhow::anyhow!("unknown runtime mode `{}`", args.runtime_mode))?;
+            let input = match read_input_json(args.input_json.as_deref(), std::io::stdin())? {
+                Some(value) => Some(crate::cli::parse_session_launch_input_json(value)?),
+                None => None,
+            };
+            let flags = match input {
+                Some(input) => input.merged(&args)?,
+                None => SessionLaunchInputJson::default().merged(&args)?,
+            };
             let summary = client
                 .launch_session(soramux_sdk::v1::LaunchSessionRequest {
                     caller_session_id: options.require_session()?.to_owned(),
-                    project_id: args.project.unwrap_or_default(),
-                    provider_id: args.provider_id.unwrap_or_default(),
-                    profile_id: args.profile.unwrap_or_default(),
-                    model_id: args.model.unwrap_or_default(),
-                    reasoning_effort: args.reasoning_effort.unwrap_or_default(),
-                    runtime_mode: runtime_mode.into(),
-                    interaction_mode: args.interaction_mode,
-                    workspace_strategy: args.workspace,
-                    base_branch: args.base_branch,
-                    title: args.title,
-                    prompt: args.prompt,
-                    client_request_id: args.client_request_id,
+                    project_id: flags.project_id,
+                    provider_id: flags.provider_id,
+                    profile_id: flags.profile_id,
+                    model_id: flags.model_id,
+                    reasoning_effort: flags.reasoning_effort,
+                    runtime_mode: flags.runtime_mode.into(),
+                    interaction_mode: flags.interaction_mode,
+                    workspace_strategy: flags.workspace_strategy,
+                    base_branch: flags.base_branch,
+                    title: flags.title,
+                    prompt: flags.prompt,
+                    client_request_id: flags.client_request_id,
                     ..Default::default()
                 })
                 .await?;

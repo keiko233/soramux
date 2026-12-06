@@ -10,15 +10,16 @@ use soramux_proto::connect::soramux::v1::{
 };
 use soramux_proto::v1::{
     AgentCapability, AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse,
-    AskHumanRequest, AskRequest, AskResolution, ClusterInfoResponse, DelegateTaskRequest,
-    DelegateTaskResponse, DeleteWorkspaceLayoutRequest, Empty, GetProfileCapabilitiesRequest,
+    ApplyProviderIntegrationRequest, AskHumanRequest, AskRequest, AskResolution,
+    ClusterInfoResponse, DelegateTaskRequest, DelegateTaskResponse, DeleteWorkspaceLayoutRequest,
+    Empty, GetProfileCapabilitiesRequest, GetProviderIntegrationRequest,
     InstallAgentAdapterRequest, InstallAgentAdapterResponse, ListAcpRegistryRequest,
     ListAcpRegistryResponse, ListAgentCapabilitiesResponse, ListMessagesRequest,
     ListMessagesResponse, ListPeersResponse, ListPendingAsksResponse, LockWorktreeRequest,
-    PeerNode, PingRequest, PingResponse, PruneWorktreesRequest, PruneWorktreesResponse,
-    RefreshAgentCapabilitiesRequest, RegisterPeerRequest, RemoveCustomAgentRequest,
-    RemovePeerRequest, ReportTaskStatusRequest, ResolveAskRequest, SendMessageRequest, TaskReport,
-    UnlockWorktreeRequest, UpsertCustomAgentRequest, WorktreeInfo,
+    PeerNode, PingRequest, PingResponse, ProviderIntegrationStatus, PruneWorktreesRequest,
+    PruneWorktreesResponse, RefreshAgentCapabilitiesRequest, RegisterPeerRequest,
+    RemoveCustomAgentRequest, RemovePeerRequest, ReportTaskStatusRequest, ResolveAskRequest,
+    SendMessageRequest, TaskReport, UnlockWorktreeRequest, UpsertCustomAgentRequest, WorktreeInfo,
 };
 use soramux_transport::{LocalConnector, LocalEndpoint};
 
@@ -405,6 +406,25 @@ impl SoramuxClient {
             .await
             .map(connectrpc::UnaryResponse::into_owned)
             .map_err(SdkError::from)
+    }
+
+    /// Posts a human-in-the-loop ask and waits server-side until it is resolved.
+    ///
+    /// `blocking = true`; `AskHumanRequest.wait_timeout_ms` bounds the wait (`0` means
+    /// unbounded). When the deadline elapses the returned `AskRequest` has
+    /// `resolved = false` and no resolution.
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn ask_human_blocking(
+        &self,
+        request: AskHumanRequest,
+    ) -> Result<AskRequest, SdkError> {
+        self.ask_human(AskHumanRequest {
+            blocking: true,
+            ..request
+        })
+        .await
     }
 
     /// Resolves an ask (operator-only command).
@@ -829,6 +849,36 @@ impl SoramuxClient {
         request: soramux_proto::v1::DeleteAccountProfileRequest,
     ) -> Result<(), SdkError> {
         self.delete_account_profile(request).await
+    }
+
+    /// Returns per-profile tool-integration status for the operator (ADR 0015 §7.3).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn get_provider_integration(
+        &self,
+        request: GetProviderIntegrationRequest,
+    ) -> Result<ProviderIntegrationStatus, SdkError> {
+        self.account()
+            .get_provider_integration(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
+    /// Applies a tool-integration action for one profile (operator only).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn apply_provider_integration(
+        &self,
+        request: ApplyProviderIntegrationRequest,
+    ) -> Result<ProviderIntegrationStatus, SdkError> {
+        self.account()
+            .apply_provider_integration(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
     }
 
     /// Stops a session.

@@ -41,7 +41,14 @@ rustix = { workspace = true, features = ["termios", "std"] }
 connectrpc = { workspace = true, features = ["server", "json"] }
 futures.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "sync", "time"] }
+tokio = { workspace = true, features = [
+    "rt-multi-thread",
+    "macros",
+    "io-util",
+    "sync",
+    "time",
+    "test-util",
+] }
 tokio-util = { workspace = true, features = ["compat", "rt"] }
 
 [lints]

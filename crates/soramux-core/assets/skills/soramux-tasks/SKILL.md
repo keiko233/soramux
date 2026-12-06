@@ -25,6 +25,9 @@ cannot be inferred.
 
 - With `--blocking`, the command waits for the answer and prints the
   `resolution`. This is the normal blocking path.
+- Pass `--timeout-secs N` to bound the wait. If the human has not answered by
+  then, it prints `still_pending` and exits `0`; end your turn and wait for the
+  reactive wakeup.
 - Without blocking, it returns an ask id immediately. The human answers in the
   Ask Inbox; do not poll in a tight loop.
 - A subagent that needs an answer should ask blocking, or report `blocked` and

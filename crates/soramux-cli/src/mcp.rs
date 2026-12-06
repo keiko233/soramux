@@ -1,27 +1,44 @@
 //! `soramux mcp` — the stdio MCP server exposed to managed agents.
 //!
-//! The ten tools below are the complete agent-facing surface from
-//! docs/standards/agent-prompt-template.md. Human-only RPCs (`ResolveAsk`,
-//! `ListPendingAsks`, session/account administration and project
-//! registration) are deliberately absent, and no tool opens a network
-//! listener: the server speaks MCP over stdin/stdout and proxies to the
-//! daemon through the environment-provided local socket and scoped token.
+//! ADR 0015 §4.1 role tiers and surfaces:
+//! - `full/all` keeps the original 19-tool catalog (bare `soramux mcp`).
+//! - `full/core` exposes the six blocking/coordination tools.
+//! - `full/deferred` exposes those six plus `soramux_tool_search`/`soramux_tool_call`.
+//! - `worker/core` exposes ask/report/message; `worker/all` adds the five delegation
+//!   tools at depth 1; `worker/deferred` additionally gets search/call at depth 1 only.
+//!
+//! `tools/list` exposure is context shaping only. Authority stays with
+//! `CoordinationActor` and `soramux_core::auth`; every tool still acts through the
+//! caller's scoped session token.
+
+use std::collections::HashSet;
+use std::future::Future;
+use std::time::Duration;
 
 use anyhow::Context as _;
 use rmcp::{
-    ServerHandler,
-    handler::server::wrapper::Parameters,
-    model::{CallToolResult, Implementation, ServerCapabilities, ServerConfig},
+    Peer, RoleServer, ServerHandler,
+    handler::server::{
+        tool::{ToolCallContext, ToolRouter},
+        wrapper::Parameters,
+    },
+    model::{
+        CallToolRequestParams, CallToolResponse, CallToolResult, Implementation, JsonObject,
+        ProgressNotificationParam, ProgressToken, ServerCapabilities, ServerConfig,
+    },
+    service::RequestContext,
     tool, tool_handler, tool_router,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
-use soramux_sdk::SoramuxClient;
-use soramux_sdk::v1::DelegateTaskRequest;
+use soramux_sdk::v1::{AskHumanRequest, DelegateTaskRequest};
+use soramux_sdk::{SdkError, SoramuxClient};
+use tokio::time::{Instant, MissedTickBehavior};
+use tokio_util::sync::CancellationToken;
 
 use crate::cli::{
-    parse_delegate_mode_slug, parse_provider, parse_runtime, parse_runtime_mode_slug,
-    parse_task_isolation_slug,
+    McpOptions, McpSurfaceArg, McpTierArg, parse_delegate_mode_slug, parse_provider, parse_runtime,
+    parse_runtime_mode_slug, parse_task_isolation_slug,
 };
 use crate::commands::{
     analyze_worktrees_request, ask_human_request, delegate_request, list_messages_request,
@@ -35,8 +52,13 @@ use crate::output::format_sdk_error;
 /// # Errors
 /// Returns an error when the MCP handshake cannot start or the transport
 /// closes with a join failure.
-pub async fn serve_stdio(client: SoramuxClient, session_id: String) -> anyhow::Result<()> {
-    let server = SoramuxMcpServer::new(client, session_id);
+pub async fn serve_stdio(
+    client: SoramuxClient,
+    session_id: String,
+    options: McpOptions,
+    block_timeout: Duration,
+) -> anyhow::Result<()> {
+    let server = SoramuxMcpServer::with_timeout(client, session_id, options, block_timeout);
     let running = rmcp::serve_server(server, rmcp::transport::stdio())
         .await
         .context("starting the stdio MCP server")?;
@@ -52,38 +74,86 @@ pub async fn serve_stdio(client: SoramuxClient, session_id: String) -> anyhow::R
 pub struct SoramuxMcpServer {
     client: SoramuxClient,
     session_id: String,
+    tool_router: ToolRouter<Self>,
+    full_router: ToolRouter<Self>,
+    allowed_secondary: HashSet<&'static str>,
+    block_timeout: Duration,
 }
 
 impl SoramuxMcpServer {
     /// Creates a server for `client`, acting as `session_id`.
     #[must_use]
     pub fn new(client: SoramuxClient, session_id: String) -> Self {
-        Self { client, session_id }
+        Self::with_options(client, session_id, McpOptions::default())
+    }
+
+    /// Creates a server with the ADR 0015 tier/surface/depth exposure.
+    #[must_use]
+    pub fn with_options(client: SoramuxClient, session_id: String, options: McpOptions) -> Self {
+        Self::with_timeout(client, session_id, options, Duration::from_secs(45))
+    }
+
+    /// Creates a server with an explicit server-side block timeout.
+    #[must_use]
+    pub fn with_timeout(
+        client: SoramuxClient,
+        session_id: String,
+        options: McpOptions,
+        block_timeout: Duration,
+    ) -> Self {
+        let full_router = Self::full_tool_router();
+        let mut tool_router = full_router.clone();
+        let allowed_secondary = allowed_secondary(options);
+        let exposed = exposed_tools(options);
+        for name in TOOL_CATALOG.iter().copied() {
+            if !exposed.contains(&name) {
+                tool_router.remove_route(name);
+            }
+        }
+        Self {
+            client,
+            session_id,
+            tool_router,
+            full_router,
+            allowed_secondary,
+            block_timeout,
+        }
     }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct AskHumanParams {
-    /// The question to show the human in the Ask Inbox.
     question: String,
-    /// Suggested answers rendered as buttons.
     #[serde(default)]
     options: Vec<String>,
-    /// Wait for the human's answer instead of returning the ask id immediately.
     #[serde(default)]
     blocking: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+struct ToolSearchParams {
+    /// Case-insensitive substring match over tool name, description and parameter names.
+    query: String,
+    /// Optional category filter (`coordination`, `session`, `worktree`, `all`).
+    #[serde(default)]
+    category: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ToolCallParams {
+    /// Exact tool name from the tier/depth-allowed secondary catalog.
+    name: String,
+    /// Arguments object validated against the target tool's typed params struct.
+    #[serde(default)]
+    arguments: JsonObject,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 struct SendMessageParams {
-    /// Recipient session id.
     to_session_id: String,
-    /// Message body.
     body: String,
-    /// Recipient cluster id; the local cluster when omitted.
     #[serde(default)]
     to_cluster_id: Option<String>,
-    /// Paths to artifacts the recipient should read.
     #[serde(default)]
     artifact_paths: Vec<String>,
 }
@@ -101,112 +171,61 @@ fn default_message_limit() -> u32 {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ReportTaskStatusParams {
-    /// Task state: `progress`, `done`, `blocked` or `failed`.
-    state: McpTaskState,
-    /// One-line summary of what changed or what is blocking.
+    state: String,
     summary: String,
-    /// Paths to artifacts a reviewer needs.
     #[serde(default)]
     artifact_paths: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-enum McpTaskState {
-    /// Work is ongoing.
-    Progress,
-    /// Work is complete.
-    Done,
-    /// Work cannot proceed without input.
-    Blocked,
-    /// Work failed.
-    Failed,
-}
-
-impl McpTaskState {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Progress => "progress",
-            Self::Done => "done",
-            Self::Blocked => "blocked",
-            Self::Failed => "failed",
-        }
-    }
-}
-
 #[derive(Debug, Deserialize, JsonSchema)]
 struct DelegateTaskParams {
-    /// Task prompt for the child session.
     prompt: String,
-    /// Agent provider (`claude-code`, `codex`, `antigravity`, `opencode`, `cursor`, `custom`).
     #[serde(default)]
     provider: Option<String>,
-    /// Canonical provider id (`claude_code`, `registry:<id>`, `custom:<slug>`, `terminal`);
-    /// takes precedence over `provider`.
     #[serde(default)]
     provider_id: Option<String>,
-    /// Account profile id.
     #[serde(default)]
     profile_id: Option<String>,
-    /// Runtime (`host`, `podman`, `docker`, `apple-container`, `wsl`, `win-sandbox`, `kubernetes`).
     #[serde(default)]
     runtime: Option<String>,
-    /// Registered project id.
     #[serde(default)]
     project_id: Option<String>,
-    /// Place the child session on another cluster.
     #[serde(default)]
     target_cluster_id: Option<String>,
-    /// Create an isolated worktree for the child session.
     #[serde(default)]
     create_worktree: bool,
-    /// Model id; defaults to the parent's model.
     #[serde(default)]
     model_id: Option<String>,
-    /// Reasoning effort id; defaults to the target model's default effort.
     #[serde(default)]
     reasoning_effort: Option<String>,
-    /// Delegation role (`implementation`, `research`, `review`, `design`, `test`, `general`).
     #[serde(default)]
     role: Option<String>,
-    /// Isolation: `shared` (default, parent's working dir) or `worktree`.
     #[serde(default)]
     isolation: Option<String>,
-    /// Mode: `async` (default; the parent is woken automatically, never poll) or `wait`.
     #[serde(default)]
     mode: Option<String>,
-    /// `wait` timeout in milliseconds (max 60000).
     #[serde(default)]
     timeout_ms: Option<u32>,
-    /// Child runtime mode slug (`approval-required`, `auto-accept-edits`, `auto`, `full-access`,
-    /// `inherit`); never exceeds the parent's own mode.
     #[serde(default)]
     runtime_mode: Option<String>,
-    /// Interaction mode: `inherit` (default), `default` or `plan`.
     #[serde(default)]
     interaction_mode: Option<String>,
-    /// Task title shown in the parent transcript.
     #[serde(default)]
     title: Option<String>,
-    /// Idempotency key: retries with the same key return the existing task.
     #[serde(default)]
     client_request_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct TaskStatusParams {
-    /// Delegated task id.
     task_id: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct TaskCancelParams {
-    /// Delegated task id.
     task_id: String,
-    /// Reason recorded on the task.
     #[serde(default)]
     reason: Option<String>,
-    /// Remove the child's worktree when clean.
     #[serde(default)]
     cleanup_worktree: bool,
 }
@@ -220,7 +239,6 @@ struct ListSubagentsParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct OrchestratorCapabilitiesParams {
-    /// Case-insensitive filter on provider / model.
     #[serde(default)]
     search: Option<String>,
 }
@@ -340,13 +358,16 @@ struct UnlockWorktreeParams {
     slug: String,
 }
 
-#[tool_router]
+#[tool_router(router = full_tool_router, vis = "pub(crate)")]
 impl SoramuxMcpServer {
-    /// Ask the human a question and optionally wait for the answer.
+    /// Ask the human; optionally wait.
     #[tool]
     async fn soramux_ask_human(
         &self,
         Parameters(params): Parameters<AskHumanParams>,
+        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
+        ct: CancellationToken,
     ) -> Result<CallToolResult, String> {
         let request = ask_human_request(
             self.session_id.clone(),
@@ -355,13 +376,34 @@ impl SoramuxMcpServer {
             params.blocking,
         );
         if params.blocking {
-            let (ask, resolution) = crate::ask::ask_and_wait(&self.client, request)
-                .await
-                .map_err(|error| format_sdk_error(&error))?;
-            json_result(&serde_json::json!({
-                "ask": ask,
-                "resolution": resolution,
-            }))
+            let server_timeout = self.block_timeout;
+            let request = AskHumanRequest {
+                wait_timeout_ms: u32::try_from(server_timeout.as_millis()).unwrap_or(u32::MAX),
+                ..request
+            };
+            let token = context.meta.get_progress_token();
+            let has_progress = token.is_some();
+            let call = self.client.ask_human_blocking(request);
+            let ask = race_blocking(call, ct, server_timeout, has_progress, {
+                let peer = peer.clone();
+                move |step| emit_peer_progress(peer.clone(), token.clone(), step)
+            })
+            .await
+            .map_err(|error| format_sdk_error(&error))?;
+            if let Some(resolution) = crate::ask::resolution_of(&ask) {
+                json_result(&serde_json::json!({
+                    "status": "resolved",
+                    "ask": ask,
+                    "resolution": resolution,
+                }))
+            } else {
+                json_result(&serde_json::json!({
+                    "status": "still_pending",
+                    "ask_id": ask.ask_id,
+                    "ask": ask,
+                    "next_hint": crate::commands::STILL_PENDING_HINT,
+                }))
+            }
         } else {
             let ask = self
                 .client
@@ -407,17 +449,25 @@ impl SoramuxMcpServer {
         json_result(&response)
     }
 
-    /// Report progress, completion, a blocker or a failure to the orchestrator.
+    /// Report progress, a blocker or completion.
     #[tool]
     async fn soramux_report_task_status(
         &self,
         Parameters(params): Parameters<ReportTaskStatusParams>,
     ) -> Result<CallToolResult, String> {
+        let state = crate::cli::parse_task_state(params.state.trim())
+            .ok_or_else(|| {
+                format!(
+                    "unknown state `{}`; expected progress, done, blocked or failed",
+                    params.state
+                )
+            })?
+            .as_str();
         let report = self
             .client
             .report_task_status(report_status_request(
                 self.session_id.clone(),
-                params.state.as_str(),
+                state,
                 params.summary,
                 params.artifact_paths,
             ))
@@ -426,8 +476,7 @@ impl SoramuxMcpServer {
         json_result(&report)
     }
 
-    /// Show providers, account profiles, cached models/efforts and the caller's runtime-mode
-    /// ceiling. Read-only and secret-free.
+    /// List providers, profiles, models and limits.
     #[tool]
     async fn soramux_orchestrator_capabilities(
         &self,
@@ -445,102 +494,48 @@ impl SoramuxMcpServer {
         json_result(&response)
     }
 
-    /// Delegate a sub-task to a new child session. `mode = "async"` (default) returns at once and
-    /// wakes the parent automatically when the task finishes — do NOT poll; `mode = "wait"` holds
-    /// the call up to `timeout_ms` (max 60 s) and returns early on completion, failure or a
-    /// blocking Ask.
+    /// Delegate a sub-task to a child session. `mode = "async"` wakes the parent automatically.
     #[tool]
     async fn soramux_delegate_task(
         &self,
         Parameters(params): Parameters<DelegateTaskParams>,
+        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
+        ct: CancellationToken,
     ) -> Result<CallToolResult, String> {
-        let provider = match params.provider.as_deref() {
-            Some(value) => Some(parse_provider(value).ok_or_else(|| {
-                format!(
-                    "unknown provider `{value}`; expected claude-code, codex, antigravity, \
-                     opencode, cursor or custom"
-                )
-            })?),
-            None => None,
-        };
-        let runtime = match params.runtime.as_deref() {
-            Some(value) => Some(parse_runtime(value).ok_or_else(|| {
-                format!(
-                    "unknown runtime `{value}`; expected host, podman, docker, \
-                     apple-container, wsl, win-sandbox or kubernetes"
-                )
-            })?),
-            None => None,
-        };
-        let provider_id = params.provider_id.filter(|value| !value.trim().is_empty());
-        if let Some(provider_id) = provider_id.as_deref() {
-            soramux_core::agent::ProviderId::parse(provider_id.trim())
-                .map_err(|error| format!("invalid provider_id: {error}"))?;
-        }
-        if let Some(target) = params.target_cluster_id.as_deref() {
-            soramux_sdk::ClusterId::parse(target)
-                .map_err(|error| format!("invalid target cluster: {error}"))?;
-        }
-        let isolation = parse_task_isolation_slug(params.isolation.as_deref().unwrap_or(""))
-            .ok_or_else(|| "isolation must be `shared` or `worktree`".to_owned())?;
         let mode = parse_delegate_mode_slug(params.mode.as_deref().unwrap_or(""))
             .ok_or_else(|| "mode must be `async` or `wait`".to_owned())?;
-        let runtime_mode = parse_runtime_mode_slug(params.runtime_mode.as_deref().unwrap_or(""))
-            .ok_or_else(|| {
-                format!(
-                    "unknown runtime_mode `{}`; expected approval-required, auto-accept-edits, \
-                     auto, full-access or inherit",
-                    params.runtime_mode.as_deref().unwrap_or_default()
-                )
-            })?;
-        let interaction_mode = params.interaction_mode.unwrap_or_default();
-        let interaction_mode = match interaction_mode.trim() {
-            "" | "inherit" | "default" | "plan" => interaction_mode.trim().to_owned(),
-            other => {
-                return Err(format!(
-                    "unknown interaction_mode `{other}`; expected inherit, default or plan"
-                ));
-            }
+        let wait_cap = if mode == soramux_sdk::v1::DelegateMode::Wait {
+            Some(self.block_timeout)
+        } else {
+            None
         };
-        let role = params.role.unwrap_or_default();
-        if soramux_core::orchestration::normalize_delegate_role(&role).is_none() {
-            return Err(format!(
-                "unknown role `{role}`; expected implementation, research, review, design, test \
-                 or general"
-            ));
-        }
-        let response = self
-            .client
-            .delegate_task(DelegateTaskRequest {
-                model_id: params.model_id.unwrap_or_default(),
-                reasoning_effort: params.reasoning_effort.unwrap_or_default(),
-                role: role.trim().to_owned(),
-                isolation: isolation.into(),
-                mode: mode.into(),
-                timeout_ms: params.timeout_ms.unwrap_or(0),
-                runtime_mode: runtime_mode.into(),
-                interaction_mode,
-                title: params.title.unwrap_or_default(),
-                client_request_id: params.client_request_id.unwrap_or_default(),
-                ..delegate_request(
-                    self.session_id.clone(),
-                    params.prompt,
-                    provider,
-                    provider_id,
-                    params.profile_id,
-                    runtime,
-                    params.project_id,
-                    params.target_cluster_id,
-                    params.create_worktree,
-                )
-            })
+        let request = prepare_delegate_request(self.session_id.clone(), params, wait_cap)?;
+        let response = if mode == soramux_sdk::v1::DelegateMode::Wait {
+            let token = context.meta.get_progress_token();
+            let has_progress = token.is_some();
+            race_blocking(
+                self.client.delegate_task(request),
+                ct,
+                self.block_timeout,
+                has_progress,
+                {
+                    let peer = peer.clone();
+                    move |step| emit_peer_progress(peer.clone(), token.clone(), step)
+                },
+            )
             .await
-            .map_err(|error| format_sdk_error(&error))?;
+            .map_err(|error| format_sdk_error(&error))?
+        } else {
+            self.client
+                .delegate_task(request)
+                .await
+                .map_err(|error| format_sdk_error(&error))?
+        };
         json_result(&response)
     }
 
-    /// Read one delegated task (marks a terminal result delivered). Do not poll this from an
-    /// async delegation: the parent is woken automatically.
+    /// Read one delegated task; marks a result delivered.
     #[tool]
     async fn soramux_task_status(
         &self,
@@ -558,7 +553,7 @@ impl SoramuxMcpServer {
         json_result(&task)
     }
 
-    /// Cancel a delegated task and stop its child session.
+    /// Cancel a delegated task.
     #[tool]
     async fn soramux_task_cancel(
         &self,
@@ -788,13 +783,69 @@ impl SoramuxMcpServer {
             .map_err(|error| format_sdk_error(&error))?;
         json_result(&worktree)
     }
+
+    /// Search the full tool catalog for a tool to invoke through `soramux_tool_call`.
+    #[tool]
+    async fn soramux_tool_search(
+        &self,
+        Parameters(params): Parameters<ToolSearchParams>,
+    ) -> Result<CallToolResult, String> {
+        let tools = search_tools(
+            &self.full_router,
+            &self.allowed_secondary,
+            &params.query,
+            params.category.as_deref(),
+        )?;
+        json_result(&serde_json::json!({ "tools": tools }))
+    }
+
+    /// Invoke an exact tool from the tier/depth-allowed secondary catalog.
+    #[tool]
+    async fn soramux_tool_call(
+        &self,
+        Parameters(params): Parameters<ToolCallParams>,
+        _peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
+        ct: CancellationToken,
+    ) -> Result<CallToolResult, String> {
+        validate_secondary_call(&self.full_router, &self.allowed_secondary, &params.name)?;
+        let call_context = ToolCallContext::new(
+            self,
+            CallToolRequestParams::new(params.name).with_arguments(params.arguments),
+            context,
+        );
+        let result = match self.full_router.call(call_context).await {
+            Ok(CallToolResponse::Complete(result)) => Ok(result),
+            Ok(_) => Err("secondary tool returned an unsupported response".to_owned()),
+            Err(error) => Err(error.to_string()),
+        };
+        drop(ct);
+        result
+    }
+}
+
+/// Rejects `soramux_tool_call` names outside the tier/depth-allowed secondary catalog.
+fn validate_secondary_call(
+    full_router: &ToolRouter<SoramuxMcpServer>,
+    allowed: &HashSet<&'static str>,
+    name: &str,
+) -> Result<(), String> {
+    if !allowed.contains(name) {
+        return Err(format!(
+            "tool `{name}` is not available on this deferred surface"
+        ));
+    }
+    if !full_router.has_route(name) {
+        return Err(format!("unknown tool `{name}`"));
+    }
+    Ok(())
 }
 
 #[allow(
     clippy::unused_async_trait_impl,
     reason = "rmcp's #[tool_handler] generates async trait methods without awaits"
 )]
-#[tool_handler]
+#[tool_handler(router = self.tool_router)]
 impl ServerHandler for SoramuxMcpServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -813,6 +864,389 @@ fn json_result<T: serde::Serialize>(value: &T) -> Result<CallToolResult, String>
     Ok(CallToolResult::structured(encoded))
 }
 
+/// Validates delegate parameters and builds the typed SDK request.
+///
+/// `wait_cap` is `Some(server_timeout)` only for `mode = "wait"`; the requested
+/// timeout is clamped to the server budget so the daemon responds before the
+/// client backstop.
+fn prepare_delegate_request(
+    session_id: String,
+    params: DelegateTaskParams,
+    wait_cap: Option<Duration>,
+) -> Result<DelegateTaskRequest, String> {
+    let provider = match params.provider.as_deref() {
+        Some(value) => Some(parse_provider(value).ok_or_else(|| {
+            format!(
+                "unknown provider `{value}`; expected claude-code, codex, antigravity, \
+                 opencode, cursor or custom"
+            )
+        })?),
+        None => None,
+    };
+    let runtime = match params.runtime.as_deref() {
+        Some(value) => Some(parse_runtime(value).ok_or_else(|| {
+            format!(
+                "unknown runtime `{value}`; expected host, podman, docker, \
+                 apple-container, wsl, win-sandbox or kubernetes"
+            )
+        })?),
+        None => None,
+    };
+    let provider_id = params.provider_id.filter(|value| !value.trim().is_empty());
+    if let Some(provider_id) = provider_id.as_deref() {
+        soramux_core::agent::ProviderId::parse(provider_id.trim())
+            .map_err(|error| format!("invalid provider_id: {error}"))?;
+    }
+    if let Some(target) = params.target_cluster_id.as_deref() {
+        soramux_sdk::ClusterId::parse(target)
+            .map_err(|error| format!("invalid target cluster: {error}"))?;
+    }
+    let isolation = parse_task_isolation_slug(params.isolation.as_deref().unwrap_or(""))
+        .ok_or_else(|| "isolation must be `shared` or `worktree`".to_owned())?;
+    let mode = parse_delegate_mode_slug(params.mode.as_deref().unwrap_or(""))
+        .ok_or_else(|| "mode must be `async` or `wait`".to_owned())?;
+    let runtime_mode = parse_runtime_mode_slug(params.runtime_mode.as_deref().unwrap_or(""))
+        .ok_or_else(|| {
+            format!(
+                "unknown runtime_mode `{}`; expected approval-required, auto-accept-edits, \
+                 auto, full-access or inherit",
+                params.runtime_mode.as_deref().unwrap_or_default()
+            )
+        })?;
+    let interaction_mode = params.interaction_mode.unwrap_or_default();
+    let interaction_mode = match interaction_mode.trim() {
+        "" | "inherit" | "default" | "plan" => interaction_mode.trim().to_owned(),
+        other => {
+            return Err(format!(
+                "unknown interaction_mode `{other}`; expected inherit, default or plan"
+            ));
+        }
+    };
+    let role = params.role.unwrap_or_default();
+    if soramux_core::orchestration::normalize_delegate_role(&role).is_none() {
+        return Err(format!(
+            "unknown role `{role}`; expected implementation, research, review, design, test \
+             or general"
+        ));
+    }
+    let timeout_ms = match wait_cap {
+        Some(cap) => {
+            let cap_ms = u32::try_from(cap.as_millis()).unwrap_or(u32::MAX);
+            params
+                .timeout_ms
+                .filter(|timeout| *timeout > 0)
+                .map_or(cap_ms, |timeout| timeout.min(cap_ms))
+        }
+        None => params.timeout_ms.unwrap_or(0),
+    };
+    Ok(DelegateTaskRequest {
+        model_id: params.model_id.unwrap_or_default(),
+        reasoning_effort: params.reasoning_effort.unwrap_or_default(),
+        role: role.trim().to_owned(),
+        isolation: isolation.into(),
+        mode: mode.into(),
+        timeout_ms,
+        runtime_mode: runtime_mode.into(),
+        interaction_mode,
+        title: params.title.unwrap_or_default(),
+        client_request_id: params.client_request_id.unwrap_or_default(),
+        ..delegate_request(
+            session_id,
+            params.prompt,
+            provider,
+            provider_id,
+            params.profile_id,
+            runtime,
+            params.project_id,
+            params.target_cluster_id,
+            params.create_worktree,
+        )
+    })
+}
+
+/// The complete agent-facing catalog: 19 eager tools plus the 2 deferred dispatchers.
+pub const TOOL_CATALOG: &[&str] = &[
+    "soramux_ask_human",
+    "soramux_delegate_task",
+    "soramux_list_messages",
+    "soramux_list_subagents",
+    "soramux_orchestrator_capabilities",
+    "soramux_report_task_status",
+    "soramux_send_message",
+    "soramux_session_cancel",
+    "soramux_session_launch",
+    "soramux_session_list",
+    "soramux_session_read",
+    "soramux_session_send",
+    "soramux_task_cancel",
+    "soramux_task_status",
+    "soramux_worktree_analyze",
+    "soramux_worktree_list",
+    "soramux_worktree_lock",
+    "soramux_worktree_prune",
+    "soramux_worktree_unlock",
+    "soramux_tool_call",
+    "soramux_tool_search",
+];
+
+const FULL_CORE: &[&str] = &[
+    "soramux_orchestrator_capabilities",
+    "soramux_delegate_task",
+    "soramux_task_status",
+    "soramux_task_cancel",
+    "soramux_ask_human",
+    "soramux_report_task_status",
+];
+
+const WORKER_BASE: &[&str] = &[
+    "soramux_ask_human",
+    "soramux_report_task_status",
+    "soramux_send_message",
+    "soramux_list_messages",
+];
+
+const WORKER_DELEGATION: &[&str] = &[
+    "soramux_orchestrator_capabilities",
+    "soramux_delegate_task",
+    "soramux_task_status",
+    "soramux_task_cancel",
+    "soramux_list_subagents",
+];
+
+const WORKER_CORE: &[&str] = &[
+    "soramux_ask_human",
+    "soramux_report_task_status",
+    "soramux_send_message",
+];
+
+const SECONDARY: &[&str] = &[
+    "soramux_list_subagents",
+    "soramux_send_message",
+    "soramux_list_messages",
+    "soramux_session_cancel",
+    "soramux_session_launch",
+    "soramux_session_list",
+    "soramux_session_read",
+    "soramux_session_send",
+    "soramux_worktree_analyze",
+    "soramux_worktree_list",
+    "soramux_worktree_lock",
+    "soramux_worktree_prune",
+    "soramux_worktree_unlock",
+];
+
+fn contains(list: &[&'static str], name: &str) -> bool {
+    list.contains(&name)
+}
+
+/// Eagerly exposed tool names for one `(tier, surface, depth)` combination.
+#[must_use]
+pub fn exposed_tools(options: McpOptions) -> HashSet<&'static str> {
+    let mut exposed = HashSet::new();
+    match (options.tier, options.surface) {
+        (McpTierArg::Full, McpSurfaceArg::All) => {
+            exposed.extend(
+                TOOL_CATALOG
+                    .iter()
+                    .filter(|name| !contains(&["soramux_tool_call", "soramux_tool_search"], name))
+                    .copied(),
+            );
+        }
+        (McpTierArg::Full, McpSurfaceArg::Core) => exposed.extend(FULL_CORE.iter().copied()),
+        (McpTierArg::Full, McpSurfaceArg::Deferred) => {
+            exposed.extend(FULL_CORE.iter().copied());
+            exposed.insert("soramux_tool_search");
+            exposed.insert("soramux_tool_call");
+        }
+        (McpTierArg::Worker, McpSurfaceArg::Core) => exposed.extend(WORKER_CORE.iter().copied()),
+        (McpTierArg::Worker, McpSurfaceArg::All) => {
+            exposed.extend(WORKER_BASE.iter().copied());
+            if options.caller_depth == 1 {
+                exposed.extend(WORKER_DELEGATION.iter().copied());
+            }
+        }
+        (McpTierArg::Worker, McpSurfaceArg::Deferred) => {
+            exposed.extend(WORKER_BASE.iter().copied());
+            if options.caller_depth == 1 {
+                exposed.insert("soramux_tool_search");
+                exposed.insert("soramux_tool_call");
+            }
+        }
+    }
+    exposed
+}
+
+/// Secondary tools reachable through `soramux_tool_call`.
+#[must_use]
+pub fn allowed_secondary(options: McpOptions) -> HashSet<&'static str> {
+    let mut allowed = HashSet::new();
+    if options.tier == McpTierArg::Full && options.surface == McpSurfaceArg::Deferred {
+        allowed.extend(SECONDARY.iter().copied());
+    } else if options.tier == McpTierArg::Worker
+        && options.surface == McpSurfaceArg::Deferred
+        && options.caller_depth == 1
+    {
+        allowed.extend(WORKER_DELEGATION.iter().copied());
+    }
+    allowed
+}
+
+fn search_tools(
+    router: &ToolRouter<SoramuxMcpServer>,
+    allowed: &HashSet<&'static str>,
+    query: &str,
+    category: Option<&str>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let query = query.trim().to_ascii_lowercase();
+    let category = category.map_or(Ok(Category::All), Category::parse)?;
+    let results = router
+        .list_all()
+        .into_iter()
+        .filter(|tool| allowed.contains(tool.name.as_ref()))
+        .filter(|tool| category.matches(tool.name.as_ref()))
+        .filter(|tool| {
+            query.is_empty()
+                || tool.name.to_ascii_lowercase().contains(&query)
+                || tool
+                    .description
+                    .as_deref()
+                    .is_some_and(|description| description.to_ascii_lowercase().contains(&query))
+                || schema_names(&tool.input_schema)
+                    .iter()
+                    .any(|name| name.to_ascii_lowercase().contains(&query))
+                || tool
+                    .input_schema
+                    .get("properties")
+                    .is_some_and(|properties| {
+                        properties.as_object().is_some_and(|props| {
+                            props
+                                .keys()
+                                .any(|key| key.to_ascii_lowercase().contains(&query))
+                        })
+                    })
+        })
+        .map(|tool| {
+            serde_json::json!({
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+            })
+        })
+        .collect();
+    Ok(results)
+}
+
+fn schema_names(schema: &JsonObject) -> Vec<String> {
+    schema
+        .get("properties")
+        .and_then(|properties| properties.as_object())
+        .map_or_default(|props| props.keys().cloned().collect())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Category {
+    Coordination,
+    Session,
+    Worktree,
+    All,
+}
+
+impl Category {
+    fn parse(value: &str) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "" | "all" => Ok(Self::All),
+            "coordination" => Ok(Self::Coordination),
+            "session" => Ok(Self::Session),
+            "worktree" => Ok(Self::Worktree),
+            other => Err(format!(
+                "unknown category `{other}`; expected coordination, session, worktree or all"
+            )),
+        }
+    }
+
+    fn matches(self, name: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Coordination => {
+                name.starts_with("soramux_orchestrator")
+                    || name.starts_with("soramux_delegate")
+                    || name.starts_with("soramux_task")
+                    || name.starts_with("soramux_list_subagents")
+                    || name.starts_with("soramux_ask_human")
+                    || name.starts_with("soramux_report_task_status")
+                    || name.starts_with("soramux_send_message")
+                    || name.starts_with("soramux_list_messages")
+            }
+            Self::Session => name.starts_with("soramux_session"),
+            Self::Worktree => name.starts_with("soramux_worktree"),
+        }
+    }
+}
+
+/// Races a blocking RPC against cancellation, a 15s heartbeat interval and the
+/// `server_timeout + 5s` client backstop.
+///
+/// `emit` runs once per 15s beat, and only when the caller supplied a
+/// progress token (`has_progress`). Production passes a `Peer::notify_progress`
+/// closure; tests pass a counter/channel probe.
+async fn race_blocking<F, T, E>(
+    call: F,
+    ct: CancellationToken,
+    server_timeout: Duration,
+    has_progress: bool,
+    emit: impl Fn(u64) -> E,
+) -> Result<T, SdkError>
+where
+    F: Future<Output = Result<T, SdkError>>,
+    E: Future<Output = ()>,
+{
+    tokio::pin!(call);
+    let backstop = tokio::time::sleep(server_timeout + Duration::from_secs(5));
+    tokio::pin!(backstop);
+    let mut interval = tokio::time::interval_at(
+        Instant::now() + Duration::from_secs(15),
+        Duration::from_secs(15),
+    );
+    interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut step = 0_u64;
+    loop {
+        tokio::select! {
+            result = &mut call => return result,
+            () = ct.cancelled() => {
+                return Err(SdkError::Unavailable("MCP request cancelled".to_owned()));
+            }
+            () = &mut backstop => {
+                return Err(SdkError::Unavailable(
+                    "MCP blocking call exceeded the client backstop".to_owned(),
+                ));
+            }
+            _ = interval.tick() => {
+                if has_progress {
+                    step += 1;
+                    emit(step).await;
+                }
+            }
+        }
+    }
+}
+
+/// Sends one `notifications/progress` beat when a token is present.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "MCP progress values are consecutive integer steps"
+)]
+async fn emit_peer_progress(peer: Peer<RoleServer>, token: Option<ProgressToken>, step: u64) {
+    let Some(token) = token else {
+        return;
+    };
+    let _ = peer
+        .notify_progress(
+            ProgressNotificationParam::new(token, step as f64)
+                .with_message("still waiting for the human or child task"),
+        )
+        .await;
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeSet, HashMap};
@@ -822,8 +1256,20 @@ mod tests {
 
     use super::*;
 
+    fn unmocked_server(options: McpOptions) -> SoramuxMcpServer {
+        let socket = std::env::temp_dir().join(format!(
+            "soramux-cli-mcp-test-{}-missing.sock",
+            std::process::id()
+        ));
+        let client = SoramuxClient::new(SoramuxClientConfig::from_socket_arg(
+            socket.to_string_lossy().into_owned(),
+        ))
+        .expect("client");
+        SoramuxMcpServer::with_options(client, "session-test".to_owned(), options)
+    }
+
     fn tools() -> Vec<Tool> {
-        SoramuxMcpServer::tool_router().list_all()
+        SoramuxMcpServer::full_tool_router().list_all()
     }
 
     fn tool_by_name(name: &str) -> Tool {
@@ -840,9 +1286,15 @@ mod tests {
             .map_or_default(|values| values.iter().filter_map(|value| value.as_str()).collect())
     }
 
+    fn exposed_names(options: McpOptions) -> BTreeSet<&'static str> {
+        exposed_tools(options).into_iter().collect()
+    }
+
     #[test]
     fn exposes_exactly_the_agent_tools() {
-        let tools = tools();
+        let tools = unmocked_server(McpOptions::default())
+            .tool_router
+            .list_all();
         assert_eq!(tools.len(), 19);
         let names: BTreeSet<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
         assert_eq!(
@@ -888,6 +1340,215 @@ mod tests {
             assert!(
                 !names.contains(forbidden),
                 "{forbidden} must not be exposed"
+            );
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one explicit expectation per tier/surface/depth combination"
+    )]
+    fn exposure_matrix_matches_adr_0015() {
+        use McpSurfaceArg::{All, Core, Deferred};
+        use McpTierArg::{Full, Worker};
+
+        let core_tools = BTreeSet::from([
+            "soramux_ask_human",
+            "soramux_delegate_task",
+            "soramux_orchestrator_capabilities",
+            "soramux_report_task_status",
+            "soramux_task_cancel",
+            "soramux_task_status",
+        ]);
+        let worker_base = BTreeSet::from([
+            "soramux_ask_human",
+            "soramux_list_messages",
+            "soramux_report_task_status",
+            "soramux_send_message",
+        ]);
+        let delegation = BTreeSet::from([
+            "soramux_delegate_task",
+            "soramux_list_subagents",
+            "soramux_orchestrator_capabilities",
+            "soramux_task_cancel",
+            "soramux_task_status",
+        ]);
+
+        let matrix = [
+            (Full, All, 0, {
+                let mut expected = core_tools.clone();
+                expected.extend([
+                    "soramux_list_messages",
+                    "soramux_list_subagents",
+                    "soramux_send_message",
+                    "soramux_session_cancel",
+                    "soramux_session_launch",
+                    "soramux_session_list",
+                    "soramux_session_read",
+                    "soramux_session_send",
+                    "soramux_worktree_analyze",
+                    "soramux_worktree_list",
+                    "soramux_worktree_lock",
+                    "soramux_worktree_prune",
+                    "soramux_worktree_unlock",
+                ]);
+                expected
+            }),
+            (Full, All, 1, {
+                let mut expected = core_tools.clone();
+                expected.extend([
+                    "soramux_list_messages",
+                    "soramux_list_subagents",
+                    "soramux_send_message",
+                    "soramux_session_cancel",
+                    "soramux_session_launch",
+                    "soramux_session_list",
+                    "soramux_session_read",
+                    "soramux_session_send",
+                    "soramux_worktree_analyze",
+                    "soramux_worktree_list",
+                    "soramux_worktree_lock",
+                    "soramux_worktree_prune",
+                    "soramux_worktree_unlock",
+                ]);
+                expected
+            }),
+            (Full, All, 2, {
+                let mut expected = core_tools.clone();
+                expected.extend([
+                    "soramux_list_messages",
+                    "soramux_list_subagents",
+                    "soramux_send_message",
+                    "soramux_session_cancel",
+                    "soramux_session_launch",
+                    "soramux_session_list",
+                    "soramux_session_read",
+                    "soramux_session_send",
+                    "soramux_worktree_analyze",
+                    "soramux_worktree_list",
+                    "soramux_worktree_lock",
+                    "soramux_worktree_prune",
+                    "soramux_worktree_unlock",
+                ]);
+                expected
+            }),
+            (Full, Core, 0, core_tools.clone()),
+            (Full, Core, 1, core_tools.clone()),
+            (Full, Core, 2, core_tools.clone()),
+            (Full, Deferred, 0, {
+                let mut expected = core_tools.clone();
+                expected.extend(["soramux_tool_call", "soramux_tool_search"]);
+                expected
+            }),
+            (Full, Deferred, 1, {
+                let mut expected = core_tools.clone();
+                expected.extend(["soramux_tool_call", "soramux_tool_search"]);
+                expected
+            }),
+            (Full, Deferred, 2, {
+                let mut expected = core_tools.clone();
+                expected.extend(["soramux_tool_call", "soramux_tool_search"]);
+                expected
+            }),
+            (Worker, Core, 0, {
+                let mut expected = worker_base.clone();
+                expected.remove("soramux_list_messages");
+                expected
+            }),
+            (Worker, Core, 1, {
+                let mut expected = worker_base.clone();
+                expected.remove("soramux_list_messages");
+                expected
+            }),
+            (Worker, Core, 2, {
+                let mut expected = worker_base.clone();
+                expected.remove("soramux_list_messages");
+                expected
+            }),
+            (Worker, All, 0, worker_base.clone()),
+            (Worker, All, 1, {
+                let mut expected = worker_base.clone();
+                expected.extend(delegation.clone());
+                expected
+            }),
+            (Worker, All, 2, worker_base.clone()),
+            (Worker, Deferred, 0, worker_base.clone()),
+            (Worker, Deferred, 1, {
+                let mut expected = worker_base.clone();
+                expected.extend(["soramux_tool_call", "soramux_tool_search"]);
+                expected
+            }),
+            (Worker, Deferred, 2, worker_base.clone()),
+        ];
+
+        for (tier, surface, caller_depth, expected) in matrix {
+            let options = McpOptions {
+                tier,
+                surface,
+                caller_depth,
+            };
+            assert_eq!(
+                exposed_names(options),
+                expected,
+                "{tier:?}/{surface:?}/depth {caller_depth}"
+            );
+        }
+    }
+
+    #[test]
+    fn secondary_catalog_is_limited_by_tier_and_depth() {
+        let full = allowed_secondary(McpOptions {
+            tier: McpTierArg::Full,
+            surface: McpSurfaceArg::Deferred,
+            caller_depth: 0,
+        });
+        assert_eq!(full.len(), 13);
+        assert!(full.contains("soramux_session_launch"));
+        assert!(!full.contains("soramux_delegate_task"));
+
+        let worker_depth1 = allowed_secondary(McpOptions {
+            tier: McpTierArg::Worker,
+            surface: McpSurfaceArg::Deferred,
+            caller_depth: 1,
+        });
+        assert_eq!(worker_depth1.len(), 5);
+        assert!(worker_depth1.contains("soramux_delegate_task"));
+        assert!(!worker_depth1.contains("soramux_session_launch"));
+
+        let worker_depth2 = allowed_secondary(McpOptions {
+            tier: McpTierArg::Worker,
+            surface: McpSurfaceArg::Deferred,
+            caller_depth: 2,
+        });
+        assert!(worker_depth2.is_empty());
+    }
+
+    #[test]
+    fn schema_payloads_stay_within_budget() {
+        let cases = [
+            (McpTierArg::Full, McpSurfaceArg::Core, 3 * 1024, "full/core"),
+            (
+                McpTierArg::Full,
+                McpSurfaceArg::Deferred,
+                4 * 1024,
+                "full/deferred",
+            ),
+            (McpTierArg::Worker, McpSurfaceArg::Core, 1536, "worker/core"),
+        ];
+        for (tier, surface, budget, label) in cases {
+            let options = McpOptions {
+                tier,
+                surface,
+                caller_depth: 1,
+            };
+            let server = unmocked_server(options);
+            let tools = server.tool_router.list_all();
+            let encoded = serde_json::to_string(&tools).expect("serialize tools/list");
+            assert!(
+                encoded.len() <= budget,
+                "{label} serialized to {} bytes, over the {budget}-byte budget",
+                encoded.len()
             );
         }
     }
@@ -968,70 +1629,46 @@ mod tests {
         }
     }
 
-    fn unreachable_server() -> SoramuxMcpServer {
-        let socket = std::env::temp_dir().join(format!(
-            "soramux-cli-mcp-test-{}-missing.sock",
-            std::process::id()
-        ));
-        let client = SoramuxClient::new(SoramuxClientConfig::from_socket_arg(
-            socket.to_string_lossy().into_owned(),
-        ))
-        .expect("client");
-        SoramuxMcpServer::new(client, "session-test".to_owned())
-    }
+    #[test]
+    fn delegate_validation_runs_before_rpc() {
+        let base = DelegateTaskParams {
+            prompt: "do it".to_owned(),
+            provider: None,
+            provider_id: None,
+            profile_id: None,
+            runtime: None,
+            project_id: None,
+            target_cluster_id: None,
+            create_worktree: false,
+            model_id: None,
+            reasoning_effort: None,
+            role: None,
+            isolation: None,
+            mode: None,
+            timeout_ms: None,
+            runtime_mode: None,
+            interaction_mode: None,
+            title: None,
+            client_request_id: None,
+        };
 
-    fn assert_unreachable(result: Result<CallToolResult, String>) {
-        let error = result.expect_err("daemon is not reachable");
-        assert!(
-            error.contains("not running or not reachable"),
-            "unexpected tool error: {error}"
-        );
-    }
+        let error = prepare_delegate_request(
+            "session-test".to_owned(),
+            DelegateTaskParams {
+                provider: Some("not-a-provider".to_owned()),
+                ..base
+            },
+            None,
+        )
+        .expect_err("invalid provider");
+        assert!(error.contains("unknown provider"), "{error}");
 
-    #[tokio::test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one exhaustive dispatch assertion per tool"
-    )]
-    async fn every_tool_dispatches_to_the_sdk() {
-        let server = unreachable_server();
-
-        assert_unreachable(
-            server
-                .soramux_ask_human(Parameters(AskHumanParams {
-                    question: "ship it?".to_owned(),
-                    options: Vec::new(),
-                    blocking: false,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_send_message(Parameters(SendMessageParams {
-                    to_session_id: "session-2".to_owned(),
-                    body: "hello".to_owned(),
-                    to_cluster_id: None,
-                    artifact_paths: Vec::new(),
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_list_messages(Parameters(ListMessagesParams { limit: 5 }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_report_task_status(Parameters(ReportTaskStatusParams {
-                    state: McpTaskState::Done,
-                    summary: "finished".to_owned(),
-                    artifact_paths: Vec::new(),
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_delegate_task(Parameters(DelegateTaskParams {
+        let error = prepare_delegate_request(
+            "session-test".to_owned(),
+            DelegateTaskParams {
+                provider: None,
+                target_cluster_id: Some("bad cluster".to_owned()),
+                ..DelegateTaskParams {
                     prompt: "do it".to_owned(),
                     provider: None,
                     provider_id: None,
@@ -1050,208 +1687,356 @@ mod tests {
                     interaction_mode: None,
                     title: None,
                     client_request_id: None,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_orchestrator_capabilities(Parameters(OrchestratorCapabilitiesParams {
-                    search: None,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_task_status(Parameters(TaskStatusParams {
-                    task_id: "task-1".to_owned(),
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_task_cancel(Parameters(TaskCancelParams {
-                    task_id: "task-1".to_owned(),
-                    reason: None,
-                    cleanup_worktree: false,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_list_subagents(Parameters(ListSubagentsParams {
-                    include_finished: false,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_session_launch(Parameters(SessionLaunchParams {
-                    prompt: "build it".to_owned(),
-                    project_id: None,
+                }
+            },
+            None,
+        )
+        .expect_err("invalid target cluster");
+        assert!(error.contains("invalid target cluster"), "{error}");
+
+        let error = prepare_delegate_request(
+            "session-test".to_owned(),
+            DelegateTaskParams {
+                provider_id: Some("Registry:Goose".to_owned()),
+                ..DelegateTaskParams {
+                    prompt: "do it".to_owned(),
+                    provider: None,
                     provider_id: None,
                     profile_id: None,
+                    runtime: None,
+                    project_id: None,
+                    target_cluster_id: None,
+                    create_worktree: false,
                     model_id: None,
                     reasoning_effort: None,
+                    role: None,
+                    isolation: None,
+                    mode: None,
+                    timeout_ms: None,
                     runtime_mode: None,
                     interaction_mode: None,
-                    workspace_strategy: None,
-                    base_branch: None,
                     title: None,
                     client_request_id: None,
-                }))
-                .await,
+                }
+            },
+            None,
+        )
+        .expect_err("invalid provider_id");
+        assert!(error.contains("invalid provider_id"), "{error}");
+    }
+
+    #[test]
+    fn tool_search_matches_name_description_and_parameter_names() {
+        let server = unmocked_server(McpOptions {
+            tier: McpTierArg::Full,
+            surface: McpSurfaceArg::Deferred,
+            caller_depth: 0,
+        });
+        let search = |query: &str, category: Option<&str>| {
+            search_tools(
+                &server.full_router,
+                &server.allowed_secondary,
+                query,
+                category,
+            )
+            .expect("search")
+        };
+
+        let name = search("SESSION_LAUNCH", None);
+        assert_eq!(name.len(), 1);
+        assert_eq!(name[0]["name"], "soramux_session_launch");
+        assert!(name[0]["description"].is_string());
+        assert!(name[0]["input_schema"].get("properties").is_some());
+
+        let description = search("UNLOCK", None);
+        let names: BTreeSet<&str> = description
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        assert_eq!(names, BTreeSet::from(["soramux_worktree_unlock"]));
+
+        let parameter = search("project_id", None);
+        let names: BTreeSet<&str> = parameter
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        assert!(names.contains("soramux_worktree_list"));
+        assert!(names.contains("soramux_session_list"));
+        assert!(!names.contains("soramux_list_subagents"));
+
+        let session = search("", Some("session"));
+        let names: BTreeSet<&str> = session
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        assert_eq!(
+            names,
+            BTreeSet::from([
+                "soramux_session_cancel",
+                "soramux_session_launch",
+                "soramux_session_list",
+                "soramux_session_read",
+                "soramux_session_send",
+            ])
         );
-        assert_unreachable(
-            server
-                .soramux_session_list(Parameters(SessionListParams {
-                    project_id: None,
-                    include_stopped: false,
-                    include_subagents: false,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_session_read(Parameters(SessionReadParams {
-                    session_id: "session-2".to_owned(),
-                    max_transcript_chars: None,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_session_send(Parameters(SessionSendParams {
-                    session_id: "session-2".to_owned(),
-                    text: "continue".to_owned(),
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_session_cancel(Parameters(SessionCancelParams {
-                    session_id: "session-2".to_owned(),
-                    stop: false,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_worktree_list(Parameters(WorktreeProjectParams {
-                    project_id: "project-1".to_owned(),
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_worktree_analyze(Parameters(WorktreeProjectParams {
-                    project_id: "project-1".to_owned(),
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_worktree_prune(Parameters(PruneWorktreesParams {
-                    project_id: "project-1".to_owned(),
-                    apply: false,
-                    include_dirty: false,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_worktree_lock(Parameters(LockWorktreeParams {
-                    project_id: "project-1".to_owned(),
-                    slug: "slug-1".to_owned(),
-                    reason: None,
-                }))
-                .await,
-        );
-        assert_unreachable(
-            server
-                .soramux_worktree_unlock(Parameters(UnlockWorktreeParams {
-                    project_id: "project-1".to_owned(),
-                    slug: "slug-1".to_owned(),
-                }))
-                .await,
+
+        let coordination = search("worktree", Some("coordination"));
+        assert_eq!(coordination, Vec::<serde_json::Value>::new());
+
+        let all = search("", Some("all"));
+        assert_eq!(all.len(), 13);
+    }
+
+    #[test]
+    fn tool_search_rejects_unknown_categories() {
+        let error = search_tools(
+            &SoramuxMcpServer::full_tool_router(),
+            &HashSet::new(),
+            "",
+            Some("networking"),
+        )
+        .expect_err("invalid category");
+        assert!(error.contains("unknown category"), "{error}");
+    }
+
+    #[test]
+    fn tool_search_never_leaks_eager_tools() {
+        let server = unmocked_server(McpOptions {
+            tier: McpTierArg::Full,
+            surface: McpSurfaceArg::Deferred,
+            caller_depth: 0,
+        });
+        let results = search_tools(&server.full_router, &server.allowed_secondary, "ask", None)
+            .expect("search");
+        assert!(
+            results.is_empty(),
+            "soramux_ask_human is eager and must not be discoverable as secondary"
         );
     }
 
-    #[tokio::test]
-    async fn delegate_validates_provider_and_target_before_rpc() {
-        let server = unreachable_server();
-        let error = server
-            .soramux_delegate_task(Parameters(DelegateTaskParams {
-                prompt: "do it".to_owned(),
-                provider: Some("not-a-provider".to_owned()),
-                provider_id: None,
-                profile_id: None,
-                runtime: None,
-                project_id: None,
-                target_cluster_id: None,
-                create_worktree: false,
-                model_id: None,
-                reasoning_effort: None,
-                role: None,
-                isolation: None,
-                mode: None,
-                timeout_ms: None,
-                runtime_mode: None,
-                interaction_mode: None,
-                title: None,
-                client_request_id: None,
-            }))
-            .await
-            .expect_err("invalid provider");
-        assert!(error.contains("unknown provider"), "{error}");
+    #[test]
+    fn tool_call_guard_rejects_eager_unknown_and_out_of_depth_names() {
+        let full_router = SoramuxMcpServer::full_tool_router();
+        let full_deferred = allowed_secondary(McpOptions {
+            tier: McpTierArg::Full,
+            surface: McpSurfaceArg::Deferred,
+            caller_depth: 0,
+        });
+        let worker_depth2 = allowed_secondary(McpOptions {
+            tier: McpTierArg::Worker,
+            surface: McpSurfaceArg::Deferred,
+            caller_depth: 2,
+        });
 
-        let error = server
-            .soramux_delegate_task(Parameters(DelegateTaskParams {
-                prompt: "do it".to_owned(),
-                provider: None,
-                provider_id: None,
-                profile_id: None,
-                runtime: None,
-                project_id: None,
-                target_cluster_id: Some("bad cluster".to_owned()),
-                create_worktree: false,
-                model_id: None,
-                reasoning_effort: None,
-                role: None,
-                isolation: None,
-                mode: None,
-                timeout_ms: None,
-                runtime_mode: None,
-                interaction_mode: None,
-                title: None,
-                client_request_id: None,
-            }))
-            .await
-            .expect_err("invalid target cluster");
-        assert!(error.contains("invalid target cluster"), "{error}");
+        validate_secondary_call(&full_router, &full_deferred, "soramux_session_launch")
+            .expect("secondary tool");
+        validate_secondary_call(&full_router, &full_deferred, "soramux_worktree_prune")
+            .expect("secondary tool");
 
-        let error = server
-            .soramux_delegate_task(Parameters(DelegateTaskParams {
-                prompt: "do it".to_owned(),
-                provider: None,
-                provider_id: Some("Registry:Goose".to_owned()),
-                profile_id: None,
-                runtime: None,
-                project_id: None,
-                target_cluster_id: None,
-                create_worktree: false,
-                model_id: None,
-                reasoning_effort: None,
-                role: None,
-                isolation: None,
-                mode: None,
-                timeout_ms: None,
-                runtime_mode: None,
-                interaction_mode: None,
-                title: None,
-                client_request_id: None,
-            }))
-            .await
-            .expect_err("invalid provider_id");
-        assert!(error.contains("invalid provider_id"), "{error}");
+        let eager = validate_secondary_call(&full_router, &full_deferred, "soramux_ask_human")
+            .expect_err("eager tool");
+        assert!(eager.contains("not available on this deferred surface"));
+
+        let unknown = validate_secondary_call(&full_router, &full_deferred, "soramux_nope")
+            .expect_err("unknown tool");
+        assert!(unknown.contains("not available on this deferred surface"));
+
+        let depth = validate_secondary_call(&full_router, &worker_depth2, "soramux_delegate_task")
+            .expect_err("depth-2 worker");
+        assert!(depth.contains("not available on this deferred surface"));
+    }
+
+    #[test]
+    fn secondary_allowlist_names_all_exist_in_the_full_router() {
+        let full_router = SoramuxMcpServer::full_tool_router();
+        for name in SECONDARY.iter().chain(WORKER_DELEGATION.iter()) {
+            assert!(
+                full_router.has_route(name),
+                "secondary catalog references unknown route {name}"
+            );
+        }
+    }
+
+    mod blocking {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicU64, Ordering},
+        };
+
+        use super::*;
+
+        fn pending_call() -> impl Future<Output = Result<u8, SdkError>> {
+            std::future::pending()
+        }
+
+        /// A call that resolves immediately; race must return it unchanged.
+        fn immediate_call() -> impl Future<Output = Result<u8, SdkError>> {
+            std::future::ready(Ok(7))
+        }
+
+        struct DropProbe(Arc<std::sync::atomic::AtomicBool>);
+
+        impl Drop for DropProbe {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+
+        fn counter() -> Arc<AtomicU64> {
+            Arc::new(AtomicU64::new(0))
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn resolved_call_returns_without_heartbeats() {
+            let beats = counter();
+            let probe = Arc::clone(&beats);
+            let result = race_blocking(
+                immediate_call(),
+                CancellationToken::new(),
+                Duration::from_secs(45),
+                true,
+                move |_| {
+                    let probe = Arc::clone(&probe);
+                    async move {
+                        probe.fetch_add(1, Ordering::SeqCst);
+                    }
+                },
+            )
+            .await;
+            assert_eq!(result.expect("resolved"), 7);
+            assert_eq!(beats.load(Ordering::SeqCst), 0);
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn heartbeats_fire_every_15s_only_with_a_progress_token() {
+            let beats = counter();
+            let probe = Arc::clone(&beats);
+            let ct = CancellationToken::new();
+            let call = race_blocking(
+                pending_call(),
+                ct.clone(),
+                Duration::from_secs(45),
+                true,
+                move |_| {
+                    let probe = Arc::clone(&probe);
+                    async move {
+                        probe.fetch_add(1, Ordering::SeqCst);
+                    }
+                },
+            );
+            tokio::pin!(call);
+            assert!(matches!(
+                futures::poll!(&mut call),
+                std::task::Poll::Pending
+            ));
+            // Beats at 15s and 30s; the next tick would race the 50s backstop.
+            tokio::time::advance(Duration::from_secs(16)).await;
+            assert!(matches!(
+                futures::poll!(&mut call),
+                std::task::Poll::Pending
+            ));
+            tokio::time::advance(Duration::from_secs(15)).await;
+            assert!(matches!(
+                futures::poll!(&mut call),
+                std::task::Poll::Pending
+            ));
+            assert_eq!(beats.load(Ordering::SeqCst), 2);
+            ct.cancel();
+            let error = call.await.expect_err("cancelled");
+            assert!(matches!(error, SdkError::Unavailable(_)));
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn no_heartbeats_without_a_progress_token() {
+            let beats = counter();
+            let probe = Arc::clone(&beats);
+            let ct = CancellationToken::new();
+            let call = race_blocking(
+                pending_call(),
+                ct.clone(),
+                Duration::from_secs(45),
+                false,
+                move |_| {
+                    let probe = Arc::clone(&probe);
+                    async move {
+                        probe.fetch_add(1, Ordering::SeqCst);
+                    }
+                },
+            );
+            tokio::pin!(call);
+            assert!(matches!(
+                futures::poll!(&mut call),
+                std::task::Poll::Pending
+            ));
+            tokio::time::advance(Duration::from_secs(47)).await;
+            assert!(matches!(
+                futures::poll!(&mut call),
+                std::task::Poll::Pending
+            ));
+            assert_eq!(beats.load(Ordering::SeqCst), 0);
+            ct.cancel();
+            let error = call.await.expect_err("cancelled");
+            assert!(matches!(error, SdkError::Unavailable(_)));
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn backstop_fires_at_server_timeout_plus_five_seconds() {
+            let beats = counter();
+            let probe = Arc::clone(&beats);
+            let call = race_blocking(
+                pending_call(),
+                CancellationToken::new(),
+                Duration::from_secs(45),
+                true,
+                move |_| {
+                    let probe = Arc::clone(&probe);
+                    async move {
+                        probe.fetch_add(1, Ordering::SeqCst);
+                    }
+                },
+            );
+            tokio::pin!(call);
+            tokio::time::advance(Duration::from_secs(49)).await;
+            assert!(matches!(
+                futures::poll!(&mut call),
+                std::task::Poll::Pending
+            ));
+            tokio::time::advance(Duration::from_secs(2)).await;
+            let error = call.await.expect_err("backstop");
+            assert!(
+                matches!(error, SdkError::Unavailable(message) if message.contains("backstop"))
+            );
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn cancellation_drops_the_call_future() {
+            let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let probe = DropProbe(Arc::clone(&dropped));
+            let call = async move {
+                let _probe = probe;
+                std::future::pending::<Result<u8, SdkError>>().await
+            };
+            let ct = CancellationToken::new();
+            let ct_for_race = ct.clone();
+            let mut race = std::pin::pin!(race_blocking(
+                call,
+                ct_for_race,
+                Duration::from_secs(45),
+                false,
+                |_| async {},
+            ));
+            // Ensure the race has polled the call at least once, then cancel it.
+            assert!(matches!(
+                futures::poll!(&mut race),
+                std::task::Poll::Pending
+            ));
+            ct.cancel();
+            let error = race.await.expect_err("cancelled");
+            assert!(matches!(error, SdkError::Unavailable(_)));
+            assert!(
+                dropped.load(Ordering::SeqCst),
+                "cancelling must drop the RPC future"
+            );
+        }
     }
 }

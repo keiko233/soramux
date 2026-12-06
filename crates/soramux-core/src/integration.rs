@@ -596,7 +596,7 @@ pub const BUNDLED_SKILLS: &[BundledSkill] = &[
 
 /// Deterministic SHA-256 over every bundled skill path and byte.
 pub const SKILL_BUNDLE_HASH: &str =
-    "cdb4dfb8b00cd7909edefed5b1563a1af50b0083aa4515c9898abaa0b431f5c1";
+    "2594dfb55f0aa4077107af7a7dcfdbd1d9da3c7d86af8d1baef399ac532bd736";
 
 /// Computes the deterministic SHA-256 over every bundled skill path and byte.
 pub fn skill_bundle_hash() -> &'static str {

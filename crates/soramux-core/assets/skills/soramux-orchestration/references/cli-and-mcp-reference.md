@@ -13,6 +13,7 @@ soramux delegate --prompt TEXT [--provider-id ID] [--profile ID] \
   [--worktree] [--runtime RUNTIME] [--project ID] [--target-cluster ID] \
   [--mode async|wait] [--timeout-ms N] \
   [--runtime-mode MODE] [--title TEXT] [--client-request-id KEY] [--json]
+soramux delegate --input-json JSON|-
 soramux task status TASK_ID [--json]
 soramux task cancel TASK_ID [--reason TEXT] [--cleanup-worktree] [--json]
 soramux task list [--include-finished] [--json]
@@ -34,12 +35,19 @@ soramux orchestrator session runtime-mode SESSION_ID MODE [--json]
 ## Block tasks
 
 ```sh
-soramux ask --question QUESTION [--option OPTION ...] [--blocking] [--json]
+soramux ask --question QUESTION [--option OPTION ...] [--blocking] \
+  [--timeout-secs N] [--input-json JSON|-] [--json]
 soramux task report --state progress|done|blocked|failed \
-  --summary TEXT [--artifact PATH ...] [--json]
+  --summary TEXT [--artifact PATH ...] [--input-json JSON|-] [--json]
+soramux msg send --to-session ID --body TEXT [--input-json JSON|-] [--json]
 ```
 
-Use `soramux ask --blocking` when you must have the answer before proceeding.
+Explicit CLI flags win over `--input-json` fields on `delegate`, `ask`,
+`task report`, `msg send`, and `session launch`, using MCP field names.
+
+`--blocking` waits for the answer. `--timeout-secs` bounds it; on deadline the
+command prints `still_pending` and exits `0` — end your turn and wait for the
+wakeup.
 Without blocking, the command returns an ask id immediately; the human answers
 in the Ask Inbox. Async delegation wakes the parent when a child blocks; a
 subagent reports with `soramux task report`.
