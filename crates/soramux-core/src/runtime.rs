@@ -121,6 +121,10 @@ pub struct AccountEnvSpec<'a> {
     pub soramux_env: Option<&'a InjectedSessionEnv>,
     /// Optional Node bin directory prepended to child `PATH` in layer 1 (§3.3.4).
     pub node_bin_dir: Option<&'a Path>,
+    /// Optional `<data_dir>/bin` directory holding the `soramux` CLI shim, prepended to child
+    /// `PATH` in layer 1 when an active integration mode uses the CLI (ADR 0015 §5.3). Never
+    /// set for `DISABLED` mode.
+    pub soramux_bin_dir: Option<&'a Path>,
     /// Validated `provider_slug` for non-built-in agents (`registry-*` / `custom-*`); isolates
     /// all four XDG roots under `<isolated_config_dir>/agents/<provider_slug>/` (§3.4.2).
     pub provider_slug: Option<&'a str>,
@@ -208,7 +212,7 @@ pub fn build_sanitized_env(
 ) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
 
-    // Layer 1: BASE_ENV_ALLOWLIST passthrough + node_bin_dir prepended to PATH.
+    // Layer 1: BASE_ENV_ALLOWLIST passthrough + node_bin_dir / soramux_bin_dir prepended to PATH.
     for &key in BASE_ENV_ALLOWLIST {
         if let Some(val) = host_env(key) {
             env.insert(key.to_owned(), val);
@@ -216,6 +220,14 @@ pub fn build_sanitized_env(
     }
     if let Some(node_bin_dir) = spec.node_bin_dir {
         let dir_str = node_bin_dir.to_string_lossy();
+        let next_path = match env.get("PATH").filter(|p| !p.is_empty()) {
+            Some(existing) => format!("{dir_str}{PATH_LIST_SEPARATOR}{existing}"),
+            None => dir_str.into_owned(),
+        };
+        env.insert("PATH".to_owned(), next_path);
+    }
+    if let Some(soramux_bin_dir) = spec.soramux_bin_dir {
+        let dir_str = soramux_bin_dir.to_string_lossy();
         let next_path = match env.get("PATH").filter(|p| !p.is_empty()) {
             Some(existing) => format!("{dir_str}{PATH_LIST_SEPARATOR}{existing}"),
             None => dir_str.into_owned(),
@@ -443,6 +455,7 @@ mod tests {
             extra_env: &extra,
             soramux_env: None,
             node_bin_dir: None,
+            soramux_bin_dir: None,
             provider_slug: None,
             config_dir_env: None,
             is_macos: true,
@@ -486,6 +499,7 @@ mod tests {
             extra_env: &extra,
             soramux_env: Some(&smux),
             node_bin_dir: None,
+            soramux_bin_dir: None,
             provider_slug: None,
             config_dir_env: None,
             is_macos: false,
@@ -561,6 +575,7 @@ mod tests {
                 extra_env: &extra,
                 soramux_env: None,
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: None,
                 config_dir_env: None,
                 is_macos: false,
@@ -607,6 +622,7 @@ mod tests {
             extra_env: &EMPTY_ENV,
             soramux_env: None,
             node_bin_dir: None,
+            soramux_bin_dir: None,
             provider_slug: None,
             config_dir_env: None,
             is_macos: false,
@@ -658,6 +674,7 @@ mod tests {
                 extra_env: &EMPTY_ENV,
                 soramux_env: None,
                 node_bin_dir: Some(Path::new("/opt/nvm/v22/bin")),
+                soramux_bin_dir: None,
                 provider_slug: None,
                 config_dir_env: None,
                 is_macos: false,
@@ -678,6 +695,7 @@ mod tests {
                 extra_env: &EMPTY_ENV,
                 soramux_env: None,
                 node_bin_dir: Some(Path::new("/opt/nvm/v22/bin")),
+                soramux_bin_dir: None,
                 provider_slug: None,
                 config_dir_env: None,
                 is_macos: false,
@@ -742,6 +760,7 @@ mod tests {
                 extra_env: &extra_env,
                 soramux_env: Some(&smux),
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: None,
                 config_dir_env: None,
                 is_macos: false,
@@ -798,6 +817,7 @@ mod tests {
                 extra_env: &EMPTY_ENV,
                 soramux_env: None,
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: Some("registry-goose"),
                 config_dir_env: None,
                 is_macos: false,
@@ -832,6 +852,7 @@ mod tests {
                 extra_env: &EMPTY_ENV,
                 soramux_env: None,
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: Some("custom-internal"),
                 config_dir_env: Some("XDG_CONFIG_HOME"),
                 is_macos: false,
@@ -853,6 +874,7 @@ mod tests {
                 extra_env: &EMPTY_ENV,
                 soramux_env: None,
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: Some("custom-my-agent"),
                 config_dir_env: Some("MY_AGENT_HOME"),
                 is_macos: false,
@@ -894,6 +916,7 @@ mod tests {
                 extra_env: &EMPTY_ENV,
                 soramux_env: None,
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: Some("custom-shell"),
                 config_dir_env: Some("MY_SHELL_HOME"),
                 is_macos: true,

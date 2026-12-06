@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use soramux_core::agent::{
     AcpCatalogSettings, AdapterDistributionKind, AgentCatalog, AgentCatalogEntry,
-    CustomAgentConfig, DEFAULT_ACP_REGISTRY_URL, InstalledAdapterRecord, ProviderId,
-    ProviderOverrideConfig, validate_identifier_segment,
+    CustomAgentConfig, DEFAULT_ACP_REGISTRY_URL, InstalledAdapterRecord, IntegrationSettings,
+    ProviderId, ProviderOverrideConfig, validate_identifier_segment, validate_skill_dir,
 };
+use soramux_core::integration::{parse_mcp_surface_slug, parse_tool_integration_mode_slug};
 use soramux_core::proto::{AgentProvider, AgentTransport};
 use soramux_runtime::resolver::is_valid_exact_pin_version;
 
@@ -67,6 +68,8 @@ pub enum AgentConfigError {
 pub struct AgentsTomlConfig {
     /// Merged `[acp]` and `[terminal]` settings.
     pub acp: AcpCatalogSettings,
+    /// `[integration]` defaults (ADR 0015 §7.5).
+    pub integration: IntegrationSettings,
     /// Per-provider overrides from `[providers.<provider_id>]`.
     pub provider_overrides: BTreeMap<String, ProviderOverrideConfig>,
     /// Custom agents from `[custom_agents.<slug>]` (all marked `from_config_file = true`).
@@ -78,6 +81,7 @@ pub struct AgentsTomlConfig {
 struct RawAgentsToml {
     acp: RawAcpSection,
     terminal: RawTerminalSection,
+    integration: RawIntegrationSection,
     providers: BTreeMap<String, RawProviderOverride>,
     custom_agents: BTreeMap<String, RawCustomAgent>,
 }
@@ -112,12 +116,22 @@ struct RawTerminalSection {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+struct RawIntegrationSection {
+    default_mode: Option<String>,
+    mcp_surface: Option<String>,
+    auto_install_profile_skills: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct RawProviderOverride {
     acp_command: Option<Vec<String>>,
     container_acp_command: Option<Vec<String>>,
     env: BTreeMap<String, String>,
     adapter_version: Option<String>,
     use_host_codex_binary: bool,
+    tool_integration_mode: Option<String>,
+    mcp_surface: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,6 +146,12 @@ struct RawCustomAgent {
     env: BTreeMap<String, String>,
     #[serde(default)]
     config_dir_env: Option<String>,
+    #[serde(default)]
+    tool_integration_mode: Option<String>,
+    #[serde(default)]
+    mcp_surface: Option<String>,
+    #[serde(default)]
+    skill_dir: Option<String>,
 }
 
 fn default_custom_transport() -> String {
@@ -254,6 +274,7 @@ pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfig
         npm_registry,
         source_rc_files: raw.terminal.source_rc_files,
     };
+    let integration = parse_integration_section(&raw.integration)?;
 
     let mut provider_overrides = BTreeMap::new();
     for (id, ovr) in raw.providers {
@@ -291,8 +312,16 @@ pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfig
                 env: ovr.env,
                 adapter_version,
                 use_host_codex_binary: ovr.use_host_codex_binary,
-                tool_integration_mode: None,
-                mcp_surface: None,
+                tool_integration_mode: ovr
+                    .tool_integration_mode
+                    .map(|raw| {
+                        parse_mode_field(&format!("providers.{id}.tool_integration_mode"), &raw)
+                    })
+                    .transpose()?,
+                mcp_surface: ovr
+                    .mcp_surface
+                    .map(|raw| parse_surface_field(&format!("providers.{id}.mcp_surface"), &raw))
+                    .transpose()?,
             },
         );
     }
@@ -337,6 +366,31 @@ pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfig
                 trimmed.to_owned()
             }
         };
+        let tool_integration_mode = agent
+            .tool_integration_mode
+            .map(|raw| {
+                parse_mode_field(&format!("custom_agents.{slug}.tool_integration_mode"), &raw)
+            })
+            .transpose()?;
+        let mcp_surface = agent
+            .mcp_surface
+            .map(|raw| parse_surface_field(&format!("custom_agents.{slug}.mcp_surface"), &raw))
+            .transpose()?;
+        let skill_dir = match agent.skill_dir {
+            Some(raw_skill_dir) => {
+                let trimmed = raw_skill_dir.trim().to_owned();
+                validate_skill_dir(&trimmed).map_err(|e| {
+                    AgentConfigError::Validation(format!("custom_agents.{slug}.skill_dir: {e}"))
+                })?;
+                if transport == AgentTransport::AGENT_TRANSPORT_TERMINAL {
+                    return Err(AgentConfigError::Validation(format!(
+                        "custom_agents.{slug}.skill_dir is not applicable to Terminal transport"
+                    )));
+                }
+                Some(trimmed)
+            }
+            None => None,
+        };
 
         custom_agents.insert(
             slug.clone(),
@@ -348,17 +402,74 @@ pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfig
                 env: agent.env,
                 config_dir_env,
                 from_config_file: true,
-                tool_integration_mode: None,
-                mcp_surface: None,
-                skill_dir: None,
+                tool_integration_mode,
+                mcp_surface,
+                skill_dir,
             },
         );
     }
 
     Ok(AgentsTomlConfig {
         acp,
+        integration,
         provider_overrides,
         custom_agents,
+    })
+}
+
+fn parse_mode_field(
+    field: &str,
+    raw: &str,
+) -> Result<soramux_core::proto::ToolIntegrationMode, AgentConfigError> {
+    let trimmed = raw.trim();
+    parse_tool_integration_mode_slug(trimmed).ok_or_else(|| {
+        AgentConfigError::Validation(format!(
+            "`{field}` value `{trimmed}` must be auto, hybrid, mcp, skill-cli, prompt-cli or disabled"
+        ))
+    })
+}
+
+fn parse_surface_field(
+    field: &str,
+    raw: &str,
+) -> Result<soramux_core::proto::McpSurface, AgentConfigError> {
+    let trimmed = raw.trim();
+    parse_mcp_surface_slug(trimmed).ok_or_else(|| {
+        AgentConfigError::Validation(format!(
+            "`{field}` value `{trimmed}` must be auto, all, core or deferred"
+        ))
+    })
+}
+
+fn parse_integration_section(
+    raw: &RawIntegrationSection,
+) -> Result<IntegrationSettings, AgentConfigError> {
+    let default_mode = raw
+        .default_mode
+        .as_deref()
+        .map(|mode| parse_mode_field("[integration].default_mode", mode))
+        .transpose()?
+        .filter(|mode| {
+            !matches!(
+                mode,
+                soramux_core::proto::ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED
+            )
+        });
+    let mcp_surface = raw
+        .mcp_surface
+        .as_deref()
+        .map(|surface| parse_surface_field("[integration].mcp_surface", surface))
+        .transpose()?
+        .filter(|surface| {
+            !matches!(
+                surface,
+                soramux_core::proto::McpSurface::MCP_SURFACE_UNSPECIFIED
+            )
+        });
+    Ok(IntegrationSettings {
+        default_mode,
+        mcp_surface,
+        auto_install_profile_skills: raw.auto_install_profile_skills.unwrap_or(true),
     })
 }
 
@@ -427,6 +538,7 @@ pub fn build_agent_catalog_for_target(
     let mut catalog = AgentCatalog::builtin_default();
     catalog.catalog_generation = generation;
     catalog.acp = toml_cfg.acp.clone();
+    catalog.integration = toml_cfg.integration.clone();
     catalog.provider_overrides = toml_cfg.provider_overrides.clone();
     catalog.verified_tier2_binaries = verified_tier2_binaries.clone();
 
@@ -621,6 +733,91 @@ mod tests {
         assert!(!cfg.acp.source_rc_files);
         assert!(cfg.provider_overrides.is_empty());
         assert!(cfg.custom_agents.is_empty());
+        assert_eq!(cfg.integration, IntegrationSettings::default());
+        assert!(cfg.integration.auto_install_profile_skills);
+    }
+
+    #[test]
+    fn parses_integration_section_and_provider_custom_mode_fields() {
+        let raw = r#"
+[integration]
+default_mode = "skill-cli"
+mcp_surface = "deferred"
+auto_install_profile_skills = false
+
+[providers.claude_code]
+tool_integration_mode = "hybrid"
+mcp_surface = "core"
+
+[custom_agents.helper]
+command = ["/usr/local/bin/helper-acp"]
+tool_integration_mode = "prompt-cli"
+mcp_surface = "deferred"
+skill_dir = "skills"
+"#;
+        let cfg = parse_agents_toml(raw).unwrap();
+        assert_eq!(
+            cfg.integration.default_mode,
+            Some(soramux_core::proto::ToolIntegrationMode::TOOL_INTEGRATION_MODE_SKILL_CLI)
+        );
+        assert_eq!(
+            cfg.integration.mcp_surface,
+            Some(soramux_core::proto::McpSurface::MCP_SURFACE_DEFERRED)
+        );
+        assert!(!cfg.integration.auto_install_profile_skills);
+
+        let claude = cfg.provider_overrides.get("claude_code").unwrap();
+        assert_eq!(
+            claude.tool_integration_mode,
+            Some(soramux_core::proto::ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID)
+        );
+        assert_eq!(
+            claude.mcp_surface,
+            Some(soramux_core::proto::McpSurface::MCP_SURFACE_CORE)
+        );
+
+        let helper = cfg.custom_agents.get("helper").unwrap();
+        assert_eq!(
+            helper.tool_integration_mode,
+            Some(soramux_core::proto::ToolIntegrationMode::TOOL_INTEGRATION_MODE_PROMPT_CLI)
+        );
+        assert_eq!(
+            helper.mcp_surface,
+            Some(soramux_core::proto::McpSurface::MCP_SURFACE_DEFERRED)
+        );
+        assert_eq!(helper.skill_dir.as_deref(), Some("skills"));
+    }
+
+    #[test]
+    fn rejects_invalid_tool_integration_fields_and_skill_dirs() {
+        assert!(
+            parse_agents_toml("[integration]\ndefault_mode = \"turbo\"").is_err(),
+            "unknown mode slug"
+        );
+        assert!(
+            parse_agents_toml("[integration]\nmcp_surface = \"tiny\"").is_err(),
+            "unknown surface slug"
+        );
+        assert!(
+            parse_agents_toml("[providers.codex]\ntool_integration_mode = \"all-in\"").is_err(),
+            "unknown provider mode slug"
+        );
+        for bad_dir in ["../escape", "/abs/path", "a/../b", ".", "a\\b"] {
+            let raw = format!(
+                "[custom_agents.helper]\ncommand = [\"/bin/true\"]\nskill_dir = \"{bad_dir}\"\n"
+            );
+            assert!(
+                parse_agents_toml(&raw).is_err(),
+                "skill_dir `{bad_dir}` must be rejected"
+            );
+        }
+        assert!(
+            parse_agents_toml(
+                "[custom_agents.helper]\ncommand = [\"/bin/true\"]\ntransport = \"terminal\"\nskill_dir = \"skills\"\n"
+            )
+            .is_err(),
+            "skill_dir is meaningless for Terminal custom agents"
+        );
     }
 
     #[test]

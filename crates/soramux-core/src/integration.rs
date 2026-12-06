@@ -130,6 +130,31 @@ pub struct ResolvedIntegrationPlan {
     pub warnings: Vec<String>,
 }
 
+impl ResolvedIntegrationPlan {
+    /// Replaces the effective mode after a daemon-side feasibility check (for example
+    /// "profile skills could not be materialized") and recomputes the channel flags.
+    pub fn set_effective_mode(&mut self, mode: ToolIntegrationMode) {
+        self.effective_mode = mode;
+        self.uses_skills = uses_skills(mode);
+        self.uses_cli = uses_cli(mode);
+        self.uses_mcp = uses_mcp(mode);
+        self.uses_primer = uses_primer(mode);
+        self.mint_session_token =
+            !matches!(mode, ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED);
+        if !self.uses_mcp {
+            self.mcp_surface = McpSurface::MCP_SURFACE_UNSPECIFIED;
+        }
+    }
+
+    /// Records one warning in deterministic append order.
+    pub fn push_warning(&mut self, warning: impl Into<String>) {
+        let warning = warning.into();
+        if !self.warnings.contains(&warning) {
+            self.warnings.push(warning);
+        }
+    }
+}
+
 /// MCP role tier (ADR 0015 §4.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IntegrationTier {
@@ -376,17 +401,22 @@ pub fn resolve_tool_integration(
         warnings.push(CODEX_SANDBOX_WARNING.to_owned());
     }
 
-    let surface = if !uses_mcp(mode) {
-        McpSurface::MCP_SURFACE_UNSPECIFIED
-    } else if matches!(surface, McpSurface::MCP_SURFACE_UNSPECIFIED) {
-        recommended_surface_for(&provider_id)
+    let (surface, surface_source) = if !uses_mcp(mode) {
+        (
+            McpSurface::MCP_SURFACE_UNSPECIFIED,
+            IntegrationSource::Fallback,
+        )
+    } else if matches!(surface_source, IntegrationSource::ProviderRecommendation) {
+        // HYBRID always runs the lean core surface (ADR 0015 §2.1) unless the caller
+        // explicitly selected another surface.
+        let recommended = if matches!(mode, ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID) {
+            McpSurface::MCP_SURFACE_CORE
+        } else {
+            recommended_surface_for(&provider_id)
+        };
+        (recommended, IntegrationSource::ProviderRecommendation)
     } else {
-        surface
-    };
-    let surface_source = if uses_mcp(mode) {
-        surface_source
-    } else {
-        IntegrationSource::Fallback
+        (surface, surface_source)
     };
     let tier = if request.parent_session_id.is_empty() {
         IntegrationTier::Full
@@ -952,6 +982,20 @@ mod tests {
         let plan = resolve_tool_integration(&request).unwrap();
         assert_eq!(plan.mcp_surface, McpSurface::MCP_SURFACE_ALL);
         assert_eq!(plan.surface_source, IntegrationSource::GlobalDefault);
+
+        // HYBRID on a provider whose default surface is `all` still runs the lean core
+        // surface unless the caller explicitly picked one (ADR 0015 §2.1).
+        let default_settings = IntegrationSettings::default();
+        let mut request = base_request(&default_settings, None);
+        request.provider_id = "registry:goose";
+        request.provider = AgentProvider::AGENT_PROVIDER_CUSTOM;
+        request.profile_mode = ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID;
+        let plan = resolve_tool_integration(&request).unwrap();
+        assert_eq!(plan.mcp_surface, McpSurface::MCP_SURFACE_CORE);
+        assert_eq!(
+            plan.surface_source,
+            IntegrationSource::ProviderRecommendation
+        );
 
         let settings = IntegrationSettings::default();
         for (mode, mcp, skills, cli, primer, token) in [

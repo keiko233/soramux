@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
-use buffa::{Message as _, MessageField};
+use buffa::{EnumValue, Message as _, MessageField};
 use futures::{StreamExt as _, stream};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::agent::{ProviderId, builtin_provider_id};
@@ -27,9 +27,10 @@ use soramux_core::orchestration::{
     QUOTA_PROBE_FLOOR_MS, QuotaRefreshTrigger, quota_backoff_ms, quota_probe_due,
 };
 use soramux_core::proto::{
-    AccountAuthState, AccountProfile, AccountStatus, AgentProvider, CreateAccountProfileRequest,
-    ImportLocalProvidersResponse, QuotaSnapshot, QuotaWindow, UpdateAccountProfileRequest,
-    UsageSummaryResponse,
+    AccountAuthState, AccountProfile, AccountStatus, AgentProvider, AgentTransport,
+    ApplyProviderIntegrationRequest, CreateAccountProfileRequest, GetProviderIntegrationRequest,
+    ImportLocalProvidersResponse, McpSurface, ProviderIntegrationStatus, QuotaSnapshot,
+    QuotaWindow, ToolIntegrationMode, UpdateAccountProfileRequest, UsageSummaryResponse,
 };
 use soramux_core::runtime::{default_provider_home_rel_path, normalize_short_badge};
 use soramux_core::storage::{
@@ -298,6 +299,20 @@ pub enum AccountQuotaMsg {
         /// Reply port.
         reply: RpcReplyPort<DaemonResult<UsageSummaryResponse>>,
     },
+    /// `GetProviderIntegration` (operator-only).
+    GetProviderIntegration {
+        /// Request.
+        request: GetProviderIntegrationRequest,
+        /// Reply with the status snapshot.
+        reply: RpcReplyPort<DaemonResult<ProviderIntegrationStatus>>,
+    },
+    /// `ApplyProviderIntegration` (operator-only).
+    ApplyProviderIntegration {
+        /// Request.
+        request: ApplyProviderIntegrationRequest,
+        /// Reply with the post-action status snapshot.
+        reply: RpcReplyPort<DaemonResult<ProviderIntegrationStatus>>,
+    },
 }
 
 /// The account/quota actor.
@@ -508,6 +523,46 @@ fn normalize_launch_args(args: Vec<String>) -> DaemonResult<Vec<String>> {
     Ok(out)
 }
 
+fn normalize_mode(mode: Option<ToolIntegrationMode>) -> EnumValue<ToolIntegrationMode> {
+    mode.unwrap_or(ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED)
+        .into()
+}
+
+fn normalize_surface(surface: Option<McpSurface>) -> EnumValue<McpSurface> {
+    surface
+        .unwrap_or(McpSurface::MCP_SURFACE_UNSPECIFIED)
+        .into()
+}
+
+/// Rejects an explicit active tool-integration mode on a Terminal-transport profile and
+/// mode/surface preferences on a profile that has no provider (ADR 0015 §3.1-§3.2).
+fn validate_profile_integration(
+    ctx: &SharedCtx,
+    provider_id: &str,
+    mode: Option<ToolIntegrationMode>,
+) -> DaemonResult<()> {
+    let Some(mode) =
+        mode.filter(|mode| !matches!(mode, ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED))
+    else {
+        return Ok(());
+    };
+    if provider_id.trim().is_empty() {
+        return Err(DaemonError::invalid(
+            "tool_integration_mode cannot be set on a profile without a provider",
+        ));
+    }
+    if matches!(
+        crate::integration::provider_transport(ctx, provider_id),
+        AgentTransport::AGENT_TRANSPORT_TERMINAL
+    ) && !matches!(mode, ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED)
+    {
+        return Err(DaemonError::invalid(
+            "Terminal sessions only support DISABLED tool integration",
+        ));
+    }
+    Ok(())
+}
+
 async fn sync_profile_home(
     provider: AgentProvider,
     isolated_config_dir: &Path,
@@ -545,6 +600,7 @@ async fn create_profile(
     }
 
     let provider_id = normalize_provider_id(&request.provider_id, provider)?;
+    validate_profile_integration(ctx, &provider_id, request.tool_integration_mode.as_known())?;
     validate_launch_path("executable_path", &request.executable_path)?;
     validate_launch_path("provider_home_dir", &request.provider_home_dir)?;
     validate_launch_path("isolated_config_dir", &request.isolated_config_dir)?;
@@ -553,6 +609,8 @@ async fn create_profile(
     }
 
     let profile_id = ProfileId::new().to_string();
+    let lock = ctx.profile_fs_lock(&profile_id);
+    let _guard = lock.lock().await;
     let dir = prepare_profile_dir(ctx, &profile_id, &request.isolated_config_dir).await?;
     sync_profile_home(provider, &dir, &request.provider_home_dir).await?;
 
@@ -578,6 +636,8 @@ async fn create_profile(
             .map(|arg| arg.trim().to_owned())
             .filter(|arg| !arg.is_empty())
             .collect(),
+        tool_integration_mode: normalize_mode(request.tool_integration_mode.as_known()),
+        mcp_surface: normalize_surface(request.mcp_surface.as_known()),
         status: MessageField::none(),
         ..Default::default()
     };
@@ -591,6 +651,8 @@ async fn update_profile(
     request: UpdateAccountProfileRequest,
 ) -> DaemonResult<AccountProfile> {
     validate_profile_id(&request.profile_id)?;
+    let lock = ctx.profile_fs_lock(&request.profile_id);
+    let _guard = lock.lock().await;
     let mut profile = ctx
         .sqlite
         .get_profile(&request.profile_id)
@@ -603,7 +665,17 @@ async fn update_profile(
         .as_known()
         .filter(|p| *p != AgentProvider::AGENT_PROVIDER_UNSPECIFIED)
         .ok_or_else(|| DaemonError::invalid("profile has no provider"))?;
+    let previous = profile.clone();
+    apply_profile_update(ctx, &mut profile, provider, request).await?;
+    persist_updated_profile(ctx, &mut profile, &previous).await
+}
 
+async fn apply_profile_update(
+    ctx: &SharedCtx,
+    profile: &mut AccountProfile,
+    provider: AgentProvider,
+    request: UpdateAccountProfileRequest,
+) -> DaemonResult<()> {
     if let Some(name) = request.name {
         let name = name.trim().to_owned();
         if name.is_empty() {
@@ -626,13 +698,8 @@ async fn update_profile(
         profile.short_badge = normalize_short_badge(&short_badge);
     }
 
-    let previous_enabled = profile.enabled;
     let previous_isolated = profile.isolated_config_dir.clone();
     let previous_home = profile.provider_home_dir.clone();
-    let previous_executable = profile.executable_path.clone();
-    let previous_launch_args = profile.launch_args.clone();
-    let previous_extra_env = profile.extra_env.clone();
-
     if let Some(enabled) = request.enabled {
         profile.enabled = enabled;
     }
@@ -674,21 +741,41 @@ async fn update_profile(
     if request.replace_extra_env {
         profile.extra_env = request.extra_env;
     }
+    if let Some(mode) = request.tool_integration_mode {
+        validate_profile_integration(
+            ctx,
+            &crate::integration::profile_provider_id(profile),
+            mode.as_known(),
+        )?;
+        profile.tool_integration_mode = normalize_mode(mode.as_known());
+    }
+    if let Some(surface) = request.mcp_surface {
+        profile.mcp_surface = normalize_surface(surface.as_known());
+    }
+    Ok(())
+}
 
+async fn persist_updated_profile(
+    ctx: &SharedCtx,
+    profile: &mut AccountProfile,
+    previous: &AccountProfile,
+) -> DaemonResult<AccountProfile> {
     let now = now_ms();
-    ctx.sqlite.upsert_profile(&profile, now).await?;
-    let status_invalidated = previous_enabled != profile.enabled
-        || previous_isolated != profile.isolated_config_dir
-        || previous_home != profile.provider_home_dir
-        || previous_executable != profile.executable_path
-        || previous_launch_args != profile.launch_args
-        || previous_extra_env != profile.extra_env;
+    ctx.sqlite.upsert_profile(profile, now).await?;
+    let status_invalidated = previous.enabled != profile.enabled
+        || previous.isolated_config_dir != profile.isolated_config_dir
+        || previous.provider_home_dir != profile.provider_home_dir
+        || previous.executable_path != profile.executable_path
+        || previous.launch_args != profile.launch_args
+        || previous.extra_env != profile.extra_env
+        || previous.tool_integration_mode != profile.tool_integration_mode
+        || previous.mcp_surface != profile.mcp_surface;
     if status_invalidated {
         ctx.hot.delete_account_status(&profile.profile_id).await?;
     }
-    attach_cached_status(ctx, &mut profile).await?;
+    attach_cached_status(ctx, &mut *profile).await?;
     tracing::info!(profile_id = %profile.profile_id, "updated account profile");
-    Ok(profile)
+    Ok(profile.clone())
 }
 
 async fn find_default_profile(
@@ -746,6 +833,8 @@ async fn delete_profile_stores(
 
 async fn delete_profile(ctx: &SharedCtx, profile_id: &str, wipe: bool) -> DaemonResult<()> {
     validate_profile_id(profile_id)?;
+    let lock = ctx.profile_fs_lock(profile_id);
+    let _guard = lock.lock().await;
     let profile = delete_profile_stores(&ctx.sqlite, &ctx.hot, profile_id).await?;
     if wipe {
         let dir = PathBuf::from(&profile.isolated_config_dir);
@@ -2019,6 +2108,24 @@ impl Actor for AccountQuotaActor {
                 };
                 reply(port, result);
             }
+            AccountQuotaMsg::GetProviderIntegration {
+                request,
+                reply: port,
+            } => {
+                reply(
+                    port,
+                    crate::integration::get_provider_integration(ctx, &request.profile_id).await,
+                );
+            }
+            AccountQuotaMsg::ApplyProviderIntegration {
+                request,
+                reply: port,
+            } => {
+                reply(
+                    port,
+                    crate::integration::apply_provider_integration(ctx, request).await,
+                );
+            }
         }
         Ok(())
     }
@@ -2038,6 +2145,7 @@ pub(crate) const CREDENTIAL_ENV_KEYS: [&str; 9] = [
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2166,6 +2274,7 @@ mod tests {
             adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(Arc::new(
                 crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap(),
             ))),
+            profile_fs_locks: Mutex::new(HashMap::new()),
         })
     }
 

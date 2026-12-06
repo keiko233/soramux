@@ -93,6 +93,9 @@ pub const fn isolated_skill_subdir(provider: AgentProvider) -> Option<&'static s
 pub struct ProfileSkillsSpec {
     /// `AccountProfile.provider`.
     pub provider: AgentProvider,
+    /// Skill directory relative to `isolated_config_dir` for custom agents
+    /// (`[custom_agents.<slug>].skill_dir`, default `skills`) and the agent's crate directory.
+    pub custom_skill_subdir: Option<PathBuf>,
     /// Profile's `isolated_config_dir`.
     pub isolated_config_dir: PathBuf,
     /// Profile's `provider_home_dir`, if configured.
@@ -111,11 +114,50 @@ impl ProfileSkillsSpec {
     ) -> Self {
         Self {
             provider,
+            custom_skill_subdir: None,
             isolated_config_dir: isolated_config_dir.into(),
             provider_home_dir,
             home: env::var_os("HOME").map(PathBuf::from),
         }
     }
+
+    /// Builds a spec for a custom agent with an explicit skill directory relative to
+    /// `<isolated_config_dir>/agents/<slug>/`.
+    #[must_use]
+    pub fn for_custom_agent(
+        isolated_config_dir: impl Into<PathBuf>,
+        agent_slug: &str,
+        skill_subdir: &str,
+        provider_home_dir: Option<PathBuf>,
+    ) -> Option<Self> {
+        let skill_subdir = skill_subdir.trim();
+        if skill_subdir.is_empty() {
+            return None;
+        }
+        let isolated = isolated_config_dir.into();
+        Some(Self {
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+            custom_skill_subdir: Some(PathBuf::from("agents").join(agent_slug).join(skill_subdir)),
+            isolated_config_dir: isolated,
+            provider_home_dir,
+            home: env::var_os("HOME").map(PathBuf::from),
+        })
+    }
+
+    /// Skill directory relative to `isolated_config_dir` (`None` when the provider has none).
+    #[must_use]
+    pub fn isolated_skill_relative(&self) -> Option<&Path> {
+        self.custom_skill_subdir
+            .as_deref()
+            .or_else(|| isolated_skill_subdir(self.provider).map(Path::new))
+    }
+}
+
+fn host_skill_relative(spec: &ProfileSkillsSpec) -> &str {
+    if spec.custom_skill_subdir.is_some() {
+        return "skills";
+    }
+    host_skill_subdir(spec.provider).unwrap_or("")
 }
 
 /// Result of [`prepare_profile_skills`] / [`remove_profile_skills`].
@@ -156,14 +198,14 @@ impl ProfileSkillsReport {
 pub async fn prepare_profile_skills(
     spec: &ProfileSkillsSpec,
 ) -> Result<ProfileSkillsReport, RuntimeError> {
-    let Some(isolated_relative) = isolated_skill_subdir(spec.provider) else {
+    let Some(isolated_relative) = spec.isolated_skill_relative() else {
         return Ok(ProfileSkillsReport {
             host_overlap: false,
             artifacts: Vec::new(),
             warnings: Vec::new(),
         });
     };
-    let host_relative = host_skill_subdir(spec.provider).unwrap_or("");
+    let host_relative = host_skill_relative(spec);
 
     let overlap = detect_host_overlap(spec).await?;
     if overlap.host_overlap {
@@ -187,6 +229,14 @@ pub async fn prepare_profile_skills(
     // Build everything on the canonical profile root so `strip_prefix`/confinement checks compare
     // like-for-like even when the configured path contained `..` or symlinked components.
     let target = isolated_canonical.join(target_rel);
+    // Custom agents may configure a nested skill dir; create its ancestor chain before the
+    // symlink-unwrapping pass walks it.
+    if let Some(parent) = target.parent()
+        && parent.starts_with(&isolated_canonical)
+        && !parent.as_os_str().is_empty()
+    {
+        ensure_private_dir(parent).await?;
+    }
 
     unwrap_ancestors(
         spec.provider,
@@ -239,7 +289,7 @@ pub async fn prepare_profile_skills(
 pub async fn remove_profile_skills(
     spec: &ProfileSkillsSpec,
 ) -> Result<ProfileSkillsReport, RuntimeError> {
-    let Some(isolated_relative) = isolated_skill_subdir(spec.provider) else {
+    let Some(isolated_relative) = spec.isolated_skill_relative() else {
         return Ok(ProfileSkillsReport {
             host_overlap: false,
             artifacts: Vec::new(),
@@ -284,7 +334,7 @@ pub async fn remove_profile_skills(
 pub async fn profile_skills_status(
     spec: &ProfileSkillsSpec,
 ) -> Result<ProfileSkillsReport, RuntimeError> {
-    let Some(isolated_relative) = isolated_skill_subdir(spec.provider) else {
+    let Some(isolated_relative) = spec.isolated_skill_relative() else {
         return Ok(ProfileSkillsReport {
             host_overlap: false,
             artifacts: Vec::new(),
@@ -667,7 +717,7 @@ async fn unwrap_ancestors(
                 tokio::fs::remove_file(&next).await.map_err(|e| {
                     RuntimeError::io(format!("remove symlink `{}`", next.display()), e)
                 })?;
-                tokio::fs::create_dir(&next)
+                tokio::fs::create_dir_all(&next)
                     .await
                     .map_err(|e| RuntimeError::io(format!("create dir `{}`", next.display()), e))?;
                 set_merge_dir_mode(&next).await?;
@@ -693,7 +743,7 @@ async fn unwrap_ancestors(
                 )));
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                tokio::fs::create_dir(&next)
+                tokio::fs::create_dir_all(&next)
                     .await
                     .map_err(|e| RuntimeError::io(format!("create dir `{}`", next.display()), e))?;
                 set_merge_dir_mode(&next).await?;
@@ -1428,6 +1478,7 @@ mod tests {
     ) -> ProfileSkillsSpec {
         ProfileSkillsSpec {
             provider,
+            custom_skill_subdir: None,
             isolated_config_dir: isolated.to_path_buf(),
             provider_home_dir: host.map(Path::to_path_buf),
             home: Some(home.to_path_buf()),
@@ -1846,5 +1897,26 @@ mod tests {
                 .is_file()
         );
         assert!(isolated.join("skills").is_symlink());
+    }
+
+    #[tokio::test]
+    async fn custom_agent_skill_dir_is_projected_under_its_agent_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let isolated = tmp.path().join("profile");
+        std::fs::create_dir_all(&isolated).unwrap();
+        let Some(spec) =
+            ProfileSkillsSpec::for_custom_agent(&isolated, "acme", "custom-skills", None)
+        else {
+            panic!("custom spec");
+        };
+        let report = prepare_profile_skills(&spec).await.unwrap();
+        assert!(!report.host_overlap);
+        let target = isolated.join("agents/acme/custom-skills");
+        assert_eq!(report.artifacts.len(), BUNDLED_SKILL_NAMES.len());
+        assert!(target.join("soramux-tasks/SKILL.md").is_file());
+        assert!(!target.join("soramux-tasks").is_symlink());
+        let removed = remove_profile_skills(&spec).await.unwrap();
+        assert!(!target.join("soramux-tasks").exists());
+        assert_eq!(removed.artifacts.len(), BUNDLED_SKILL_NAMES.len());
     }
 }

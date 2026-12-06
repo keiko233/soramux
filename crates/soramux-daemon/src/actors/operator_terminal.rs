@@ -266,6 +266,7 @@ fn build_operator_env(
             extra_env,
             soramux_env: None,
             node_bin_dir: None,
+            soramux_bin_dir: None,
             provider_slug,
             config_dir_env: None,
             is_macos,

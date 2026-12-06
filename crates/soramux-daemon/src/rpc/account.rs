@@ -105,34 +105,42 @@ impl AccountService for AccountRpc {
         rpc(result)
     }
 
-    #[expect(
-        clippy::unused_async_trait_impl,
-        reason = "temporary ADR 0015 Slice 1 stub; Slice 4 makes this a real async handler"
-    )]
     async fn get_provider_integration(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, GetProviderIntegrationRequest>,
+        request: ServiceRequest<'_, GetProviderIntegrationRequest>,
     ) -> ServiceResult<ProviderIntegrationStatus> {
-        Err(DaemonError::Unimplemented(
-            "GetProviderIntegration is implemented in ADR 0015 Slice 4".to_owned(),
-        )
-        .into())
+        let request = request.to_owned_message();
+        let result = async {
+            let accounts = self.ctx.accounts()?;
+            call(
+                &accounts,
+                |r| AccountQuotaMsg::GetProviderIntegration { request, reply: r },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
     }
 
-    #[expect(
-        clippy::unused_async_trait_impl,
-        reason = "temporary ADR 0015 Slice 1 stub; Slice 4 makes this a real async handler"
-    )]
     async fn apply_provider_integration(
         &self,
         _ctx: RequestContext,
-        _request: ServiceRequest<'_, ApplyProviderIntegrationRequest>,
+        request: ServiceRequest<'_, ApplyProviderIntegrationRequest>,
     ) -> ServiceResult<ProviderIntegrationStatus> {
-        Err(DaemonError::Unimplemented(
-            "ApplyProviderIntegration is implemented in ADR 0015 Slice 4".to_owned(),
-        )
-        .into())
+        let request = request.to_owned_message();
+        let result = async {
+            let accounts = self.ctx.accounts()?;
+            call(
+                &accounts,
+                |r| AccountQuotaMsg::ApplyProviderIntegration { request, reply: r },
+                None,
+            )
+            .await
+        }
+        .await;
+        rpc(result)
     }
 
     async fn delete_account_profile(

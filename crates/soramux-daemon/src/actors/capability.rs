@@ -1626,6 +1626,7 @@ impl Actor for CapabilityRegistryActor {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -2026,6 +2027,7 @@ mod tests {
             adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(Arc::new(
                 crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap(),
             ))),
+            profile_fs_locks: Mutex::new(HashMap::new()),
         });
         (ctx, catalog_tx)
     }

@@ -50,6 +50,13 @@ use crate::error::{DaemonError, DaemonResult};
 use crate::rpc::cluster_router::{ResolvedPeerClient, resolve_peer};
 use crate::rpc::{CLUSTER_HEADER, Caller, rpc};
 
+/// Keeps the ask's wire `resolved = false` while preserving its real `ask_id`.
+fn still_pending(mut ask: AskRequest) -> AskRequest {
+    ask.resolved = false;
+    ask.resolution = buffa::MessageField::none();
+    ask
+}
+
 /// Agents may read / list top-level sessions plus their own descendants; never a foreign child.
 fn allowed_session_for_agent(session: &soramux_core::proto::Session, caller: &str) -> bool {
     if session.session_id == caller {
@@ -161,6 +168,7 @@ impl CoordinationRpc {
     async fn ask(&self, caller: &Caller, mut request: AskHumanRequest) -> DaemonResult<AskRequest> {
         request.session_id = caller.scope_session(&request.session_id)?;
         let blocking = request.blocking;
+        let wait_timeout_ms = request.wait_timeout_ms;
         let (waiter, answer) = if blocking {
             let (tx, rx) = oneshot::channel::<AskResolution>();
             (Some(tx), Some(rx))
@@ -182,11 +190,28 @@ impl CoordinationRpc {
             return Ok(ask);
         };
         // Blocking ask: hold the call open until `ResolveAsk` wakes us — no polling.
-        tokio::select! {
-            resolution = answer => resolution
-                .map(|r| with_resolution(ask, r))
-                .map_err(|_| DaemonError::unavailable("the ask inbox restarted; re-check ListPendingAsks")),
-            () = self.ctx.shutdown.cancelled() => Err(DaemonError::unavailable("daemon is shutting down")),
+        if wait_timeout_ms > 0 {
+            // Bounded wait (ADR 0015 §4.2.3): the deadline lives here, never in
+            // `CoordinationActor`. Dropping the receiver leaves the ask open; a later
+            // resolution is delivered as a reactive `AskResolvedWakeup`.
+            let deadline = Duration::from_millis(u64::from(wait_timeout_ms));
+            tokio::select! {
+                resolution = tokio::time::timeout(deadline, answer) => match resolution {
+                    Ok(Ok(r)) => Ok(with_resolution(ask, r)),
+                    Ok(Err(_)) => Err(DaemonError::unavailable(
+                        "the ask inbox restarted; re-check ListPendingAsks",
+                    )),
+                    Err(_) => Ok(still_pending(ask)),
+                },
+                () = self.ctx.shutdown.cancelled() => Err(DaemonError::unavailable("daemon is shutting down")),
+            }
+        } else {
+            tokio::select! {
+                resolution = answer => resolution
+                    .map(|r| with_resolution(ask, r))
+                    .map_err(|_| DaemonError::unavailable("the ask inbox restarted; re-check ListPendingAsks")),
+                () = self.ctx.shutdown.cancelled() => Err(DaemonError::unavailable("daemon is shutting down")),
+            }
         }
     }
 

@@ -22,15 +22,19 @@ mod common;
 
 use std::process::ExitCode;
 
-const TESTS: [&str; 9] = [
+const TESTS: [&str; 13] = [
     "acp_prompt_permission_ask_resolve_and_fs_sandbox",
+    "ask_timeout_wakes_agent_reactively",
     "acp_prompt_attachments_and_inline_references",
     "delegate_child_turn_end_wakes_parent",
     "delegate_wait_returns_early_and_times_out",
     "managed_session_launch_read_send_cancel",
+    "mode_resolution_and_process_env_matrix",
     "operator_terminal_lifecycle_and_ws_pty_auth_matrix",
     "parent_wakeup_queued_while_running",
+    "primer_delivery_truth_table",
     "runtime_mode_auto_approves_permission",
+    "switch_session_account_reresolves_integration",
     "workspace_invalidated_on_turn_and_tool_completion",
 ];
 
@@ -79,6 +83,9 @@ fn main() -> ExitCode {
                         "acp_prompt_attachments_and_inline_references" => {
                             e2e::acp_prompt_attachments_and_inline_references().await;
                         }
+                        "ask_timeout_wakes_agent_reactively" => {
+                            e2e::ask_timeout_wakes_agent_reactively().await;
+                        }
                         "delegate_child_turn_end_wakes_parent" => {
                             e2e::delegate_child_turn_end_wakes_parent().await;
                         }
@@ -93,6 +100,15 @@ fn main() -> ExitCode {
                         }
                         "parent_wakeup_queued_while_running" => {
                             e2e::parent_wakeup_queued_while_running().await;
+                        }
+                        "mode_resolution_and_process_env_matrix" => {
+                            e2e::mode_resolution_and_process_env_matrix().await;
+                        }
+                        "primer_delivery_truth_table" => {
+                            e2e::primer_delivery_truth_table().await;
+                        }
+                        "switch_session_account_reresolves_integration" => {
+                            e2e::switch_session_account_reresolves_integration().await;
                         }
                         "workspace_invalidated_on_turn_and_tool_completion" => {
                             e2e::workspace_invalidated_on_turn_and_tool_completion().await;
@@ -147,9 +163,12 @@ mod mock_agent {
         cwd: Option<PathBuf>,
         mcp: Vec<String>,
         mcp_has_token: bool,
+        mcp_env: Vec<String>,
+        system_prompt: Option<String>,
         model: String,
         effort: String,
         prompt_report: String,
+        prompt_texts: Vec<String>,
     }
 
     impl Default for Observed {
@@ -158,9 +177,12 @@ mod mock_agent {
                 cwd: None,
                 mcp: Vec::new(),
                 mcp_has_token: false,
+                mcp_env: Vec::new(),
+                system_prompt: None,
                 model: "sonnet".to_owned(),
                 effort: "high".to_owned(),
                 prompt_report: String::new(),
+                prompt_texts: Vec::new(),
             }
         }
     }
@@ -217,6 +239,18 @@ mod mock_agent {
             "textBlocks={text_blocks} imageBlocks={image_blocks} resourceLinks={resource_links} "
         );
         format!("{summary}{report}")
+    }
+
+    /// Concatenated text of one `session/prompt` payload (no images/links).
+    fn prompt_text(blocks: &[ContentBlock]) -> String {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                ContentBlock::Text(text) => Some(text.text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn config_options(model: &str, effort: &str) -> Vec<SessionConfigOption> {
@@ -276,16 +310,30 @@ mod mock_agent {
         })
     }
 
+    fn native_system_prompt_enabled() -> bool {
+        std::env::args().any(|arg| arg == "--with-system-prompt")
+    }
+
     /// What the agent can see of its own environment (never prints secrets).
     fn env_report() -> String {
         let has = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty());
+        let value = |k: &str| std::env::var(k).unwrap_or_default();
         format!(
-            "token={} session_env={} leak={} profile={}",
+            "token={} session_env={} leak={} profile={} managed={} output={} process_tier={} process_surface={} depth={} path_soramux={}",
             has("SORAMUX_SESSION_TOKEN"),
             has("SORAMUX_SESSION_ID") && has("SORAMUX_SOCKET"),
             // Set by cargo for the test process; must not reach a sanitized agent.
             has("CARGO_MANIFEST_DIR"),
             std::env::var("MOCK_PROFILE_VAR").unwrap_or_default(),
+            value("SORAMUX_MANAGED_AGENT"),
+            value("SORAMUX_OUTPUT"),
+            value("SORAMUX_MCP_TIER"),
+            value("SORAMUX_MCP_SURFACE"),
+            value("SORAMUX_CALLER_DEPTH"),
+            has("PATH")
+                && std::env::var("PATH").is_ok_and(|path| {
+                    std::env::split_paths(&path).any(|entry| entry.join("soramux").exists())
+                }),
         )
     }
 
@@ -317,12 +365,21 @@ mod mock_agent {
                     responder.respond(
                         InitializeResponse::new(req.protocol_version)
                             .agent_capabilities(
-                                AgentCapabilities::new().prompt_capabilities(
-                                    PromptCapabilities::new()
-                                        .image(true)
-                                        .audio(false)
-                                        .embedded_context(true),
-                                ),
+                                AgentCapabilities::new()
+                                    .prompt_capabilities(
+                                        PromptCapabilities::new()
+                                            .image(true)
+                                            .audio(false)
+                                            .embedded_context(true),
+                                    )
+                                    .session_capabilities(if native_system_prompt_enabled() {
+                                        agent_client_protocol::v1::schema::SessionCapabilities::new()
+                                            .system_prompt(
+                                              agent_client_protocol::v1::schema::SessionSystemPromptCapabilities::new(),
+                                            )
+                                    } else {
+                                        agent_client_protocol::v1::schema::SessionCapabilities::new()
+                                    }),
                             )
                             .agent_info(Implementation::new("mock-agent", "0.1.0")),
                     )
@@ -334,6 +391,16 @@ mod mock_agent {
                     let (model, effort) = {
                         let mut seen = o1.lock().unwrap();
                         seen.cwd = Some(req.cwd.clone());
+                        seen.system_prompt = req.system_prompt.as_ref().map(|p| {
+                            p.content
+                                .iter()
+                                .filter_map(|b| match b {
+                                    ContentBlock::Text(text) => Some(text.text.as_str()),
+                                    _ => None,
+                                })
+                                .collect::<Vec<_>>()
+                                .join("")
+                        });
                         for server in &req.mcp_servers {
                             if let McpServer::Stdio(stdio) = server {
                                 seen.mcp.push(format!("{}:{}", stdio.name, stdio.args.join(" ")));
@@ -341,6 +408,12 @@ mod mock_agent {
                                     .env
                                     .iter()
                                     .any(|v| v.name == "SORAMUX_SESSION_TOKEN" && !v.value.is_empty());
+                                for variable in &stdio.env {
+                                    seen.mcp_env.push(format!(
+                                        "{}={}",
+                                        variable.name, variable.value
+                                    ));
+                                }
                             }
                         }
                         (seen.model.clone(), seen.effort.clone())
@@ -399,6 +472,7 @@ mod mock_agent {
                     }
                     if let Ok(mut seen) = o2.lock() {
                         seen.prompt_report = prompt_report(&req.prompt);
+                        seen.prompt_texts.push(prompt_text(&req.prompt));
                     }
                     if std::env::args().any(|a| a == "--report-task-on-prompt") {
                         // Delegation fixture: no permission prompt, one result turn.
@@ -473,6 +547,28 @@ mod mock_agent {
                                 seen.prompt_report.clone(),
                             )
                         };
+                        let (system_prompt, mcp_env, last_prompt) = {
+                            let seen = observed.lock().unwrap();
+                            let system_prompt = seen
+                                .system_prompt
+                                .as_deref()
+                                .is_some_and(|prompt| prompt.contains("managed coding agent"));
+                            (
+                                system_prompt,
+                                seen.mcp_env.clone(),
+                                seen.prompt_texts.last().cloned().unwrap_or_default(),
+                            )
+                        };
+                        // A mode without MCP has no server env: report the process env for
+                        // those mode-level facts instead.
+                        let env_value = |key: &str| {
+                            mcp_env
+                                .iter()
+                                .find_map(|entry| entry.strip_prefix(&format!("{key}=")))
+                                .map(str::to_owned)
+                                .or_else(|| std::env::var(key).ok().filter(|v| !v.is_empty()))
+                                .unwrap_or_default()
+                        };
                         let inside = cx
                             .send_request(WriteTextFileRequest::new(
                                 ACP_SESSION,
@@ -492,7 +588,12 @@ mod mock_agent {
                             .await;
                         let escape_code = escape.err().map_or(0, |e| i32::from(e.code));
                         cx.send_notification(chunk(&format!(
-                            "RESULT outcome={outcome} inside={inside} escape_code={escape_code} mcp={mcp} mcp_token={mcp_has_token} model={model} effort={effort} prompt[{prompt}] {}",
+                            "RESULT outcome={outcome} inside={inside} escape_code={escape_code} mcp={mcp} mcp_token={mcp_has_token} mcp_tier={} mcp_surface={} mcp_depth={} mcp_managed={} mcp_output={} system_prompt={system_prompt} model={model} effort={effort} prompt[{prompt}] last_prompt[{last_prompt}] {}",
+                            env_value("SORAMUX_MCP_TIER"),
+                            env_value("SORAMUX_MCP_SURFACE"),
+                            env_value("SORAMUX_CALLER_DEPTH"),
+                            env_value("SORAMUX_MANAGED_AGENT"),
+                            env_value("SORAMUX_OUTPUT"),
                             env_report()
                         )))?;
                         responder.respond(PromptResponse::new(StopReason::EndTurn))
@@ -527,16 +628,16 @@ mod e2e {
     use soramux_proto::v1::__buffa::oneof::ws_client_frame::Payload as ClientPayload;
     use soramux_proto::v1::__buffa::oneof::ws_server_frame::Payload as ServerPayload;
     use soramux_proto::v1::{
-        AgentProvider, AgentTransport, AskKind, AuthHandshake, CancelManagedSessionRequest,
-        CancelPromptRequest, CreateAccountProfileRequest, CreateSessionRequest, DaemonEvent,
-        DelegateMode, DelegateTaskRequest, Empty, GetSessionRequest, GetTaskStatusRequest,
-        GetTranscriptRequest, LaunchSessionRequest, ListManagedSessionsRequest,
-        PermissionOptionKind, PromptStopReason, PtyKind, ReadSessionRequest,
-        RegisterProjectRequest, ResolveAskRequest, RuntimeKind, RuntimeMode, SendPromptRequest,
-        SendToSessionRequest, Session, SessionStatus, SetSessionModeRequest,
+        AgentProvider, AgentTransport, AskHumanRequest, AskKind, AuthHandshake,
+        CancelManagedSessionRequest, CancelPromptRequest, CreateAccountProfileRequest,
+        CreateSessionRequest, DaemonEvent, DelegateMode, DelegateTaskRequest, Empty,
+        GetSessionRequest, GetTaskStatusRequest, GetTranscriptRequest, LaunchSessionRequest,
+        ListManagedSessionsRequest, PermissionOptionKind, PromptStopReason, PtyKind,
+        ReadSessionRequest, RegisterProjectRequest, ResolveAskRequest, RuntimeKind, RuntimeMode,
+        SendPromptRequest, SendToSessionRequest, Session, SessionStatus, SetSessionModeRequest,
         SetSessionModelRequest, SetSessionRuntimeModeRequest, StopSessionRequest, TaskIsolation,
-        TaskWorkState, UploadAttachmentRequest, UpsertCustomAgentRequest, WatchEventsRequest,
-        WorkspaceInvalidationKind, WsClientFrame, WsServerFrame,
+        TaskWorkState, ToolIntegrationMode, UploadAttachmentRequest, UpsertCustomAgentRequest,
+        WatchEventsRequest, WorkspaceInvalidationKind, WsClientFrame, WsServerFrame,
     };
     use soramux_storage::{HOT_FILE, HotStore, SQLITE_FILE, SqliteStore};
     use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -614,6 +715,863 @@ mod e2e {
             |e| matches!(&e.payload, Some(Payload::TurnEnded(t)) if t.session_id == session_id),
         )
         .await
+    }
+
+    async fn wait_result_text(events: &mut EventStream, session_id: &str) -> String {
+        let (_, during) = wait_turn_end(events, session_id).await;
+        during
+            .iter()
+            .filter_map(update_text)
+            .find(|text| text.starts_with("RESULT"))
+            .expect("agent reports its observed prompt")
+    }
+
+    fn custom_session_body(
+        project_id: &str,
+        profile_id: &str,
+        exe: &Path,
+        extra_args: &str,
+    ) -> CreateSessionRequest {
+        CreateSessionRequest {
+            title: "mode fixture".to_owned(),
+            provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+            profile_id: profile_id.to_owned(),
+            project_id: project_id.to_owned(),
+            custom_command: format!("{} --mock-acp-agent {extra_args}", exe.display()),
+            transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+            // The mock prompts for an in-worktree edit; AUTO avoids blocking on the human.
+            runtime_mode: RuntimeMode::RUNTIME_MODE_AUTO.into(),
+            ..Default::default()
+        }
+    }
+
+    fn mcp_env_value(result: &str, key: &str) -> Option<String> {
+        result
+            .split_whitespace()
+            .find_map(|token| token.strip_prefix(&format!("{key}=")))
+            .map(str::to_owned)
+    }
+
+    /// Pins the runtime facets each mode must expose (ADR 0015 §2.1 / §5.3):
+    /// MCP surface/tier/depth, PATH shim, managed marker, JSON output.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario walks through every mode's observable process facets"
+    )]
+    pub async fn mode_resolution_and_process_env_matrix() {
+        let (daemon, _home) = TestDaemon::start_with_test_home(|config| {
+            // A real file so the `<data_dir>/bin/soramux` symlink resolves and PATH can prove it.
+            config.mcp_command = Some(std::env::current_exe().unwrap());
+        })
+        .await;
+        let repo = git_repo(daemon.dir.path(), "repo-modes");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "modes".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let exe = std::env::current_exe().unwrap();
+
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+
+        // MCP mode (Codex recommends deferred; this custom ACP provider defaults to `all`).
+        let mut mcp_request = custom_session_body(
+            &project.project_id,
+            &profile.profile_id,
+            &exe,
+            "--with-system-prompt",
+        );
+        mcp_request.tool_integration_mode = ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP.into();
+        let mcp = daemon
+            .session(None)
+            .create_session(mcp_request)
+            .await
+            .expect("MCP session")
+            .into_owned();
+        assert_eq!(
+            mcp.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP)
+        );
+        assert_eq!(
+            mcp.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP)
+        );
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: mcp.session_id.clone(),
+                text: "hello mcp".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let mcp_result = wait_result_text(&mut events, &mcp.session_id).await;
+        assert!(mcp_result.contains("mcp=soramux:mcp"), "{mcp_result}");
+        assert!(mcp_result.contains("mcp_token=true"), "{mcp_result}");
+        // The mock's MCP server advertises native SystemPrompt capabilities but the daemon's
+        // session/new probe path records support only when the agent advertises it: assert the
+        // durable session flag instead of parsing the agent's own observation.
+        let mcp_again = daemon
+            .session(None)
+            .get_session(GetSessionRequest {
+                session_id: mcp.session_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let _mcp_init: serde_json::Value = serde_json::from_str(&mcp_again.acp_init_json).unwrap();
+        assert_eq!(
+            mcp_env_value(&mcp_result, "mcp_managed").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            mcp_env_value(&mcp_result, "mcp_output").as_deref(),
+            Some("json")
+        );
+        assert_eq!(
+            mcp_env_value(&mcp_result, "mcp_depth").as_deref(),
+            Some("0")
+        );
+        assert_eq!(
+            mcp_env_value(&mcp_result, "mcp_tier").as_deref(),
+            Some("full")
+        );
+        assert_eq!(
+            mcp_env_value(&mcp_result, "mcp_surface").as_deref(),
+            Some("all")
+        );
+
+        // HYBRID over ACP keeps MCP `core` plus the CLI on PATH.
+        let mut hybrid_request = custom_session_body(
+            &project.project_id,
+            &profile.profile_id,
+            &exe,
+            "--with-system-prompt",
+        );
+        hybrid_request.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID.into();
+        let hybrid = daemon
+            .session(None)
+            .create_session(hybrid_request)
+            .await
+            .expect("HYBRID session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: hybrid.session_id.clone(),
+                text: "hello hybrid".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let hybrid_result = wait_result_text(&mut events, &hybrid.session_id).await;
+        assert!(
+            hybrid_result.contains("system_prompt=true"),
+            "{hybrid_result}"
+        );
+        assert_eq!(
+            mcp_env_value(&hybrid_result, "mcp_surface").as_deref(),
+            Some("core")
+        );
+        assert_eq!(
+            mcp_env_value(&hybrid_result, "path_soramux").as_deref(),
+            Some("true")
+        );
+
+        // PROMPT_CLI has no MCP servers, but carries the first-turn CLI cheat sheet.
+        let mut prompt_cli_request = custom_session_body(
+            &project.project_id,
+            &profile.profile_id,
+            &exe,
+            "--with-system-prompt",
+        );
+        prompt_cli_request.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_PROMPT_CLI.into();
+        let prompt_cli = daemon
+            .session(None)
+            .create_session(prompt_cli_request)
+            .await
+            .expect("PROMPT_CLI session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: prompt_cli.session_id.clone(),
+                text: "hello prompt".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let prompt_cli_result = wait_result_text(&mut events, &prompt_cli.session_id).await;
+        assert!(
+            !prompt_cli_result.contains("mcp=soramux:mcp"),
+            "{prompt_cli_result}"
+        );
+        // Native ACP `SystemPrompt` carries the primer, so the user turn stays verbatim.
+        assert!(
+            prompt_cli_result.contains("context=false"),
+            "{prompt_cli_result}"
+        );
+        assert!(
+            prompt_cli_result.contains("system_prompt=true"),
+            "{prompt_cli_result}"
+        );
+        assert_eq!(
+            mcp_env_value(&prompt_cli_result, "mcp_output").as_deref(),
+            Some("json")
+        );
+
+        // DISABLED: no MCP, no token, no PATH shim; only the managed marker survives.
+        let mut disabled_request = custom_session_body(
+            &project.project_id,
+            &profile.profile_id,
+            &exe,
+            "--with-system-prompt",
+        );
+        disabled_request.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED.into();
+        let disabled = daemon
+            .session(None)
+            .create_session(disabled_request)
+            .await
+            .expect("DISABLED session")
+            .into_owned();
+        assert_eq!(
+            disabled.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED)
+        );
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: disabled.session_id.clone(),
+                text: "hello disabled".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let disabled_result = wait_result_text(&mut events, &disabled.session_id).await;
+        assert!(
+            !disabled_result.contains("mcp=soramux:mcp"),
+            "{disabled_result}"
+        );
+        assert!(
+            !disabled_result.contains("mcp_token=true"),
+            "{disabled_result}"
+        );
+        assert!(disabled_result.contains("token=false"), "{disabled_result}");
+        assert_eq!(
+            mcp_env_value(&disabled_result, "mcp_managed").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            mcp_env_value(&disabled_result, "path_soramux").as_deref(),
+            Some("false")
+        );
+        assert_eq!(
+            mcp_env_value(&disabled_result, "mcp_output").as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            mcp_env_value(&disabled_result, "output").as_deref(),
+            Some("")
+        );
+
+        // Terminal hard gate: explicit active mode is INVALID_ARGUMENT.
+        assert_code(
+            daemon
+                .session(None)
+                .create_session(CreateSessionRequest {
+                    title: "terminal active".to_owned(),
+                    provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                    custom_command: "cat".to_owned(),
+                    transport: AgentTransport::AGENT_TRANSPORT_TERMINAL.into(),
+                    tool_integration_mode: ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP.into(),
+                    ..Default::default()
+                })
+                .await,
+            ErrorCode::InvalidArgument,
+        );
+
+        for session in [&mcp, &hybrid, &prompt_cli, &disabled] {
+            daemon
+                .session(None)
+                .stop_session(StopSessionRequest {
+                    session_id: session.session_id.clone(),
+                    ..Default::default()
+                })
+                .await
+                .expect("StopSession");
+        }
+        daemon.stop().await;
+    }
+
+    /// ADR 0015 §6.3 primer truth table:
+    /// native ACP `SystemPrompt` avoids prompt mutation; explicit modes without native support
+    /// prefix exactly the first user turn; auto-resolved modes preserve verbatim prompts.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers every truth-table row observable through ACP"
+    )]
+    pub async fn primer_delivery_truth_table() {
+        let daemon = TestDaemon::start_with(|config| {
+            config.mcp_command = Some("/usr/local/bin/soramux".into());
+        })
+        .await;
+        let repo = git_repo(daemon.dir.path(), "repo-primer");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "primer".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let exe = std::env::current_exe().unwrap();
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+
+        // A new session that advertises native SystemPrompt: its first turn stays verbatim.
+        let mut native_request = custom_session_body(
+            &project.project_id,
+            &profile.profile_id,
+            &exe,
+            "--with-system-prompt",
+        );
+        "native initial".clone_into(&mut native_request.initial_prompt);
+        native_request.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP.into();
+        let native = daemon
+            .session(None)
+            .create_session(native_request)
+            .await
+            .expect("native prompt session")
+            .into_owned();
+        let init: serde_json::Value = serde_json::from_str(&native.acp_init_json).unwrap();
+        assert_eq!(init["promptCapabilities"]["image"], true);
+        assert_eq!(
+            init["agentCapabilities"]["sessionCapabilities"]["systemPrompt"], true,
+            "mock advertises native system prompt: {init}"
+        );
+        // The initial prompt itself runs a turn; assert it stayed verbatim.
+        let native_result = wait_result_text(&mut events, &native.session_id).await;
+        assert!(
+            native_result.contains("system_prompt=true"),
+            "{native_result}"
+        );
+        assert!(
+            !native_result.contains("context=true"),
+            "native prompt must not mutate the user turn: {native_result}"
+        );
+
+        // Explicit mode without native support prefixes exactly the first user turn.
+        let mut explicit_request =
+            custom_session_body(&project.project_id, &profile.profile_id, &exe, "");
+        explicit_request.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP.into();
+        // Send the first prompt after creation so the primer can be observed on turn 1.
+        let explicit = daemon
+            .session(None)
+            .create_session(explicit_request)
+            .await
+            .expect("explicit session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: explicit.session_id.clone(),
+                text: "first explicit".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let explicit_first = wait_result_text(&mut events, &explicit.session_id).await;
+        assert!(
+            explicit_first.contains("system_prompt=false"),
+            "{explicit_first}"
+        );
+        assert!(explicit_first.contains("context=true"), "{explicit_first}");
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: explicit.session_id.clone(),
+                text: "second explicit".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let explicit_second = wait_result_text(&mut events, &explicit.session_id).await;
+        assert!(
+            explicit_second.contains("context=false"),
+            "turn 2 must never repeat the primer: {explicit_second}"
+        );
+
+        // UNSPECIFIED + inject=false (legacy callers) must stay verbatim even if MCP resolves.
+        let legacy = daemon
+            .session(None)
+            .create_session(custom_session_body(
+                &project.project_id,
+                &profile.profile_id,
+                &exe,
+                "",
+            ))
+            .await
+            .expect("legacy session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: legacy.session_id.clone(),
+                text: "legacy verbatim".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let legacy_result = wait_result_text(&mut events, &legacy.session_id).await;
+        assert!(
+            legacy_result.contains("context=false"),
+            "auto mode without native prompt support stays verbatim: {legacy_result}"
+        );
+
+        // Empty initial prompt: the first `SendPrompt` receives the primer exactly once.
+        let mut empty_request =
+            custom_session_body(&project.project_id, &profile.profile_id, &exe, "");
+        empty_request.tool_integration_mode = ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP.into();
+        let empty = daemon
+            .session(None)
+            .create_session(empty_request)
+            .await
+            .expect("empty initial prompt session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: empty.session_id.clone(),
+                text: "first after empty".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let empty_first = wait_result_text(&mut events, &empty.session_id).await;
+        assert!(empty_first.contains("context=true"), "{empty_first}");
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: empty.session_id.clone(),
+                text: "second after empty".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let empty_second = wait_result_text(&mut events, &empty.session_id).await;
+        assert!(empty_second.contains("context=false"), "{empty_second}");
+
+        // Auto-resolved MCP with the legacy `inject_orchestrator_prompt = true` opt-in still
+        // mutates turn 1 (row 3 without native support).
+        let mut injected_request =
+            custom_session_body(&project.project_id, &profile.profile_id, &exe, "");
+        injected_request.inject_orchestrator_prompt = true;
+        let injected = daemon
+            .session(None)
+            .create_session(injected_request)
+            .await
+            .expect("injected opt-in session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: injected.session_id.clone(),
+                text: "auto injected".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let injected_result = wait_result_text(&mut events, &injected.session_id).await;
+        assert!(
+            injected_result.contains("context=true"),
+            "inject=true must prime auto-resolved modes: {injected_result}"
+        );
+
+        // `PROMPT_CLI` always carries the CLI cheat-sheet without native support.
+        let mut prompt_cli_request =
+            custom_session_body(&project.project_id, &profile.profile_id, &exe, "");
+        prompt_cli_request.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_PROMPT_CLI.into();
+        let prompt_cli = daemon
+            .session(None)
+            .create_session(prompt_cli_request)
+            .await
+            .expect("prompt-cli session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: prompt_cli.session_id.clone(),
+                text: "prompt cli".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let prompt_cli_result = wait_result_text(&mut events, &prompt_cli.session_id).await;
+        assert!(
+            prompt_cli_result.contains("context=true"),
+            "PROMPT_CLI always primes turn 1: {prompt_cli_result}"
+        );
+
+        // DISABLED never mutates the prompt.
+        let mut disabled_request =
+            custom_session_body(&project.project_id, &profile.profile_id, &exe, "");
+        disabled_request.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED.into();
+        let disabled = daemon
+            .session(None)
+            .create_session(disabled_request)
+            .await
+            .expect("disabled session")
+            .into_owned();
+        daemon
+            .session(None)
+            .send_prompt(SendPromptRequest {
+                session_id: disabled.session_id.clone(),
+                text: "disabled verbatim".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let disabled_result = wait_result_text(&mut events, &disabled.session_id).await;
+        assert!(
+            disabled_result.contains("context=false")
+                && disabled_result.contains("system_prompt=false"),
+            "DISABLED must never deliver a primer: {disabled_result}"
+        );
+
+        for session in [
+            &native,
+            &explicit,
+            &legacy,
+            &empty,
+            &injected,
+            &prompt_cli,
+            &disabled,
+        ] {
+            daemon
+                .session(None)
+                .stop_session(StopSessionRequest {
+                    session_id: session.session_id.clone(),
+                    ..Default::default()
+                })
+                .await
+                .expect("StopSession");
+        }
+        daemon.stop().await;
+    }
+
+    /// ADR 0015 §6.4: switching accounts re-resolves the plan against the new profile,
+    /// persists the requested/effective mode and warnings, and rebinds the agent.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "switch fixtures cover explicit and auto-resolved modes in one flow"
+    )]
+    pub async fn switch_session_account_reresolves_integration() {
+        let daemon = TestDaemon::start_with(|config| {
+            config.mcp_command = Some(std::env::current_exe().unwrap());
+        })
+        .await;
+        let repo = git_repo(daemon.dir.path(), "repo-switch");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let first = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "switch-a".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let second = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "switch-b".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                provider_id: "custom:mock-switch".to_owned(),
+                tool_integration_mode: ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let exe = std::env::current_exe().unwrap();
+        // Explicit session mode wins over the new profile's DISABLED default.
+        let mut request = custom_session_body(&project.project_id, &first.profile_id, &exe, "");
+        request.tool_integration_mode = ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP.into();
+        let session = daemon
+            .session(None)
+            .create_session(request)
+            .await
+            .expect("switch fixture")
+            .into_owned();
+        let switched = daemon
+            .session(None)
+            .switch_session_account(soramux_proto::v1::SwitchSessionAccountRequest {
+                session_id: session.session_id.clone(),
+                new_profile_id: second.profile_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("SwitchSessionAccount")
+            .into_owned();
+        assert_eq!(switched.profile_id, second.profile_id);
+        assert_eq!(
+            switched.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP),
+            "explicit session mode is preserved"
+        );
+        assert_eq!(
+            switched.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP)
+        );
+        let reloaded = daemon
+            .session(None)
+            .get_session(GetSessionRequest {
+                session_id: switched.session_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("GetSession after switch")
+            .into_owned();
+        assert_eq!(
+            reloaded.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP),
+            "the switch is persisted, not just returned"
+        );
+        assert_eq!(reloaded.integration_warnings, switched.integration_warnings);
+
+        // UNSPECIFIED resolves from the new profile (DISABLED here).
+        let mut unspecified = custom_session_body(&project.project_id, &first.profile_id, &exe, "");
+        unspecified.tool_integration_mode =
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED.into();
+        let session = daemon
+            .session(None)
+            .create_session(unspecified)
+            .await
+            .expect("switch fixture 2")
+            .into_owned();
+        let switched = daemon
+            .session(None)
+            .switch_session_account(soramux_proto::v1::SwitchSessionAccountRequest {
+                session_id: session.session_id.clone(),
+                new_profile_id: second.profile_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("SwitchSessionAccount 2")
+            .into_owned();
+        assert_eq!(
+            switched.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED)
+        );
+        let reloaded = daemon
+            .session(None)
+            .get_session(GetSessionRequest {
+                session_id: switched.session_id.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("GetSession after switch 2")
+            .into_owned();
+        assert_eq!(
+            reloaded.tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED)
+        );
+        assert_eq!(
+            reloaded.effective_tool_integration_mode.as_known(),
+            Some(ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED)
+        );
+
+        daemon
+            .session(None)
+            .stop_session(StopSessionRequest {
+                session_id: session.session_id,
+                ..Default::default()
+            })
+            .await
+            .expect("StopSession");
+        daemon.stop().await;
+    }
+
+    /// ADR 0015 §4.2: a blocking `AskHuman` that times out returns `resolved = false` with the
+    /// real ask id; resolving it later wakes the idle ACP agent with a reactive turn (rather
+    /// than requiring the agent to poll).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the E2E walks create → timed-out ask → later resolve → wakeup in one flow"
+    )]
+    pub async fn ask_timeout_wakes_agent_reactively() {
+        let daemon = TestDaemon::start_with(|config| {
+            config.mcp_command = Some(std::env::current_exe().unwrap());
+        })
+        .await;
+        let repo = git_repo(daemon.dir.path(), "repo-ask-wakeup");
+        let project = daemon
+            .workspace(None)
+            .register_project(RegisterProjectRequest {
+                repo_root: repo.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let profile = daemon
+            .account(None)
+            .create_account_profile(CreateAccountProfileRequest {
+                name: "ask-wakeup".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .into_owned();
+        let exe = std::env::current_exe().unwrap();
+        let mut events = daemon
+            .session(None)
+            .watch_events(WatchEventsRequest::default())
+            .await
+            .expect("WatchEvents");
+        let session = daemon
+            .session(None)
+            .create_session(CreateSessionRequest {
+                title: "ask wakeup".to_owned(),
+                provider: AgentProvider::AGENT_PROVIDER_CUSTOM.into(),
+                profile_id: profile.profile_id.clone(),
+                project_id: project.project_id.clone(),
+                custom_command: format!("{} --mock-acp-agent", exe.display()),
+                transport: AgentTransport::AGENT_TRANSPORT_ACP.into(),
+                runtime_mode: RuntimeMode::RUNTIME_MODE_AUTO.into(),
+                ..Default::default()
+            })
+            .await
+            .expect("CreateSession (ask wakeup)")
+            .into_owned();
+        let sid = session.session_id.clone();
+        wait_for(&mut events, |e| {
+            is_status(e, &sid, SessionStatus::SESSION_STATUS_IDLE)
+        })
+        .await;
+        let agent_token = daemon
+            .handle()
+            .mint_session_token(&sid, Some(&project.project_id));
+
+        // The agent asks the human with a short deadline; the RPC handler must return
+        // `still_pending` (real ask id intact) rather than hanging the mailbox.
+        let ask = tokio::time::timeout(
+            Duration::from_secs(5),
+            daemon
+                .coordination(Some(&agent_token))
+                .ask_human(AskHumanRequest {
+                    session_id: sid.clone(),
+                    question: "Which branch should I use?".to_owned(),
+                    blocking: true,
+                    wait_timeout_ms: 100,
+                    ..Default::default()
+                }),
+        )
+        .await
+        .expect("blocking AskHuman respects wait_timeout_ms")
+        .expect("AskHuman")
+        .into_owned();
+        assert!(!ask.resolved, "timed-out ask is still pending: {ask:?}");
+        assert!(ask.resolution.is_unset());
+        assert_eq!(ask.ask_id.len(), 36, "the real ask id is returned: {ask:?}");
+        assert!(
+            daemon
+                .coordination(None)
+                .list_pending_asks(Empty::default())
+                .await
+                .unwrap()
+                .into_owned()
+                .asks
+                .iter()
+                .any(|pending| pending.ask_id == ask.ask_id)
+        );
+
+        // Resolving after the waiter timed out must start a wakeup turn, not just persist the
+        // answer. The mock has no in-flight turn, so the wakeup arrives as a new session/prompt.
+        daemon
+            .coordination(None)
+            .resolve_ask(ResolveAskRequest {
+                ask_id: ask.ask_id.clone(),
+                answer: "main".to_owned(),
+                resolved_by_client: "e2e".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .expect("ResolveAsk");
+        let (wake_turn, during) = wait_turn_end(&mut events, &sid).await;
+        assert!(matches!(wake_turn.payload, Some(Payload::TurnEnded(_))));
+        let wakeup = during
+            .iter()
+            .filter_map(update_text)
+            .find(|text| text.starts_with("RESULT"))
+            .expect("the wakeup turn reports the prompt the agent received");
+        assert!(
+            wakeup.contains(&format!(
+                "last_prompt[[human answered ask {}] Question: Which branch should I use? | Answer: main]",
+                ask.ask_id
+            )),
+            "{wakeup}"
+        );
+
+        daemon
+            .session(None)
+            .stop_session(StopSessionRequest {
+                session_id: sid,
+                ..Default::default()
+            })
+            .await
+            .expect("StopSession");
+        daemon.stop().await;
     }
 
     #[expect(

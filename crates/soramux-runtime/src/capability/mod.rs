@@ -146,6 +146,7 @@ impl CapabilityProbeRequest {
             extra_env: &self.extra_env,
             soramux_env: None,
             node_bin_dir,
+            soramux_bin_dir: None,
             provider_slug,
             config_dir_env,
             is_macos,

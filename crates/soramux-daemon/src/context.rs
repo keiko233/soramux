@@ -7,7 +7,7 @@
 //! again without anyone holding a stale `ActorRef`.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ractor::rpc::CallResult;
@@ -25,6 +25,7 @@ use soramux_storage::{HotStore, SqliteStore};
 use soramux_transport::{
     LocalEndpoint, PeerIdentity, PeerPqPolicy, SessionTokenAuthority, WebToken,
 };
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -163,6 +164,9 @@ pub struct Ctx {
     pub catalog_rx: watch::Receiver<Arc<AgentCatalog>>,
     /// Async ACP Registry sync & Tier 3 adapter installer (ADR 0010 §4.2).
     pub adapter_installer: Arc<AdapterInstaller>,
+    /// Per-`profile_id` serialization of profile filesystem mutations — home sync, managed-skill
+    /// materialization and `ApplyProviderIntegration` (ADR 0015 §5.2).
+    pub(crate) profile_fs_locks: Mutex<std::collections::HashMap<String, Arc<AsyncMutex<()>>>>,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -234,6 +238,22 @@ impl ActorKind {
 }
 
 impl Ctx {
+    /// Returns the per-`profile_id` filesystem lock (ADR 0015 §5.2). Callers hold the guard for
+    /// the whole read-modify-write window of a profile directory; the map only grows with the
+    /// number of distinct profiles the daemon has touched.
+    #[must_use]
+    pub fn profile_fs_lock(&self, profile_id: &str) -> Arc<AsyncMutex<()>> {
+        let mut locks = self
+            .profile_fs_locks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(
+            locks
+                .entry(profile_id.to_owned())
+                .or_insert_with(|| Arc::new(AsyncMutex::new(()))),
+        )
+    }
+
     /// Registry name of `kind` within this daemon instance.
     #[must_use]
     pub fn actor_name(&self, kind: ActorKind) -> String {

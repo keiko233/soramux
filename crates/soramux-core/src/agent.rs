@@ -461,9 +461,9 @@ pub fn validate_skill_dir(skill_dir: &str) -> Result<(), CoreError> {
             "skill_dir must not be empty".to_owned(),
         ));
     }
-    if trimmed.contains('\0') || trimmed.contains('\\') {
+    if trimmed.chars().any(|c| c == '\\' || c.is_control()) {
         return Err(CoreError::InvalidArgument(
-            "skill_dir must be a forward-slash relative path".to_owned(),
+            "skill_dir must be a printable forward-slash relative path".to_owned(),
         ));
     }
     let path = std::path::Path::new(trimmed);
@@ -571,6 +571,8 @@ pub struct AgentCatalog {
     pub catalog_generation: u64,
     /// Global `[acp]` / `[terminal]` settings.
     pub acp: AcpCatalogSettings,
+    /// `agents.toml` `[integration]` defaults (ADR 0015 §7.5).
+    pub integration: IntegrationSettings,
     /// Merged catalog entries keyed by canonical `provider_id`.
     pub entries: BTreeMap<String, AgentCatalogEntry>,
     /// Raw per-provider overrides from `agents.toml`, keyed by canonical `provider_id`.
@@ -638,6 +640,7 @@ impl AgentCatalog {
         Self {
             catalog_generation: 0,
             acp: AcpCatalogSettings::default(),
+            integration: IntegrationSettings::default(),
             entries,
             provider_overrides: BTreeMap::new(),
             custom_agents: BTreeMap::new(),
@@ -820,6 +823,7 @@ mod tests {
             "skills/../../escape",
             "./skills",
             "a\\b",
+            "a\u{8}b",
         ] {
             assert!(
                 validate_skill_dir(invalid).is_err(),

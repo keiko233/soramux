@@ -27,16 +27,18 @@ use soramux_core::agent::is_valid_option_value;
 use soramux_core::attachment::AttachmentRecord;
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::ids::AskId;
+use soramux_core::integration::ResolvedIntegrationPlan;
 use soramux_core::orchestration::{
-    DEFAULT_HOST_RUNTIME_MODE, PermissionDecision, PermissionToolClass, permission_decision,
-    resolve_runtime_mode,
+    DEFAULT_HOST_RUNTIME_MODE, PermissionDecision, permission_decision, resolve_runtime_mode,
 };
-use soramux_core::prompt::{OrchestratorPromptContext, render_orchestrator_prompt};
+use soramux_core::prompt::{
+    OrchestratorPromptContext, PromptRenderSpec, PromptTier, render_mode_aware_prompt,
+};
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, AskKind, AskOption, AskRequest,
-    CapabilitySource, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded, PtyKind,
-    RuntimeKind, RuntimeMode, SendPromptRequest, Session, SessionStatus, WorkspaceInvalidated,
-    WorkspaceInvalidationKind,
+    CapabilitySource, McpSurface, PermissionOptionKind, Project, PromptStopReason, PromptTurnEnded,
+    PtyKind, RuntimeKind, RuntimeMode, SendPromptRequest, Session, SessionStatus,
+    ToolIntegrationMode, WorkspaceInvalidated, WorkspaceInvalidationKind,
 };
 use soramux_core::runtime::{
     AccountEnvSpec, InjectedSessionEnv, RuntimeDriver as _, SpawnSpec, build_sanitized_env,
@@ -271,6 +273,13 @@ pub enum SessionMsg {
         /// Rendered wakeup prompt.
         text: String,
     },
+    /// The human answered or cancelled a question the agent is no longer waiting on (
+    /// non-blocking ask, client timeout, or MCP cancellation). Sent by `CoordinationActor`
+    /// through the supervisor; ACP sessions receive it as a new turn (or a queued wakeup).
+    AskResolvedWakeup {
+        /// Rendered wakeup prompt.
+        text: String,
+    },
     /// Internal: one event from the ACP connection.
     Acp {
         /// Channel generation the event belongs to.
@@ -302,6 +311,9 @@ pub struct LaunchEnv {
     pub override_env: BTreeMap<String, String>,
     /// Optional `[acp].node_bin_dir` prepended to child `PATH` on host launches: layer 1.
     pub node_bin_dir: Option<PathBuf>,
+    /// `<data_dir>/bin` prepended to child `PATH` when the effective plan uses the CLI
+    /// (ADR 0015 §5.3). `None` for container runtimes and `DISABLED` mode.
+    pub soramux_bin_dir: Option<PathBuf>,
     /// Validated `provider_slug` for non-built-in agents (`registry-*` / `custom-*`): layer 3.
     pub provider_slug: Option<String>,
     /// Optional custom config-dir env var name for non-built-in agents: layer 3.
@@ -344,6 +356,20 @@ pub struct SessionArgs {
     pub initial_resource_paths: Vec<String>,
     /// Run in a Podman/Docker container instead of on the host.
     pub launch: Option<PlatformLaunch>,
+    /// Resolved ADR 0015 tool-integration plan for this session.
+    pub integration: ResolvedIntegrationPlan,
+    /// Delegation depth (`0` top-level), rendered into the mode-aware prompt.
+    pub caller_depth: u32,
+    /// Whether this session's first prompt already carries the mode-aware primer (see the
+    /// §6.3 truth table); recomputed on account switch and resume.
+    pub primer: SessionPrimer,
+}
+
+/// How the mode-aware primer reaches the agent (ADR 0015 §6.3).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionPrimer {
+    /// Rendered prompt, when the plan uses a primer and it applies to this session.
+    pub prompt: Option<String>,
 }
 
 /// The session actor.
@@ -375,6 +401,10 @@ struct PromptDispatch {
 }
 
 /// Actor state.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent session lifecycle flags mirror the persisted Session/ACP state"
+)]
 pub struct SessionState {
     ctx: SharedCtx,
     session: Session,
@@ -413,6 +443,16 @@ pub struct SessionState {
     proxy: Option<AgentProxy>,
     /// Child-task notifications waiting for the current turn to end.
     pending_wakeups: Vec<String>,
+    /// Resolved ADR 0015 integration plan for this session.
+    integration: ResolvedIntegrationPlan,
+    /// Delegation depth for the mode-aware prompt.
+    caller_depth: u32,
+    /// Rendered mode-aware prompt (native `SystemPrompt` / first-turn primer).
+    primer_prompt: Option<String>,
+    /// `true` when the primer is delivered by native ACP `SystemPrompt`.
+    primer_native: bool,
+    /// `true` when the primer has already reached the agent (`sessions.primer_delivered`).
+    primer_delivered: bool,
 }
 
 impl std::fmt::Debug for SessionState {
@@ -634,7 +674,10 @@ fn init_json(info: &AcpInitInfo) -> String {
             "name": info.agent_name,
             "version": info.agent_version,
         },
-        "agentCapabilities": { "loadSession": info.load_session_supported },
+        "agentCapabilities": {
+            "loadSession": info.load_session_supported,
+            "sessionCapabilities": { "systemPrompt": info.system_prompt_supported },
+        },
         "promptCapabilities": {
             "image": info.prompt_capabilities.image,
             "audio": info.prompt_capabilities.audio,
@@ -646,6 +689,24 @@ fn init_json(info: &AcpInitInfo) -> String {
         "resumed": info.resumed,
     })
     .to_string()
+}
+
+fn env_non_empty(vars: &mut Vec<EnvVariable>, key: &str, env: &BTreeMap<String, String>) {
+    if let Some(value) = env.get(key).filter(|value| !value.is_empty()) {
+        vars.push(EnvVariable::new(key, value.clone()));
+    }
+}
+
+fn integration_tier_slug(tier: soramux_core::integration::IntegrationTier) -> &'static str {
+    use soramux_core::integration::IntegrationTier;
+    match tier {
+        IntegrationTier::Full => "full",
+        IntegrationTier::Worker => "worker",
+    }
+}
+
+fn mcp_surface_slug(surface: McpSurface) -> &'static str {
+    soramux_core::integration::mcp_surface_slug(surface)
 }
 
 fn update_init_json_config_options(init_json: &mut String, options: &[SessionConfigOption]) {
@@ -759,10 +820,34 @@ impl SessionState {
         }
     }
 
+    /// `SORAMUX_MANAGED_AGENT=1` is set on every non-Terminal managed session, including
+    /// `DISABLED` (ADR 0015 §2.1). It is never a secret and never accompanies a token-less
+    /// `DISABLED` session with other `SORAMUX_*` vars.
+    fn is_disabled_integration(&self) -> bool {
+        self.integration.effective_mode == ToolIntegrationMode::TOOL_INTEGRATION_MODE_DISABLED
+    }
+
+    /// Sets the marker and squashes non-token `SORAMUX_*` vars for `DISABLED` non-Terminal
+    /// sessions; active plans keep the injected socket/token env.
+    fn apply_integration_env(&self, env: &mut BTreeMap<String, String>, injected: bool) {
+        if self.is_terminal_transport() {
+            return;
+        }
+        env.insert("SORAMUX_MANAGED_AGENT".to_owned(), "1".to_owned());
+        if self.is_disabled_integration() {
+            // DISABLED: only the non-secret marker survives; no session token is ever minted.
+            env.retain(|key, _| !key.starts_with("SORAMUX_") || key == "SORAMUX_MANAGED_AGENT");
+        } else if injected {
+            env.insert("SORAMUX_OUTPUT".to_owned(), "json".to_owned());
+        }
+    }
+
     fn agent_env(&self) -> BTreeMap<String, String> {
         let extra_env = self.extra_env();
         let is_terminal = self.is_terminal_transport();
-        let injected = (!is_terminal).then(|| self.injected_env(self.ctx.endpoint.display()));
+        let disabled = self.is_disabled_integration();
+        let injected =
+            (!is_terminal && !disabled).then(|| self.injected_env(self.ctx.endpoint.display()));
         let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider: self.provider(),
@@ -775,6 +860,9 @@ impl SessionState {
                 extra_env: &extra_env,
                 soramux_env: injected.as_ref(),
                 node_bin_dir: self.launch_env.node_bin_dir.as_deref(),
+                soramux_bin_dir: (!disabled)
+                    .then_some(self.launch_env.soramux_bin_dir.as_deref())
+                    .flatten(),
                 provider_slug: self.launch_env.provider_slug.as_deref(),
                 config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos: cfg!(target_os = "macos"),
@@ -785,6 +873,7 @@ impl SessionState {
             // Defense-in-depth (ADR 0010 §5.1, §5.3.4): never expose a session token in a shell.
             env.remove("SORAMUX_SESSION_TOKEN");
         }
+        self.apply_integration_env(&mut env, injected.is_some());
         env
     }
 
@@ -795,7 +884,9 @@ impl SessionState {
         let provider = self.provider();
         let extra_env = self.extra_env();
         let is_terminal = self.is_terminal_transport();
-        let injected = (!is_terminal).then(|| self.injected_env(CONTAINER_AGENT_SOCKET.to_owned()));
+        let disabled = self.is_disabled_integration();
+        let injected = (!is_terminal && !disabled)
+            .then(|| self.injected_env(CONTAINER_AGENT_SOCKET.to_owned()));
         let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider,
@@ -808,6 +899,7 @@ impl SessionState {
                 extra_env: &extra_env,
                 soramux_env: injected.as_ref(),
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: self.launch_env.provider_slug.as_deref(),
                 config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos: false,
@@ -824,6 +916,8 @@ impl SessionState {
         if is_terminal {
             env.remove("SORAMUX_SESSION_TOKEN");
         }
+        self.apply_integration_env(&mut env, injected.is_some());
+        self.prepend_container_soramux_bin_dir(&mut env);
         env
     }
 
@@ -850,6 +944,7 @@ impl SessionState {
                 extra_env: &extra_env,
                 soramux_env: None,
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: self.launch_env.provider_slug.as_deref(),
                 config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos: false,
@@ -864,6 +959,7 @@ impl SessionState {
         if is_terminal {
             env.remove("SORAMUX_SESSION_TOKEN");
         }
+        self.apply_integration_env(&mut env, false);
         Ok(env)
     }
 
@@ -878,7 +974,9 @@ impl SessionState {
         let provider = self.provider();
         let extra_env = self.extra_env();
         let is_terminal = self.is_terminal_transport();
-        let injected = (!is_terminal).then(|| self.injected_env(socket_path.to_owned()));
+        let disabled = self.is_disabled_integration();
+        let injected =
+            (!is_terminal && !disabled).then(|| self.injected_env(socket_path.to_owned()));
         let mut env = build_sanitized_env(
             &AccountEnvSpec {
                 provider,
@@ -891,6 +989,7 @@ impl SessionState {
                 extra_env: &extra_env,
                 soramux_env: injected.as_ref(),
                 node_bin_dir: None,
+                soramux_bin_dir: None,
                 provider_slug: self.launch_env.provider_slug.as_deref(),
                 config_dir_env: self.launch_env.config_dir_env.as_deref(),
                 is_macos,
@@ -909,11 +1008,43 @@ impl SessionState {
         if is_terminal {
             env.remove("SORAMUX_SESSION_TOKEN");
         }
+        self.apply_integration_env(&mut env, injected.is_some());
+        self.prepend_container_soramux_bin_dir(&mut env);
         env
+    }
+
+    /// Prepends the parent directory of `SORAMUX_OCI_MCP_COMMAND` to the container `PATH` when
+    /// the plan uses the CLI and the directory is not already present (ADR 0015 §5.3).
+    fn prepend_container_soramux_bin_dir(&self, env: &mut BTreeMap<String, String>) {
+        if !self.integration.uses_cli {
+            return;
+        }
+        let Some(command) = self.ctx.oci.mcp_command.as_deref() else {
+            return;
+        };
+        let Some(parent) = Path::new(command).parent() else {
+            return;
+        };
+        let dir = parent.to_string_lossy().into_owned();
+        let separator = if cfg!(windows) { ';' } else { ':' };
+        match env.get_mut("PATH") {
+            Some(path) => {
+                let already = std::env::split_paths(path).any(|entry| entry == parent);
+                if !already {
+                    *path = format!("{dir}{separator}{path}");
+                }
+            }
+            None => {
+                env.insert("PATH".to_owned(), dir);
+            }
+        }
     }
 
     /// `soramux mcp` as an ACP stdio MCP server carrying the scoped session env.
     fn mcp_servers(&self, env: &BTreeMap<String, String>) -> Vec<McpServer> {
+        if !self.integration.uses_mcp {
+            return Vec::new();
+        }
         let command = match &self.launch {
             None => self.ctx.tunables.mcp_command.clone(),
             // WSL has no reachable per-session socket without a TCP bridge; do not inject a
@@ -926,15 +1057,42 @@ impl SessionState {
         let Some(command) = command else {
             return Vec::new();
         };
-        let vars = [
+        let mut vars: Vec<EnvVariable> = [
             "SORAMUX_SOCKET",
             "SORAMUX_SESSION_TOKEN",
             "SORAMUX_SESSION_ID",
             "SORAMUX_CLUSTER_ID",
         ]
         .into_iter()
-        .filter_map(|k| env.get(k).map(|v| EnvVariable::new(k, v.clone())))
+        .filter_map(|k| {
+            env.get(k)
+                .filter(|v| !v.is_empty())
+                .map(|v| EnvVariable::new(k, v.clone()))
+        })
         .collect();
+        env_non_empty(&mut vars, "SORAMUX_MANAGED_AGENT", env);
+        env_non_empty(&mut vars, "SORAMUX_OUTPUT", env);
+        let tier = integration_tier_slug(self.integration.tier);
+        vars.push(EnvVariable::new("SORAMUX_MCP_TIER", tier));
+        vars.push(EnvVariable::new(
+            "SORAMUX_MCP_SURFACE",
+            mcp_surface_slug(self.integration.mcp_surface),
+        ));
+        vars.push(EnvVariable::new(
+            "SORAMUX_CALLER_DEPTH",
+            self.caller_depth.to_string(),
+        ));
+        if env
+            .get("SORAMUX_MCP_BLOCK_TIMEOUT_SECS")
+            .is_some_and(|value| !value.is_empty())
+        {
+            vars.push(EnvVariable::new(
+                "SORAMUX_MCP_BLOCK_TIMEOUT_SECS",
+                env.get("SORAMUX_MCP_BLOCK_TIMEOUT_SECS")
+                    .cloned()
+                    .unwrap_or_default(),
+            ));
+        }
         vec![McpServer::Stdio(
             McpServerStdio::new("soramux", command)
                 .args(vec!["mcp".to_owned()])
@@ -1319,6 +1477,10 @@ impl SessionState {
     }
 
     /// Opens the ACP channel over a freshly spawned agent (`initialize` → `session/new|load`).
+    ///
+    /// # Errors
+    /// Returns an error when the agent process cannot be spawned, the ACP handshake fails
+    /// (auth required or timed out), or the initial model/mode override cannot be applied.
     async fn start_acp<W, R, E>(
         &mut self,
         myself: &ActorRef<SessionMsg>,
@@ -1349,6 +1511,17 @@ impl SessionState {
         config.first_index = self.next_index;
         config.resume_acp_session_id = resume;
         config.mcp_servers = self.mcp_servers(&env);
+        // Native ACP `SystemPrompt` (ADR 0015 §6.3): only when the plan uses a primer. The
+        // runtime attaches it only when the agent advertises support and this is not a probe.
+        config.system_prompt = self
+            .integration
+            .uses_primer
+            .then(|| {
+                self.primer_prompt
+                    .clone()
+                    .or_else(|| self.render_mode_prompt())
+            })
+            .flatten();
         if let Some(container) = container {
             config.agent_root = Some(container.agent_root);
             config.helper_exec = container.helper_exec;
@@ -1382,6 +1555,7 @@ impl SessionState {
         self.session.acp_session_id.clone_from(&info.acp_session_id);
         self.session.current_mode_id = info.current_mode_id.clone().unwrap_or_default();
         self.session.acp_init_json = init_json(&info);
+        self.reconcile_primer_delivery(&info).await;
         if !self.initial_attachment_ids.is_empty() || !self.initial_resource_paths.is_empty() {
             self.ensure_attachment_exclude().await;
         }
@@ -1613,36 +1787,154 @@ impl SessionState {
         });
     }
 
+    /// The user's initial task text. The mode-aware primer is not part of this text;
+    /// [`Self::first_turn_text`] adds it according to the §6.3 truth table.
     fn initial_text(&self) -> Option<String> {
         let task = self.initial_prompt.trim();
-        if self.inject_orchestrator_prompt {
-            let project_name = self.project.as_ref().map_or("(none)", |p| p.name.as_str());
-            let repo_root = self
-                .project
-                .as_ref()
-                .map_or(self.session.working_dir.as_str(), |p| p.repo_root.as_str());
-            let branch = if self.session.git_branch.is_empty() {
-                "(none)"
-            } else {
-                self.session.git_branch.as_str()
-            };
-            return Some(render_orchestrator_prompt(&OrchestratorPromptContext {
+        (!task.is_empty()).then(|| task.to_owned())
+    }
+
+    /// Whether this user turn must carry the first-turn primer (ADR 0015 §6.3).
+    fn primer_on_first_turn(&self) -> bool {
+        if !self.integration.uses_primer || self.primer_delivered || self.primer_native {
+            return false;
+        }
+        match self.integration.effective_mode {
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_PROMPT_CLI => true,
+            ToolIntegrationMode::TOOL_INTEGRATION_MODE_HYBRID
+            | ToolIntegrationMode::TOOL_INTEGRATION_MODE_MCP
+            | ToolIntegrationMode::TOOL_INTEGRATION_MODE_SKILL_CLI => {
+                self.inject_orchestrator_prompt
+                    || !matches!(
+                        self.integration.requested_mode,
+                        ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED
+                    )
+            }
+            _ => false,
+        }
+    }
+
+    /// Renders the mode-aware primer when the effective plan uses one (ADR 0015 §6.2).
+    fn render_mode_prompt(&self) -> Option<String> {
+        let task = self.initial_prompt.trim();
+        let project_name = self.project.as_ref().map_or("(none)", |p| p.name.as_str());
+        let repo_root = self
+            .project
+            .as_ref()
+            .map_or(self.session.working_dir.as_str(), |p| p.repo_root.as_str());
+        let parent = Some(self.session.parent_session_id.as_str()).filter(|id| !id.is_empty());
+        render_mode_aware_prompt(&PromptRenderSpec {
+            ctx: OrchestratorPromptContext {
                 session_id: &self.session.session_id,
                 cluster_id: &self.ctx.cluster.cluster_id,
                 project_name,
                 repo_root,
                 worktree_path: &self.session.working_dir,
-                git_branch: branch,
-                parent_session_id: Some(self.session.parent_session_id.as_str())
-                    .filter(|p| !p.is_empty()),
+                git_branch: &self.session.git_branch,
+                parent_session_id: parent,
                 task_prompt: if task.is_empty() {
                     "(await instructions)"
                 } else {
                     task
                 },
-            }));
+            },
+            mode: self.integration.effective_mode,
+            mcp_surface: self.integration.mcp_surface,
+            tier: if self.session.parent_session_id.is_empty() {
+                PromptTier::Full
+            } else {
+                PromptTier::Worker
+            },
+            caller_depth: self.caller_depth,
+            supports_reactive_wakeup: self.transport() == AgentTransport::AGENT_TRANSPORT_ACP,
+        })
+    }
+
+    /// Applies the §6.3 truth table for a user turn's text.
+    ///
+    /// When the primer is delivered as a native ACP `SystemPrompt` or has already been
+    /// delivered, the text is unchanged. Otherwise the compact primer is prefixed exactly
+    /// once. The caller must call [`Self::mark_primer_delivered`] only after the turn was
+    /// actually dispatched.
+    fn first_turn_text(&self, text: String) -> (String, bool) {
+        if self.is_terminal_transport() || !self.primer_on_first_turn() {
+            return (text, false);
         }
-        (!task.is_empty()).then(|| task.to_owned())
+        let Some(prompt) = self
+            .primer_prompt
+            .clone()
+            .or_else(|| self.render_mode_prompt())
+        else {
+            return (text, false);
+        };
+        let prompt = format!("<soramux_context version=\"1\">\n{prompt}\n</soramux_context>");
+        if text.trim().is_empty() {
+            (prompt, true)
+        } else {
+            (format!("{prompt}\n\n{text}"), true)
+        }
+    }
+
+    /// Marks the first-turn primer as delivered and persists the flag. Called only after the
+    /// turn carrying the primer was accepted by the agent channel.
+    fn mark_primer_delivered(&mut self) {
+        if self.primer_delivered || !self.integration.uses_primer || self.primer_native {
+            return;
+        }
+        self.primer_delivered = true;
+        let session_id = self.session.session_id.clone();
+        let ctx = Arc::clone(&self.ctx);
+        tokio::spawn(async move {
+            if let Err(error) = ctx.sqlite.set_primer_delivered(&session_id, true).await {
+                tracing::warn!(%session_id, %error, "failed to persist primer_delivered");
+            }
+        });
+    }
+
+    /// Reconciles `primer_delivered` with the ACP handshake (ADR 0015 §6.3 / §6.4).
+    ///
+    /// A native `SystemPrompt` counts as delivery. Otherwise a resumed session keeps the
+    /// persisted flag; a fresh (`resumed == false`) session resets it so the next user turn
+    /// re-establishes context.
+    async fn reconcile_primer_delivery(&mut self, info: &AcpInitInfo) {
+        if info.system_prompt_applied {
+            self.primer_native = true;
+            self.primer_delivered = true;
+            if let Err(error) = self
+                .ctx
+                .sqlite
+                .set_primer_delivered(&self.session.session_id, true)
+                .await
+            {
+                tracing::warn!(session_id = %self.session.session_id, %error, "failed to persist primer_delivered");
+            }
+            return;
+        }
+        if !self.integration.uses_primer {
+            return;
+        }
+        self.primer_native = false;
+        if info.resumed {
+            // A resumed ACP session may already have received the primer.
+            self.primer_delivered = self
+                .ctx
+                .sqlite
+                .get_primer_delivered(&self.session.session_id)
+                .await
+                .unwrap_or(false);
+            return;
+        }
+        // `resumed == false` means a fresh ACP session: any persisted delivery belongs to the
+        // replaced session, so the next prompt must re-establish context.
+        if let Err(error) = self
+            .ctx
+            .sqlite
+            .set_primer_delivered(&self.session.session_id, false)
+            .await
+        {
+            tracing::warn!(session_id = %self.session.session_id, %error, "failed to reset primer_delivered");
+        }
+        self.primer_delivered = false;
     }
 
     /// True when the agent runs in an OCI / Apple Container / WSL sandbox.
@@ -1838,28 +2130,40 @@ impl SessionState {
         ))
     }
 
-    async fn send_prompt(&mut self, request: SendPromptRequest) -> DaemonResult<()> {
+    async fn send_prompt(&mut self, mut request: SendPromptRequest) -> DaemonResult<()> {
         if self.is_terminal_transport() {
             return Err(DaemonError::precondition(
                 "SendPrompt is not supported for Terminal sessions; attach over /ws/pty",
             ));
         }
-        let (handle, prompts) = match &self.channel {
+        let pty_io = match &self.channel {
             Channel::None => {
                 return Err(DaemonError::precondition("session is not running"));
             }
-            Channel::Pty { io } => {
-                if !request.attachment_ids.is_empty() || !request.resource_paths.is_empty() {
-                    return Err(DaemonError::precondition(
-                        "PTY sessions do not support attachment_ids or resource_paths",
-                    ));
-                }
-                if request.text.is_empty() {
-                    return Err(DaemonError::invalid("text is required for PTY sessions"));
-                }
-                return io
-                    .send_message(PtyIoMsg::DaemonInput(request.text.into_bytes()))
-                    .map_err(|_| DaemonError::unavailable("PTY channel is gone"));
+            Channel::Pty { io } => Some(io.clone()),
+            Channel::Acp { .. } => None,
+        };
+        if let Some(io) = pty_io {
+            if !request.attachment_ids.is_empty() || !request.resource_paths.is_empty() {
+                return Err(DaemonError::precondition(
+                    "PTY sessions do not support attachment_ids or resource_paths",
+                ));
+            }
+            if request.text.is_empty() {
+                return Err(DaemonError::invalid("text is required for PTY sessions"));
+            }
+            let (text, carried_primer) = self.first_turn_text(request.text);
+            request.text = text;
+            io.send_message(PtyIoMsg::DaemonInput(request.text.into_bytes()))
+                .map_err(|_| DaemonError::unavailable("PTY channel is gone"))?;
+            if carried_primer {
+                self.mark_primer_delivered();
+            }
+            return Ok(());
+        }
+        let (handle, prompts) = match &self.channel {
+            Channel::None | Channel::Pty { .. } => {
+                return Err(DaemonError::precondition("session is not running"));
             }
             Channel::Acp {
                 handle, prompts, ..
@@ -1870,6 +2174,8 @@ impl SessionState {
                 "a prompt turn is already in progress; cancel it or wait for turn_ended",
             ));
         }
+        let (text, carried_primer) = self.first_turn_text(request.text);
+        request.text = text;
         if request.text.is_empty()
             && request.resource_paths.is_empty()
             && request.attachment_ids.is_empty()
@@ -1900,6 +2206,9 @@ impl SessionState {
         prompts
             .send(dispatch)
             .map_err(|_| DaemonError::unavailable("ACP channel is gone"))?;
+        if carried_primer {
+            self.mark_primer_delivered();
+        }
         self.turn_in_flight = true;
         self.set_status(SessionStatus::SESSION_STATUS_RUNNING).await;
         Ok(())
@@ -2007,16 +2316,15 @@ impl SessionState {
                 .unwrap_or(RuntimeMode::RUNTIME_MODE_UNSPECIFIED),
             DEFAULT_HOST_RUNTIME_MODE,
         );
-        let tool_kind = serde_json::from_str::<serde_json::Value>(&prompt.tool_call_json)
-            .ok()
-            .and_then(|value| {
-                value
-                    .get("kind")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_owned)
-            })
+        // ADR 0015 §4.3: classify structured tool calls, never shell strings. The ACP kind
+        // stays a hard gate (`execute`/`edit`/`delete` are never downgraded to read).
+        let tool_call =
+            serde_json::from_str::<serde_json::Value>(&prompt.tool_call_json).unwrap_or_default();
+        let tool_kind = tool_call
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
             .unwrap_or_default();
-        let class = PermissionToolClass::from_acp_kind(&tool_kind);
+        let class = soramux_core::orchestration::classify_permission_tool(tool_kind, &tool_call);
         let inside_workdir =
             permission_inside_workdir(Path::new(&self.session.working_dir), &prompt.tool_call_json);
         if permission_decision(runtime_mode, class, inside_workdir)
@@ -2185,6 +2493,16 @@ impl SessionState {
         self.deliver_pending_wakeups().await;
     }
 
+    /// Queues a reactive `AskResolvedWakeup`. Only ACP sessions can receive a new turn; PTY
+    /// sessions ignore it (ADR 0015 §4.2.2).
+    async fn ask_resolved_wakeup(&mut self, text: String) {
+        if text.trim().is_empty() || !matches!(self.channel, Channel::Acp { .. }) {
+            return;
+        }
+        self.pending_wakeups.push(text);
+        self.deliver_pending_wakeups().await;
+    }
+
     /// Delivers queued child notifications as one prompt turn when the session is idle.
     async fn deliver_pending_wakeups(&mut self) {
         if self.pending_wakeups.is_empty()
@@ -2323,6 +2641,11 @@ impl Actor for SessionActor {
             wsl: None,
             proxy: None,
             pending_wakeups: Vec::new(),
+            integration: args.integration,
+            caller_depth: args.caller_depth,
+            primer_prompt: args.primer.prompt,
+            primer_native: false,
+            primer_delivered: false,
         }))
     }
 
@@ -2607,6 +2930,51 @@ impl Actor for SessionActor {
                     reply(port, Err(error));
                     return Ok(());
                 }
+                // ADR 0015 §6.4: re-resolve against the new profile, preserving the session's
+                // explicit mode (an `UNSPECIFIED` request re-resolves from the new profile).
+                let catalog = state.ctx.catalog();
+                let runtime_mode = resolve_runtime_mode(
+                    state
+                        .session
+                        .runtime_mode
+                        .as_known()
+                        .unwrap_or(RuntimeMode::RUNTIME_MODE_UNSPECIFIED),
+                    DEFAULT_HOST_RUNTIME_MODE,
+                );
+                let integration = match crate::integration::prepare_session_integration(
+                    &state.ctx,
+                    Some(profile.as_ref()),
+                    &state.session.provider_id,
+                    catalog.get(&state.session.provider_id),
+                    state.integration.requested_mode,
+                    state.transport(),
+                    state.runtime_kind(),
+                    runtime_mode,
+                    &state.session.parent_session_id,
+                    state.caller_depth,
+                )
+                .await
+                {
+                    Ok(integration) => integration,
+                    Err(error) => {
+                        reply(port, Err(error));
+                        return Ok(());
+                    }
+                };
+                let plan = integration.plan;
+                let soramux_bin_dir = match crate::integration::ensure_soramux_bin_dir(
+                    &state.ctx,
+                    &plan,
+                    state.runtime_kind(),
+                )
+                .await
+                {
+                    Ok(dir) => dir,
+                    Err(error) => {
+                        reply(port, Err(error));
+                        return Ok(());
+                    }
+                };
                 let mut argv = state.base_argv.clone();
                 if let Err(error) = crate::actors::account::apply_profile_launch(
                     Some(profile.as_ref()),
@@ -2628,6 +2996,23 @@ impl Actor for SessionActor {
                 state.session.profile_id.clone_from(&profile.profile_id);
                 state.profile = Some(*profile);
                 state.argv = argv;
+                state.session.tool_integration_mode = plan.requested_mode.into();
+                state.session.effective_tool_integration_mode = plan.effective_mode.into();
+                state
+                    .session
+                    .integration_warnings
+                    .clone_from(&plan.warnings);
+                state.integration = plan;
+                state.launch_env.soramux_bin_dir = soramux_bin_dir;
+                state.primer_prompt = state
+                    .integration
+                    .uses_primer
+                    .then(|| state.render_mode_prompt())
+                    .flatten();
+                state.primer_native = false;
+                // `start_acp` re-establishes delivery from the handshake: native prompt or a
+                // fresh session resets `primer_delivered`; a resumed one keeps the DB truth.
+                state.primer_delivered = false;
                 state
                     .set_status(SessionStatus::SESSION_STATUS_STARTING)
                     .await;
@@ -2686,6 +3071,9 @@ impl Actor for SessionActor {
             SessionMsg::ChildTaskUpdate { text } => {
                 state.child_task_update(text).await;
             }
+            SessionMsg::AskResolvedWakeup { text } => {
+                state.ask_resolved_wakeup(text).await;
+            }
             SessionMsg::Acp { generation, event } => {
                 if generation != state.generation {
                     return Ok(());
@@ -2738,6 +3126,7 @@ mod tests {
     use agent_client_protocol::v1::schema::{
         SessionConfigOptionCategory, SessionConfigSelectOption,
     };
+    use soramux_core::orchestration::{PermissionToolClass, classify_permission_tool};
 
     use super::*;
 
@@ -2757,6 +3146,111 @@ mod tests {
         ] {
             assert!(!completed_tool_call(json), "{json}");
         }
+    }
+
+    /// ADR 0015 §4.3 through the daemon's actual decision path.
+    fn permission_gate(
+        mode: RuntimeMode,
+        tool_kind: &str,
+        call: &serde_json::Value,
+    ) -> PermissionDecision {
+        permission_decision(mode, classify_permission_tool(tool_kind, call), true)
+    }
+
+    #[test]
+    fn approval_required_always_asks_even_for_read_mcp_tools() {
+        let read = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_worktree_list"},
+            "kind": "other"
+        });
+        assert_eq!(
+            permission_gate(RuntimeMode::RUNTIME_MODE_APPROVAL_REQUIRED, "other", &read),
+            PermissionDecision::AskHuman
+        );
+    }
+
+    #[test]
+    fn mutating_kinds_are_never_dowgraded_by_a_read_meta_name() {
+        for kind in ["execute", "edit", "delete", "move"] {
+            let read = serde_json::json!({
+                "_meta": {"mcpToolName": "soramux_worktree_analyze"},
+                "rawInput": {"name": "soramux_task_status"}
+            });
+            assert_eq!(
+                classify_permission_tool(kind, &read),
+                PermissionToolClass::from_acp_kind(kind),
+                "kind `{kind}` must keep its ACP class"
+            );
+        }
+        // Under the mode that only auto-approves in-workdir edits, execute/delete/move
+        // (and edits outside the workdir) still ask.
+        let execute = serde_json::json!({"_meta": {"mcpToolName": "soramux_worktree_list"}});
+        assert_eq!(
+            permission_gate(
+                RuntimeMode::RUNTIME_MODE_AUTO_ACCEPT_EDITS,
+                "execute",
+                &execute
+            ),
+            PermissionDecision::AskHuman
+        );
+    }
+
+    #[test]
+    fn auto_accept_edits_auto_approves_only_read_classified_mcp_tools() {
+        let read = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_worktree_list"}
+        });
+        assert_eq!(
+            permission_gate(RuntimeMode::RUNTIME_MODE_AUTO_ACCEPT_EDITS, "other", &read),
+            PermissionDecision::AutoApprove
+        );
+        let mutating = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_worktree_prune"}
+        });
+        assert_eq!(
+            permission_gate(
+                RuntimeMode::RUNTIME_MODE_AUTO_ACCEPT_EDITS,
+                "other",
+                &mutating
+            ),
+            PermissionDecision::AskHuman
+        );
+        let dispatcher_read = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_tool_call"},
+            "rawInput": {"name": "soramux_task_status"}
+        });
+        assert_eq!(
+            permission_gate(
+                RuntimeMode::RUNTIME_MODE_AUTO_ACCEPT_EDITS,
+                "other",
+                &dispatcher_read
+            ),
+            PermissionDecision::AutoApprove
+        );
+        let dispatcher_mutating = serde_json::json!({
+            "_meta": {"mcpToolName": "soramux_tool_call"},
+            "rawInput": {"name": "soramux_delegate_task"}
+        });
+        assert_eq!(
+            permission_gate(
+                RuntimeMode::RUNTIME_MODE_AUTO_ACCEPT_EDITS,
+                "other",
+                &dispatcher_mutating
+            ),
+            PermissionDecision::AskHuman
+        );
+    }
+
+    #[test]
+    fn shell_command_strings_are_never_read_classified() {
+        let shell = serde_json::json!({
+            "title": "soramux worktree list",
+            "kind": "other"
+        });
+        assert_eq!(
+            permission_gate(RuntimeMode::RUNTIME_MODE_AUTO_ACCEPT_EDITS, "other", &shell),
+            PermissionDecision::AskHuman
+        );
     }
 
     #[test]

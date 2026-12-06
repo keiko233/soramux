@@ -1,7 +1,8 @@
 //! Shared unit-test context construction.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use soramux_core::agent::AgentCatalog;
@@ -72,5 +73,6 @@ pub(crate) async fn test_ctx(dir: &Path) -> SharedCtx {
         },
         catalog_rx,
         adapter_installer,
+        profile_fs_locks: Mutex::new(HashMap::new()),
     })
 }

@@ -56,6 +56,24 @@ impl TestDaemon {
         Self::start_in(dir, tweak).await
     }
 
+    /// Starts a daemon whose host home is a directory inside its own temp dir, so host-scope
+    /// integration tests never touch the real `$HOME`.
+    pub async fn start_with_test_home(tweak: impl FnOnce(&mut DaemonConfig)) -> (Self, PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix("smux")
+            .tempdir()
+            .expect("temp dir");
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(&home).expect("test home");
+        let home_for_config = home.clone();
+        let daemon = Self::start_in(dir, |config| {
+            config.home_dir = Some(home_for_config);
+            tweak(config);
+        })
+        .await;
+        (daemon, home)
+    }
+
     /// Starts a daemon whose data dir lives in `dir` (reused across restarts).
     pub async fn start_in(dir: TempDir, tweak: impl FnOnce(&mut DaemonConfig)) -> Self {
         let endpoint = LocalEndpoint::Unix(dir.path().join("d.sock"));

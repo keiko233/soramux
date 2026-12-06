@@ -26,15 +26,17 @@ pub mod agent_config;
 pub mod attachment_store;
 mod context;
 pub mod error;
+pub mod integration;
 mod quota;
 pub mod registry;
 mod rpc;
 #[cfg(test)]
 mod test_support;
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context as _;
@@ -118,6 +120,10 @@ pub struct DaemonConfig {
     /// Allowed root directories for `WorkspaceService.BrowseHostDirectory` (read-only folder
     /// picker). Defaults to the current user's home directory; empty disables host browsing.
     pub browse_roots: Vec<PathBuf>,
+    /// Overrides the host home directory used for host-scope skill artifacts and the
+    /// direct-host-home overlap guard (`None` uses the platform home). Tests set this to a
+    /// temp dir so host-scope integration never writes the real `$HOME`.
+    pub home_dir: Option<PathBuf>,
     /// Import detected local built-in providers when the account table is empty at startup
     /// (ADR 0012). Disable with `--no-import-local-providers` or in tests.
     pub auto_import_local_providers: bool,
@@ -148,6 +154,7 @@ impl DaemonConfig {
             pairing_token: None,
             peer_probe_interval: Duration::from_secs(30),
             browse_roots: default_browse_roots(),
+            home_dir: None,
             auto_import_local_providers: true,
         }
     }
@@ -199,12 +206,18 @@ pub fn default_browse_roots() -> Vec<PathBuf> {
 
 async fn resolve_browse_roots(
     configured: &[PathBuf],
+    home_override: Option<&Path>,
 ) -> anyhow::Result<(Vec<PathBuf>, Option<PathBuf>)> {
     let raw = configured.to_vec();
+    let home_override = home_override.map(Path::to_path_buf);
     let (browse_roots, home_dir) = tokio::task::spawn_blocking(move || {
         let roots = soramux_runtime::workspace::canonicalize_browse_roots(&raw);
-        let home =
-            directories::BaseDirs::new().and_then(|d| std::fs::canonicalize(d.home_dir()).ok());
+        let home = match home_override {
+            Some(dir) => std::fs::canonicalize(&dir).ok().or(Some(dir)),
+            None => {
+                directories::BaseDirs::new().and_then(|d| std::fs::canonicalize(d.home_dir()).ok())
+            }
+        };
         (roots, home)
     })
     .await
@@ -514,7 +527,8 @@ impl DaemonHandle {
 
         let cluster =
             register_cluster(&sqlite, &config, &identity, peer_listener.is_some()).await?;
-        let (browse_roots, home_dir) = resolve_browse_roots(&config.browse_roots).await?;
+        let (browse_roots, home_dir) =
+            resolve_browse_roots(&config.browse_roots, config.home_dir.as_deref()).await?;
 
         // Build the initial AgentCatalog snapshot BEFORE constructing SharedCtx and starting
         // actors so CapabilityRegistryActor::pre_start fingerprints against the real catalog
@@ -555,6 +569,7 @@ impl DaemonHandle {
             },
             catalog_rx,
             adapter_installer,
+            profile_fs_locks: Mutex::new(HashMap::new()),
         });
 
         let recovered = recover_stale_sessions(&ctx).await?;

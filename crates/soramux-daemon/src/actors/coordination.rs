@@ -391,7 +391,7 @@ impl CoordinationState {
             .ok_or_else(|| DaemonError::not_found(format!("ask `{}` not found", ask.ask_id)))?;
         // Record and announce first, then unblock the agent: `ask_resolved` always precedes
         // anything the agent does with the decision.
-        self.announce(resolution.clone());
+        self.announce(resolution.clone()).await;
         if let Some(decision) = permission {
             self.route_permission(&ask, decision).await;
         }
@@ -429,14 +429,60 @@ impl CoordinationState {
         }
     }
 
-    fn announce(&mut self, resolution: AskResolution) {
-        if let Some(waiters) = self.waiters.remove(&resolution.ask_id) {
-            for waiter in waiters {
-                // The blocking caller may have disconnected; nothing else to do.
-                let _ = waiter.send(resolution.clone());
-            }
+    async fn announce(&mut self, resolution: AskResolution) {
+        let delivered = deliver_to_waiters(self.waiters.remove(&resolution.ask_id), &resolution);
+        self.ctx.publish(resolution.clone().into());
+        if delivered {
+            return;
         }
-        self.ctx.publish(resolution.into());
+        let ask = match self.ctx.sqlite.get_ask(&resolution.ask_id).await {
+            Ok(Some(ask)) => ask,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(ask_id = %resolution.ask_id, %error, "failed to read ask for reactive wakeup");
+                return;
+            }
+        };
+        // Only unresolved questions wake the agent; permissions are routed to the session
+        // directly, and a resolved permission is either auto-approved or already handled.
+        if !matches!(
+            ask.kind.as_known().unwrap_or(AskKind::ASK_KIND_QUESTION),
+            AskKind::ASK_KIND_QUESTION
+        ) {
+            return;
+        }
+        let text = render_ask_wakeup(&ask, &resolution);
+        let Ok(supervisor) = self.ctx.sessions() else {
+            return;
+        };
+        let session = call_infallible(
+            &supervisor,
+            |r| SessionSupervisorMsg::Lookup {
+                session_id: ask.session_id.clone(),
+                reply: r,
+            },
+            Some(Duration::from_secs(10)),
+        )
+        .await
+        .ok()
+        .flatten();
+        let Some(session) = session else {
+            tracing::debug!(
+                ask_id = %ask.ask_id,
+                session_id = %ask.session_id,
+                "ask resolved for a session that is no longer running"
+            );
+            return;
+        };
+        if session
+            .send_message(SessionMsg::AskResolvedWakeup { text })
+            .is_err()
+        {
+            tracing::warn!(
+                ask_id = %ask.ask_id,
+                "session stopped before the ask wakeup arrived"
+            );
+        }
     }
 
     async fn send_message(
@@ -1525,6 +1571,69 @@ pub fn effective_provider_id(provider_id: &str, provider: EnumValue<AgentProvide
         .to_owned()
 }
 
+/// Maximum question length in an `AskResolvedWakeup` (ADR 0015 §4.2.2).
+pub const ASK_WAKEUP_QUESTION_CHARS: usize = 500;
+
+/// Sends the resolution to every parked blocking waiter and reports whether at least one live
+/// receiver accepted it. `None` (no waiter was ever registered) means the ask was non-blocking,
+/// the caller disconnected, or the handler timed out: the resolution is undelivered.
+#[must_use]
+pub fn deliver_to_waiters(
+    waiters: Option<Vec<oneshot::Sender<AskResolution>>>,
+    resolution: &AskResolution,
+) -> bool {
+    let mut delivered = false;
+    if let Some(waiters) = waiters {
+        for waiter in waiters {
+            // A failed send means the blocking caller disconnected or timed out.
+            if waiter.send(resolution.clone()).is_ok() {
+                delivered = true;
+            }
+        }
+    }
+    delivered
+}
+
+/// Renders the reactive wakeup text delivered when a question ask resolves without a live
+/// blocking waiter: `[human answered ask <ask_id>] Question: <truncated> | Answer: <answer>`
+/// (or `Cancelled by human`).
+#[must_use]
+pub fn render_ask_wakeup(ask: &AskRequest, resolution: &AskResolution) -> String {
+    let question = ask.question.trim();
+    let question = if question.chars().count() > ASK_WAKEUP_QUESTION_CHARS {
+        format!(
+            "{}…",
+            question
+                .chars()
+                .take(ASK_WAKEUP_QUESTION_CHARS)
+                .collect::<String>()
+        )
+    } else {
+        question.to_owned()
+    };
+    let outcome = if resolution.cancelled {
+        "Cancelled by human".to_owned()
+    } else {
+        let answer = if resolution.answer.trim().is_empty() {
+            resolution.selected_option_id.trim()
+        } else {
+            resolution.answer.trim()
+        };
+        format!(
+            "Answer: {}",
+            if answer.is_empty() {
+                "(no answer)"
+            } else {
+                answer
+            }
+        )
+    };
+    format!(
+        "[human answered ask {}] Question: {question} | {outcome}",
+        ask.ask_id
+    )
+}
+
 /// Applies ADR 0010 §6 provider inheritance to a `DelegateTaskRequest` before forwarding it to a
 /// remote peer cluster: inherits `parent`'s `provider_id` / `provider` only when the request
 /// specifies neither, and never overrides an explicit `request.provider_id` with `parent.provider`.
@@ -1758,7 +1867,7 @@ impl Actor for CoordinationActor {
                     .resolve_ask(&ask_id, "", "", cancelled, &resolved_by, now_ms())
                     .await
                 {
-                    Ok(Some(resolution)) => state.announce(resolution),
+                    Ok(Some(resolution)) => state.announce(resolution).await,
                     Ok(None) => {
                         tracing::debug!(%ask_id, "ask vanished before it was marked resolved");
                     }
@@ -1942,8 +2051,9 @@ pub fn with_resolution(mut ask: AskRequest, resolution: AskResolution) -> AskReq
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
     use std::path::Path;
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use soramux_core::ids::SessionId;
     use soramux_core::proto::ClusterRef;
@@ -2069,6 +2179,7 @@ mod tests {
             adapter_installer: Arc::new(AdapterInstaller::new(Arc::new(
                 WebPkiRegistryFetcher::new().unwrap(),
             ))),
+            profile_fs_locks: Mutex::new(HashMap::new()),
         })
     }
 
@@ -2196,6 +2307,128 @@ mod tests {
                 .await
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    fn question_ask(ask_id: &str, question: &str, session_id: &str) -> AskRequest {
+        AskRequest {
+            ask_id: ask_id.to_owned(),
+            cluster_id: "local".to_owned(),
+            session_id: session_id.to_owned(),
+            question: question.to_owned(),
+            kind: AskKind::ASK_KIND_QUESTION.into(),
+            created_unix_ms: 1,
+            ..Default::default()
+        }
+    }
+
+    fn ask_resolution(ask_id: &str, answer: &str) -> AskResolution {
+        AskResolution {
+            ask_id: ask_id.to_owned(),
+            answer: answer.to_owned(),
+            resolved_unix_ms: 2,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn absent_waiter_is_not_delivered() {
+        // Non-blocking asks, timed-out handlers, and disconnected clients all leave no
+        // receiver: `remove` returns `None` and the resolution must wake the session instead.
+        assert!(!deliver_to_waiters(None, &ask_resolution("ask-1", "yes")));
+    }
+
+    #[test]
+    fn dropped_waiter_is_not_delivered() {
+        let (tx, rx) = oneshot::channel();
+        drop(rx);
+        assert!(!deliver_to_waiters(
+            Some(vec![tx]),
+            &ask_resolution("ask-1", "yes")
+        ));
+    }
+
+    #[test]
+    fn live_waiter_is_delivered() {
+        let (tx, mut rx) = oneshot::channel();
+        assert!(deliver_to_waiters(
+            Some(vec![tx]),
+            &ask_resolution("ask-1", "yes")
+        ));
+        let resolution = rx.try_recv().expect("resolution delivered");
+        assert_eq!(resolution.answer, "yes");
+        assert_eq!(resolution.ask_id, "ask-1");
+    }
+
+    #[test]
+    fn mixed_waiters_are_delivered_when_any_live_receiver_accepts() {
+        let (live_tx, mut live_rx) = oneshot::channel();
+        let (dead_tx, dead_rx) = oneshot::channel::<AskResolution>();
+        drop(dead_rx);
+        assert!(deliver_to_waiters(
+            Some(vec![dead_tx, live_tx]),
+            &ask_resolution("ask-2", "continue")
+        ));
+        assert!(live_rx.try_recv().is_ok());
+    }
+
+    #[tokio::test]
+    async fn announce_sends_no_wakeup_when_waiter_was_delivered() {
+        let dir = tempfile::tempdir().unwrap();
+        let sqlite = store_with(dir.path(), &[stored_session("top", "")]).await;
+        let ctx = test_ctx(dir.path(), sqlite).await;
+        let ask = question_ask("ask-live", "Which branch?", "top");
+        ctx.sqlite
+            .insert_ask(&ask, false)
+            .await
+            .expect("persist ask");
+        let resolution = ask_resolution("ask-live", "main");
+        let mut state = CoordinationState {
+            ctx,
+            waiters: HashMap::new(),
+            task_waiters: HashMap::new(),
+            wakeup_locks: HashMap::new(),
+            launched_by: HashMap::new(),
+            launch_requests: HashMap::new(),
+            reported_tasks: HashSet::new(),
+        };
+        let (tx, mut rx) = oneshot::channel();
+        state
+            .waiters
+            .entry(ask.ask_id.clone())
+            .or_default()
+            .push(tx);
+        state.announce(resolution.clone()).await;
+        assert!(rx.try_recv().is_ok());
+        // With no live supervisor the wakeup cannot be routed; this test pins delivery to the
+        // registered waiter and verifies `announce` does not panic on a missing session.
+        assert!(state.waiters.is_empty());
+    }
+
+    #[test]
+    fn wakeup_text_truncates_and_renders_outcomes() {
+        let mut ask = question_ask("ask-3", &"q".repeat(ASK_WAKEUP_QUESTION_CHARS + 20), "top");
+        ask.question = "q".repeat(ASK_WAKEUP_QUESTION_CHARS + 20);
+        let answered = render_ask_wakeup(&ask, &ask_resolution("ask-3", "main"));
+        assert!(answered.starts_with("[human answered ask ask-3] Question: "));
+        assert!(answered.contains(" | Answer: main"));
+        assert_eq!(
+            answered.matches('q').count(),
+            ASK_WAKEUP_QUESTION_CHARS,
+            "question is truncated to the documented bound plus the ellipsis"
+        );
+        let cancelled = render_ask_wakeup(
+            &ask,
+            &AskResolution {
+                ask_id: "ask-3".to_owned(),
+                cancelled: true,
+                resolved_unix_ms: 3,
+                ..Default::default()
+            },
+        );
+        assert!(
+            cancelled.ends_with("Question: qqq… | Cancelled by human")
+                || cancelled.contains("| Cancelled by human")
         );
     }
 

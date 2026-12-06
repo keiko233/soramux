@@ -19,7 +19,7 @@ use soramux_core::ids::SessionId;
 use soramux_core::orchestration::{DEFAULT_HOST_RUNTIME_MODE, resolve_runtime_mode};
 use soramux_core::proto::{
     AccountProfile, AgentProvider, AgentTransport, CreateSessionRequest, Project, ResolutionSource,
-    RuntimeKind, RuntimeMode, Session, SessionStatus,
+    RuntimeKind, RuntimeMode, Session, SessionStatus, ToolIntegrationMode,
 };
 use soramux_core::runtime::antigravity_isolation_args;
 use soramux_core::storage::{AccountStore as _, ProjectStore as _, SessionStore as _};
@@ -39,7 +39,7 @@ use crate::actors::operator_terminal::{
 use crate::actors::pty_io::PtyIoMsg;
 use crate::actors::session::{
     AppleContainerLaunch, ContainerLaunch, LaunchEnv, PlatformLaunch, SessionActor, SessionArgs,
-    SessionMsg, WslLaunch,
+    SessionMsg, SessionPrimer, WslLaunch,
 };
 use crate::actors::worktree::WorktreeMsg;
 use crate::actors::{is_terminal, status_of};
@@ -365,6 +365,7 @@ fn resolve_terminal_launch(
                 .as_ref()
                 .map_or_default(|e| e.override_env.clone()),
             node_bin_dir: host_node_bin_dir,
+            soramux_bin_dir: None,
             provider_slug,
             config_dir_env,
         },
@@ -479,6 +480,7 @@ fn resolve_launch(
             runner_env: BTreeMap::new(),
             override_env: entry.override_env.clone(),
             node_bin_dir: host_node_bin_dir.clone(),
+            soramux_bin_dir: None,
             provider_slug: target.provider_slug.clone(),
             config_dir_env: entry.config_dir_env.clone(),
         },
@@ -496,6 +498,7 @@ fn resolve_launch(
                 runner_env: ep.env,
                 override_env: ep.override_env,
                 node_bin_dir: if in_container { None } else { ep.node_bin_dir },
+                soramux_bin_dir: None,
                 provider_slug: target.provider_slug.clone(),
                 config_dir_env: ep.config_dir_env,
             };
@@ -597,6 +600,30 @@ async fn resolve_profile(
         )));
     }
     Ok(profile)
+}
+
+/// Walks the parent chain from `session_id` to the top-level session (`0` at top level).
+async fn session_depth(ctx: &SharedCtx, session_id: &str) -> DaemonResult<u32> {
+    let mut depth = 0u32;
+    let mut current = session_id.to_owned();
+    let mut seen = std::collections::HashSet::new();
+    while !current.is_empty() {
+        if !seen.insert(current.clone()) {
+            return Err(DaemonError::precondition(
+                "delegation parent chain contains a cycle",
+            ));
+        }
+        let Some(session) = ctx.sqlite.get_session(&current).await? else {
+            return Err(DaemonError::not_found(format!(
+                "parent session `{current}` not found"
+            )));
+        };
+        current = session.parent_session_id;
+        if !current.is_empty() {
+            depth = depth.saturating_add(1);
+        }
+    }
+    Ok(depth)
 }
 
 /// Validates the request, creates the worktree if asked, and persists the `STARTING` session.
@@ -771,7 +798,7 @@ async fn prepare(
     }
     let transport = resolved.transport;
     let mut argv = resolved.argv;
-    let launch_env = resolved.launch_env;
+    let mut launch_env = resolved.launch_env;
 
     // For PTY sessions on built-in providers where soramux builds argv, map model/effort to
     // provider CLI flags. Custom commands and unsupported options are ignored with a warning.
@@ -880,6 +907,77 @@ async fn prepare(
     };
 
     let now = now_ms();
+
+    // ADR 0015 §3.2: resolve the tool-integration plan from the full precedence fact set,
+    // materializing managed profile skills under the per-profile lock when needed.
+    let requested_mode = request
+        .tool_integration_mode
+        .as_known()
+        .unwrap_or(ToolIntegrationMode::TOOL_INTEGRATION_MODE_UNSPECIFIED);
+    let parent_depth = if request.parent_session_id.is_empty() {
+        0
+    } else {
+        session_depth(ctx, &request.parent_session_id)
+            .await
+            .map_or(1, |depth| depth.saturating_add(1))
+    };
+    let integration = crate::integration::prepare_session_integration(
+        ctx,
+        profile.as_ref(),
+        &target.provider_id,
+        catalog.get(target.provider_id.as_str()),
+        requested_mode,
+        transport,
+        runtime,
+        runtime_mode,
+        &request.parent_session_id,
+        parent_depth,
+    )
+    .await?;
+    let plan = integration.plan.clone();
+    // Skills materialization can change coverage; ensure the CLI shim exists for `uses_cli`.
+    let soramux_bin_dir = crate::integration::ensure_soramux_bin_dir(ctx, &plan, runtime).await?;
+    if matches!(
+        transport,
+        AgentTransport::AGENT_TRANSPORT_ACP | AgentTransport::AGENT_TRANSPORT_PTY
+    ) {
+        launch_env.soramux_bin_dir = soramux_bin_dir;
+    }
+    let prime = plan
+        .uses_primer
+        .then(|| {
+            soramux_core::prompt::render_mode_aware_prompt(
+                &soramux_core::prompt::PromptRenderSpec {
+                    ctx: soramux_core::prompt::OrchestratorPromptContext {
+                        session_id: &session_id,
+                        cluster_id: &ctx.cluster.cluster_id,
+                        project_name: project.as_ref().map_or("(none)", |p| p.name.as_str()),
+                        repo_root: project
+                            .as_ref()
+                            .map_or(working_dir.as_str(), |p| p.repo_root.as_str()),
+                        worktree_path: &working_dir,
+                        git_branch: &git_branch,
+                        parent_session_id: Some(request.parent_session_id.as_str())
+                            .filter(|id| !id.is_empty()),
+                        task_prompt: if request.initial_prompt.trim().is_empty() {
+                            "(await instructions)"
+                        } else {
+                            request.initial_prompt.trim()
+                        },
+                    },
+                    mode: plan.effective_mode,
+                    mcp_surface: plan.mcp_surface,
+                    tier: if request.parent_session_id.is_empty() {
+                        soramux_core::prompt::PromptTier::Full
+                    } else {
+                        soramux_core::prompt::PromptTier::Worker
+                    },
+                    caller_depth: parent_depth,
+                    supports_reactive_wakeup: transport == AgentTransport::AGENT_TRANSPORT_ACP,
+                },
+            )
+        })
+        .flatten();
     let session = Session {
         session_id: session_id.clone(),
         cluster_id: ctx.cluster.cluster_id.clone(),
@@ -902,6 +1000,9 @@ async fn prepare(
         model_id: initial_session_model,
         reasoning_effort: initial_session_effort,
         runtime_mode: runtime_mode.into(),
+        tool_integration_mode: requested_mode.into(),
+        effective_tool_integration_mode: plan.effective_mode.into(),
+        integration_warnings: plan.warnings.clone(),
         ..Default::default()
     };
     ctx.sqlite.upsert_session(&session, None, None).await?;
@@ -942,6 +1043,9 @@ async fn prepare(
         initial_attachment_ids: request.initial_attachment_ids,
         initial_resource_paths: request.initial_resource_paths,
         launch,
+        integration: plan,
+        caller_depth: parent_depth,
+        primer: SessionPrimer { prompt: prime },
     })
 }
 

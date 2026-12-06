@@ -416,6 +416,7 @@ impl AgentCatalogState {
                     extra_env: &EMPTY_ENV,
                     soramux_env: None,
                     node_bin_dir: node_bin_dir.as_deref(),
+                    soramux_bin_dir: None,
                     provider_slug: None,
                     config_dir_env: None,
                     is_macos: cfg!(target_os = "macos"),
@@ -552,6 +553,7 @@ mod tests {
     use soramux_core::storage::{ClusterRecord, ClusterStore as _};
     use soramux_storage::HotStore;
     use soramux_transport::{LocalEndpoint, PeerIdentity, SessionTokenAuthority};
+    use std::collections::HashMap;
     use tokio_util::sync::CancellationToken;
 
     async fn build_rig(
@@ -622,6 +624,7 @@ mod tests {
             adapter_installer: Arc::new(crate::adapter_installer::AdapterInstaller::new(Arc::new(
                 crate::registry::WebPkiRegistryFetcher::with_extra_roots(None).unwrap(),
             ))),
+            profile_fs_locks: std::sync::Mutex::new(HashMap::new()),
         });
 
         let (actor, _join) = Actor::spawn(
