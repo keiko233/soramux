@@ -1,21 +1,21 @@
 //! `AgentCatalogActor`: sole writer of the versioned [`AgentCatalog`] snapshot
-//! (docs/architecture/acp-provider-resolution-and-terminal-mode.md §3.2, §4.1, ADR 0010).
+//! (docs/architecture/acp-provider-resolution-and-terminal-mode.md §3.2, §4.1, ADR 0010, ADR 0019).
 //!
 //! Serializes every catalog mutation (`Reload`, `SIGHUP`, `UpsertCustomAgent`,
-//! `RemoveCustomAgent`, `AdapterInstalled`, and background Cursor Tier 2 verification results)
-//! and publishes immutable `Arc<AgentCatalog>` snapshots through a `tokio::sync::watch` channel
-//! read lock-free by `SharedCtx` consumers (`SessionSupervisor`, `CapabilityRegistryActor`,
-//! `ClusterRpc`).
+//! `RemoveCustomAgent`, `AdapterInstalled`, `EnableCuratedPreset`, and background Cursor Tier 2
+//! verification results) and publishes immutable `Arc<AgentCatalog>` snapshots through a
+//! `tokio::sync::watch` channel read lock-free by `SharedCtx` consumers (`SessionSupervisor`,
+//! `CapabilityRegistryActor`, `ClusterRpc`).
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
-use std::path::Path;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use soramux_core::agent::{
-    AgentCatalog, CustomAgentConfig, InstalledAdapterRecord, ProviderId,
+    AgentCatalog, AgentCatalogEntry, CustomAgentConfig, InstalledAdapterRecord, ProviderId,
     validate_identifier_segment,
 };
 use soramux_core::proto::{AgentProvider, AgentTransport};
@@ -36,6 +36,396 @@ use crate::error::{DaemonError, DaemonResult};
 const CURSOR_VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Maximum captured stdout/stderr bytes for `cursor-agent --help`.
 const CURSOR_VERIFY_MAX_BYTES: usize = 64 * 1024;
+
+/// First-class catalog preset & detection descriptor for modern coding CLIs beyond the 5 core
+/// built-in `AgentProvider` variants (ADR 0019 / Spec 04 §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CuratedCliPreset {
+    /// Canonical lowercase slug (valid `registry:<slug>` and `custom:<slug>` identifier segment).
+    pub slug: &'static str,
+    /// Canonical registry `provider_id` (`"registry:<slug>"`).
+    pub provider_id: &'static str,
+    /// Human-readable brand display name.
+    pub display_name: &'static str,
+    /// Preferred transport (`AGENT_TRANSPORT_ACP` when an ACP stdio mode exists, else `TERMINAL`).
+    pub default_transport: AgentTransport,
+    /// Native ACP stdio command on `PATH`, when supported by the CLI.
+    pub acp_command: Option<&'static [&'static str]>,
+    /// Interactive TUI / primary CLI entrypoint on `PATH`.
+    pub tui_command: &'static [&'static str],
+    /// Optional environment variable isolating per-profile configuration state.
+    pub config_dir_env: Option<&'static str>,
+    /// Short install hint surfaced when neither ACP adapter nor host CLI binary is present.
+    pub install_hint: &'static str,
+}
+
+/// Result of stat-only host `PATH` detection against [`CURATED_CLI_AGENT_PRESETS`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetectedCuratedCliPreset {
+    /// Matched preset descriptor.
+    pub preset: &'static CuratedCliPreset,
+    /// Resolved executable path on `PATH`, if installed.
+    pub executable_path: Option<PathBuf>,
+    /// Whether the native ACP command binary was found on `PATH`.
+    pub acp_binary_present: bool,
+    /// Whether the interactive TUI binary was found on `PATH`.
+    pub tui_binary_present: bool,
+}
+
+/// Curated 21-entry modern coding CLI catalog (combining with the 5 built-ins for 26 total first-class
+/// agent descriptors, ADR 0019 §4).
+pub const CURATED_CLI_AGENT_PRESETS: &[CuratedCliPreset] = &[
+    CuratedCliPreset {
+        slug: "aider",
+        provider_id: "registry:aider",
+        display_name: "Aider",
+        default_transport: AgentTransport::AGENT_TRANSPORT_TERMINAL,
+        acp_command: None,
+        tui_command: &["aider"],
+        config_dir_env: Some("AIDER_CONFIG_DIR"),
+        install_hint: "uv tool install aider-chat",
+    },
+    CuratedCliPreset {
+        slug: "goose",
+        provider_id: "registry:goose",
+        display_name: "Goose",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["goose", "acp"]),
+        tui_command: &["goose"],
+        config_dir_env: Some("GOOSE_CONFIG_DIR"),
+        install_hint: "brew install block-goose-cli",
+    },
+    CuratedCliPreset {
+        slug: "cline",
+        provider_id: "registry:cline",
+        display_name: "Cline",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["cline", "--acp"]),
+        tui_command: &["cline"],
+        config_dir_env: Some("CLINE_DIR"),
+        install_hint: "npm install -g cline",
+    },
+    CuratedCliPreset {
+        slug: "roo_code",
+        provider_id: "registry:roo_code",
+        display_name: "Roo Code",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["roo-code", "--acp"]),
+        tui_command: &["roo-code"],
+        config_dir_env: Some("ROO_CODE_HOME"),
+        install_hint: "npm install -g @roocode/cli",
+    },
+    CuratedCliPreset {
+        slug: "kilo_code",
+        provider_id: "registry:kilo_code",
+        display_name: "Kilo Code",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["kilocode", "--acp"]),
+        tui_command: &["kilocode"],
+        config_dir_env: Some("KILOCODE_HOME"),
+        install_hint: "npm install -g @kilocode/cli",
+    },
+    CuratedCliPreset {
+        slug: "crush",
+        provider_id: "registry:crush",
+        display_name: "Crush",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["crush", "acp"]),
+        tui_command: &["crush"],
+        config_dir_env: Some("CRUSH_CONFIG_DIR"),
+        install_hint: "brew install charmbracelet/tap/crush",
+    },
+    CuratedCliPreset {
+        slug: "qwen_code",
+        provider_id: "registry:qwen_code",
+        display_name: "Qwen Code",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["qwen", "--acp"]),
+        tui_command: &["qwen"],
+        config_dir_env: Some("QWEN_CODE_HOME"),
+        install_hint: "npm install -g @qwen-code/qwen-code",
+    },
+    CuratedCliPreset {
+        slug: "kimi_cli",
+        provider_id: "registry:kimi_cli",
+        display_name: "Kimi CLI",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["kimi", "--acp"]),
+        tui_command: &["kimi"],
+        config_dir_env: Some("KIMI_HOME"),
+        install_hint: "uv tool install kimi-cli",
+    },
+    CuratedCliPreset {
+        slug: "amp",
+        provider_id: "registry:amp",
+        display_name: "Amp",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["amp", "--acp"]),
+        tui_command: &["amp"],
+        config_dir_env: Some("AMP_CONFIG_DIR"),
+        install_hint: "npm install -g @sourcegraph/amp",
+    },
+    CuratedCliPreset {
+        slug: "droid",
+        provider_id: "registry:droid",
+        display_name: "Factory Droid",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["droid", "acp"]),
+        tui_command: &["droid"],
+        config_dir_env: Some("FACTORY_HOME"),
+        install_hint: "curl -fsSL https://app.factory.ai/cli | sh",
+    },
+    CuratedCliPreset {
+        slug: "auggie",
+        provider_id: "registry:auggie",
+        display_name: "Auggie",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["auggie", "--acp"]),
+        tui_command: &["auggie"],
+        config_dir_env: Some("AUGMENT_HOME"),
+        install_hint: "npm install -g @augmentcode/auggie",
+    },
+    CuratedCliPreset {
+        slug: "openhands",
+        provider_id: "registry:openhands",
+        display_name: "OpenHands",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["openhands", "--acp"]),
+        tui_command: &["openhands"],
+        config_dir_env: Some("OPENHANDS_CONFIG_DIR"),
+        install_hint: "uv tool install openhands",
+    },
+    CuratedCliPreset {
+        slug: "zed_acp",
+        provider_id: "registry:zed_acp",
+        display_name: "Zed ACP",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["zed-acp"]),
+        tui_command: &["zed-acp"],
+        config_dir_env: None,
+        install_hint: "cargo install zed-acp",
+    },
+    CuratedCliPreset {
+        slug: "plandex",
+        provider_id: "registry:plandex",
+        display_name: "Plandex",
+        default_transport: AgentTransport::AGENT_TRANSPORT_TERMINAL,
+        acp_command: None,
+        tui_command: &["plandex"],
+        config_dir_env: Some("PLANDEX_HOME"),
+        install_hint: "curl -sL https://plandex.ai/install.sh | bash",
+    },
+    CuratedCliPreset {
+        slug: "gemini_cli",
+        provider_id: "registry:gemini_cli",
+        display_name: "Gemini CLI",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["gemini", "--experimental-acp"]),
+        tui_command: &["gemini"],
+        config_dir_env: Some("GEMINI_CLI_HOME"),
+        install_hint: "npm install -g @google/gemini-cli",
+    },
+    CuratedCliPreset {
+        slug: "github_copilot",
+        provider_id: "registry:github_copilot",
+        display_name: "GitHub Copilot",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["copilot-agent-acp"]),
+        tui_command: &["gh", "copilot"],
+        config_dir_env: Some("GH_CONFIG_DIR"),
+        install_hint: "gh extension install github/gh-copilot",
+    },
+    CuratedCliPreset {
+        slug: "kiro",
+        provider_id: "registry:kiro",
+        display_name: "Kiro CLI",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["kiro-cli", "acp"]),
+        tui_command: &["kiro-cli"],
+        config_dir_env: Some("KIRO_CONFIG_DIR"),
+        install_hint: "brew install kiro-cli",
+    },
+    CuratedCliPreset {
+        slug: "deepseek",
+        provider_id: "registry:deepseek",
+        display_name: "DeepSeek CLI",
+        default_transport: AgentTransport::AGENT_TRANSPORT_TERMINAL,
+        acp_command: None,
+        tui_command: &["deepseek"],
+        config_dir_env: Some("DEEPSEEK_HOME"),
+        install_hint: "npm install -g deepseek-cli",
+    },
+    CuratedCliPreset {
+        slug: "mistral_vibe",
+        provider_id: "registry:mistral_vibe",
+        display_name: "Mistral Vibe",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["vibe", "--acp"]),
+        tui_command: &["vibe"],
+        config_dir_env: Some("MISTRAL_VIBE_HOME"),
+        install_hint: "uv tool install mistral-vibe",
+    },
+    CuratedCliPreset {
+        slug: "rovo_dev",
+        provider_id: "registry:rovo_dev",
+        display_name: "Rovo Dev",
+        default_transport: AgentTransport::AGENT_TRANSPORT_TERMINAL,
+        acp_command: None,
+        tui_command: &["acli", "rovodev"],
+        config_dir_env: None,
+        install_hint: "brew install atlassian/tap/acli",
+    },
+    CuratedCliPreset {
+        slug: "grok_build",
+        provider_id: "registry:grok_build",
+        display_name: "Grok Build",
+        default_transport: AgentTransport::AGENT_TRANSPORT_ACP,
+        acp_command: Some(&["grok", "--acp"]),
+        tui_command: &["grok"],
+        config_dir_env: Some("GROK_CONFIG_DIR"),
+        install_hint: "npm install -g @xai/grok-cli",
+    },
+];
+
+/// Returns the static table of curated modern coding CLI agent presets (20+ entries).
+#[must_use]
+pub const fn curated_cli_presets() -> &'static [CuratedCliPreset] {
+    CURATED_CLI_AGENT_PRESETS
+}
+
+/// Looks up a curated CLI preset by slug (`"aider"`, `"roo-code"`, `"kimi_code"`) or prefixed
+/// `provider_id` (`"registry:aider"`, `"custom:aider"`).
+#[must_use]
+pub fn lookup_curated_cli_preset(slug_or_provider_id: &str) -> Option<&'static CuratedCliPreset> {
+    let trimmed = slug_or_provider_id.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = trimmed
+        .strip_prefix("registry:")
+        .or_else(|| trimmed.strip_prefix("custom:"))
+        .unwrap_or(trimmed)
+        .to_ascii_lowercase()
+        .replace('-', "_");
+    let alias = match normalized.as_str() {
+        "factory_droid" => "droid",
+        "kimi_code" => "kimi_cli",
+        "roocode" => "roo_code",
+        "kilocode" => "kilo_code",
+        "copilot" => "github_copilot",
+        other => other,
+    };
+    curated_cli_presets()
+        .iter()
+        .find(|preset| preset.slug == alias)
+}
+
+/// Projects a [`CuratedCliPreset`] into an [`AgentCatalogEntry`] under its canonical
+/// `registry:<slug>` provider identifier.
+#[must_use]
+pub fn curated_preset_to_catalog_entry(preset: &CuratedCliPreset) -> AgentCatalogEntry {
+    AgentCatalogEntry {
+        provider_id: preset.provider_id.to_owned(),
+        provider: AgentProvider::AGENT_PROVIDER_CUSTOM,
+        display_name: preset.display_name.to_owned(),
+        transport: preset.default_transport,
+        native_acp_command: preset
+            .acp_command
+            .map(|cmd| cmd.iter().map(|s| (*s).to_owned()).collect()),
+        tui_command: Some(preset.tui_command.iter().map(|s| (*s).to_owned()).collect()),
+        override_command: None,
+        container_acp_command: None,
+        override_env: BTreeMap::new(),
+        config_dir_env: preset.config_dir_env.map(str::to_owned),
+        adapter_package: None,
+        adapter_version_pin: None,
+        use_host_codex_binary: false,
+        installed_adapter: None,
+        from_config_file: false,
+    }
+}
+
+/// Projects a [`CuratedCliPreset`] into a ready-to-persist [`CustomAgentConfig`] (`custom:<slug>`).
+#[must_use]
+pub fn curated_preset_to_custom_config(preset: &CuratedCliPreset) -> CustomAgentConfig {
+    let (transport, command) = match preset.acp_command {
+        Some(acp_cmd) if preset.default_transport == AgentTransport::AGENT_TRANSPORT_ACP => (
+            AgentTransport::AGENT_TRANSPORT_ACP,
+            acp_cmd.iter().map(|s| (*s).to_owned()).collect(),
+        ),
+        _ => (
+            AgentTransport::AGENT_TRANSPORT_TERMINAL,
+            preset.tui_command.iter().map(|s| (*s).to_owned()).collect(),
+        ),
+    };
+    CustomAgentConfig {
+        slug: preset.slug.to_owned(),
+        display_name: preset.display_name.to_owned(),
+        transport,
+        command,
+        env: BTreeMap::new(),
+        config_dir_env: preset.config_dir_env.map(str::to_owned),
+        from_config_file: false,
+        tool_integration_mode: None,
+        mcp_surface: None,
+        skill_dir: None,
+    }
+}
+
+/// Stat-only scan of `search_path` for every curated CLI preset (zero subprocesses spawned).
+#[must_use]
+pub fn detect_curated_cli_presets(
+    search_path: &OsStr,
+    pathext: Option<&OsStr>,
+) -> Vec<DetectedCuratedCliPreset> {
+    curated_cli_presets()
+        .iter()
+        .map(|preset| {
+            let acp_path = preset
+                .acp_command
+                .and_then(|cmd| cmd.first())
+                .and_then(|bin| find_on_path(bin, search_path, pathext));
+            let tui_path = preset
+                .tui_command
+                .first()
+                .and_then(|bin| find_on_path(bin, search_path, pathext));
+            DetectedCuratedCliPreset {
+                preset,
+                acp_binary_present: acp_path.is_some(),
+                tui_binary_present: tui_path.is_some(),
+                executable_path: acp_path.or(tui_path),
+            }
+        })
+        .collect()
+}
+
+/// Enriches any `registry:<slug>` entries already present in `catalog` (from `agents.toml`
+/// `[providers."registry:<slug>"]` or `installed_adapters`) with curated display names, TUI
+/// fallbacks, and config-dir env vars without injecting unconfigured synthetic rows or shadowing
+/// Tier 1 overrides / Tier 3 installed registry adapters.
+pub fn enrich_catalog_with_curated_presets(catalog: &mut AgentCatalog) {
+    for (provider_id, entry) in &mut catalog.entries {
+        let Some(preset) = lookup_curated_cli_preset(provider_id) else {
+            continue;
+        };
+        let template = curated_preset_to_catalog_entry(preset);
+        if entry.display_name == preset.slug || entry.display_name.trim().is_empty() {
+            entry.display_name = template.display_name;
+        }
+        if entry.tui_command.is_none() {
+            entry.tui_command = template.tui_command;
+        }
+        if entry.config_dir_env.is_none() {
+            entry.config_dir_env = template.config_dir_env;
+        }
+        if entry.native_acp_command.is_none()
+            && entry.installed_adapter.is_none()
+            && entry.override_command.is_none()
+        {
+            entry.native_acp_command = template.native_acp_command;
+        }
+    }
+}
 
 /// Loads `<data_dir>/agents.toml` + SQLite `custom_agents` / `installed_adapters` to build the
 /// initial [`AgentCatalog`] snapshot during daemon startup, before `SharedCtx` and actors start
@@ -81,13 +471,14 @@ pub async fn load_initial_catalog(
         }
     };
 
-    let catalog = build_agent_catalog(
+    let mut catalog = build_agent_catalog(
         1,
         &toml_cfg,
         &custom_agents,
         &installed_adapters,
         &BTreeMap::new(),
     );
+    enrich_catalog_with_curated_presets(&mut catalog);
     (toml_cfg, catalog)
 }
 
@@ -105,6 +496,14 @@ pub enum AgentCatalogMsg {
     UpsertCustomAgent {
         /// Custom agent definition (`from_config_file` is ignored; always stored in SQLite).
         config: CustomAgentConfig,
+        /// Reply with the newly published snapshot.
+        reply: RpcReplyPort<DaemonResult<Arc<AgentCatalog>>>,
+    },
+    /// Enable one of [`CURATED_CLI_AGENT_PRESETS`] by slug (persisting its preset definition in
+    /// SQLite `custom_agents` and publishing an updated catalog snapshot).
+    EnableCuratedPreset {
+        /// Curated preset slug (e.g. `"aider"`, `"goose"`, `"cline"`, `"qwen_code"`).
+        slug: String,
         /// Reply with the newly published snapshot.
         reply: RpcReplyPort<DaemonResult<Arc<AgentCatalog>>>,
     },
@@ -258,13 +657,15 @@ impl AgentCatalogState {
         let custom_agents = self.ctx.sqlite.list_custom_agents().await?;
         let installed_adapters = self.ctx.sqlite.list_installed_adapters().await?;
         self.generation = self.generation.saturating_add(1);
-        let catalog = Arc::new(build_agent_catalog(
+        let mut built = build_agent_catalog(
             self.generation,
             &self.toml_cfg,
             &custom_agents,
             &installed_adapters,
             &self.verified_tier2_binaries,
-        ));
+        );
+        enrich_catalog_with_curated_presets(&mut built);
+        let catalog = Arc::new(built);
         self.publisher.send_replace(Arc::clone(&catalog));
         Ok(catalog)
     }
@@ -316,6 +717,17 @@ impl AgentCatalogState {
             .upsert_custom_agent(&config, now_ms())
             .await?;
         self.rebuild_and_publish().await
+    }
+
+    async fn enable_curated_preset(&mut self, raw_slug: &str) -> DaemonResult<Arc<AgentCatalog>> {
+        let preset = lookup_curated_cli_preset(raw_slug).ok_or_else(|| {
+            DaemonError::not_found(format!(
+                "curated CLI preset `{}` not found",
+                raw_slug.trim()
+            ))
+        })?;
+        self.upsert_custom_agent(curated_preset_to_custom_config(preset))
+            .await
     }
 
     async fn remove_custom_agent(&mut self, raw_slug: &str) -> DaemonResult<Arc<AgentCatalog>> {
@@ -391,6 +803,15 @@ impl AgentCatalogState {
         let node_bin_dir = self.toml_cfg.acp.node_bin_dir.clone();
         let search_path = effective_search_path(node_bin_dir.as_deref());
         let pathext = std::env::var_os("PATHEXT");
+        let curated_found = detect_curated_cli_presets(&search_path, pathext.as_deref())
+            .into_iter()
+            .filter(|item| {
+                (item.acp_binary_present || item.tui_binary_present)
+                    && item.executable_path.is_some()
+            })
+            .map(|item| item.preset.slug)
+            .collect::<Vec<_>>();
+        tracing::debug!(?curated_found, "scanned curated coding CLI presets on PATH");
         let Some(cursor_bin) = find_on_path("cursor-agent", &search_path, pathext.as_deref())
         else {
             return;
@@ -512,6 +933,10 @@ impl Actor for AgentCatalogActor {
                 reply: port,
             } => {
                 let res = state.upsert_custom_agent(config).await;
+                reply(port, res);
+            }
+            AgentCatalogMsg::EnableCuratedPreset { slug, reply: port } => {
+                let res = state.enable_curated_preset(&slug).await;
                 reply(port, res);
             }
             AgentCatalogMsg::RemoveCustomAgent { slug, reply: port } => {
@@ -830,6 +1255,97 @@ command = ["/opt/toml-agent"]
         .await
         .unwrap_err();
         assert!(matches!(err, DaemonError::NotFound(_)), "{err}");
+
+        actor.stop(None);
+    }
+
+    #[test]
+    fn curated_cli_presets_validate_identifiers_and_detect_on_path() {
+        assert!(curated_cli_presets().len() >= 20);
+        for preset in curated_cli_presets() {
+            validate_identifier_segment("preset slug", preset.slug).unwrap();
+            let parsed = ProviderId::parse(preset.provider_id).unwrap();
+            assert!(parsed.is_registry());
+            let entry = curated_preset_to_catalog_entry(preset);
+            assert_eq!(entry.provider_id, preset.provider_id);
+            assert_eq!(entry.display_name, preset.display_name);
+        }
+
+        // Verify requested coding CLIs resolve by slug, registry id, and common aliases.
+        for slug in [
+            "aider",
+            "goose",
+            "cline",
+            "roo_code",
+            "kilo_code",
+            "crush",
+            "qwen_code",
+            "kimi_cli",
+            "amp",
+            "droid",
+            "auggie",
+            "openhands",
+            "zed_acp",
+            "plandex",
+        ] {
+            assert!(
+                lookup_curated_cli_preset(slug).is_some(),
+                "missing preset `{slug}`"
+            );
+            assert!(
+                lookup_curated_cli_preset(&format!("registry:{slug}")).is_some(),
+                "missing registry lookup for `{slug}`"
+            );
+        }
+
+        let bin_dir = tempfile::tempdir().unwrap();
+        let fake_aider = bin_dir.path().join("aider");
+        std::fs::write(&fake_aider, "#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&fake_aider, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let detected = detect_curated_cli_presets(bin_dir.path().as_os_str(), None);
+        let aider_det = detected
+            .iter()
+            .find(|d| d.preset.slug == "aider")
+            .expect("aider detection row");
+        assert!(aider_det.tui_binary_present);
+        assert!(aider_det.executable_path.is_some());
+    }
+
+    #[tokio::test]
+    async fn enable_curated_preset_and_enrich_toml_registry_entries() {
+        let toml = r#"
+[providers."registry:qwen_code"]
+env = { QWEN_REGION = "intl" }
+"#;
+        let (_dir, ctx, actor, _rx) = build_rig(Some(toml)).await;
+        let snapshot = ctx.catalog();
+        let qwen = snapshot
+            .get("registry:qwen_code")
+            .expect("enriched registry:qwen_code");
+        assert_eq!(qwen.display_name, "Qwen Code");
+        assert_eq!(
+            qwen.native_acp_command,
+            Some(vec!["qwen".to_owned(), "--acp".to_owned()])
+        );
+        assert_eq!(qwen.config_dir_env.as_deref(), Some("QWEN_CODE_HOME"));
+
+        let updated = call(
+            &actor,
+            |reply| AgentCatalogMsg::EnableCuratedPreset {
+                slug: "aider".to_owned(),
+                reply,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        let aider = updated.get("custom:aider").expect("enabled custom:aider");
+        assert_eq!(aider.display_name, "Aider");
+        assert_eq!(aider.transport, AgentTransport::AGENT_TRANSPORT_TERMINAL);
 
         actor.stop(None);
     }
