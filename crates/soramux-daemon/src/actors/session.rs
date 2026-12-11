@@ -113,7 +113,7 @@ impl From<(OciEngine, String)> for ContainerLaunch {
 #[derive(Debug, Clone)]
 pub enum PlatformLaunch {
     /// Podman/Docker container.
-    Oci(ContainerLaunch),
+    Oci(Box<ContainerLaunch>),
     /// Apple Container microVM.
     AppleContainer(Box<AppleContainerLaunch>),
     /// WSL2.

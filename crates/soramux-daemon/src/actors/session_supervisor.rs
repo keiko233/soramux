@@ -687,11 +687,11 @@ async fn prepare(
     let launch = match runtime {
         RuntimeKind::RUNTIME_KIND_HOST => None,
         RuntimeKind::RUNTIME_KIND_PODMAN | RuntimeKind::RUNTIME_KIND_DOCKER => {
-            Some(PlatformLaunch::Oci(
+            Some(PlatformLaunch::Oci(Box::new(
                 resolve_container(ctx, runtime, &request.container_image)
                     .await?
                     .into(),
-            ))
+            )))
         }
         RuntimeKind::RUNTIME_KIND_APPLE_CONTAINER => Some(PlatformLaunch::AppleContainer(
             Box::new(resolve_apple_container(ctx, &request.container_image).await?),
@@ -896,9 +896,9 @@ async fn prepare(
     };
 
     let launch = match launch {
-        Some(PlatformLaunch::Oci(oci)) => Some(PlatformLaunch::Oci(
-            container_launch(ctx, oci, project.as_ref(), worktree_path.is_some()).await?,
-        )),
+        Some(PlatformLaunch::Oci(oci)) => Some(PlatformLaunch::Oci(Box::new(
+            container_launch(ctx, *oci, project.as_ref(), worktree_path.is_some()).await?,
+        ))),
         Some(PlatformLaunch::AppleContainer(mut apple)) => {
             apple.common_git_dir = common_git_dir(project.as_ref(), worktree_path.is_some()).await;
             Some(PlatformLaunch::AppleContainer(apple))
