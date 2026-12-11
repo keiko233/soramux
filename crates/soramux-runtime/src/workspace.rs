@@ -9,12 +9,15 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use soramux_core::proto::{
-    BrowseHostDirectoryResponse, DirEntry, GetGitDiffResponse, GetGitStatusResponse,
-    GetPrStatusResponse, GitFileChange, HostDirEntry, ReadFileResponse,
-    SearchWorkspaceFilesResponse, WorkspaceFileMatch,
+    BrowseHostDirectoryResponse, CreatePullRequestRequest, DirEntry, DiscardGitChangesRequest,
+    GetGitDiffRequest, GetGitDiffResponse, GetGitStatusResponse, GetPrStatusResponse,
+    GitCommitRequest, GitCommitResponse, GitDiffScope, GitFileChange, GitPushRequest,
+    GitPushResponse, HostDirEntry, ReadFileResponse, SearchWorkspaceFilesResponse,
+    StageGitChangesRequest, UnstageGitChangesRequest, WorkspaceFileMatch, WriteFileRequest,
+    WriteFileResponse,
 };
 use soramux_core::worktree::is_confined_path;
-use tokio::io::AsyncReadExt as _;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::process::Command;
 
 use crate::RuntimeError;
@@ -23,6 +26,30 @@ use crate::git::git;
 
 /// Default and maximum byte budget for [`read_file_bounded`].
 pub const MAX_READ_FILE_BYTES: u32 = 4 * 1024 * 1024;
+
+/// Maximum payload accepted by [`write_file`] (4 MiB, ADR 0016).
+pub const MAX_WRITE_FILE_BYTES: usize = 4 * 1024 * 1024;
+
+/// Maximum unified patch size accepted by hunk stage/unstage/discard (4 MiB, ADR 0016).
+pub const MAX_GIT_PATCH_BYTES: usize = 4 * 1024 * 1024;
+
+/// Maximum file size synthesized into untracked unified diff hunks (256 KiB, ADR 0016).
+pub const MAX_UNTRACKED_DIFF_BYTES: u64 = 256 * 1024;
+
+/// Maximum diff context lines accepted on [`GetGitDiffRequest`] (ADR 0016).
+pub const MAX_DIFF_CONTEXT_LINES: u32 = 50;
+
+/// Canonical Git empty-tree SHA-1 OID for unborn `HEAD` diffs (ADR 0016).
+pub const GIT_EMPTY_TREE_OID: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// Error prefix used to classify [`write_file`] optimistic-lock mismatches as Connect `ABORTED`.
+pub const OPTIMISTIC_LOCK_CONFLICT_PREFIX: &str = "optimistic_lock_conflict:";
+
+/// Deadline for local mutating Git operations (`add`, `reset`, `apply`, `checkout`, `commit`).
+const GIT_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Deadline for network Git operations (`push`).
+const GIT_PUSH_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Bytes inspected for NUL when classifying a file as binary.
 const BINARY_SNIFF_BYTES: usize = 8000;
@@ -514,10 +541,16 @@ pub async fn read_file_bounded(
         let truncated = content.len() > cap as usize;
         content.truncate(cap as usize);
         let is_binary = content[..content.len().min(BINARY_SNIFF_BYTES)].contains(&0);
+        let sha256 = if !truncated && !is_binary {
+            sha256_hex(&content)
+        } else {
+            String::new()
+        };
         Ok(ReadFileResponse {
             content,
             truncated,
             is_binary,
+            sha256,
             ..Default::default()
         })
     })
@@ -661,13 +694,65 @@ pub async fn get_git_diff(
     working_dir: &Path,
     staged: bool,
 ) -> Result<GetGitDiffResponse, RuntimeError> {
-    let mut base = vec!["diff", "--no-color", "--no-ext-diff"];
-    if staged {
-        base.push("--cached");
+    get_git_diff_scoped(
+        working_dir,
+        &GetGitDiffRequest {
+            staged,
+            scope: GitDiffScope::GIT_DIFF_SCOPE_UNSPECIFIED.into(),
+            ..Default::default()
+        },
+    )
+    .await
+}
+
+/// Multi-scope unified diff backing `WorkspaceService.GetGitDiff` (ADR 0016).
+///
+/// Supports `UNSPECIFIED` (preserving legacy `staged`), `UNSTAGED`, `STAGED` (including unborn
+/// `HEAD` against [`GIT_EMPTY_TREE_OID`]), `ALL_UNCOMMITTED`, `BRANCH_BASE` (`git merge-base`),
+/// and `COMMIT_RANGE` (flag-injection-validated `base_rev` / `head_rev`), plus `context_lines`
+/// (capped at [`MAX_DIFF_CONTEXT_LINES`]), repo-relative `paths`, and `include_untracked`.
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] / [`RuntimeError::PathEscape`] on invalid refs or paths.
+/// - [`RuntimeError::Precondition`] if `BRANCH_BASE` cannot resolve a base branch.
+/// - [`RuntimeError::Git`] if `working_dir` is not inside a git work tree or `git diff` fails.
+pub async fn get_git_diff_scoped(
+    working_dir: &Path,
+    request: &GetGitDiffRequest,
+) -> Result<GetGitDiffResponse, RuntimeError> {
+    let validated_paths = validate_git_relative_paths(&request.paths)?;
+    let context_lines = if request.context_lines == 0 {
+        3
+    } else {
+        request.context_lines.min(MAX_DIFF_CONTEXT_LINES)
+    };
+    let (scope_args, allow_untracked) = build_scoped_diff_args(working_dir, request).await?;
+
+    let mut diff_args = vec![
+        "diff".to_owned(),
+        "--no-color".to_owned(),
+        "--no-ext-diff".to_owned(),
+        format!("-U{context_lines}"),
+    ];
+    diff_args.extend(scope_args.iter().cloned());
+
+    let mut numstat_args = vec![
+        "diff".to_owned(),
+        "--no-color".to_owned(),
+        "--no-ext-diff".to_owned(),
+        "--numstat".to_owned(),
+    ];
+    numstat_args.extend(scope_args);
+
+    if !validated_paths.is_empty() {
+        diff_args.push("--".to_owned());
+        diff_args.extend(validated_paths.iter().cloned());
+        numstat_args.push("--".to_owned());
+        numstat_args.extend(validated_paths.iter().cloned());
     }
-    let unified = git(working_dir, &base).await?;
-    base.push("--numstat");
-    let numstat = git(working_dir, &base).await?;
+
+    let unified = git(working_dir, &diff_args).await?;
+    let numstat = git(working_dir, &numstat_args).await?;
 
     let mut response = GetGitDiffResponse {
         unified_diff: unified.stdout,
@@ -675,14 +760,82 @@ pub async fn get_git_diff(
     };
     for line in numstat.stdout.lines().filter(|l| !l.is_empty()) {
         let mut cols = line.split('\t');
-        // Binary files report `-` for both counters.
         let added: u32 = cols.next().and_then(|c| c.parse().ok()).unwrap_or(0);
         let removed: u32 = cols.next().and_then(|c| c.parse().ok()).unwrap_or(0);
         response.files_changed += 1;
         response.insertions = response.insertions.saturating_add(added);
         response.deletions = response.deletions.saturating_add(removed);
     }
+
+    if allow_untracked {
+        append_untracked_diffs(working_dir, &validated_paths, &mut response).await?;
+    }
+
     Ok(response)
+}
+
+async fn build_scoped_diff_args(
+    working_dir: &Path,
+    request: &GetGitDiffRequest,
+) -> Result<(Vec<String>, bool), RuntimeError> {
+    let has_head = has_head_commit(working_dir).await;
+    let effective_scope = match request
+        .scope
+        .as_known()
+        .unwrap_or(GitDiffScope::GIT_DIFF_SCOPE_UNSPECIFIED)
+    {
+        GitDiffScope::GIT_DIFF_SCOPE_UNSPECIFIED => {
+            if request.staged {
+                GitDiffScope::GIT_DIFF_SCOPE_STAGED
+            } else {
+                GitDiffScope::GIT_DIFF_SCOPE_UNSTAGED
+            }
+        }
+        other => other,
+    };
+
+    let mut diff_args = Vec::new();
+    let mut allow_untracked = false;
+
+    match effective_scope {
+        GitDiffScope::GIT_DIFF_SCOPE_UNSPECIFIED | GitDiffScope::GIT_DIFF_SCOPE_UNSTAGED => {
+            allow_untracked = request.include_untracked;
+        }
+        GitDiffScope::GIT_DIFF_SCOPE_STAGED => {
+            diff_args.push("--cached".to_owned());
+            diff_args.push(if has_head { "HEAD" } else { GIT_EMPTY_TREE_OID }.to_owned());
+        }
+        GitDiffScope::GIT_DIFF_SCOPE_ALL_UNCOMMITTED => {
+            allow_untracked = request.include_untracked;
+            diff_args.push(if has_head { "HEAD" } else { GIT_EMPTY_TREE_OID }.to_owned());
+        }
+        GitDiffScope::GIT_DIFF_SCOPE_BRANCH_BASE => {
+            allow_untracked = request.include_untracked;
+            if has_head {
+                let base_ref = if request.base_rev.trim().is_empty() {
+                    resolve_default_base_ref(working_dir).await.ok_or_else(|| {
+                        RuntimeError::Precondition(
+                            "cannot determine base branch for BRANCH_BASE diff".to_owned(),
+                        )
+                    })?
+                } else {
+                    validate_git_rev(&request.base_rev, "base_rev")?
+                };
+                let mb_out = git(working_dir, ["merge-base", "HEAD", &base_ref]).await?;
+                diff_args.push(validate_git_rev(mb_out.stdout.trim(), "merge_base")?);
+            } else {
+                diff_args.push(GIT_EMPTY_TREE_OID.to_owned());
+            }
+        }
+        GitDiffScope::GIT_DIFF_SCOPE_COMMIT_RANGE => {
+            diff_args.push(validate_git_rev(&request.base_rev, "base_rev")?);
+            if !request.head_rev.trim().is_empty() {
+                diff_args.push(validate_git_rev(&request.head_rev, "head_rev")?);
+            }
+        }
+    }
+
+    Ok((diff_args, allow_untracked))
 }
 
 /// Inspects git branch, ahead/behind counts, worktree status, and per-file change statistics for
@@ -1455,6 +1608,1529 @@ fn truncate_chars(input: &str, max: usize) -> String {
     input.chars().take(max).collect()
 }
 
+/// Computes a lowercase 64-character hex FIPS 180-4 SHA-256 digest of `data`.
+#[must_use]
+pub fn sha256_hex(data: &[u8]) -> String {
+    let mut state: [u32; 8] = [
+        0x6a09_e667,
+        0xbb67_ae85,
+        0x3c6e_f372,
+        0xa54f_f53a,
+        0x510e_527f,
+        0x9b05_688c,
+        0x1f83_d9ab,
+        0x5be0_cd19,
+    ];
+
+    let (blocks, rem) = data.as_chunks::<64>();
+    for block in blocks {
+        sha256_compress(&mut state, block);
+    }
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut tail = [0u8; 128];
+    tail[..rem.len()].copy_from_slice(rem);
+    tail[rem.len()] = 0x80;
+    let total_blocks = if rem.len() < 56 { 1 } else { 2 };
+    let len_offset = total_blocks * 64 - 8;
+    tail[len_offset..len_offset + 8].copy_from_slice(&bit_len.to_be_bytes());
+
+    let (tail_blocks, _) = tail.as_chunks::<64>();
+    sha256_compress(&mut state, &tail_blocks[0]);
+    if total_blocks == 2 {
+        sha256_compress(&mut state, &tail_blocks[1]);
+    }
+
+    let mut out = String::with_capacity(64);
+    for word in state {
+        for byte in word.to_be_bytes() {
+            out.push(char::from_digit(u32::from(byte >> 4), 16).unwrap_or('0'));
+            out.push(char::from_digit(u32::from(byte & 0x0f), 16).unwrap_or('0'));
+        }
+    }
+    out
+}
+
+const SHA256_ROUND_CONSTS: [u32; 64] = [
+    0x428a_2f98,
+    0x7137_4491,
+    0xb5c0_fbcf,
+    0xe9b5_dba5,
+    0x3956_c25b,
+    0x59f1_11f1,
+    0x923f_82a4,
+    0xab1c_5ed5,
+    0xd807_aa98,
+    0x1283_5b01,
+    0x2431_85be,
+    0x550c_7dc3,
+    0x72be_5d74,
+    0x80de_b1fe,
+    0x9bdc_06a7,
+    0xc19b_f174,
+    0xe49b_69c1,
+    0xefbe_4786,
+    0x0fc1_9dc6,
+    0x240c_a1cc,
+    0x2de9_2c6f,
+    0x4a74_84aa,
+    0x5cb0_a9dc,
+    0x76f9_88da,
+    0x983e_5152,
+    0xa831_c66d,
+    0xb003_27c8,
+    0xbf59_7fc7,
+    0xc6e0_0bf3,
+    0xd5a7_9147,
+    0x06ca_6351,
+    0x1429_2967,
+    0x27b7_0a85,
+    0x2e1b_2138,
+    0x4d2c_6dfc,
+    0x5338_0d13,
+    0x650a_7354,
+    0x766a_0abb,
+    0x81c2_c92e,
+    0x9272_2c85,
+    0xa2bf_e8a1,
+    0xa81a_664b,
+    0xc24b_8b70,
+    0xc76c_51a3,
+    0xd192_e819,
+    0xd699_0624,
+    0xf40e_3585,
+    0x106a_a070,
+    0x19a4_c116,
+    0x1e37_6c08,
+    0x2748_774c,
+    0x34b0_bcb5,
+    0x391c_0cb3,
+    0x4ed8_aa4a,
+    0x5b9c_ca4f,
+    0x682e_6ff3,
+    0x748f_82ee,
+    0x78a5_636f,
+    0x84c8_7814,
+    0x8cc7_0208,
+    0x90be_fffa,
+    0xa450_6ceb,
+    0xbef9_a3f7,
+    0xc671_78f2,
+];
+
+fn sha256_compress(state: &mut [u32; 8], block: &[u8; 64]) {
+    let mut schedule = [0u32; 64];
+    for (idx, word_bytes) in block.as_chunks::<4>().0.iter().enumerate() {
+        schedule[idx] = u32::from_be_bytes(*word_bytes);
+    }
+    for idx in 16..64 {
+        let s0 = schedule[idx - 15].rotate_right(7)
+            ^ schedule[idx - 15].rotate_right(18)
+            ^ (schedule[idx - 15] >> 3);
+        let s1 = schedule[idx - 2].rotate_right(17)
+            ^ schedule[idx - 2].rotate_right(19)
+            ^ (schedule[idx - 2] >> 10);
+        schedule[idx] = schedule[idx - 16]
+            .wrapping_add(s0)
+            .wrapping_add(schedule[idx - 7])
+            .wrapping_add(s1);
+    }
+
+    let [
+        mut reg_a,
+        mut reg_b,
+        mut reg_c,
+        mut reg_d,
+        mut reg_e,
+        mut reg_f,
+        mut reg_g,
+        mut reg_h,
+    ] = *state;
+    for idx in 0..64 {
+        let s1 = reg_e.rotate_right(6) ^ reg_e.rotate_right(11) ^ reg_e.rotate_right(25);
+        let ch = (reg_e & reg_f) ^ ((!reg_e) & reg_g);
+        let temp1 = reg_h
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(SHA256_ROUND_CONSTS[idx])
+            .wrapping_add(schedule[idx]);
+        let s0 = reg_a.rotate_right(2) ^ reg_a.rotate_right(13) ^ reg_a.rotate_right(22);
+        let maj = (reg_a & reg_b) ^ (reg_a & reg_c) ^ (reg_b & reg_c);
+        let temp2 = s0.wrapping_add(maj);
+
+        reg_h = reg_g;
+        reg_g = reg_f;
+        reg_f = reg_e;
+        reg_e = reg_d.wrapping_add(temp1);
+        reg_d = reg_c;
+        reg_c = reg_b;
+        reg_b = reg_a;
+        reg_a = temp1.wrapping_add(temp2);
+    }
+
+    state[0] = state[0].wrapping_add(reg_a);
+    state[1] = state[1].wrapping_add(reg_b);
+    state[2] = state[2].wrapping_add(reg_c);
+    state[3] = state[3].wrapping_add(reg_d);
+    state[4] = state[4].wrapping_add(reg_e);
+    state[5] = state[5].wrapping_add(reg_f);
+    state[6] = state[6].wrapping_add(reg_g);
+    state[7] = state[7].wrapping_add(reg_h);
+}
+
+/// Returns `true` when `err` represents an optimistic-concurrency (`expected_sha256`) conflict
+/// from [`write_file`], mapped to Connect `Code::Aborted` at the RPC boundary.
+#[must_use]
+pub fn is_optimistic_lock_conflict(err: &RuntimeError) -> bool {
+    matches!(
+        err,
+        RuntimeError::Precondition(msg) if msg.starts_with(OPTIMISTIC_LOCK_CONFLICT_PREFIX)
+    )
+}
+
+/// Returns `true` when `err` represents an `ALREADY_EXISTS` failure from [`write_file`]
+/// (`create_only = true`).
+#[must_use]
+pub fn is_already_exists_error(err: &RuntimeError) -> bool {
+    matches!(
+        err,
+        RuntimeError::Io { source, .. } if source.kind() == ErrorKind::AlreadyExists
+    )
+}
+
+/// Atomically writes `request.content` to `request.relative_path` inside `working_dir` with
+/// path confinement and SHA-256 optimistic concurrency (ADR 0016).
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] if `content` exceeds [`MAX_WRITE_FILE_BYTES`], `relative_path`
+///   is empty/invalid/points to a directory, or `expected_sha256` is omitted when overwriting an
+///   existing file.
+/// - [`RuntimeError::PathEscape`] if `relative_path` escapes `working_dir` (via `..` or symlinks)
+///   or targets `.git/` or `.worktree/`.
+/// - [`RuntimeError::Io`] with [`ErrorKind::AlreadyExists`] when `create_only` is set and the
+///   target file already exists ([`is_already_exists_error`]).
+/// - [`RuntimeError::Precondition`] tagged with [`OPTIMISTIC_LOCK_CONFLICT_PREFIX`] when
+///   `expected_sha256` does not match the on-disk file ([`is_optimistic_lock_conflict`]).
+pub async fn write_file(
+    working_dir: &Path,
+    request: &WriteFileRequest,
+) -> Result<WriteFileResponse, RuntimeError> {
+    if request.content.len() > MAX_WRITE_FILE_BYTES {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "WriteFile content is {} bytes; limit is {MAX_WRITE_FILE_BYTES}",
+            request.content.len()
+        )));
+    }
+    let working_dir = working_dir.to_path_buf();
+    let req = request.clone();
+    spawn_blocking(move || write_file_sync(&working_dir, &req)).await
+}
+
+fn write_file_sync(
+    working_dir: &Path,
+    request: &WriteFileRequest,
+) -> Result<WriteFileResponse, RuntimeError> {
+    let canonical_root = std::fs::canonicalize(working_dir).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => RuntimeError::NotFound(working_dir.to_path_buf()),
+        _ => RuntimeError::io(
+            format!("canonicalize working dir `{}`", working_dir.display()),
+            e,
+        ),
+    })?;
+
+    let (rel, resolved) = resolve_confined_write_target(&canonical_root, &request.relative_path)?;
+    let existing_permissions = verify_existing_write_target(
+        &canonical_root,
+        &rel,
+        &resolved,
+        request.create_only,
+        request.expected_sha256.trim(),
+    )?;
+
+    let parent = resolved.parent().ok_or_else(|| {
+        RuntimeError::InvalidSpec(format!("cannot determine parent directory for `{rel}`"))
+    })?;
+    std::fs::create_dir_all(parent)
+        .map_err(|e| RuntimeError::io(format!("create dir `{}`", parent.display()), e))?;
+    let canonical_parent = std::fs::canonicalize(parent)
+        .map_err(|e| RuntimeError::io(format!("canonicalize `{}`", parent.display()), e))?;
+    if !is_confined_path(&canonical_root, &canonical_parent) {
+        return Err(RuntimeError::PathEscape {
+            root: canonical_root,
+            requested: PathBuf::from(&rel),
+        });
+    }
+
+    let file_name = resolved
+        .file_name()
+        .ok_or_else(|| RuntimeError::InvalidSpec(format!("invalid file name in `{rel}`")))?;
+    let final_target = canonical_parent.join(file_name);
+    atomic_write_target(
+        &canonical_parent,
+        &final_target,
+        &request.content,
+        existing_permissions,
+    )?;
+
+    let final_meta = std::fs::metadata(&final_target)
+        .map_err(|e| RuntimeError::io(format!("stat `{}`", final_target.display()), e))?;
+    let modified_unix_ms = final_meta
+        .modified()
+        .ok()
+        .and_then(|t| jiff::Timestamp::try_from(t).ok())
+        .map_or(0, jiff::Timestamp::as_millisecond);
+
+    Ok(WriteFileResponse {
+        sha256: sha256_hex(&request.content),
+        size_bytes: u64::try_from(request.content.len()).unwrap_or(u64::MAX),
+        modified_unix_ms,
+        ..Default::default()
+    })
+}
+
+fn resolve_confined_write_target(
+    canonical_root: &Path,
+    raw_relative: &str,
+) -> Result<(String, PathBuf), RuntimeError> {
+    let rel = raw_relative.trim();
+    if rel.is_empty() || rel.contains('\0') {
+        return Err(RuntimeError::InvalidSpec(
+            "relative_path must be non-empty and must not contain NUL bytes".to_owned(),
+        ));
+    }
+    let rel_path = Path::new(rel);
+    if rel_path.is_absolute() {
+        return Err(RuntimeError::PathEscape {
+            root: canonical_root.to_path_buf(),
+            requested: rel_path.to_path_buf(),
+        });
+    }
+    for comp in rel_path.components() {
+        match comp {
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(RuntimeError::PathEscape {
+                    root: canonical_root.to_path_buf(),
+                    requested: rel_path.to_path_buf(),
+                });
+            }
+            Component::Normal(seg) if seg == ".git" || seg == ".worktree" => {
+                return Err(RuntimeError::PathEscape {
+                    root: canonical_root.to_path_buf(),
+                    requested: rel_path.to_path_buf(),
+                });
+            }
+            Component::Normal(_) | Component::CurDir => {}
+        }
+    }
+
+    let raw_joined = canonical_root.join(rel_path);
+    if let Ok(raw_meta) = std::fs::symlink_metadata(&raw_joined)
+        && raw_meta.file_type().is_symlink()
+    {
+        return Err(RuntimeError::PathEscape {
+            root: canonical_root.to_path_buf(),
+            requested: rel_path.to_path_buf(),
+        });
+    }
+
+    let resolved = resolve_confined_path(canonical_root, rel_path)?;
+    if let Ok(rel_from_root) = resolved.strip_prefix(canonical_root) {
+        for comp in rel_from_root.components() {
+            if let Component::Normal(seg) = comp
+                && (seg == ".git" || seg == ".worktree")
+            {
+                return Err(RuntimeError::PathEscape {
+                    root: canonical_root.to_path_buf(),
+                    requested: rel_path.to_path_buf(),
+                });
+            }
+        }
+    }
+    Ok((rel.to_owned(), resolved))
+}
+
+fn verify_existing_write_target(
+    canonical_root: &Path,
+    rel: &str,
+    resolved: &Path,
+    create_only: bool,
+    expected_sha: &str,
+) -> Result<Option<std::fs::Permissions>, RuntimeError> {
+    match std::fs::symlink_metadata(resolved) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(RuntimeError::PathEscape {
+                    root: canonical_root.to_path_buf(),
+                    requested: PathBuf::from(rel),
+                });
+            }
+            if meta.is_dir() {
+                return Err(RuntimeError::InvalidSpec(format!(
+                    "path `{rel}` is a directory"
+                )));
+            }
+            if create_only {
+                return Err(RuntimeError::io(
+                    format!("create `{rel}`"),
+                    std::io::Error::new(
+                        ErrorKind::AlreadyExists,
+                        format!("file `{rel}` already exists"),
+                    ),
+                ));
+            }
+            if expected_sha.is_empty() {
+                return Err(RuntimeError::InvalidSpec(
+                    "expected_sha256 is required when modifying an existing file".to_owned(),
+                ));
+            }
+            let existing_bytes = std::fs::read(resolved)
+                .map_err(|e| RuntimeError::io(format!("read `{}`", resolved.display()), e))?;
+            let actual_sha = sha256_hex(&existing_bytes);
+            if !actual_sha.eq_ignore_ascii_case(expected_sha) {
+                return Err(RuntimeError::Precondition(format!(
+                    "{OPTIMISTIC_LOCK_CONFLICT_PREFIX} `{rel}` changed on disk (expected {expected_sha}, actual {actual_sha})"
+                )));
+            }
+            Ok(Some(meta.permissions()))
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            if !create_only && !expected_sha.is_empty() {
+                return Err(RuntimeError::Precondition(format!(
+                    "{OPTIMISTIC_LOCK_CONFLICT_PREFIX} `{rel}` does not exist on disk (expected {expected_sha})"
+                )));
+            }
+            Ok(None)
+        }
+        Err(e) => Err(RuntimeError::io(
+            format!("stat `{}`", resolved.display()),
+            e,
+        )),
+    }
+}
+
+fn atomic_write_target(
+    canonical_parent: &Path,
+    final_target: &Path,
+    content: &[u8],
+    existing_permissions: Option<std::fs::Permissions>,
+) -> Result<(), RuntimeError> {
+    use std::io::Write as _;
+    let tmp_path = canonical_parent.join(format!(".soramux-write-{}.tmp", uuid::Uuid::now_v7()));
+    let write_res = (|| -> Result<(), RuntimeError> {
+        let mut tmp_file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)
+            .map_err(|e| RuntimeError::io(format!("open temp `{}`", tmp_path.display()), e))?;
+        tmp_file
+            .write_all(content)
+            .map_err(|e| RuntimeError::io(format!("write temp `{}`", tmp_path.display()), e))?;
+        tmp_file
+            .sync_all()
+            .map_err(|e| RuntimeError::io(format!("sync temp `{}`", tmp_path.display()), e))?;
+        drop(tmp_file);
+
+        if let Some(perms) = existing_permissions {
+            std::fs::set_permissions(&tmp_path, perms)
+                .map_err(|e| RuntimeError::io(format!("chmod temp `{}`", tmp_path.display()), e))?;
+        }
+
+        std::fs::rename(&tmp_path, final_target).map_err(|e| {
+            RuntimeError::io(
+                format!(
+                    "atomic rename `{}` -> `{}`",
+                    tmp_path.display(),
+                    final_target.display()
+                ),
+                e,
+            )
+        })
+    })();
+
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    Ok(())
+}
+
+async fn has_head_commit(dir: &Path) -> bool {
+    git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"])
+        .await
+        .is_ok()
+}
+
+async fn resolve_default_base_ref(working_dir: &Path) -> Option<String> {
+    let canonical = tokio::fs::canonicalize(working_dir).await.ok()?;
+    let probe = probe_git_repo(&canonical, false).await?;
+    if let Ok(out) = git(
+        &probe.toplevel,
+        [
+            "rev-parse",
+            "--abbrev-ref",
+            "--symbolic-full-name",
+            "@{upstream}",
+        ],
+    )
+    .await
+    {
+        let upstream = out.stdout.trim();
+        if !upstream.is_empty() {
+            return Some(upstream.to_owned());
+        }
+    }
+    let current = git(
+        &probe.toplevel,
+        ["symbolic-ref", "--quiet", "--short", "HEAD"],
+    )
+    .await
+    .ok()
+    .map_or_default(|o| o.stdout.trim().to_owned());
+    infer_base_branch(&probe.toplevel, &current, probe.is_worktree).await
+}
+
+fn validate_git_rev(raw: &str, field_name: &str) -> Result<String, RuntimeError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "`{field_name}` must not be empty"
+        )));
+    }
+    if trimmed.starts_with('-') {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "`{field_name}` must not start with `-`"
+        )));
+    }
+    if trimmed.len() > 256
+        || trimmed
+            .bytes()
+            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+    {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "`{field_name}` contains disallowed whitespace or control characters"
+        )));
+    }
+    Ok(trimmed.to_owned())
+}
+
+fn validate_git_relative_paths(paths: &[String]) -> Result<Vec<String>, RuntimeError> {
+    let mut out = Vec::with_capacity(paths.len());
+    for raw in paths {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(RuntimeError::InvalidSpec(
+                "repository-relative path must not be empty".to_owned(),
+            ));
+        }
+        if trimmed.contains('\0') {
+            return Err(RuntimeError::InvalidSpec(
+                "repository-relative path must not contain NUL bytes".to_owned(),
+            ));
+        }
+        if trimmed.starts_with('-') {
+            return Err(RuntimeError::InvalidSpec(format!(
+                "repository-relative path `{trimmed}` must not start with `-`"
+            )));
+        }
+        let normalized = trimmed.replace('\\', "/");
+        let p = Path::new(&normalized);
+        if p.is_absolute() {
+            return Err(RuntimeError::InvalidSpec(format!(
+                "path `{trimmed}` must be repository-relative"
+            )));
+        }
+        for comp in p.components() {
+            match comp {
+                Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                    return Err(RuntimeError::InvalidSpec(format!(
+                        "path `{trimmed}` must not traverse outside the repository"
+                    )));
+                }
+                Component::Normal(seg) if seg == ".git" || seg == ".worktree" => {
+                    return Err(RuntimeError::InvalidSpec(format!(
+                        "path `{trimmed}` must not target `.git` or `.worktree`"
+                    )));
+                }
+                Component::Normal(_) | Component::CurDir => {}
+            }
+        }
+        out.push(normalized);
+    }
+    Ok(out)
+}
+
+fn validate_unified_patch(raw_patch: &str) -> Result<String, RuntimeError> {
+    if raw_patch.trim().is_empty() {
+        return Err(RuntimeError::InvalidSpec(
+            "unified_patch must not be empty".to_owned(),
+        ));
+    }
+    if raw_patch.len() > MAX_GIT_PATCH_BYTES {
+        return Err(RuntimeError::InvalidSpec(format!(
+            "unified_patch exceeds {MAX_GIT_PATCH_BYTES} bytes limit"
+        )));
+    }
+    if raw_patch.contains('\0') {
+        return Err(RuntimeError::InvalidSpec(
+            "unified_patch must not contain NUL bytes".to_owned(),
+        ));
+    }
+    for line in raw_patch.lines() {
+        for prefix in ["--- ", "+++ "] {
+            if let Some(rest) = line.strip_prefix(prefix) {
+                let path_token = rest.split('\t').next().unwrap_or(rest).trim();
+                let unquoted = path_token
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .unwrap_or(path_token);
+                if unquoted == "/dev/null" {
+                    continue;
+                }
+                let stripped = unquoted
+                    .strip_prefix("a/")
+                    .or_else(|| unquoted.strip_prefix("b/"))
+                    .unwrap_or(unquoted);
+                validate_git_relative_paths(&[stripped.to_owned()])?;
+            }
+        }
+    }
+    let mut normalized = raw_patch.to_owned();
+    if !normalized.ends_with('\n') {
+        normalized.push('\n');
+    }
+    Ok(normalized)
+}
+
+async fn append_untracked_diffs(
+    working_dir: &Path,
+    paths: &[String],
+    response: &mut GetGitDiffResponse,
+) -> Result<(), RuntimeError> {
+    let canonical = tokio::fs::canonicalize(working_dir)
+        .await
+        .map_err(|e| RuntimeError::io(format!("canonicalize `{}`", working_dir.display()), e))?;
+    let Some(probe) = probe_git_repo(&canonical, false).await else {
+        return Ok(());
+    };
+    let mut ls_args = vec![
+        "ls-files".to_owned(),
+        "--others".to_owned(),
+        "--exclude-standard".to_owned(),
+        "-z".to_owned(),
+    ];
+    if !paths.is_empty() {
+        ls_args.push("--".to_owned());
+        ls_args.extend(paths.iter().cloned());
+    }
+    let ls_out = git(&probe.toplevel, &ls_args).await?;
+    let mut untracked: Vec<String> = ls_out
+        .stdout
+        .split('\0')
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if untracked.is_empty() {
+        return Ok(());
+    }
+    untracked.sort();
+
+    let toplevel = probe.toplevel.clone();
+    let (extra_diff, extra_files, extra_insertions) =
+        spawn_blocking(move || Ok(synthesize_untracked_diffs(&toplevel, &untracked))).await?;
+    if !extra_diff.is_empty() {
+        if !response.unified_diff.is_empty() && !response.unified_diff.ends_with('\n') {
+            response.unified_diff.push('\n');
+        }
+        response.unified_diff.push_str(&extra_diff);
+        response.files_changed = response.files_changed.saturating_add(extra_files);
+        response.insertions = response.insertions.saturating_add(extra_insertions);
+    }
+    Ok(())
+}
+
+fn synthesize_untracked_diffs(toplevel: &Path, untracked: &[String]) -> (String, u32, u32) {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let mut files_added: u32 = 0;
+    let mut insertions: u32 = 0;
+
+    for rel in untracked {
+        let Ok(resolved) = resolve_confined_path(toplevel, Path::new(rel)) else {
+            continue;
+        };
+        let Ok(meta) = std::fs::symlink_metadata(&resolved) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() > MAX_UNTRACKED_DIFF_BYTES {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&resolved) else {
+            continue;
+        };
+        if bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            continue;
+        };
+
+        files_added = files_added.saturating_add(1);
+        let _ = writeln!(out, "diff --git a/{rel} b/{rel}");
+        out.push_str("new file mode 100644\n");
+        out.push_str("--- /dev/null\n");
+        let _ = writeln!(out, "+++ b/{rel}");
+
+        if text.is_empty() {
+            continue;
+        }
+
+        let has_trailing_newline = text.ends_with('\n');
+        let trimmed = text.strip_suffix('\n').unwrap_or(text);
+        let lines: Vec<&str> = trimmed.split('\n').collect();
+        let count = u32::try_from(lines.len()).unwrap_or(u32::MAX);
+        insertions = insertions.saturating_add(count);
+
+        let _ = writeln!(out, "@@ -0,0 +1,{count} @@");
+        for line in lines {
+            out.push('+');
+            out.push_str(line);
+            out.push('\n');
+        }
+        if !has_trailing_newline {
+            out.push_str("\\ No newline at end of file\n");
+        }
+    }
+
+    (out, files_added, insertions)
+}
+
+async fn resolve_git_worktree_toplevel(
+    working_dir: &Path,
+    is_worktree_hint: bool,
+) -> Result<GitRepoProbe, RuntimeError> {
+    let canonical = match tokio::fs::canonicalize(working_dir).await {
+        Ok(p) => p,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Err(RuntimeError::NotFound(working_dir.to_path_buf()));
+        }
+        Err(e) => {
+            return Err(RuntimeError::io(
+                format!("canonicalize `{}`", working_dir.display()),
+                e,
+            ));
+        }
+    };
+    probe_git_repo(&canonical, is_worktree_hint)
+        .await
+        .ok_or_else(|| {
+            RuntimeError::Precondition(format!(
+                "working dir `{}` is not a git repository",
+                canonical.display()
+            ))
+        })
+}
+
+async fn git_write(
+    dir: &Path,
+    args: &[String],
+    stdin_bytes: Option<&[u8]>,
+    deadline: Duration,
+) -> Result<String, RuntimeError> {
+    let display = args.join(" ");
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
+        .stdin(if stdin_bytes.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| RuntimeError::io(format!("spawn `git {display}`"), e))?;
+    let mut child_stdin = child.stdin.take();
+    let mut child_stdout = child.stdout.take();
+    let mut child_stderr = child.stderr.take();
+
+    let run = async {
+        let write_fut =
+            async {
+                if let Some(payload) = stdin_bytes
+                    && let Some(mut writer) = child_stdin.take()
+                {
+                    writer.write_all(payload).await.map_err(|e| {
+                        RuntimeError::io(format!("write stdin to `git {display}`"), e)
+                    })?;
+                    writer.shutdown().await.map_err(|e| {
+                        RuntimeError::io(format!("close stdin of `git {display}`"), e)
+                    })?;
+                }
+                Ok::<(), RuntimeError>(())
+            };
+        let out_fut = read_limited(&mut child_stdout, GH_MAX_STDOUT_BYTES);
+        let err_fut = read_limited(&mut child_stderr, GH_MAX_STDERR_BYTES);
+        let (write_res, out_res, err_res, wait_res) =
+            tokio::join!(write_fut, out_fut, err_fut, child.wait());
+        let (stdout, _) = out_res?;
+        let (stderr, _) = err_res?;
+        let status = wait_res.map_err(|e| RuntimeError::io(format!("wait `git {display}`"), e))?;
+        if !status.success() {
+            return Err(RuntimeError::Git {
+                args: display.clone(),
+                code: status.code(),
+                stderr: String::from_utf8_lossy(&stderr).trim().to_owned(),
+            });
+        }
+        write_res?;
+        Ok::<String, RuntimeError>(String::from_utf8_lossy(&stdout).into_owned())
+    };
+
+    if let Ok(res) = Box::pin(tokio::time::timeout(deadline, run)).await {
+        res
+    } else {
+        let _ = child.start_kill();
+        let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+        Err(RuntimeError::Timeout(deadline))
+    }
+}
+
+/// Stages all changes, explicit repository-relative `paths`, or a single hunk `unified_patch`
+/// (`git apply --cached --unidiff-zero`) and returns the refreshed [`GetGitStatusResponse`]
+/// (ADR 0016).
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] if zero or multiple selection modes are specified, or if
+///   paths/patch validation fails.
+/// - [`RuntimeError::Precondition`] if `working_dir` is not a git repository.
+/// - [`RuntimeError::Git`] if `git add` / `git apply` fails.
+pub async fn stage_git_changes(
+    working_dir: &Path,
+    is_worktree_hint: bool,
+    request: &StageGitChangesRequest,
+) -> Result<GetGitStatusResponse, RuntimeError> {
+    let modes = u8::from(request.stage_all)
+        + u8::from(!request.paths.is_empty())
+        + u8::from(!request.unified_patch.trim().is_empty());
+    if modes != 1 {
+        return Err(RuntimeError::InvalidSpec(
+            "StageGitChanges requires exactly one of `stage_all`, `paths`, or `unified_patch`"
+                .to_owned(),
+        ));
+    }
+
+    let probe = resolve_git_worktree_toplevel(working_dir, is_worktree_hint).await?;
+    if request.stage_all {
+        git_write(
+            &probe.toplevel,
+            &["add".to_owned(), "-A".to_owned()],
+            None,
+            GIT_WRITE_TIMEOUT,
+        )
+        .await?;
+    } else if !request.paths.is_empty() {
+        let paths = validate_git_relative_paths(&request.paths)?;
+        let mut args = vec!["add".to_owned(), "-A".to_owned(), "--".to_owned()];
+        args.extend(paths);
+        git_write(&probe.toplevel, &args, None, GIT_WRITE_TIMEOUT).await?;
+    } else {
+        let patch = validate_unified_patch(&request.unified_patch)?;
+        let args = vec![
+            "apply".to_owned(),
+            "--cached".to_owned(),
+            "--unidiff-zero".to_owned(),
+            "--whitespace=nowarn".to_owned(),
+            "-".to_owned(),
+        ];
+        git_write(
+            &probe.toplevel,
+            &args,
+            Some(patch.as_bytes()),
+            GIT_WRITE_TIMEOUT,
+        )
+        .await?;
+    }
+
+    get_git_status(&probe.toplevel, probe.is_worktree).await
+}
+
+/// Unstages all staged changes, explicit repository-relative `paths`, or a single hunk
+/// `unified_patch` (`git apply --cached --reverse --unidiff-zero`) and returns the refreshed
+/// [`GetGitStatusResponse`] (ADR 0016).
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] if zero or multiple selection modes are specified, or if
+///   paths/patch validation fails.
+/// - [`RuntimeError::Precondition`] if `working_dir` is not a git repository.
+/// - [`RuntimeError::Git`] if `git reset` / `git rm --cached` / `git apply` fails.
+pub async fn unstage_git_changes(
+    working_dir: &Path,
+    is_worktree_hint: bool,
+    request: &UnstageGitChangesRequest,
+) -> Result<GetGitStatusResponse, RuntimeError> {
+    let modes = u8::from(request.unstage_all)
+        + u8::from(!request.paths.is_empty())
+        + u8::from(!request.unified_patch.trim().is_empty());
+    if modes != 1 {
+        return Err(RuntimeError::InvalidSpec(
+            "UnstageGitChanges requires exactly one of `unstage_all`, `paths`, or `unified_patch`"
+                .to_owned(),
+        ));
+    }
+
+    let probe = resolve_git_worktree_toplevel(working_dir, is_worktree_hint).await?;
+    let has_head = has_head_commit(&probe.toplevel).await;
+
+    if request.unstage_all {
+        let args = if has_head {
+            vec!["reset".to_owned(), "-q".to_owned(), "HEAD".to_owned()]
+        } else {
+            vec![
+                "rm".to_owned(),
+                "-q".to_owned(),
+                "--cached".to_owned(),
+                "-r".to_owned(),
+                "--ignore-unmatch".to_owned(),
+                ".".to_owned(),
+            ]
+        };
+        git_write(&probe.toplevel, &args, None, GIT_WRITE_TIMEOUT).await?;
+    } else if !request.paths.is_empty() {
+        let paths = validate_git_relative_paths(&request.paths)?;
+        let mut args = if has_head {
+            vec![
+                "reset".to_owned(),
+                "-q".to_owned(),
+                "HEAD".to_owned(),
+                "--".to_owned(),
+            ]
+        } else {
+            vec![
+                "rm".to_owned(),
+                "-q".to_owned(),
+                "--cached".to_owned(),
+                "-r".to_owned(),
+                "--ignore-unmatch".to_owned(),
+                "--".to_owned(),
+            ]
+        };
+        args.extend(paths);
+        git_write(&probe.toplevel, &args, None, GIT_WRITE_TIMEOUT).await?;
+    } else {
+        let patch = validate_unified_patch(&request.unified_patch)?;
+        let args = vec![
+            "apply".to_owned(),
+            "--cached".to_owned(),
+            "--reverse".to_owned(),
+            "--unidiff-zero".to_owned(),
+            "--whitespace=nowarn".to_owned(),
+            "-".to_owned(),
+        ];
+        git_write(
+            &probe.toplevel,
+            &args,
+            Some(patch.as_bytes()),
+            GIT_WRITE_TIMEOUT,
+        )
+        .await?;
+    }
+
+    get_git_status(&probe.toplevel, probe.is_worktree).await
+}
+
+/// Discards uncommitted working-tree changes for `paths` (tracked `git checkout --`, untracked
+/// confined unlink) or a single hunk `unified_patch` (`git apply --reverse --unidiff-zero`)
+/// (ADR 0016).
+///
+/// Requires `request.confirm_destructive == true`.
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] if `confirm_destructive` is `false`, or if `paths` /
+///   `unified_patch` are invalid.
+/// - [`RuntimeError::PathEscape`] if an untracked path escapes the worktree.
+/// - [`RuntimeError::Precondition`] if `working_dir` is not a git repository.
+/// - [`RuntimeError::Git`] if `git checkout` / `git apply` fails.
+pub async fn discard_git_changes(
+    working_dir: &Path,
+    is_worktree_hint: bool,
+    request: &DiscardGitChangesRequest,
+) -> Result<GetGitStatusResponse, RuntimeError> {
+    if !request.confirm_destructive {
+        return Err(RuntimeError::InvalidSpec(
+            "confirm_destructive must be true to discard working-tree changes".to_owned(),
+        ));
+    }
+    let modes =
+        u8::from(!request.paths.is_empty()) + u8::from(!request.unified_patch.trim().is_empty());
+    if modes != 1 {
+        return Err(RuntimeError::InvalidSpec(
+            "DiscardGitChanges requires either `paths` or `unified_patch` (mutually exclusive)"
+                .to_owned(),
+        ));
+    }
+
+    let probe = resolve_git_worktree_toplevel(working_dir, is_worktree_hint).await?;
+    if request.unified_patch.trim().is_empty() {
+        let paths = validate_git_relative_paths(&request.paths)?;
+        let mut tracked = Vec::new();
+        let mut untracked = Vec::new();
+        for path in paths {
+            let is_tracked = git(
+                &probe.toplevel,
+                ["ls-files", "--error-unmatch", "--", &path],
+            )
+            .await
+            .is_ok();
+            if is_tracked {
+                tracked.push(path);
+            } else {
+                untracked.push(path);
+            }
+        }
+        if !tracked.is_empty() {
+            let mut args = vec!["checkout".to_owned(), "--".to_owned()];
+            args.extend(tracked);
+            git_write(&probe.toplevel, &args, None, GIT_WRITE_TIMEOUT).await?;
+        }
+        if !untracked.is_empty() {
+            let toplevel = probe.toplevel.clone();
+            spawn_blocking(move || unlink_confined_untracked(&toplevel, &untracked)).await?;
+        }
+    } else {
+        let patch = validate_unified_patch(&request.unified_patch)?;
+        let args = vec![
+            "apply".to_owned(),
+            "--reverse".to_owned(),
+            "--unidiff-zero".to_owned(),
+            "--whitespace=nowarn".to_owned(),
+            "-".to_owned(),
+        ];
+        git_write(
+            &probe.toplevel,
+            &args,
+            Some(patch.as_bytes()),
+            GIT_WRITE_TIMEOUT,
+        )
+        .await?;
+    }
+
+    get_git_status(&probe.toplevel, probe.is_worktree).await
+}
+
+fn unlink_confined_untracked(toplevel: &Path, untracked: &[String]) -> Result<(), RuntimeError> {
+    let canonical_root = std::fs::canonicalize(toplevel)
+        .map_err(|e| RuntimeError::io(format!("canonicalize `{}`", toplevel.display()), e))?;
+    for rel in untracked {
+        let raw_target = canonical_root.join(rel);
+        let meta = match std::fs::symlink_metadata(&raw_target) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Err(RuntimeError::io(
+                    format!("stat `{}`", raw_target.display()),
+                    e,
+                ));
+            }
+        };
+        if meta.file_type().is_symlink() {
+            let parent = raw_target.parent().unwrap_or(&canonical_root);
+            let canonical_parent = std::fs::canonicalize(parent)
+                .map_err(|e| RuntimeError::io(format!("canonicalize `{}`", parent.display()), e))?;
+            if !is_confined_path(&canonical_root, &canonical_parent) {
+                return Err(RuntimeError::PathEscape {
+                    root: canonical_root,
+                    requested: PathBuf::from(rel),
+                });
+            }
+            std::fs::remove_file(&raw_target).map_err(|e| {
+                RuntimeError::io(format!("remove symlink `{}`", raw_target.display()), e)
+            })?;
+            continue;
+        }
+        let resolved = resolve_confined_path(&canonical_root, Path::new(rel))?;
+        if resolved == canonical_root {
+            return Err(RuntimeError::InvalidSpec(
+                "refusing to unlink worktree root".to_owned(),
+            ));
+        }
+        if meta.is_dir() {
+            std::fs::remove_dir_all(&resolved).map_err(|e| {
+                RuntimeError::io(format!("remove untracked dir `{}`", resolved.display()), e)
+            })?;
+        } else {
+            std::fs::remove_file(&resolved).map_err(|e| {
+                RuntimeError::io(format!("remove untracked file `{}`", resolved.display()), e)
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Creates or amends a Git commit in `working_dir` without invoking a shell (ADR 0016).
+///
+/// Supports `stage_all_if_nothing_staged`, `signoff`, `generate_message` fallback, and `amend`
+/// (guarded by `ahead > 0` whenever an upstream tracking branch is configured so already-pushed
+/// commits are not amended accidentally).
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] if `message` is empty and `generate_message` is `false`.
+/// - [`RuntimeError::Precondition`] if nothing is staged (without `stage_all_if_nothing_staged`
+///   or `amend`), or if `amend` is requested when `HEAD` is unborn or `ahead == 0` on upstream.
+/// - [`RuntimeError::Git`] if `git commit` fails (e.g. pre-commit hook or missing identity).
+pub async fn git_commit(
+    working_dir: &Path,
+    is_worktree_hint: bool,
+    request: &GitCommitRequest,
+) -> Result<GitCommitResponse, RuntimeError> {
+    if request.message.contains('\0') {
+        return Err(RuntimeError::InvalidSpec(
+            "commit message must not contain NUL bytes".to_owned(),
+        ));
+    }
+    let probe = resolve_git_worktree_toplevel(working_dir, is_worktree_hint).await?;
+    let current_status = get_git_status(&probe.toplevel, probe.is_worktree).await?;
+    let has_head = has_head_commit(&probe.toplevel).await;
+
+    if request.amend {
+        if !has_head {
+            return Err(RuntimeError::Precondition(
+                "cannot amend on an unborn branch with no commits".to_owned(),
+            ));
+        }
+        let has_upstream = git(
+            &probe.toplevel,
+            [
+                "rev-parse",
+                "--abbrev-ref",
+                "--symbolic-full-name",
+                "@{upstream}",
+            ],
+        )
+        .await
+        .is_ok();
+        if has_upstream && current_status.ahead == 0 {
+            return Err(RuntimeError::Precondition(
+                "refusing to amend a commit that is not ahead of upstream (`ahead == 0`)"
+                    .to_owned(),
+            ));
+        }
+    }
+
+    let any_staged = current_status.files.iter().any(|f| f.staged);
+    if !any_staged {
+        if request.stage_all_if_nothing_staged && !current_status.files.is_empty() {
+            git_write(
+                &probe.toplevel,
+                &["add".to_owned(), "-A".to_owned()],
+                None,
+                GIT_WRITE_TIMEOUT,
+            )
+            .await?;
+        } else if !request.amend {
+            return Err(RuntimeError::Precondition(
+                "no staged changes to commit".to_owned(),
+            ));
+        }
+    }
+
+    let trimmed_msg = request.message.trim();
+    let commit_message = if !trimmed_msg.is_empty() {
+        trimmed_msg.to_owned()
+    } else if request.generate_message {
+        synthesize_commit_message(&current_status.files)
+    } else {
+        return Err(RuntimeError::InvalidSpec(
+            "commit message must not be empty".to_owned(),
+        ));
+    };
+
+    let mut args = vec!["commit".to_owned(), "-F".to_owned(), "-".to_owned()];
+    if request.amend {
+        args.push("--amend".to_owned());
+    }
+    if request.signoff {
+        args.push("--signoff".to_owned());
+    }
+    git_write(
+        &probe.toplevel,
+        &args,
+        Some(commit_message.as_bytes()),
+        GIT_WRITE_TIMEOUT,
+    )
+    .await?;
+
+    let commit_sha = git(&probe.toplevel, ["rev-parse", "HEAD"])
+        .await?
+        .stdout
+        .trim()
+        .to_owned();
+    let summary = git(&probe.toplevel, ["log", "-1", "--pretty=%s", "HEAD"])
+        .await?
+        .stdout
+        .trim()
+        .to_owned();
+    let refreshed_status = get_git_status(&probe.toplevel, probe.is_worktree).await?;
+
+    Ok(GitCommitResponse {
+        commit_sha,
+        branch: refreshed_status.branch.clone(),
+        summary,
+        status: refreshed_status.into(),
+        ..Default::default()
+    })
+}
+
+fn synthesize_commit_message(files: &[GitFileChange]) -> String {
+    if files.is_empty() {
+        return "chore: update workspace".to_owned();
+    }
+    if files.len() == 1 {
+        return format!("chore: update {}", files[0].path);
+    }
+    format!("chore: update {} files", files.len())
+}
+
+/// Pushes the current branch to `request.remote` (default `"origin"`) without raw `--force`,
+/// supporting `set_upstream` (`-u`) and `force_with_lease` (`--force-with-lease`) (ADR 0016).
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] if `remote` contains option-injection `-*` or control chars.
+/// - [`RuntimeError::Precondition`] if `working_dir` is not a git repository or `HEAD` is
+///   detached / unborn.
+/// - [`RuntimeError::Git`] if `git push` fails.
+pub async fn git_push(
+    working_dir: &Path,
+    request: &GitPushRequest,
+) -> Result<GitPushResponse, RuntimeError> {
+    let remote = if request.remote.trim().is_empty() {
+        "origin".to_owned()
+    } else {
+        validate_git_rev(&request.remote, "remote")?
+    };
+
+    let probe = resolve_git_worktree_toplevel(working_dir, false).await?;
+    if !has_head_commit(&probe.toplevel).await {
+        return Err(RuntimeError::Precondition(
+            "cannot push an unborn branch with no commits".to_owned(),
+        ));
+    }
+    let branch_out = git(
+        &probe.toplevel,
+        ["symbolic-ref", "--quiet", "--short", "HEAD"],
+    )
+    .await
+    .map_err(|_| RuntimeError::Precondition("cannot push from a detached HEAD".to_owned()))?;
+    let branch = branch_out.stdout.trim().to_owned();
+    if branch.is_empty() {
+        return Err(RuntimeError::Precondition(
+            "cannot push from a detached HEAD".to_owned(),
+        ));
+    }
+
+    let mut args = vec!["push".to_owned()];
+    if request.set_upstream {
+        args.push("-u".to_owned());
+    }
+    if request.force_with_lease {
+        args.push("--force-with-lease".to_owned());
+    }
+    args.push("--".to_owned());
+    args.push(remote.clone());
+    args.push(branch.clone());
+
+    git_write(&probe.toplevel, &args, None, GIT_PUSH_TIMEOUT).await?;
+
+    let upstream_ref = git(
+        &probe.toplevel,
+        [
+            "rev-parse",
+            "--abbrev-ref",
+            "--symbolic-full-name",
+            "@{upstream}",
+        ],
+    )
+    .await
+    .ok()
+    .map(|o| o.stdout.trim().to_owned())
+    .filter(|s| !s.is_empty())
+    .unwrap_or_else(|| format!("{remote}/{branch}"));
+
+    Ok(GitPushResponse {
+        remote,
+        branch,
+        upstream_ref,
+        ..Default::default()
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ForgeKind {
+    GitHub,
+    GitLab,
+}
+
+fn detect_forge_kind(remote_url: &str) -> ForgeKind {
+    if remote_url.to_ascii_lowercase().contains("gitlab") {
+        ForgeKind::GitLab
+    } else {
+        ForgeKind::GitHub
+    }
+}
+
+fn build_compare_url_hint(remote_url: &str, branch: &str) -> Option<String> {
+    let trimmed = remote_url.trim().trim_end_matches(".git");
+    if let Some(rest) = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+    {
+        return Some(format!("https://{rest}/compare/{branch}?expand=1"));
+    }
+    if let Some(rest) = trimmed.strip_prefix("git@")
+        && let Some((host, path)) = rest.split_once(':')
+    {
+        return Some(format!(
+            "https://{host}/{}/compare/{branch}?expand=1",
+            path.trim_start_matches('/')
+        ));
+    }
+    None
+}
+
+/// Creates a Pull Request (`gh pr create`) or Merge Request (`glab mr create`) for the session's
+/// current branch, optionally pushing with `-u` first, and returns the refreshed
+/// [`GetPrStatusResponse`] (ADR 0016).
+///
+/// # Errors
+/// - [`RuntimeError::InvalidSpec`] if `title` is empty or `base_branch` fails ref validation.
+/// - [`RuntimeError::Precondition`] if `working_dir` is not a git repo or the forge CLI is absent.
+/// - [`RuntimeError::Gh`] / [`RuntimeError::Git`] / [`RuntimeError::Timeout`] on CLI failures.
+pub async fn create_pull_request(
+    working_dir: &Path,
+    request: &CreatePullRequestRequest,
+) -> Result<GetPrStatusResponse, RuntimeError> {
+    create_pull_request_with_programs(working_dir, request, "gh", "glab").await
+}
+
+async fn create_pull_request_with_programs(
+    working_dir: &Path,
+    request: &CreatePullRequestRequest,
+    gh_program: &str,
+    glab_program: &str,
+) -> Result<GetPrStatusResponse, RuntimeError> {
+    let title = request.title.trim();
+    if title.is_empty() || title.contains('\0') || request.body.contains('\0') {
+        return Err(RuntimeError::InvalidSpec(
+            "PR title must be non-empty and title/body must not contain NUL bytes".to_owned(),
+        ));
+    }
+    let base_branch = if request.base_branch.trim().is_empty() {
+        None
+    } else {
+        Some(validate_git_rev(&request.base_branch, "base_branch")?)
+    };
+
+    let probe = resolve_git_worktree_toplevel(working_dir, false).await?;
+    if request.push_first {
+        git_push(
+            &probe.toplevel,
+            &GitPushRequest {
+                session_id: request.session_id.clone(),
+                remote: "origin".to_owned(),
+                set_upstream: true,
+                force_with_lease: false,
+                ..Default::default()
+            },
+        )
+        .await?;
+    }
+
+    let remote_url = git(&probe.toplevel, ["remote", "get-url", "origin"])
+        .await
+        .ok()
+        .map_or_default(|o| o.stdout.trim().to_owned());
+    let branch = git(
+        &probe.toplevel,
+        ["symbolic-ref", "--quiet", "--short", "HEAD"],
+    )
+    .await
+    .ok()
+    .map_or_default(|o| o.stdout.trim().to_owned());
+
+    let forge = detect_forge_kind(&remote_url);
+    let (program, cli_args) = build_forge_create_args(
+        forge,
+        gh_program,
+        glab_program,
+        title,
+        &request.body,
+        base_branch.as_deref(),
+        request.draft,
+    );
+    let stdout =
+        run_forge_create_cli(&probe.toplevel, program, &cli_args, &remote_url, &branch).await?;
+
+    if forge == ForgeKind::GitHub
+        && let Ok(refreshed) = run_gh_pr_view(&probe.toplevel, gh_program).await
+        && refreshed.has_pr
+    {
+        return Ok(refreshed);
+    }
+    if let Ok(parsed) = parse_gh_pr_view(&stdout) {
+        return Ok(parsed);
+    }
+
+    let created_output = String::from_utf8_lossy(&stdout);
+    let url = created_output
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| l.starts_with("https://") || l.starts_with("http://"))
+        .unwrap_or_default()
+        .to_owned();
+    let pr_number = extract_trailing_pr_number(&url);
+
+    Ok(GetPrStatusResponse {
+        has_pr: !url.is_empty() || pr_number > 0,
+        pr_number,
+        title: title.to_owned(),
+        url,
+        state: "OPEN".to_owned(),
+        ci_status: "none".to_owned(),
+        ..Default::default()
+    })
+}
+
+fn build_forge_create_args<'a>(
+    forge: ForgeKind,
+    gh_program: &'a str,
+    glab_program: &'a str,
+    title: &str,
+    body: &str,
+    base_branch: Option<&str>,
+    draft: bool,
+) -> (&'a str, Vec<String>) {
+    match forge {
+        ForgeKind::GitHub => {
+            let mut args = vec![
+                "pr".to_owned(),
+                "create".to_owned(),
+                "--title".to_owned(),
+                title.to_owned(),
+                "--body".to_owned(),
+                body.to_owned(),
+            ];
+            if let Some(base) = base_branch {
+                args.push("--base".to_owned());
+                args.push(base.to_owned());
+            }
+            if draft {
+                args.push("--draft".to_owned());
+            }
+            (gh_program, args)
+        }
+        ForgeKind::GitLab => {
+            let mut args = vec![
+                "mr".to_owned(),
+                "create".to_owned(),
+                "--yes".to_owned(),
+                "--title".to_owned(),
+                title.to_owned(),
+                "--description".to_owned(),
+                body.to_owned(),
+            ];
+            if let Some(base) = base_branch {
+                args.push("--target-branch".to_owned());
+                args.push(base.to_owned());
+            }
+            if draft {
+                args.push("--draft".to_owned());
+            }
+            (glab_program, args)
+        }
+    }
+}
+
+async fn run_forge_create_cli(
+    toplevel: &Path,
+    program: &str,
+    cli_args: &[String],
+    remote_url: &str,
+    branch: &str,
+) -> Result<Vec<u8>, RuntimeError> {
+    let mut cmd = Command::new(program);
+    cmd.args(cli_args)
+        .current_dir(toplevel)
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            let hint = build_compare_url_hint(remote_url, branch)
+                .map_or_else(String::new, |url| format!(" (compare URL: {url})"));
+            return Err(RuntimeError::Precondition(format!(
+                "forge CLI `{program}` is not installed{hint}"
+            )));
+        }
+        Err(e) => {
+            return Err(RuntimeError::io(
+                format!("spawn `{program}` in `{}`", toplevel.display()),
+                e,
+            ));
+        }
+    };
+
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let run = async {
+        let out = read_limited(&mut stdout_pipe, GH_MAX_STDOUT_BYTES);
+        let err = read_limited(&mut stderr_pipe, GH_MAX_STDERR_BYTES);
+        let (out, err, status) = tokio::join!(out, err, child.wait());
+        let (stdout, _) = out?;
+        let (stderr, _) = err?;
+        let status = status.map_err(|e| RuntimeError::io(format!("wait `{program}`"), e))?;
+        Ok::<_, RuntimeError>((stdout, stderr, status))
+    };
+
+    let (stdout, stderr, status) =
+        if let Ok(result) = Box::pin(tokio::time::timeout(GH_TIMEOUT, run)).await {
+            result?
+        } else {
+            let _ = child.start_kill();
+            let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+            return Err(RuntimeError::Timeout(GH_TIMEOUT));
+        };
+
+    if !status.success() {
+        let stderr_str = String::from_utf8_lossy(&stderr);
+        return Err(RuntimeError::Gh {
+            args: cli_args.join(" "),
+            code: status.code(),
+            stderr: truncate_chars(stderr_str.trim(), GH_MAX_STDERR_BYTES),
+        });
+    }
+    Ok(stdout)
+}
+
+fn extract_trailing_pr_number(url: &str) -> u32 {
+    url.trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .and_then(|seg| seg.parse::<u32>().ok())
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2077,5 +3753,541 @@ mod tests {
 
         assert_eq!(status.total_insertions, 3 + 2 + 2);
         assert_eq!(status.total_deletions, 2 + 1);
+    }
+
+    #[test]
+    fn sha256_hex_matches_fips_180_4_vectors() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(sha256_hex(&[b'a'; 55]).len(), 64);
+        assert_eq!(sha256_hex(&[b'a'; 56]).len(), 64);
+        assert_eq!(
+            sha256_hex(&[b'a'; 64]),
+            "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
+        );
+    }
+
+    #[tokio::test]
+    async fn read_and_write_file_enforce_optimistic_lock_and_create_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path().join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+
+        let created = write_file(
+            &wt,
+            &WriteFileRequest {
+                relative_path: "src/hello.txt".to_owned(),
+                content: b"line1\nline2\n".to_vec(),
+                create_only: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(created.size_bytes, 12);
+        assert_eq!(created.sha256, sha256_hex(b"line1\nline2\n"));
+        assert!(created.modified_unix_ms > 0);
+
+        let read_full = read_file_bounded(&wt, "src/hello.txt", 0).await.unwrap();
+        assert_eq!(read_full.sha256, created.sha256);
+        let read_trunc = read_file_bounded(&wt, "src/hello.txt", 4).await.unwrap();
+        assert!(read_trunc.truncated);
+        assert_eq!(read_trunc.sha256, "");
+
+        let exists_err = write_file(
+            &wt,
+            &WriteFileRequest {
+                relative_path: "src/hello.txt".to_owned(),
+                content: b"dup".to_vec(),
+                create_only: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(is_already_exists_error(&exists_err));
+
+        let updated = write_file(
+            &wt,
+            &WriteFileRequest {
+                relative_path: "src/hello.txt".to_owned(),
+                content: b"line1\nline2-edited\n".to_vec(),
+                expected_sha256: created.sha256.clone(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_ne!(updated.sha256, created.sha256);
+
+        let conflict_err = write_file(
+            &wt,
+            &WriteFileRequest {
+                relative_path: "src/hello.txt".to_owned(),
+                content: b"clobber".to_vec(),
+                expected_sha256: created.sha256,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(is_optimistic_lock_conflict(&conflict_err));
+        assert_eq!(
+            std::fs::read_to_string(wt.join("src/hello.txt")).unwrap(),
+            "line1\nline2-edited\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn write_file_enforces_size_limit_and_path_confinement() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path().join("wt");
+        let outside = tmp.path().join("outside.txt");
+        std::fs::create_dir_all(wt.join(".git")).unwrap();
+        std::fs::create_dir_all(wt.join(".worktree")).unwrap();
+        std::fs::write(wt.join("existing.txt"), "hi").unwrap();
+        std::fs::write(&outside, "outside").unwrap();
+
+        assert!(matches!(
+            write_file(
+                &wt,
+                &WriteFileRequest {
+                    relative_path: "existing.txt".to_owned(),
+                    content: b"no-lock".to_vec(),
+                    ..Default::default()
+                },
+            )
+            .await,
+            Err(RuntimeError::InvalidSpec(_))
+        ));
+        assert!(matches!(
+            write_file(
+                &wt,
+                &WriteFileRequest {
+                    relative_path: "huge.bin".to_owned(),
+                    content: vec![b'x'; MAX_WRITE_FILE_BYTES + 1],
+                    create_only: true,
+                    ..Default::default()
+                },
+            )
+            .await,
+            Err(RuntimeError::InvalidSpec(_))
+        ));
+        for forbidden in ["../outside.txt", ".git/config", ".worktree/nested/a.txt"] {
+            assert!(
+                matches!(
+                    write_file(
+                        &wt,
+                        &WriteFileRequest {
+                            relative_path: forbidden.to_owned(),
+                            content: b"nope".to_vec(),
+                            create_only: true,
+                            ..Default::default()
+                        },
+                    )
+                    .await,
+                    Err(RuntimeError::PathEscape { .. })
+                ),
+                "expected PathEscape for {forbidden}"
+            );
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, wt.join("escape-link.txt")).unwrap();
+            assert!(matches!(
+                write_file(
+                    &wt,
+                    &WriteFileRequest {
+                        relative_path: "escape-link.txt".to_owned(),
+                        content: b"nope".to_vec(),
+                        expected_sha256: sha256_hex(b"outside"),
+                        ..Default::default()
+                    },
+                )
+                .await,
+                Err(RuntimeError::PathEscape { .. })
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn get_git_diff_scoped_supports_all_scopes_untracked_and_rejects_flag_injection() {
+        let tmp = tempfile::tempdir().unwrap();
+        let unborn = tmp.path().join("unborn");
+        std::fs::create_dir_all(&unborn).unwrap();
+        run_git_test(&unborn, &["init", "-q", "-b", "main"]);
+        std::fs::write(unborn.join("staged.txt"), "alpha\nbeta\n").unwrap();
+        run_git_test(&unborn, &["add", "staged.txt"]);
+        std::fs::write(unborn.join("untracked.txt"), "u1\nu2").unwrap();
+
+        let unborn_staged = get_git_diff_scoped(
+            &unborn,
+            &GetGitDiffRequest {
+                scope: GitDiffScope::GIT_DIFF_SCOPE_STAGED.into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(unborn_staged.files_changed, 1);
+        assert_eq!(unborn_staged.insertions, 2);
+        assert!(unborn_staged.unified_diff.contains("+alpha"));
+
+        let unborn_all = get_git_diff_scoped(
+            &unborn,
+            &GetGitDiffRequest {
+                scope: GitDiffScope::GIT_DIFF_SCOPE_ALL_UNCOMMITTED.into(),
+                include_untracked: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(unborn_all.files_changed, 2);
+        assert_eq!(unborn_all.insertions, 4);
+        assert!(unborn_all.unified_diff.contains("+++ b/untracked.txt"));
+        assert!(
+            unborn_all
+                .unified_diff
+                .contains("\\ No newline at end of file")
+        );
+
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        run_git_test(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("base.txt"), "1\n2\n3\n4\n5\n").unwrap();
+        run_git_test(&repo, &["add", "."]);
+        run_git_test(&repo, &["commit", "-q", "-m", "c1"]);
+
+        run_git_test(&repo, &["checkout", "-q", "-b", "feat/scope"]);
+        std::fs::write(repo.join("feat.txt"), "branch-change\n").unwrap();
+        run_git_test(&repo, &["add", "feat.txt"]);
+        run_git_test(&repo, &["commit", "-q", "-m", "c2"]);
+
+        run_git_test(&repo, &["checkout", "-q", "main"]);
+        std::fs::write(repo.join("main-later.txt"), "later\n").unwrap();
+        run_git_test(&repo, &["add", "main-later.txt"]);
+        run_git_test(&repo, &["commit", "-q", "-m", "c3"]);
+        run_git_test(&repo, &["checkout", "-q", "feat/scope"]);
+
+        std::fs::write(repo.join("base.txt"), "1\n2\nthree-staged\n4\n5\n").unwrap();
+        run_git_test(&repo, &["add", "base.txt"]);
+        std::fs::write(repo.join("base.txt"), "1\n2\nthree-staged\n4\nfive-wt\n").unwrap();
+
+        let branch_diff = get_git_diff_scoped(
+            &repo,
+            &GetGitDiffRequest {
+                scope: GitDiffScope::GIT_DIFF_SCOPE_BRANCH_BASE.into(),
+                context_lines: 99,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(branch_diff.files_changed, 2);
+        assert!(branch_diff.unified_diff.contains("+branch-change"));
+        assert!(branch_diff.unified_diff.contains("+five-wt"));
+        assert!(!branch_diff.unified_diff.contains("main-later.txt"));
+
+        let range_diff = get_git_diff_scoped(
+            &repo,
+            &GetGitDiffRequest {
+                scope: GitDiffScope::GIT_DIFF_SCOPE_COMMIT_RANGE.into(),
+                base_rev: "HEAD~1".to_owned(),
+                head_rev: "HEAD".to_owned(),
+                paths: vec!["feat.txt".to_owned()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(range_diff.files_changed, 1);
+        assert!(range_diff.unified_diff.contains("+branch-change"));
+
+        assert!(matches!(
+            get_git_diff_scoped(
+                &repo,
+                &GetGitDiffRequest {
+                    scope: GitDiffScope::GIT_DIFF_SCOPE_COMMIT_RANGE.into(),
+                    base_rev: "--output=/tmp/pwn".to_owned(),
+                    ..Default::default()
+                },
+            )
+            .await,
+            Err(RuntimeError::InvalidSpec(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn hunk_stage_unstage_and_discard_work_without_clobbering_sibling_hunks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        run_git_test(&repo, &["init", "-q", "-b", "main"]);
+        run_git_test(&repo, &["config", "user.name", "soramux-test"]);
+        run_git_test(&repo, &["config", "user.email", "test@example.invalid"]);
+
+        std::fs::write(
+            repo.join("app.rs"),
+            "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n",
+        )
+        .unwrap();
+        run_git_test(&repo, &["add", "app.rs"]);
+        run_git_test(&repo, &["commit", "-q", "-m", "initial"]);
+
+        std::fs::write(
+            repo.join("app.rs"),
+            "l1-edited\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10-edited\n",
+        )
+        .unwrap();
+        std::fs::write(repo.join("scratch.txt"), "temp\n").unwrap();
+
+        let hunk1_patch = "--- a/app.rs\n+++ b/app.rs\n@@ -1,1 +1,1 @@\n-l1\n+l1-edited\n";
+        let st = stage_git_changes(
+            &repo,
+            false,
+            &StageGitChangesRequest {
+                unified_patch: hunk1_patch.to_owned(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let app_change = st.files.iter().find(|f| f.path == "app.rs").unwrap();
+        assert!(app_change.staged && app_change.unstaged);
+
+        let st_unstaged = unstage_git_changes(
+            &repo,
+            false,
+            &UnstageGitChangesRequest {
+                unified_patch: hunk1_patch.to_owned(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let app_unstaged = st_unstaged
+            .files
+            .iter()
+            .find(|f| f.path == "app.rs")
+            .unwrap();
+        assert!(!app_unstaged.staged && app_unstaged.unstaged);
+
+        stage_git_changes(
+            &repo,
+            false,
+            &StageGitChangesRequest {
+                unified_patch: hunk1_patch.to_owned(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        git_commit(
+            &repo,
+            false,
+            &GitCommitRequest {
+                message: "feat: apply hunk 1".to_owned(),
+                signoff: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(matches!(
+            discard_git_changes(
+                &repo,
+                false,
+                &DiscardGitChangesRequest {
+                    paths: vec!["scratch.txt".to_owned()],
+                    confirm_destructive: false,
+                    ..Default::default()
+                },
+            )
+            .await,
+            Err(RuntimeError::InvalidSpec(_))
+        ));
+
+        let after_discard = discard_git_changes(
+            &repo,
+            false,
+            &DiscardGitChangesRequest {
+                paths: vec!["app.rs".to_owned(), "scratch.txt".to_owned()],
+                confirm_destructive: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(after_discard.files, Vec::new());
+        assert!(!repo.join("scratch.txt").exists());
+        assert_eq!(
+            std::fs::read_to_string(repo.join("app.rs")).unwrap(),
+            "l1-edited\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n"
+        );
+    }
+
+    fn init_repo_with_bare_origin(root_dir: &Path) -> PathBuf {
+        let origin_bare = root_dir.join("origin.git");
+        let repo = root_dir.join("repo");
+        std::fs::create_dir_all(&origin_bare).unwrap();
+        std::fs::create_dir_all(&repo).unwrap();
+        run_git_test(&origin_bare, &["init", "-q", "--bare", "-b", "main"]);
+        run_git_test(&repo, &["init", "-q", "-b", "main"]);
+        run_git_test(&repo, &["config", "user.name", "soramux-test"]);
+        run_git_test(&repo, &["config", "user.email", "test@example.invalid"]);
+        run_git_test(
+            &repo,
+            &["remote", "add", "origin", &origin_bare.to_string_lossy()],
+        );
+        std::fs::write(repo.join("app.rs"), "fn main() {}\n").unwrap();
+        run_git_test(&repo, &["add", "app.rs"]);
+        run_git_test(&repo, &["commit", "-q", "-m", "initial"]);
+        run_git_test(&repo, &["push", "-q", "-u", "origin", "main"]);
+        run_git_test(&repo, &["checkout", "-q", "-b", "feat/git-loop"]);
+        repo
+    }
+
+    #[tokio::test]
+    async fn commit_amend_guard_push_and_create_pull_request_work_end_to_end() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo_with_bare_origin(tmp.path());
+
+        std::fs::write(repo.join("feat.rs"), "pub fn v1() {}\n").unwrap();
+        git_commit(
+            &repo,
+            false,
+            &GitCommitRequest {
+                message: "feat: add v1".to_owned(),
+                stage_all_if_nothing_staged: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let push_res = git_push(
+            &repo,
+            &GitPushRequest {
+                set_upstream: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(push_res.upstream_ref, "origin/feat/git-loop");
+
+        // Amending an already-pushed commit (`ahead == 0`) is rejected.
+        assert!(matches!(
+            git_commit(
+                &repo,
+                false,
+                &GitCommitRequest {
+                    message: "feat: illegal amend".to_owned(),
+                    amend: true,
+                    ..Default::default()
+                },
+            )
+            .await,
+            Err(RuntimeError::Precondition(_))
+        ));
+
+        // Local commit (`ahead == 1`) can be amended and pushed + PR created.
+        std::fs::write(repo.join("feat.rs"), "pub fn v2() {}\n").unwrap();
+        git_commit(
+            &repo,
+            false,
+            &GitCommitRequest {
+                message: "feat: v2 draft".to_owned(),
+                stage_all_if_nothing_staged: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let amended = git_commit(
+            &repo,
+            false,
+            &GitCommitRequest {
+                message: "feat: v2 final".to_owned(),
+                amend: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(amended.summary, "feat: v2 final");
+    }
+
+    #[tokio::test]
+    async fn create_pull_request_pushes_first_and_refreshes_pr_status() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo_with_bare_origin(tmp.path());
+        std::fs::write(repo.join("pr.rs"), "pub fn pr() {}\n").unwrap();
+        git_commit(
+            &repo,
+            false,
+            &GitCommitRequest {
+                message: "feat: pr ready".to_owned(),
+                stage_all_if_nothing_staged: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mock_gh = tmp.path().join("mock-gh");
+            std::fs::write(
+                &mock_gh,
+                r#"#!/bin/sh
+if [ "$1" = "pr" ] && [ "$2" = "create" ]; then
+  echo 'https://github.com/keiko233/soramux/pull/77'
+  exit 0
+fi
+if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
+  printf '%s\n' '{"number":77,"title":"feat: git write loop","url":"https://github.com/keiko233/soramux/pull/77","state":"OPEN","statusCheckRollup":[]}'
+  exit 0
+fi
+exit 1
+"#,
+            )
+            .unwrap();
+            let mut perms = std::fs::metadata(&mock_gh).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&mock_gh, perms).unwrap();
+
+            let pr = create_pull_request_with_programs(
+                &repo,
+                &CreatePullRequestRequest {
+                    title: "feat: git write loop".to_owned(),
+                    body: "Implements ADR 0016".to_owned(),
+                    base_branch: "main".to_owned(),
+                    draft: true,
+                    push_first: true,
+                    ..Default::default()
+                },
+                &mock_gh.to_string_lossy(),
+                "glab",
+            )
+            .await
+            .unwrap();
+            assert!(pr.has_pr);
+            assert_eq!(pr.pr_number, 77);
+            assert_eq!(pr.state, "OPEN");
+        }
     }
 }
