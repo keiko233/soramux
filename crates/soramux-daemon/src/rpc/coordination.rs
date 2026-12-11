@@ -68,7 +68,7 @@ fn allowed_session_for_agent(session: &soramux_core::proto::Session, caller: &st
 /// `CoordinationService` implementation.
 #[derive(Debug)]
 pub struct CoordinationRpc {
-    ctx: SharedCtx,
+    pub(crate) ctx: SharedCtx,
 }
 
 impl CoordinationRpc {
@@ -309,6 +309,70 @@ impl CoordinationRpc {
     reason = "handlers return owned response messages, which implement Encodable"
 )]
 impl CoordinationService for CoordinationRpc {
+    async fn upsert_task_spec(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::UpsertTaskSpecRequest>,
+    ) -> ServiceResult<soramux_core::proto::TaskSpec> {
+        self.handle_upsert_task_spec(&ctx, request).await
+    }
+
+    async fn get_task_spec(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::GetTaskSpecRequest>,
+    ) -> ServiceResult<soramux_core::proto::TaskSpec> {
+        self.handle_get_task_spec(&ctx, request).await
+    }
+
+    async fn list_task_specs(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ListTaskSpecsRequest>,
+    ) -> ServiceResult<soramux_core::proto::ListTaskSpecsResponse> {
+        self.handle_list_task_specs(&ctx, request).await
+    }
+
+    async fn execute_task_spec(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ExecuteTaskSpecRequest>,
+    ) -> ServiceResult<soramux_core::proto::TaskSpec> {
+        self.handle_execute_task_spec(&ctx, request).await
+    }
+
+    async fn start_race(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::StartRaceRequest>,
+    ) -> ServiceResult<soramux_core::proto::RaceGroup> {
+        self.handle_start_race(&ctx, request).await
+    }
+
+    async fn get_race_group(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::GetRaceGroupRequest>,
+    ) -> ServiceResult<soramux_core::proto::RaceGroup> {
+        self.handle_get_race_group(&ctx, request).await
+    }
+
+    async fn list_race_groups(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ListRaceGroupsRequest>,
+    ) -> ServiceResult<soramux_core::proto::ListRaceGroupsResponse> {
+        self.handle_list_race_groups(&ctx, request).await
+    }
+
+    async fn select_race_winner(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::SelectRaceWinnerRequest>,
+    ) -> ServiceResult<soramux_core::proto::RaceGroup> {
+        self.handle_select_race_winner(&ctx, request).await
+    }
+
     async fn ask_human(
         &self,
         ctx: RequestContext,

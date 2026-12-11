@@ -68,6 +68,44 @@ pub type OwnedAgentCapabilityView = ::buffa::view::OwnedView<
 pub type OwnedRemoveCustomAgentRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::RemoveCustomAgentRequestView<'static>,
 >;
+///Shorthand for `OwnedView<BootstrapSshPeerRequestView<'static>>`.
+pub type OwnedBootstrapSshPeerRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::BootstrapSshPeerRequestView<'static>,
+>;
+///Shorthand for `OwnedView<CreateMobilePairingInviteRequestView<'static>>`.
+pub type OwnedCreateMobilePairingInviteRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::CreateMobilePairingInviteRequestView<
+        'static,
+    >,
+>;
+///Shorthand for `OwnedView<MobilePairingInviteView<'static>>`.
+pub type OwnedMobilePairingInviteView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::MobilePairingInviteView<'static>,
+>;
+///Shorthand for `OwnedView<ListPairedDevicesResponseView<'static>>`.
+pub type OwnedListPairedDevicesResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListPairedDevicesResponseView<'static>,
+>;
+///Shorthand for `OwnedView<RevokePairedDeviceRequestView<'static>>`.
+pub type OwnedRevokePairedDeviceRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RevokePairedDeviceRequestView<'static>,
+>;
+///Shorthand for `OwnedView<VapidPublicKeyResponseView<'static>>`.
+pub type OwnedVapidPublicKeyResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::VapidPublicKeyResponseView<'static>,
+>;
+///Shorthand for `OwnedView<RegisterPushSubscriptionRequestView<'static>>`.
+pub type OwnedRegisterPushSubscriptionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RegisterPushSubscriptionRequestView<
+        'static,
+    >,
+>;
+///Shorthand for `OwnedView<UnregisterPushSubscriptionRequestView<'static>>`.
+pub type OwnedUnregisterPushSubscriptionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::UnregisterPushSubscriptionRequestView<
+        'static,
+    >,
+>;
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::ClusterInfoResponse>
 for crate::proto::soramux::v1::__buffa::view::ClusterInfoResponseView<'_> {
     fn encode(
@@ -340,6 +378,108 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::MobilePairingInvite>
+for crate::proto::soramux::v1::__buffa::view::MobilePairingInviteView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::MobilePairingInvite>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::MobilePairingInviteView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListPairedDevicesResponse>
+for crate::proto::soramux::v1::__buffa::view::ListPairedDevicesResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListPairedDevicesResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListPairedDevicesResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::VapidPublicKeyResponse>
+for crate::proto::soramux::v1::__buffa::view::VapidPublicKeyResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::VapidPublicKeyResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::VapidPublicKeyResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const CLUSTER_SERVICE_SERVICE_NAME: &str = "soramux.v1.ClusterService";
 /// Static [`Spec`](::connectrpc::Spec) for the `GetClusterInfo` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
@@ -423,6 +563,48 @@ pub const CLUSTER_SERVICE_REMOVE_CUSTOM_AGENT_SPEC: ::connectrpc::Spec = ::conne
 /// Static [`Spec`](::connectrpc::Spec) for the `ReloadAgentConfig` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.ClusterService/ReloadAgentConfig",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `BootstrapSshPeer` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_BOOTSTRAP_SSH_PEER_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/BootstrapSshPeer",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `CreateMobilePairingInvite` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_CREATE_MOBILE_PAIRING_INVITE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/CreateMobilePairingInvite",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListPairedDevices` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_LIST_PAIRED_DEVICES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/ListPairedDevices",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RevokePairedDevice` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_REVOKE_PAIRED_DEVICE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/RevokePairedDevice",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetVapidPublicKey` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_GET_VAPID_PUBLIC_KEY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/GetVapidPublicKey",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RegisterPushSubscription` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_REGISTER_PUSH_SUBSCRIPTION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/RegisterPushSubscription",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UnregisterPushSubscription` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const CLUSTER_SERVICE_UNREGISTER_PUSH_SUBSCRIPTION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.ClusterService/UnregisterPushSubscription",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -778,6 +960,161 @@ pub trait ClusterService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Zero-config remote SSH peer bootstrap (operator only, ADR 0021).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn bootstrap_ssh_peer<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::BootstrapSshPeerRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::PeerNode,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Mobile pairing & VAPID Web Push subscriptions (operator only, ADR 0021).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn create_mobile_pairing_invite<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::CreateMobilePairingInviteRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::MobilePairingInvite,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ListPairedDevices RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_paired_devices<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, crate::proto::soramux::v1::Empty>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListPairedDevicesResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the RevokePairedDevice RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn revoke_paired_device<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::RevokePairedDeviceRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Empty,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GetVapidPublicKey RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_vapid_public_key<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, crate::proto::soramux::v1::Empty>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::VapidPublicKeyResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the RegisterPushSubscription RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn register_push_subscription<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::RegisterPushSubscriptionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Empty,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the UnregisterPushSubscription RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn unregister_push_subscription<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::UnregisterPushSubscriptionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Empty,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -1201,6 +1538,197 @@ impl<S: ClusterService> ClusterServiceExt for S {
                 },
             )
             .with_spec(CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "BootstrapSshPeer",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::BootstrapSshPeerRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::BootstrapSshPeerRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.bootstrap_ssh_peer(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::PeerNode>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_BOOTSTRAP_SSH_PEER_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "CreateMobilePairingInvite",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::CreateMobilePairingInviteRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::CreateMobilePairingInviteRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.create_mobile_pairing_invite(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::MobilePairingInvite,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_CREATE_MOBILE_PAIRING_INVITE_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "ListPairedDevices",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::Empty,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_paired_devices(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListPairedDevicesResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_LIST_PAIRED_DEVICES_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "RevokePairedDevice",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::RevokePairedDeviceRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::RevokePairedDeviceRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.revoke_paired_device(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Empty>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_REVOKE_PAIRED_DEVICE_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "GetVapidPublicKey",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::Empty,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_vapid_public_key(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::VapidPublicKeyResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_GET_VAPID_PUBLIC_KEY_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "RegisterPushSubscription",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::RegisterPushSubscriptionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::RegisterPushSubscriptionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.register_push_subscription(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Empty>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_REGISTER_PUSH_SUBSCRIPTION_SPEC)
+            .route_view(
+                CLUSTER_SERVICE_SERVICE_NAME,
+                "UnregisterPushSubscription",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::UnregisterPushSubscriptionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::UnregisterPushSubscriptionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.unregister_push_subscription(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Empty>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(CLUSTER_SERVICE_UNREGISTER_PUSH_SUBSCRIPTION_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -1337,6 +1865,48 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC),
+                )
+            }
+            "BootstrapSshPeer" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_BOOTSTRAP_SSH_PEER_SPEC),
+                )
+            }
+            "CreateMobilePairingInvite" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_CREATE_MOBILE_PAIRING_INVITE_SPEC),
+                )
+            }
+            "ListPairedDevices" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_LIST_PAIRED_DEVICES_SPEC),
+                )
+            }
+            "RevokePairedDevice" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_REVOKE_PAIRED_DEVICE_SPEC),
+                )
+            }
+            "GetVapidPublicKey" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_GET_VAPID_PUBLIC_KEY_SPEC),
+                )
+            }
+            "RegisterPushSubscription" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_REGISTER_PUSH_SUBSCRIPTION_SPEC),
+                )
+            }
+            "UnregisterPushSubscription" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(CLUSTER_SERVICE_UNREGISTER_PUSH_SUBSCRIPTION_SPEC),
                 )
             }
             _ => None,
@@ -1636,6 +2206,146 @@ impl<T: ClusterService> ::connectrpc::Dispatcher for ClusterServiceServer<T> {
                         .encode::<
                             crate::proto::soramux::v1::ListAgentCapabilitiesResponse,
                         >(format)
+                })
+            }
+            "BootstrapSshPeer" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::BootstrapSshPeerRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::BootstrapSshPeerRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::BootstrapSshPeerRequest,
+                    >::from_parts(&req, &body);
+                    svc.bootstrap_ssh_peer(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::PeerNode>(format)
+                })
+            }
+            "CreateMobilePairingInvite" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::CreateMobilePairingInviteRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::CreateMobilePairingInviteRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::CreateMobilePairingInviteRequest,
+                    >::from_parts(&req, &body);
+                    svc.create_mobile_pairing_invite(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::MobilePairingInvite>(format)
+                })
+            }
+            "ListPairedDevices" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::Empty,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::EmptyView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::Empty,
+                    >::from_parts(&req, &body);
+                    svc.list_paired_devices(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListPairedDevicesResponse,
+                        >(format)
+                })
+            }
+            "RevokePairedDevice" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::RevokePairedDeviceRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::RevokePairedDeviceRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::RevokePairedDeviceRequest,
+                    >::from_parts(&req, &body);
+                    svc.revoke_paired_device(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Empty>(format)
+                })
+            }
+            "GetVapidPublicKey" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::Empty,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::EmptyView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::Empty,
+                    >::from_parts(&req, &body);
+                    svc.get_vapid_public_key(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::VapidPublicKeyResponse,
+                        >(format)
+                })
+            }
+            "RegisterPushSubscription" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::RegisterPushSubscriptionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::RegisterPushSubscriptionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::RegisterPushSubscriptionRequest,
+                    >::from_parts(&req, &body);
+                    svc.register_push_subscription(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Empty>(format)
+                })
+            }
+            "UnregisterPushSubscription" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::UnregisterPushSubscriptionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::UnregisterPushSubscriptionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::UnregisterPushSubscriptionRequest,
+                    >::from_parts(&req, &body);
+                    svc.unregister_push_subscription(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Empty>(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -2362,6 +3072,305 @@ where
                 &self.transport,
                 &self.config,
                 CLUSTER_SERVICE_RELOAD_AGENT_CONFIG_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the BootstrapSshPeer RPC. Sends a request to /soramux.v1.ClusterService/BootstrapSshPeer.
+    pub async fn bootstrap_ssh_peer(
+        &self,
+        request: crate::proto::soramux::v1::BootstrapSshPeerRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PeerNodeView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.bootstrap_ssh_peer_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the BootstrapSshPeer RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn bootstrap_ssh_peer_with_options(
+        &self,
+        request: crate::proto::soramux::v1::BootstrapSshPeerRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PeerNodeView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_BOOTSTRAP_SSH_PEER_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the CreateMobilePairingInvite RPC. Sends a request to /soramux.v1.ClusterService/CreateMobilePairingInvite.
+    pub async fn create_mobile_pairing_invite(
+        &self,
+        request: crate::proto::soramux::v1::CreateMobilePairingInviteRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::MobilePairingInviteView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.create_mobile_pairing_invite_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the CreateMobilePairingInvite RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn create_mobile_pairing_invite_with_options(
+        &self,
+        request: crate::proto::soramux::v1::CreateMobilePairingInviteRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::MobilePairingInviteView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_CREATE_MOBILE_PAIRING_INVITE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListPairedDevices RPC. Sends a request to /soramux.v1.ClusterService/ListPairedDevices.
+    pub async fn list_paired_devices(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListPairedDevicesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_paired_devices_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListPairedDevices RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_paired_devices_with_options(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListPairedDevicesResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_LIST_PAIRED_DEVICES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RevokePairedDevice RPC. Sends a request to /soramux.v1.ClusterService/RevokePairedDevice.
+    pub async fn revoke_paired_device(
+        &self,
+        request: crate::proto::soramux::v1::RevokePairedDeviceRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.revoke_paired_device_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RevokePairedDevice RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn revoke_paired_device_with_options(
+        &self,
+        request: crate::proto::soramux::v1::RevokePairedDeviceRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_REVOKE_PAIRED_DEVICE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetVapidPublicKey RPC. Sends a request to /soramux.v1.ClusterService/GetVapidPublicKey.
+    pub async fn get_vapid_public_key(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::VapidPublicKeyResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_vapid_public_key_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetVapidPublicKey RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_vapid_public_key_with_options(
+        &self,
+        request: crate::proto::soramux::v1::Empty,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::VapidPublicKeyResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_GET_VAPID_PUBLIC_KEY_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RegisterPushSubscription RPC. Sends a request to /soramux.v1.ClusterService/RegisterPushSubscription.
+    pub async fn register_push_subscription(
+        &self,
+        request: crate::proto::soramux::v1::RegisterPushSubscriptionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.register_push_subscription_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RegisterPushSubscription RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn register_push_subscription_with_options(
+        &self,
+        request: crate::proto::soramux::v1::RegisterPushSubscriptionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_REGISTER_PUSH_SUBSCRIPTION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the UnregisterPushSubscription RPC. Sends a request to /soramux.v1.ClusterService/UnregisterPushSubscription.
+    pub async fn unregister_push_subscription(
+        &self,
+        request: crate::proto::soramux::v1::UnregisterPushSubscriptionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.unregister_push_subscription_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UnregisterPushSubscription RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn unregister_push_subscription_with_options(
+        &self,
+        request: crate::proto::soramux::v1::UnregisterPushSubscriptionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::EmptyView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                CLUSTER_SERVICE_UNREGISTER_PUSH_SUBSCRIPTION_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

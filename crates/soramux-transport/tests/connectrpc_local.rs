@@ -31,6 +31,76 @@ struct TestClusterService;
     reason = "test handlers return owned messages and stay async for trait parity"
 )]
 impl ClusterService for TestClusterService {
+    async fn bootstrap_ssh_peer(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::BootstrapSshPeerRequest>,
+    ) -> ServiceResult<PeerNode> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn create_mobile_pairing_invite(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::CreateMobilePairingInviteRequest>,
+    ) -> ServiceResult<soramux_proto::v1::MobilePairingInvite> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn list_paired_devices(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::ListPairedDevicesResponse> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn revoke_paired_device(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RevokePairedDeviceRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn get_vapid_public_key(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::VapidPublicKeyResponse> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn register_push_subscription(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RegisterPushSubscriptionRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
+    async fn unregister_push_subscription(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::UnregisterPushSubscriptionRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(connectrpc::ConnectError::unimplemented(
+            "not implemented in test",
+        ))
+    }
+
     async fn get_cluster_info(
         &self,
         _context: RequestContext,

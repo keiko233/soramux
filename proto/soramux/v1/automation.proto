@@ -1,0 +1,167 @@
+// Copyright (C) 2026 The soramux Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// AutomationService: autonomous bots with Markdown memory, Cron/webhook triggers,
+// unified issue triage, and PR CI watch (ADR 0020).
+
+syntax = "proto3";
+package soramux.v1;
+
+import "soramux/v1/common.proto";
+
+service AutomationService {
+  // Bots & Markdown Memory (operator only, ADR 0020).
+  rpc ListBots(ListBotsRequest) returns (ListBotsResponse);
+  rpc UpsertBot(UpsertBotRequest) returns (AutomationBot);
+  rpc DeleteBot(DeleteBotRequest) returns (Empty);
+  rpc GetBotMemoryFiles(GetBotMemoryFilesRequest) returns (BotMemoryFiles);
+  rpc UpdateBotMemoryFiles(UpdateBotMemoryFilesRequest) returns (BotMemoryFiles);
+  rpc TriggerBotNow(TriggerBotNowRequest) returns (AutomationRun);
+  rpc ListAutomationRuns(ListAutomationRunsRequest) returns (ListAutomationRunsResponse);
+
+  // Unified Issue Hub & PR Watch (operator only, ADR 0020).
+  rpc ListProjectIssues(ListProjectIssuesRequest) returns (ListProjectIssuesResponse);
+  rpc StartSessionFromIssue(StartSessionFromIssueRequest) returns (StartSessionFromIssueResponse);
+  rpc SetSessionPrWatch(SetSessionPrWatchRequest) returns (PrWatchStatus);
+}
+
+enum TriggerKind {
+  TRIGGER_KIND_UNSPECIFIED = 0;
+  TRIGGER_KIND_MANUAL = 1;
+  TRIGGER_KIND_CRON = 2;
+  TRIGGER_KIND_WEBHOOK = 3;
+  TRIGGER_KIND_PR_WATCH = 4;
+}
+
+message AutomationBot {
+  string bot_id = 1;
+  string slug = 2;
+  string name = 3;
+  string project_id = 4;
+  string provider_id = 5;
+  string profile_id = 6;
+  string model_id = 7;
+  string reasoning_effort = 8;
+  RuntimeKind runtime_kind = 9;
+  RuntimeMode runtime_mode = 10;
+  TriggerKind trigger_kind = 11;
+  string cron_expr = 12; // 5-field cron when CRON
+  string timezone = 13; // IANA tz (jiff), e.g. "UTC", "America/Los_Angeles"
+  string prompt_template = 14;
+  bool create_worktree = 15;
+  bool enabled = 16;
+  int64 next_run_unix_ms = 17;
+  int64 last_run_unix_ms = 18;
+  string concurrency_policy = 19; // "skip_if_running" | "queue" | "parallel_worktree"
+}
+
+message ListBotsRequest {
+  string project_id = 1; // Empty = all projects
+}
+
+message ListBotsResponse {
+  repeated AutomationBot bots = 1;
+}
+
+message UpsertBotRequest {
+  AutomationBot bot = 1;
+  string webhook_secret = 2; // Optional HMAC secret; stored hashed/sealed, never echoed
+}
+
+message DeleteBotRequest {
+  string bot_id = 1;
+}
+
+message GetBotMemoryFilesRequest {
+  string bot_id = 1;
+}
+
+message UpdateBotMemoryFilesRequest {
+  string bot_id = 1;
+  optional string soul_markdown = 2;
+  optional string memory_markdown = 3;
+}
+
+message BotMemoryFiles {
+  string bot_id = 1;
+  string soul_markdown = 2;
+  string memory_markdown = 3;
+}
+
+message TriggerBotNowRequest {
+  string bot_id = 1;
+  string prompt_override = 2;
+}
+
+message AutomationRun {
+  string run_id = 1;
+  string bot_id = 2;
+  string session_id = 3;
+  TriggerKind trigger_kind = 4;
+  string status = 5; // "running" | "completed" | "waiting_ask" | "failed" | "skipped"
+  int64 started_unix_ms = 6;
+  int64 completed_unix_ms = 7;
+  string summary = 8;
+}
+
+message ListAutomationRunsRequest {
+  string bot_id = 1; // Empty = all bots
+  uint32 limit = 2;
+}
+
+message ListAutomationRunsResponse {
+  repeated AutomationRun runs = 1;
+}
+
+message ExternalIssue {
+  string source = 1; // "github" | "gitlab" | "linear"
+  string external_id = 2; // e.g. "412" or "ACME-412"
+  string title = 3;
+  string body_markdown = 4;
+  string url = 5;
+  string state = 6;
+  repeated string labels = 7;
+  string assignee = 8;
+  int64 updated_unix_ms = 9;
+}
+
+message ListProjectIssuesRequest {
+  string project_id = 1;
+  string source = 2; // Empty = auto ("github" | "gitlab" | "linear")
+  string query = 3;
+  uint32 limit = 4;
+}
+
+message ListProjectIssuesResponse {
+  repeated ExternalIssue issues = 1;
+}
+
+message StartSessionFromIssueRequest {
+  string project_id = 1;
+  ExternalIssue issue = 2;
+  string provider_id = 3;
+  string profile_id = 4;
+  string model_id = 5;
+  string reasoning_effort = 6;
+  bool create_worktree = 7;
+}
+
+message StartSessionFromIssueResponse {
+  string session_id = 1;
+  string working_dir = 2;
+  string branch_name = 3;
+}
+
+message SetSessionPrWatchRequest {
+  string session_id = 1;
+  bool enabled = 2;
+  uint32 poll_interval_seconds = 3; // 0 = adaptive default (60s..300s)
+}
+
+message PrWatchStatus {
+  string session_id = 1;
+  bool enabled = 2;
+  string last_ci_status = 3;
+  int64 last_checked_unix_ms = 4;
+  uint32 wakeups_triggered = 5;
+}

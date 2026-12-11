@@ -33,6 +33,26 @@ pub mod daemon_event {
         WorkspaceLayoutChanged(
             ::buffa::alloc::boxed::Box<super::super::super::WorkspaceLayoutChanged>,
         ),
+        CheckpointCreated(
+            ::buffa::alloc::boxed::Box<super::super::super::SessionCheckpoint>,
+        ),
+        PromptQueueUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::PromptQueueState>,
+        ),
+        PreviewEndpointUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::PreviewEndpointUpdated>,
+        ),
+        ProjectActionUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::ProjectActionState>,
+        ),
+        QuotaFailoverTriggered(
+            ::buffa::alloc::boxed::Box<super::super::super::QuotaFailoverTriggered>,
+        ),
+        AutomationRunUpdated(
+            ::buffa::alloc::boxed::Box<super::super::super::AutomationRun>,
+        ),
+        TaskSpecUpdated(::buffa::alloc::boxed::Box<super::super::super::TaskSpec>),
+        RaceGroupUpdated(::buffa::alloc::boxed::Box<super::super::super::RaceGroup>),
     }
     impl ::buffa::Oneof for Payload {}
     impl From<super::super::super::Session> for Payload {
@@ -178,6 +198,91 @@ pub mod daemon_event {
             Self::Some(Payload::from(v))
         }
     }
+    impl From<super::super::super::SessionCheckpoint> for Payload {
+        fn from(v: super::super::super::SessionCheckpoint) -> Self {
+            Self::CheckpointCreated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::SessionCheckpoint>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::SessionCheckpoint) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::PromptQueueState> for Payload {
+        fn from(v: super::super::super::PromptQueueState) -> Self {
+            Self::PromptQueueUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::PromptQueueState>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::PromptQueueState) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::PreviewEndpointUpdated> for Payload {
+        fn from(v: super::super::super::PreviewEndpointUpdated) -> Self {
+            Self::PreviewEndpointUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::PreviewEndpointUpdated>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::PreviewEndpointUpdated) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::ProjectActionState> for Payload {
+        fn from(v: super::super::super::ProjectActionState) -> Self {
+            Self::ProjectActionUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::ProjectActionState>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::ProjectActionState) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::QuotaFailoverTriggered> for Payload {
+        fn from(v: super::super::super::QuotaFailoverTriggered) -> Self {
+            Self::QuotaFailoverTriggered(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::QuotaFailoverTriggered>
+    for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::QuotaFailoverTriggered) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::AutomationRun> for Payload {
+        fn from(v: super::super::super::AutomationRun) -> Self {
+            Self::AutomationRunUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::AutomationRun> for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::AutomationRun) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::TaskSpec> for Payload {
+        fn from(v: super::super::super::TaskSpec) -> Self {
+            Self::TaskSpecUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::TaskSpec> for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::TaskSpec) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
+    impl From<super::super::super::RaceGroup> for Payload {
+        fn from(v: super::super::super::RaceGroup) -> Self {
+            Self::RaceGroupUpdated(::buffa::alloc::boxed::Box::new(v))
+        }
+    }
+    impl From<super::super::super::RaceGroup> for ::core::option::Option<Payload> {
+        fn from(v: super::super::super::RaceGroup) -> Self {
+            Self::Some(Payload::from(v))
+        }
+    }
     impl ::serde::Serialize for Payload {
         fn serialize<S: ::serde::Serializer>(
             &self,
@@ -230,6 +335,30 @@ pub mod daemon_event {
                 }
                 Self::WorkspaceLayoutChanged(v) => {
                     map.serialize_entry("workspaceLayoutChanged", &**v)?;
+                }
+                Self::CheckpointCreated(v) => {
+                    map.serialize_entry("checkpointCreated", &**v)?;
+                }
+                Self::PromptQueueUpdated(v) => {
+                    map.serialize_entry("promptQueueUpdated", &**v)?;
+                }
+                Self::PreviewEndpointUpdated(v) => {
+                    map.serialize_entry("previewEndpointUpdated", &**v)?;
+                }
+                Self::ProjectActionUpdated(v) => {
+                    map.serialize_entry("projectActionUpdated", &**v)?;
+                }
+                Self::QuotaFailoverTriggered(v) => {
+                    map.serialize_entry("quotaFailoverTriggered", &**v)?;
+                }
+                Self::AutomationRunUpdated(v) => {
+                    map.serialize_entry("automationRunUpdated", &**v)?;
+                }
+                Self::TaskSpecUpdated(v) => {
+                    map.serialize_entry("taskSpecUpdated", &**v)?;
+                }
+                Self::RaceGroupUpdated(v) => {
+                    map.serialize_entry("raceGroupUpdated", &**v)?;
                 }
             }
             map.end()

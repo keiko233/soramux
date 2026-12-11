@@ -26,6 +26,17 @@ service ClusterService {
   rpc UpsertCustomAgent(UpsertCustomAgentRequest) returns (AgentCapability);
   rpc RemoveCustomAgent(RemoveCustomAgentRequest) returns (Empty);
   rpc ReloadAgentConfig(Empty) returns (ListAgentCapabilitiesResponse);
+
+  // Zero-config remote SSH peer bootstrap (operator only, ADR 0021).
+  rpc BootstrapSshPeer(BootstrapSshPeerRequest) returns (PeerNode);
+
+  // Mobile pairing & VAPID Web Push subscriptions (operator only, ADR 0021).
+  rpc CreateMobilePairingInvite(CreateMobilePairingInviteRequest) returns (MobilePairingInvite);
+  rpc ListPairedDevices(Empty) returns (ListPairedDevicesResponse);
+  rpc RevokePairedDevice(RevokePairedDeviceRequest) returns (Empty);
+  rpc GetVapidPublicKey(Empty) returns (VapidPublicKeyResponse);
+  rpc RegisterPushSubscription(RegisterPushSubscriptionRequest) returns (Empty);
+  rpc UnregisterPushSubscription(UnregisterPushSubscriptionRequest) returns (Empty);
 }
 
 message ClusterInfoResponse {
@@ -226,4 +237,61 @@ message PingRequest {
 message PingResponse {
   int64 server_unix_ms = 1;
   string cluster_id = 2;
+}
+
+enum SshPeerMode {
+  SSH_PEER_MODE_UNSPECIFIED = 0; // Auto: SSH_TUNNEL by default; DIRECT_MTLS when remote_peer_listen_addr set
+  SSH_PEER_MODE_SSH_TUNNEL = 1; // Zero remote TCP ports; forwards remote UDS over ssh
+  SSH_PEER_MODE_DIRECT_MTLS = 2; // Connects remote --peer-listen over X25519MLKEM768 mTLS
+}
+
+message BootstrapSshPeerRequest {
+  string ssh_destination = 1; // e.g. "keiko@devbox.tailnet"
+  uint32 ssh_port = 2; // 0 = default (22 / ~/.ssh/config)
+  string alias = 3;
+  SshPeerMode mode = 4;
+  string remote_peer_listen_addr = 5; // Used when mode == DIRECT_MTLS
+  bool install_if_missing = 6;
+}
+
+message CreateMobilePairingInviteRequest {
+  string device_label = 1;
+  uint32 ttl_seconds = 2; // One-time pairing link TTL, default 300s, max 900s
+}
+
+message MobilePairingInvite {
+  string invite_id = 1;
+  string pairing_url = 2;
+  int64 expires_unix_ms = 3;
+}
+
+message PairedDevice {
+  string device_id = 1;
+  string device_label = 2;
+  int64 paired_unix_ms = 3;
+  int64 last_seen_unix_ms = 4;
+  bool push_enabled = 5;
+}
+
+message ListPairedDevicesResponse {
+  repeated PairedDevice devices = 1;
+}
+
+message RevokePairedDeviceRequest {
+  string device_id = 1;
+}
+
+message VapidPublicKeyResponse {
+  string public_key_base64url = 1;
+}
+
+message RegisterPushSubscriptionRequest {
+  string device_id = 1;
+  string endpoint = 2;
+  string p256dh_base64url = 3;
+  string auth_base64url = 4;
+}
+
+message UnregisterPushSubscriptionRequest {
+  string endpoint = 1;
 }

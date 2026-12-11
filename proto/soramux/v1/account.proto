@@ -24,6 +24,9 @@ service AccountService {
   // Operator-only tool-integration inspection and management (ADR 0015).
   rpc GetProviderIntegration(GetProviderIntegrationRequest) returns (ProviderIntegrationStatus);
   rpc ApplyProviderIntegration(ApplyProviderIntegrationRequest) returns (ProviderIntegrationStatus);
+  // Operator-only automated quota failover and reset auto-resume policies (ADR 0019).
+  rpc GetAccountFailoverPolicies(Empty) returns (GetAccountFailoverPoliciesResponse);
+  rpc SetAccountFailoverPolicy(AccountFailoverPolicy) returns (AccountFailoverPolicy);
 }
 
 enum AccountAuthState {
@@ -266,4 +269,25 @@ message ApplyProviderIntegrationRequest {
   ToolIntegrationMode mode = 4; // Used when action == APPLY_MODE
   optional McpSurface mcp_surface = 5; // Unset = unchanged on APPLY_MODE; UNSPECIFIED = reset to auto
   bool dry_run = 6;
+}
+
+message AccountFailoverPolicy {
+  string provider_id = 1; // "*" for global default, or canonical provider_id
+  bool auto_switch_on_rate_limit = 2;
+  repeated string fallback_profile_ids = 3;
+  double proactive_threshold_percent = 4; // 0 = only on hard 429 / 100%
+  bool auto_resume_on_reset = 5;
+}
+
+message GetAccountFailoverPoliciesResponse {
+  repeated AccountFailoverPolicy policies = 1;
+}
+
+message QuotaFailoverTriggered {
+  string session_id = 1;
+  string provider_id = 2;
+  string from_profile_id = 3;
+  string to_profile_id = 4; // Empty when paused awaiting resets_at_unix_ms
+  int64 scheduled_resume_unix_ms = 5;
+  string reason = 6;
 }

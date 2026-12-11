@@ -32,6 +32,18 @@ service CoordinationService {
   rpc ReadSession(ReadSessionRequest) returns (ReadSessionResponse);
   rpc SendToSession(SendToSessionRequest) returns (ManagedSessionSummary);
   rpc CancelManagedSession(CancelManagedSessionRequest) returns (ManagedSessionSummary);
+
+  // Shared TaskSpec artifacts & cross-provider review (ADR 0020).
+  rpc UpsertTaskSpec(UpsertTaskSpecRequest) returns (TaskSpec);
+  rpc GetTaskSpec(GetTaskSpecRequest) returns (TaskSpec);
+  rpc ListTaskSpecs(ListTaskSpecsRequest) returns (ListTaskSpecsResponse);
+  rpc ExecuteTaskSpec(ExecuteTaskSpecRequest) returns (TaskSpec);
+
+  // Parallel N-worktree Race Mode (operator only, ADR 0020).
+  rpc StartRace(StartRaceRequest) returns (RaceGroup);
+  rpc GetRaceGroup(GetRaceGroupRequest) returns (RaceGroup);
+  rpc ListRaceGroups(ListRaceGroupsRequest) returns (ListRaceGroupsResponse);
+  rpc SelectRaceWinner(SelectRaceWinnerRequest) returns (RaceGroup);
 }
 
 message AskHumanRequest {
@@ -40,6 +52,7 @@ message AskHumanRequest {
   repeated string suggested_options = 3;
   bool blocking = 4; // Hold the call open until ResolveAsk; the reply carries `resolution`
   uint32 wait_timeout_ms = 5; // Optional deadline for `blocking = true`; 0 = unbounded
+  AskKind kind = 6; // UNSPECIFIED -> QUESTION; ASK_KIND_SECRET requests zero-disk secret input (ADR 0017)
 }
 
 // Where an Ask came from. Every human-in-the-loop prompt (agent questions AND
@@ -49,6 +62,7 @@ enum AskKind {
   ASK_KIND_QUESTION = 1; // Free-form question via `soramux ask` / MCP `soramux_ask_human`
   ASK_KIND_PERMISSION = 2; // ACP `session/request_permission`
   ASK_KIND_ELICITATION = 3; // ACP `elicitation/create` (structured form input)
+  ASK_KIND_SECRET = 4; // Ephemeral secret input; answer is never persisted to SQLite/transcript (ADR 0017)
 }
 
 // Mirrors ACP `PermissionOptionKind`.
@@ -355,4 +369,126 @@ message TaskReport {
   string summary = 5;
   repeated string artifact_paths = 6;
   int64 unix_ms = 7;
+}
+
+enum TaskTicketState {
+  TASK_TICKET_STATE_UNSPECIFIED = 0;
+  TASK_TICKET_STATE_PENDING = 1;
+  TASK_TICKET_STATE_IN_PROGRESS = 2;
+  TASK_TICKET_STATE_READY_FOR_REVIEW = 3;
+  TASK_TICKET_STATE_CHANGES_REQUESTED = 4;
+  TASK_TICKET_STATE_APPROVED = 5;
+  TASK_TICKET_STATE_FAILED = 6;
+}
+
+message TaskTicket {
+  string ticket_id = 1;
+  string title = 2;
+  string description = 3;
+  repeated string depends_on_ticket_ids = 4;
+  string assigned_provider_id = 5;
+  string assigned_model_id = 6;
+  string reviewer_provider_id = 7;
+  string reviewer_model_id = 8;
+  string worker_session_id = 9;
+  string review_session_id = 10;
+  TaskTicketState state = 11;
+  uint32 review_rounds = 12;
+  string review_verdict_summary = 13;
+}
+
+message TaskSpec {
+  string spec_id = 1;
+  string project_id = 2;
+  string title = 3;
+  string spec_markdown = 4;
+  uint32 version = 5;
+  string status = 6; // "draft" | "approved" | "executing" | "completed" | "failed"
+  repeated TaskTicket tickets = 7;
+  int64 created_unix_ms = 8;
+  int64 updated_unix_ms = 9;
+}
+
+message UpsertTaskSpecRequest {
+  TaskSpec spec = 1;
+}
+
+message GetTaskSpecRequest {
+  string spec_id = 1;
+}
+
+message ListTaskSpecsRequest {
+  string project_id = 1; // Empty = all projects
+}
+
+message ListTaskSpecsResponse {
+  repeated TaskSpec specs = 1;
+}
+
+message ExecuteTaskSpecRequest {
+  string spec_id = 1;
+}
+
+message RaceContenderSpec {
+  string provider_id = 1;
+  string profile_id = 2;
+  string model_id = 3;
+  string reasoning_effort = 4;
+}
+
+message RaceContenderStatus {
+  string session_id = 1;
+  string provider_id = 2;
+  string profile_id = 3;
+  string model_id = 4;
+  string reasoning_effort = 5;
+  string worktree_path = 6;
+  string branch_name = 7;
+  SessionStatus status = 8;
+  int64 duration_ms = 9;
+  uint32 files_changed = 10;
+  uint32 insertions = 11;
+  uint32 deletions = 12;
+  optional int32 verification_exit_code = 13;
+  double estimated_api_usd = 14;
+}
+
+message RaceGroup {
+  string race_id = 1;
+  string project_id = 2;
+  string prompt = 3;
+  string base_branch = 4;
+  string verification_action_id = 5;
+  string status = 6; // "running" | "ready_to_pick" | "winner_selected" | "cancelled"
+  string winner_session_id = 7;
+  repeated RaceContenderStatus contenders = 8;
+  int64 created_unix_ms = 9;
+  int64 updated_unix_ms = 10;
+}
+
+message StartRaceRequest {
+  string project_id = 1;
+  string prompt = 2;
+  repeated string attachment_ids = 3;
+  string base_branch = 4;
+  string verification_action_id = 5;
+  repeated RaceContenderSpec contenders = 6; // 2..=5 contenders
+}
+
+message GetRaceGroupRequest {
+  string race_id = 1;
+}
+
+message ListRaceGroupsRequest {
+  string project_id = 1;
+}
+
+message ListRaceGroupsResponse {
+  repeated RaceGroup races = 1;
+}
+
+message SelectRaceWinnerRequest {
+  string race_id = 1;
+  string winner_session_id = 2;
+  bool prune_losers = 3;
 }

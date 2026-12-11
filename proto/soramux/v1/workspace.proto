@@ -39,6 +39,31 @@ service WorkspaceService {
   rpc ListWorkspaceLayouts(ListWorkspaceLayoutsRequest) returns (ListWorkspaceLayoutsResponse);
   rpc SaveWorkspaceLayout(SaveWorkspaceLayoutRequest) returns (WorkspaceLayoutPreset);
   rpc DeleteWorkspaceLayout(DeleteWorkspaceLayoutRequest) returns (Empty);
+
+  // Operator-only file editing & viewed-file tracking (ADR 0016).
+  rpc WriteFile(WriteFileRequest) returns (WriteFileResponse);
+  rpc SetFileViewed(SetFileViewedRequest) returns (SetFileViewedResponse);
+  rpc ListViewedFiles(ListViewedFilesRequest) returns (ListViewedFilesResponse);
+
+  // Operator-only deterministic Git & Pull Request write loop (ADR 0016).
+  rpc StageGitChanges(StageGitChangesRequest) returns (GetGitStatusResponse);
+  rpc UnstageGitChanges(UnstageGitChangesRequest) returns (GetGitStatusResponse);
+  rpc DiscardGitChanges(DiscardGitChangesRequest) returns (GetGitStatusResponse);
+  rpc GitCommit(GitCommitRequest) returns (GitCommitResponse);
+  rpc GitPush(GitPushRequest) returns (GitPushResponse);
+  rpc CreatePullRequest(CreatePullRequestRequest) returns (GetPrStatusResponse);
+
+  // Live dev-server preview tunnels (operator only, ADR 0018).
+  rpc ListPreviewEndpoints(ListPreviewEndpointsRequest) returns (ListPreviewEndpointsResponse);
+  rpc OpenPreviewTunnel(OpenPreviewTunnelRequest) returns (PreviewEndpoint);
+  rpc ClosePreviewTunnel(ClosePreviewTunnelRequest) returns (Empty);
+
+  // Multi-repo workspace topologies & TOFU-approved lifecycle hooks (operator only, ADR 0019).
+  rpc AddProjectRepository(AddProjectRepositoryRequest) returns (Project);
+  rpc RemoveProjectRepository(RemoveProjectRepositoryRequest) returns (Project);
+  rpc ApproveProjectConfig(ApproveProjectConfigRequest) returns (Project);
+  rpc RunProjectAction(RunProjectActionRequest) returns (ProjectActionState);
+  rpc StopProjectAction(StopProjectActionRequest) returns (ProjectActionState);
 }
 
 message Project {
@@ -51,6 +76,10 @@ message Project {
   int64 last_used_unix_ms = 7; // Last session creation or registration timestamp (ms)
   string cluster_display_name = 8; // Human-readable machine/cluster name hosting this project
   bool is_git_repo = 9; // Computed on read; false for plain folders, which cannot create worktrees
+  ProjectKind kind = 10; // Topology kind (ADR 0019)
+  repeated ProjectRepository repositories = 11; // Member repos for MULTI_REPO_DIR / WORKSPACE
+  bool config_approval_required = 12; // True when soramux.toml exists and awaits SHA-256 TOFU approval
+  string unapproved_config_sha256 = 13; // SHA-256 digest of unapproved soramux.toml
 }
 
 message RegisterProjectRequest {
@@ -134,11 +163,27 @@ message ReadFileResponse {
   bytes content = 1;
   bool truncated = 2;
   bool is_binary = 3;
+  string sha256 = 4; // Hex SHA-256 of full on-disk file when !truncated && !is_binary (ADR 0016)
+}
+
+enum GitDiffScope {
+  GIT_DIFF_SCOPE_UNSPECIFIED = 0; // Backward-compatible: uses `staged` bool
+  GIT_DIFF_SCOPE_UNSTAGED = 1; // Working tree vs index
+  GIT_DIFF_SCOPE_STAGED = 2; // Index vs HEAD (or empty tree on unborn branch)
+  GIT_DIFF_SCOPE_ALL_UNCOMMITTED = 3; // Working tree + index vs HEAD
+  GIT_DIFF_SCOPE_BRANCH_BASE = 4; // Merge-base(HEAD, base_branch) .. working tree
+  GIT_DIFF_SCOPE_COMMIT_RANGE = 5; // Explicit `base_rev` .. `head_rev`
 }
 
 message GetGitDiffRequest {
   string session_id = 1;
   bool staged = 2;
+  GitDiffScope scope = 3;
+  string base_rev = 4;
+  string head_rev = 5;
+  repeated string paths = 6;
+  uint32 context_lines = 7;
+  bool include_untracked = 8;
 }
 
 message GetGitDiffResponse {
@@ -284,4 +329,185 @@ message WorkspaceLayoutChanged {
   string client_kind = 3;
   bool deleted = 4;
   WorkspaceLayoutPreset preset = 5; // Populated when deleted == false
+}
+
+message WriteFileRequest {
+  string session_id = 1;
+  string relative_path = 2;
+  bytes content = 3; // Capped at 4 MiB
+  string expected_sha256 = 4; // Required unless create_only = true; mismatch -> ABORTED
+  bool create_only = 5; // Fail with ALREADY_EXISTS if file exists
+}
+
+message WriteFileResponse {
+  string sha256 = 1;
+  uint64 size_bytes = 2;
+  int64 modified_unix_ms = 3;
+}
+
+message StageGitChangesRequest {
+  string session_id = 1;
+  repeated string paths = 2;
+  bool stage_all = 3;
+  string unified_patch = 4; // Optional hunk-level patch via `git apply --cached --unidiff-zero`
+}
+
+message UnstageGitChangesRequest {
+  string session_id = 1;
+  repeated string paths = 2;
+  bool unstage_all = 3;
+  string unified_patch = 4; // Optional reverse hunk patch via `git apply --cached --reverse`
+}
+
+message DiscardGitChangesRequest {
+  string session_id = 1;
+  repeated string paths = 2;
+  string unified_patch = 3;
+  bool confirm_destructive = 4; // Must be true; false rejected with INVALID_ARGUMENT
+}
+
+message GitCommitRequest {
+  string session_id = 1;
+  string message = 2;
+  bool stage_all_if_nothing_staged = 3;
+  bool amend = 4;
+  bool signoff = 5;
+  bool generate_message = 6;
+}
+
+message GitCommitResponse {
+  string commit_sha = 1;
+  string branch = 2;
+  string summary = 3;
+  GetGitStatusResponse status = 4;
+}
+
+message GitPushRequest {
+  string session_id = 1;
+  string remote = 2; // Empty = "origin"
+  bool set_upstream = 3;
+  bool force_with_lease = 4;
+}
+
+message GitPushResponse {
+  string remote = 1;
+  string branch = 2;
+  string upstream_ref = 3;
+}
+
+message CreatePullRequestRequest {
+  string session_id = 1;
+  string title = 2;
+  string body = 3;
+  string base_branch = 4;
+  bool draft = 5;
+  bool push_first = 6;
+}
+
+message ViewedFileRecord {
+  string path = 1;
+  string content_hash = 2;
+  int64 viewed_unix_ms = 3;
+}
+
+message SetFileViewedRequest {
+  string session_id = 1;
+  string path = 2;
+  string content_hash = 3;
+  bool viewed = 4;
+}
+
+message SetFileViewedResponse {
+  ViewedFileRecord record = 1;
+}
+
+message ListViewedFilesRequest {
+  string session_id = 1;
+}
+
+message ListViewedFilesResponse {
+  repeated ViewedFileRecord files = 1;
+}
+
+message PreviewEndpoint {
+  string tunnel_id = 1;
+  string session_id = 2;
+  uint32 target_port = 3;
+  string label = 4;
+  string local_preview_url = 5;
+  bool design_mode_enabled = 6;
+  bool active = 7;
+  int64 detected_unix_ms = 8;
+}
+
+message ListPreviewEndpointsRequest {
+  string session_id = 1;
+}
+
+message ListPreviewEndpointsResponse {
+  repeated PreviewEndpoint endpoints = 1;
+}
+
+message OpenPreviewTunnelRequest {
+  string session_id = 1;
+  uint32 target_port = 2;
+  string label = 3;
+  bool design_mode_enabled = 4;
+}
+
+message ClosePreviewTunnelRequest {
+  string session_id = 1;
+  string tunnel_id = 2;
+}
+
+message PreviewEndpointUpdated {
+  string session_id = 1;
+  repeated PreviewEndpoint endpoints = 2;
+}
+
+enum ProjectKind {
+  PROJECT_KIND_UNSPECIFIED = 0;
+  PROJECT_KIND_SINGLE_REPO = 1;
+  PROJECT_KIND_MULTI_REPO_DIR = 2;
+  PROJECT_KIND_WORKSPACE = 3;
+}
+
+message ProjectRepository {
+  string alias = 1;
+  string repo_root = 2;
+  string default_branch = 3;
+}
+
+message AddProjectRepositoryRequest {
+  string project_id = 1;
+  string alias = 2;
+  string repo_root = 3;
+}
+
+message RemoveProjectRepositoryRequest {
+  string project_id = 1;
+  string alias = 2;
+}
+
+message ApproveProjectConfigRequest {
+  string project_id = 1;
+  string expected_sha256 = 2;
+}
+
+message RunProjectActionRequest {
+  string session_id = 1;
+  string action_id = 2;
+}
+
+message StopProjectActionRequest {
+  string session_id = 1;
+  string action_id = 2;
+}
+
+message ProjectActionState {
+  string session_id = 1;
+  string action_id = 2;
+  string label = 3;
+  bool running = 4;
+  optional int32 last_exit_code = 5;
 }

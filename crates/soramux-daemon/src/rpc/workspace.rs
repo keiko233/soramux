@@ -32,7 +32,7 @@ use crate::rpc::{Caller, rpc};
 /// `WorkspaceService` implementation.
 #[derive(Debug)]
 pub struct WorkspaceRpc {
-    ctx: SharedCtx,
+    pub(crate) ctx: SharedCtx,
 }
 
 impl WorkspaceRpc {
@@ -81,6 +81,142 @@ impl WorkspaceRpc {
     reason = "handlers return owned response messages, which implement Encodable"
 )]
 impl WorkspaceService for WorkspaceRpc {
+    async fn write_file(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::WriteFileRequest>,
+    ) -> ServiceResult<soramux_core::proto::WriteFileResponse> {
+        self.handle_write_file(&ctx, request).await
+    }
+
+    async fn set_file_viewed(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::SetFileViewedRequest>,
+    ) -> ServiceResult<soramux_core::proto::SetFileViewedResponse> {
+        self.handle_set_file_viewed(&ctx, request).await
+    }
+
+    async fn list_viewed_files(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ListViewedFilesRequest>,
+    ) -> ServiceResult<soramux_core::proto::ListViewedFilesResponse> {
+        self.handle_list_viewed_files(&ctx, request).await
+    }
+
+    async fn stage_git_changes(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::StageGitChangesRequest>,
+    ) -> ServiceResult<GetGitStatusResponse> {
+        self.handle_stage_git_changes(&ctx, request).await
+    }
+
+    async fn unstage_git_changes(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::UnstageGitChangesRequest>,
+    ) -> ServiceResult<GetGitStatusResponse> {
+        self.handle_unstage_git_changes(&ctx, request).await
+    }
+
+    async fn discard_git_changes(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::DiscardGitChangesRequest>,
+    ) -> ServiceResult<GetGitStatusResponse> {
+        self.handle_discard_git_changes(&ctx, request).await
+    }
+
+    async fn git_commit(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::GitCommitRequest>,
+    ) -> ServiceResult<soramux_core::proto::GitCommitResponse> {
+        self.handle_git_commit(&ctx, request).await
+    }
+
+    async fn git_push(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::GitPushRequest>,
+    ) -> ServiceResult<soramux_core::proto::GitPushResponse> {
+        self.handle_git_push(&ctx, request).await
+    }
+
+    async fn create_pull_request(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::CreatePullRequestRequest>,
+    ) -> ServiceResult<GetPrStatusResponse> {
+        self.handle_create_pull_request(&ctx, request).await
+    }
+
+    async fn list_preview_endpoints(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ListPreviewEndpointsRequest>,
+    ) -> ServiceResult<soramux_core::proto::ListPreviewEndpointsResponse> {
+        self.handle_list_preview_endpoints(&ctx, request).await
+    }
+
+    async fn open_preview_tunnel(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::OpenPreviewTunnelRequest>,
+    ) -> ServiceResult<soramux_core::proto::PreviewEndpoint> {
+        self.handle_open_preview_tunnel(&ctx, request).await
+    }
+
+    async fn close_preview_tunnel(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ClosePreviewTunnelRequest>,
+    ) -> ServiceResult<Empty> {
+        self.handle_close_preview_tunnel(&ctx, request).await
+    }
+
+    async fn add_project_repository(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::AddProjectRepositoryRequest>,
+    ) -> ServiceResult<Project> {
+        self.handle_add_project_repository(&ctx, request).await
+    }
+
+    async fn remove_project_repository(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::RemoveProjectRepositoryRequest>,
+    ) -> ServiceResult<Project> {
+        self.handle_remove_project_repository(&ctx, request).await
+    }
+
+    async fn approve_project_config(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ApproveProjectConfigRequest>,
+    ) -> ServiceResult<Project> {
+        self.handle_approve_project_config(&ctx, request).await
+    }
+
+    async fn run_project_action(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::RunProjectActionRequest>,
+    ) -> ServiceResult<soramux_core::proto::ProjectActionState> {
+        self.handle_run_project_action(&ctx, request).await
+    }
+
+    async fn stop_project_action(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::StopProjectActionRequest>,
+    ) -> ServiceResult<soramux_core::proto::ProjectActionState> {
+        self.handle_stop_project_action(&ctx, request).await
+    }
+
     async fn register_project(
         &self,
         _ctx: RequestContext,

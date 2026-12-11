@@ -521,6 +521,7 @@ fn ask_kind_label(kind: Option<soramux_sdk::v1::AskKind>) -> &'static str {
         Some(soramux_sdk::v1::AskKind::Question) => "question",
         Some(soramux_sdk::v1::AskKind::Permission) => "permission",
         Some(soramux_sdk::v1::AskKind::Elicitation) => "elicitation",
+        Some(soramux_sdk::v1::AskKind::Secret) => "secret",
         _ => "unspecified",
     }
 }

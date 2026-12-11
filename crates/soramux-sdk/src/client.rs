@@ -5,8 +5,8 @@ use std::fmt;
 use connectrpc::client::ClientConfig;
 use http::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use soramux_proto::connect::soramux::v1::{
-    AccountServiceClient, ClusterServiceClient, CoordinationServiceClient, SessionServiceClient,
-    WorkspaceServiceClient,
+    AccountServiceClient, AutomationServiceClient, ClusterServiceClient, CoordinationServiceClient,
+    SessionServiceClient, WorkspaceServiceClient,
 };
 use soramux_proto::v1::{
     AgentCapability, AgentMessage, AnalyzeWorktreesRequest, AnalyzeWorktreesResponse,
@@ -184,6 +184,12 @@ impl SoramuxClient {
     #[must_use]
     pub fn workspace(&self) -> WorkspaceServiceClient<LocalConnector> {
         WorkspaceServiceClient::new(self.connector.clone(), self.client_config.clone())
+    }
+
+    /// A generated `AutomationService` client with headers attached.
+    #[must_use]
+    pub fn automation(&self) -> AutomationServiceClient<LocalConnector> {
+        AutomationServiceClient::new(self.connector.clone(), self.client_config.clone())
     }
 
     /// Returns daemon version, cluster identity and detected agents.

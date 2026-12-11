@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soramux/v1/cluster.proto.
  */
 export const file_soramux_v1_cluster: GenFile = /*@__PURE__*/
-  fileDesc("Chhzb3JhbXV4L3YxL2NsdXN0ZXIucHJvdG8SCnNvcmFtdXgudjEi2QIKE0NsdXN0ZXJJbmZvUmVzcG9uc2USJAoEc2VsZhgBIAEoCzIWLnNvcmFtdXgudjEuQ2x1c3RlclJlZhIWCg5kYWVtb25fdmVyc2lvbhgCIAEoCRIYChBsYXRlc3RfZXZlbnRfc2VxGAMgASgEEhcKD2FjdGl2ZV9zZXNzaW9ucxgEIAEoDRI1ChJkZXRlY3RlZF9wcm92aWRlcnMYBSADKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISMwoSYXZhaWxhYmxlX3J1bnRpbWVzGAYgAygOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIyCg9kZXRlY3RlZF9hZ2VudHMYByADKAsyGS5zb3JhbXV4LnYxLkRldGVjdGVkQWdlbnQSFgoOZWQyNTUxOV9wdWJrZXkYCCABKAkSGQoRcGVlcl9lbmRwb2ludF91cmwYCSABKAkijAMKDURldGVjdGVkQWdlbnQSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISFQoNYWNwX2F2YWlsYWJsZRgCIAEoCBIVCg1wdHlfYXZhaWxhYmxlGAMgASgIEhMKC2FjcF9jb21tYW5kGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSEwoLcHJvdmlkZXJfaWQYBiABKAkSNwoRcmVzb2x1dGlvbl9zb3VyY2UYByABKA4yHC5zb3JhbXV4LnYxLlJlc29sdXRpb25Tb3VyY2USFQoNY2xpX2luc3RhbGxlZBgIIAEoCBIYChBydW5uZXJfYXZhaWxhYmxlGAkgASgIEhQKDGluc3RhbGxfaGludBgKIAEoCRIYChByZWdpc3RyeV92ZXJzaW9uGAsgASgJEhQKDGRpc3BsYXlfbmFtZRgMIAEoCRI1ChFkZWZhdWx0X3RyYW5zcG9ydBgNIAEoDjIaLnNvcmFtdXgudjEuQWdlbnRUcmFuc3BvcnQirwEKC01vZGVsT3B0aW9uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSMwoRc3VwcG9ydGVkX2VmZm9ydHMYBCADKAsyGC5zb3JhbXV4LnYxLkVmZm9ydE9wdGlvbhIWCg5kZWZhdWx0X2VmZm9ydBgFIAEoCRISCgpzaG9ydF9uYW1lGAYgASgJEhAKCHByaW9yaXR5GAcgASgFIj0KDEVmZm9ydE9wdGlvbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJIvMFCg9BZ2VudENhcGFiaWxpdHkSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISFAoMZGlzcGxheV9uYW1lGAIgASgJEhUKDWFjcF9hdmFpbGFibGUYAyABKAgSFQoNcHR5X2F2YWlsYWJsZRgEIAEoCBITCgthY3BfY29tbWFuZBgFIAEoCRIPCgd2ZXJzaW9uGAYgASgJEicKBm1vZGVscxgHIAMoCzIXLnNvcmFtdXgudjEuTW9kZWxPcHRpb24SGAoQZGVmYXVsdF9tb2RlbF9pZBgIIAEoCRIpCgdlZmZvcnRzGAkgAygLMhguc29yYW11eC52MS5FZmZvcnRPcHRpb24SIAoYZGVmYXVsdF9yZWFzb25pbmdfZWZmb3J0GAogASgJEiIKGnN1cHBvcnRzX2xpdmVfbW9kZWxfc3dpdGNoGAsgASgIEg4KBnNvdXJjZRgMIAEoCRISCgpwcm9maWxlX2lkGA0gASgJEhcKD2ZldGNoZWRfdW5peF9tcxgOIAEoAxIVCg1hdXRoX3JlcXVpcmVkGA8gASgIEhUKDWVycm9yX21lc3NhZ2UYECABKAkSMQoLc291cmNlX2tpbmQYESABKA4yHC5zb3JhbXV4LnYxLkNhcGFiaWxpdHlTb3VyY2USEQoJaW5fZmxpZ2h0GBIgASgIEhMKC3Byb3ZpZGVyX2lkGBMgASgJEjcKEXJlc29sdXRpb25fc291cmNlGBQgASgOMhwuc29yYW11eC52MS5SZXNvbHV0aW9uU291cmNlEhUKDWNsaV9pbnN0YWxsZWQYFSABKAgSGAoQcnVubmVyX2F2YWlsYWJsZRgWIAEoCBIUCgxpbnN0YWxsX2hpbnQYFyABKAkSGAoQcmVnaXN0cnlfdmVyc2lvbhgYIAEoCRI1ChFkZWZhdWx0X3RyYW5zcG9ydBgZIAEoDjIaLnNvcmFtdXgudjEuQWdlbnRUcmFuc3BvcnQidQodR2V0UHJvZmlsZUNhcGFiaWxpdGllc1JlcXVlc3QSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISEgoKcHJvZmlsZV9pZBgCIAEoCRITCgtwcm92aWRlcl9pZBgDIAEoCSKGAQofUmVmcmVzaEFnZW50Q2FwYWJpbGl0aWVzUmVxdWVzdBIrCghwcm92aWRlchgBIAEoDjIZLnNvcmFtdXgudjEuQWdlbnRQcm92aWRlchISCgpwcm9maWxlX2lkGAIgASgJEg0KBWZvcmNlGAMgASgIEhMKC3Byb3ZpZGVyX2lkGAQgASgJIkwKHUxpc3RBZ2VudENhcGFiaWxpdGllc1Jlc3BvbnNlEisKBmFnZW50cxgBIAMoCzIbLnNvcmFtdXgudjEuQWdlbnRDYXBhYmlsaXR5IrMBChBBY3BSZWdpc3RyeUVudHJ5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIZChFkaXN0cmlidXRpb25fa2luZBgFIAEoCRIWCg5zaGEyNTZfcHJlc2VudBgGIAEoCBIRCglpbnN0YWxsZWQYByABKAgSGQoRaW5zdGFsbGVkX3ZlcnNpb24YCCABKAkiJwoWTGlzdEFjcFJlZ2lzdHJ5UmVxdWVzdBINCgVxdWVyeRgBIAEoCSJgChdMaXN0QWNwUmVnaXN0cnlSZXNwb25zZRItCgdlbnRyaWVzGAEgAygLMhwuc29yYW11eC52MS5BY3BSZWdpc3RyeUVudHJ5EhYKDnN5bmNlZF91bml4X21zGAIgASgDIlkKGkluc3RhbGxBZ2VudEFkYXB0ZXJSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSGAoQYWxsb3dfdW52ZXJpZmllZBgDIAEoCCKJAQoTQWRhcHRlckluc3RhbGxFdmVudBIOCgZqb2JfaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIuCgVzdGF0ZRgEIAEoDjIfLnNvcmFtdXgudjEuQWRhcHRlckluc3RhbGxTdGF0ZRIPCgdtZXNzYWdlGAUgASgJIksKG0luc3RhbGxBZ2VudEFkYXB0ZXJSZXNwb25zZRIsCgNqb2IYASABKAsyHy5zb3JhbXV4LnYxLkFkYXB0ZXJJbnN0YWxsRXZlbnQi/gEKGFVwc2VydEN1c3RvbUFnZW50UmVxdWVzdBIMCgRzbHVnGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRItCgl0cmFuc3BvcnQYAyABKA4yGi5zb3JhbXV4LnYxLkFnZW50VHJhbnNwb3J0Eg8KB2NvbW1hbmQYBCADKAkSOgoDZW52GAUgAygLMi0uc29yYW11eC52MS5VcHNlcnRDdXN0b21BZ2VudFJlcXVlc3QuRW52RW50cnkSFgoOY29uZmlnX2Rpcl9lbnYYBiABKAkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIoChhSZW1vdmVDdXN0b21BZ2VudFJlcXVlc3QSDAoEc2x1ZxgBIAEoCSKYAQoIUGVlck5vZGUSIwoDcmVmGAEgASgLMhYuc29yYW11eC52MS5DbHVzdGVyUmVmEhQKDGVuZHBvaW50X3VybBgCIAEoCRIWCg5lZDI1NTE5X3B1YmtleRgDIAEoCRIOCgZvbmxpbmUYBCABKAgSGQoRbGFzdF9zZWVuX3VuaXhfbXMYBSABKAMSDgoGcnR0X21zGAYgASgNIl4KEUxpc3RQZWVyc1Jlc3BvbnNlEiQKBHNlbGYYASABKAsyFi5zb3JhbXV4LnYxLkNsdXN0ZXJSZWYSIwoFcGVlcnMYAiADKAsyFC5zb3JhbXV4LnYxLlBlZXJOb2RlImYKE1JlZ2lzdGVyUGVlclJlcXVlc3QSDQoFYWxpYXMYASABKAkSFAoMZW5kcG9pbnRfdXJsGAIgASgJEhYKDmVkMjU1MTlfcHVia2V5GAMgASgJEhIKCmF1dGhfdG9rZW4YBCABKAkiJwoRUmVtb3ZlUGVlclJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSIlCgtQaW5nUmVxdWVzdBIWCg5jbGllbnRfdW5peF9tcxgBIAEoAyI6CgxQaW5nUmVzcG9uc2USFgoOc2VydmVyX3VuaXhfbXMYASABKAMSEgoKY2x1c3Rlcl9pZBgCIAEoCSrWAQoQQ2FwYWJpbGl0eVNvdXJjZRIhCh1DQVBBQklMSVRZX1NPVVJDRV9VTlNQRUNJRklFRBAAEhoKFkNBUEFCSUxJVFlfU09VUkNFX05PTkUQARIhCh1DQVBBQklMSVRZX1NPVVJDRV9MT0NBTF9DQUNIRRACEh8KG0NBUEFCSUxJVFlfU09VUkNFX0NMSV9QUk9CRRADEh8KG0NBUEFCSUxJVFlfU09VUkNFX0FDUF9QUk9CRRAEEh4KGkNBUEFCSUxJVFlfU09VUkNFX0FDUF9MSVZFEAUqwgIKE0FkYXB0ZXJJbnN0YWxsU3RhdGUSJQohQURBUFRFUl9JTlNUQUxMX1NUQVRFX1VOU1BFQ0lGSUVEEAASIAocQURBUFRFUl9JTlNUQUxMX1NUQVRFX1FVRVVFRBABEiUKIUFEQVBURVJfSU5TVEFMTF9TVEFURV9ET1dOTE9BRElORxACEiMKH0FEQVBURVJfSU5TVEFMTF9TVEFURV9WRVJJRllJTkcQAxIkCiBBREFQVEVSX0lOU1RBTExfU1RBVEVfRVhUUkFDVElORxAEEikKJUFEQVBURVJfSU5TVEFMTF9TVEFURV9JTlNUQUxMSU5HX0RFUFMQBRIjCh9BREFQVEVSX0lOU1RBTExfU1RBVEVfQ09NUExFVEVEEAYSIAocQURBUFRFUl9JTlNUQUxMX1NUQVRFX0ZBSUxFRBAHMpoJCg5DbHVzdGVyU2VydmljZRJECg5HZXRDbHVzdGVySW5mbxIRLnNvcmFtdXgudjEuRW1wdHkaHy5zb3JhbXV4LnYxLkNsdXN0ZXJJbmZvUmVzcG9uc2USVQoVTGlzdEFnZW50Q2FwYWJpbGl0aWVzEhEuc29yYW11eC52MS5FbXB0eRopLnNvcmFtdXgudjEuTGlzdEFnZW50Q2FwYWJpbGl0aWVzUmVzcG9uc2USbgoWR2V0UHJvZmlsZUNhcGFiaWxpdGllcxIpLnNvcmFtdXgudjEuR2V0UHJvZmlsZUNhcGFiaWxpdGllc1JlcXVlc3QaKS5zb3JhbXV4LnYxLkxpc3RBZ2VudENhcGFiaWxpdGllc1Jlc3BvbnNlEnIKGFJlZnJlc2hBZ2VudENhcGFiaWxpdGllcxIrLnNvcmFtdXgudjEuUmVmcmVzaEFnZW50Q2FwYWJpbGl0aWVzUmVxdWVzdBopLnNvcmFtdXgudjEuTGlzdEFnZW50Q2FwYWJpbGl0aWVzUmVzcG9uc2USPQoJTGlzdFBlZXJzEhEuc29yYW11eC52MS5FbXB0eRodLnNvcmFtdXgudjEuTGlzdFBlZXJzUmVzcG9uc2USRQoMUmVnaXN0ZXJQZWVyEh8uc29yYW11eC52MS5SZWdpc3RlclBlZXJSZXF1ZXN0GhQuc29yYW11eC52MS5QZWVyTm9kZRI+CgpSZW1vdmVQZWVyEh0uc29yYW11eC52MS5SZW1vdmVQZWVyUmVxdWVzdBoRLnNvcmFtdXgudjEuRW1wdHkSOQoEUGluZxIXLnNvcmFtdXgudjEuUGluZ1JlcXVlc3QaGC5zb3JhbXV4LnYxLlBpbmdSZXNwb25zZRJJCg9TeW5jQWNwUmVnaXN0cnkSES5zb3JhbXV4LnYxLkVtcHR5GiMuc29yYW11eC52MS5MaXN0QWNwUmVnaXN0cnlSZXNwb25zZRJaCg9MaXN0QWNwUmVnaXN0cnkSIi5zb3JhbXV4LnYxLkxpc3RBY3BSZWdpc3RyeVJlcXVlc3QaIy5zb3JhbXV4LnYxLkxpc3RBY3BSZWdpc3RyeVJlc3BvbnNlEmYKE0luc3RhbGxBZ2VudEFkYXB0ZXISJi5zb3JhbXV4LnYxLkluc3RhbGxBZ2VudEFkYXB0ZXJSZXF1ZXN0Gicuc29yYW11eC52MS5JbnN0YWxsQWdlbnRBZGFwdGVyUmVzcG9uc2USVgoRVXBzZXJ0Q3VzdG9tQWdlbnQSJC5zb3JhbXV4LnYxLlVwc2VydEN1c3RvbUFnZW50UmVxdWVzdBobLnNvcmFtdXgudjEuQWdlbnRDYXBhYmlsaXR5EkwKEVJlbW92ZUN1c3RvbUFnZW50EiQuc29yYW11eC52MS5SZW1vdmVDdXN0b21BZ2VudFJlcXVlc3QaES5zb3JhbXV4LnYxLkVtcHR5ElEKEVJlbG9hZEFnZW50Q29uZmlnEhEuc29yYW11eC52MS5FbXB0eRopLnNvcmFtdXgudjEuTGlzdEFnZW50Q2FwYWJpbGl0aWVzUmVzcG9uc2ViBnByb3RvMw", [file_soramux_v1_common]);
+  fileDesc("Chhzb3JhbXV4L3YxL2NsdXN0ZXIucHJvdG8SCnNvcmFtdXgudjEi2QIKE0NsdXN0ZXJJbmZvUmVzcG9uc2USJAoEc2VsZhgBIAEoCzIWLnNvcmFtdXgudjEuQ2x1c3RlclJlZhIWCg5kYWVtb25fdmVyc2lvbhgCIAEoCRIYChBsYXRlc3RfZXZlbnRfc2VxGAMgASgEEhcKD2FjdGl2ZV9zZXNzaW9ucxgEIAEoDRI1ChJkZXRlY3RlZF9wcm92aWRlcnMYBSADKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISMwoSYXZhaWxhYmxlX3J1bnRpbWVzGAYgAygOMhcuc29yYW11eC52MS5SdW50aW1lS2luZBIyCg9kZXRlY3RlZF9hZ2VudHMYByADKAsyGS5zb3JhbXV4LnYxLkRldGVjdGVkQWdlbnQSFgoOZWQyNTUxOV9wdWJrZXkYCCABKAkSGQoRcGVlcl9lbmRwb2ludF91cmwYCSABKAkijAMKDURldGVjdGVkQWdlbnQSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISFQoNYWNwX2F2YWlsYWJsZRgCIAEoCBIVCg1wdHlfYXZhaWxhYmxlGAMgASgIEhMKC2FjcF9jb21tYW5kGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSEwoLcHJvdmlkZXJfaWQYBiABKAkSNwoRcmVzb2x1dGlvbl9zb3VyY2UYByABKA4yHC5zb3JhbXV4LnYxLlJlc29sdXRpb25Tb3VyY2USFQoNY2xpX2luc3RhbGxlZBgIIAEoCBIYChBydW5uZXJfYXZhaWxhYmxlGAkgASgIEhQKDGluc3RhbGxfaGludBgKIAEoCRIYChByZWdpc3RyeV92ZXJzaW9uGAsgASgJEhQKDGRpc3BsYXlfbmFtZRgMIAEoCRI1ChFkZWZhdWx0X3RyYW5zcG9ydBgNIAEoDjIaLnNvcmFtdXgudjEuQWdlbnRUcmFuc3BvcnQirwEKC01vZGVsT3B0aW9uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSMwoRc3VwcG9ydGVkX2VmZm9ydHMYBCADKAsyGC5zb3JhbXV4LnYxLkVmZm9ydE9wdGlvbhIWCg5kZWZhdWx0X2VmZm9ydBgFIAEoCRISCgpzaG9ydF9uYW1lGAYgASgJEhAKCHByaW9yaXR5GAcgASgFIj0KDEVmZm9ydE9wdGlvbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJIvMFCg9BZ2VudENhcGFiaWxpdHkSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISFAoMZGlzcGxheV9uYW1lGAIgASgJEhUKDWFjcF9hdmFpbGFibGUYAyABKAgSFQoNcHR5X2F2YWlsYWJsZRgEIAEoCBITCgthY3BfY29tbWFuZBgFIAEoCRIPCgd2ZXJzaW9uGAYgASgJEicKBm1vZGVscxgHIAMoCzIXLnNvcmFtdXgudjEuTW9kZWxPcHRpb24SGAoQZGVmYXVsdF9tb2RlbF9pZBgIIAEoCRIpCgdlZmZvcnRzGAkgAygLMhguc29yYW11eC52MS5FZmZvcnRPcHRpb24SIAoYZGVmYXVsdF9yZWFzb25pbmdfZWZmb3J0GAogASgJEiIKGnN1cHBvcnRzX2xpdmVfbW9kZWxfc3dpdGNoGAsgASgIEg4KBnNvdXJjZRgMIAEoCRISCgpwcm9maWxlX2lkGA0gASgJEhcKD2ZldGNoZWRfdW5peF9tcxgOIAEoAxIVCg1hdXRoX3JlcXVpcmVkGA8gASgIEhUKDWVycm9yX21lc3NhZ2UYECABKAkSMQoLc291cmNlX2tpbmQYESABKA4yHC5zb3JhbXV4LnYxLkNhcGFiaWxpdHlTb3VyY2USEQoJaW5fZmxpZ2h0GBIgASgIEhMKC3Byb3ZpZGVyX2lkGBMgASgJEjcKEXJlc29sdXRpb25fc291cmNlGBQgASgOMhwuc29yYW11eC52MS5SZXNvbHV0aW9uU291cmNlEhUKDWNsaV9pbnN0YWxsZWQYFSABKAgSGAoQcnVubmVyX2F2YWlsYWJsZRgWIAEoCBIUCgxpbnN0YWxsX2hpbnQYFyABKAkSGAoQcmVnaXN0cnlfdmVyc2lvbhgYIAEoCRI1ChFkZWZhdWx0X3RyYW5zcG9ydBgZIAEoDjIaLnNvcmFtdXgudjEuQWdlbnRUcmFuc3BvcnQidQodR2V0UHJvZmlsZUNhcGFiaWxpdGllc1JlcXVlc3QSKwoIcHJvdmlkZXIYASABKA4yGS5zb3JhbXV4LnYxLkFnZW50UHJvdmlkZXISEgoKcHJvZmlsZV9pZBgCIAEoCRITCgtwcm92aWRlcl9pZBgDIAEoCSKGAQofUmVmcmVzaEFnZW50Q2FwYWJpbGl0aWVzUmVxdWVzdBIrCghwcm92aWRlchgBIAEoDjIZLnNvcmFtdXgudjEuQWdlbnRQcm92aWRlchISCgpwcm9maWxlX2lkGAIgASgJEg0KBWZvcmNlGAMgASgIEhMKC3Byb3ZpZGVyX2lkGAQgASgJIkwKHUxpc3RBZ2VudENhcGFiaWxpdGllc1Jlc3BvbnNlEisKBmFnZW50cxgBIAMoCzIbLnNvcmFtdXgudjEuQWdlbnRDYXBhYmlsaXR5IrMBChBBY3BSZWdpc3RyeUVudHJ5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIZChFkaXN0cmlidXRpb25fa2luZBgFIAEoCRIWCg5zaGEyNTZfcHJlc2VudBgGIAEoCBIRCglpbnN0YWxsZWQYByABKAgSGQoRaW5zdGFsbGVkX3ZlcnNpb24YCCABKAkiJwoWTGlzdEFjcFJlZ2lzdHJ5UmVxdWVzdBINCgVxdWVyeRgBIAEoCSJgChdMaXN0QWNwUmVnaXN0cnlSZXNwb25zZRItCgdlbnRyaWVzGAEgAygLMhwuc29yYW11eC52MS5BY3BSZWdpc3RyeUVudHJ5EhYKDnN5bmNlZF91bml4X21zGAIgASgDIlkKGkluc3RhbGxBZ2VudEFkYXB0ZXJSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSGAoQYWxsb3dfdW52ZXJpZmllZBgDIAEoCCKJAQoTQWRhcHRlckluc3RhbGxFdmVudBIOCgZqb2JfaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIuCgVzdGF0ZRgEIAEoDjIfLnNvcmFtdXgudjEuQWRhcHRlckluc3RhbGxTdGF0ZRIPCgdtZXNzYWdlGAUgASgJIksKG0luc3RhbGxBZ2VudEFkYXB0ZXJSZXNwb25zZRIsCgNqb2IYASABKAsyHy5zb3JhbXV4LnYxLkFkYXB0ZXJJbnN0YWxsRXZlbnQi/gEKGFVwc2VydEN1c3RvbUFnZW50UmVxdWVzdBIMCgRzbHVnGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRItCgl0cmFuc3BvcnQYAyABKA4yGi5zb3JhbXV4LnYxLkFnZW50VHJhbnNwb3J0Eg8KB2NvbW1hbmQYBCADKAkSOgoDZW52GAUgAygLMi0uc29yYW11eC52MS5VcHNlcnRDdXN0b21BZ2VudFJlcXVlc3QuRW52RW50cnkSFgoOY29uZmlnX2Rpcl9lbnYYBiABKAkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIoChhSZW1vdmVDdXN0b21BZ2VudFJlcXVlc3QSDAoEc2x1ZxgBIAEoCSKYAQoIUGVlck5vZGUSIwoDcmVmGAEgASgLMhYuc29yYW11eC52MS5DbHVzdGVyUmVmEhQKDGVuZHBvaW50X3VybBgCIAEoCRIWCg5lZDI1NTE5X3B1YmtleRgDIAEoCRIOCgZvbmxpbmUYBCABKAgSGQoRbGFzdF9zZWVuX3VuaXhfbXMYBSABKAMSDgoGcnR0X21zGAYgASgNIl4KEUxpc3RQZWVyc1Jlc3BvbnNlEiQKBHNlbGYYASABKAsyFi5zb3JhbXV4LnYxLkNsdXN0ZXJSZWYSIwoFcGVlcnMYAiADKAsyFC5zb3JhbXV4LnYxLlBlZXJOb2RlImYKE1JlZ2lzdGVyUGVlclJlcXVlc3QSDQoFYWxpYXMYASABKAkSFAoMZW5kcG9pbnRfdXJsGAIgASgJEhYKDmVkMjU1MTlfcHVia2V5GAMgASgJEhIKCmF1dGhfdG9rZW4YBCABKAkiJwoRUmVtb3ZlUGVlclJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSIlCgtQaW5nUmVxdWVzdBIWCg5jbGllbnRfdW5peF9tcxgBIAEoAyI6CgxQaW5nUmVzcG9uc2USFgoOc2VydmVyX3VuaXhfbXMYASABKAMSEgoKY2x1c3Rlcl9pZBgCIAEoCSK3AQoXQm9vdHN0cmFwU3NoUGVlclJlcXVlc3QSFwoPc3NoX2Rlc3RpbmF0aW9uGAEgASgJEhAKCHNzaF9wb3J0GAIgASgNEg0KBWFsaWFzGAMgASgJEiUKBG1vZGUYBCABKA4yFy5zb3JhbXV4LnYxLlNzaFBlZXJNb2RlEh8KF3JlbW90ZV9wZWVyX2xpc3Rlbl9hZGRyGAUgASgJEhoKEmluc3RhbGxfaWZfbWlzc2luZxgGIAEoCCJNCiBDcmVhdGVNb2JpbGVQYWlyaW5nSW52aXRlUmVxdWVzdBIUCgxkZXZpY2VfbGFiZWwYASABKAkSEwoLdHRsX3NlY29uZHMYAiABKA0iVgoTTW9iaWxlUGFpcmluZ0ludml0ZRIRCglpbnZpdGVfaWQYASABKAkSEwoLcGFpcmluZ191cmwYAiABKAkSFwoPZXhwaXJlc191bml4X21zGAMgASgDIoABCgxQYWlyZWREZXZpY2USEQoJZGV2aWNlX2lkGAEgASgJEhQKDGRldmljZV9sYWJlbBgCIAEoCRIWCg5wYWlyZWRfdW5peF9tcxgDIAEoAxIZChFsYXN0X3NlZW5fdW5peF9tcxgEIAEoAxIUCgxwdXNoX2VuYWJsZWQYBSABKAgiRgoZTGlzdFBhaXJlZERldmljZXNSZXNwb25zZRIpCgdkZXZpY2VzGAEgAygLMhguc29yYW11eC52MS5QYWlyZWREZXZpY2UiLgoZUmV2b2tlUGFpcmVkRGV2aWNlUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkiNgoWVmFwaWRQdWJsaWNLZXlSZXNwb25zZRIcChRwdWJsaWNfa2V5X2Jhc2U2NHVybBgBIAEoCSJ4Ch9SZWdpc3RlclB1c2hTdWJzY3JpcHRpb25SZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRIQCghlbmRwb2ludBgCIAEoCRIYChBwMjU2ZGhfYmFzZTY0dXJsGAMgASgJEhYKDmF1dGhfYmFzZTY0dXJsGAQgASgJIjUKIVVucmVnaXN0ZXJQdXNoU3Vic2NyaXB0aW9uUmVxdWVzdBIQCghlbmRwb2ludBgBIAEoCSrWAQoQQ2FwYWJpbGl0eVNvdXJjZRIhCh1DQVBBQklMSVRZX1NPVVJDRV9VTlNQRUNJRklFRBAAEhoKFkNBUEFCSUxJVFlfU09VUkNFX05PTkUQARIhCh1DQVBBQklMSVRZX1NPVVJDRV9MT0NBTF9DQUNIRRACEh8KG0NBUEFCSUxJVFlfU09VUkNFX0NMSV9QUk9CRRADEh8KG0NBUEFCSUxJVFlfU09VUkNFX0FDUF9QUk9CRRAEEh4KGkNBUEFCSUxJVFlfU09VUkNFX0FDUF9MSVZFEAUqwgIKE0FkYXB0ZXJJbnN0YWxsU3RhdGUSJQohQURBUFRFUl9JTlNUQUxMX1NUQVRFX1VOU1BFQ0lGSUVEEAASIAocQURBUFRFUl9JTlNUQUxMX1NUQVRFX1FVRVVFRBABEiUKIUFEQVBURVJfSU5TVEFMTF9TVEFURV9ET1dOTE9BRElORxACEiMKH0FEQVBURVJfSU5TVEFMTF9TVEFURV9WRVJJRllJTkcQAxIkCiBBREFQVEVSX0lOU1RBTExfU1RBVEVfRVhUUkFDVElORxAEEikKJUFEQVBURVJfSU5TVEFMTF9TVEFURV9JTlNUQUxMSU5HX0RFUFMQBRIjCh9BREFQVEVSX0lOU1RBTExfU1RBVEVfQ09NUExFVEVEEAYSIAocQURBUFRFUl9JTlNUQUxMX1NUQVRFX0ZBSUxFRBAHKmkKC1NzaFBlZXJNb2RlEh0KGVNTSF9QRUVSX01PREVfVU5TUEVDSUZJRUQQABIcChhTU0hfUEVFUl9NT0RFX1NTSF9UVU5ORUwQARIdChlTU0hfUEVFUl9NT0RFX0RJUkVDVF9NVExTEAIy/A0KDkNsdXN0ZXJTZXJ2aWNlEkQKDkdldENsdXN0ZXJJbmZvEhEuc29yYW11eC52MS5FbXB0eRofLnNvcmFtdXgudjEuQ2x1c3RlckluZm9SZXNwb25zZRJVChVMaXN0QWdlbnRDYXBhYmlsaXRpZXMSES5zb3JhbXV4LnYxLkVtcHR5Gikuc29yYW11eC52MS5MaXN0QWdlbnRDYXBhYmlsaXRpZXNSZXNwb25zZRJuChZHZXRQcm9maWxlQ2FwYWJpbGl0aWVzEikuc29yYW11eC52MS5HZXRQcm9maWxlQ2FwYWJpbGl0aWVzUmVxdWVzdBopLnNvcmFtdXgudjEuTGlzdEFnZW50Q2FwYWJpbGl0aWVzUmVzcG9uc2UScgoYUmVmcmVzaEFnZW50Q2FwYWJpbGl0aWVzEisuc29yYW11eC52MS5SZWZyZXNoQWdlbnRDYXBhYmlsaXRpZXNSZXF1ZXN0Gikuc29yYW11eC52MS5MaXN0QWdlbnRDYXBhYmlsaXRpZXNSZXNwb25zZRI9CglMaXN0UGVlcnMSES5zb3JhbXV4LnYxLkVtcHR5Gh0uc29yYW11eC52MS5MaXN0UGVlcnNSZXNwb25zZRJFCgxSZWdpc3RlclBlZXISHy5zb3JhbXV4LnYxLlJlZ2lzdGVyUGVlclJlcXVlc3QaFC5zb3JhbXV4LnYxLlBlZXJOb2RlEj4KClJlbW92ZVBlZXISHS5zb3JhbXV4LnYxLlJlbW92ZVBlZXJSZXF1ZXN0GhEuc29yYW11eC52MS5FbXB0eRI5CgRQaW5nEhcuc29yYW11eC52MS5QaW5nUmVxdWVzdBoYLnNvcmFtdXgudjEuUGluZ1Jlc3BvbnNlEkkKD1N5bmNBY3BSZWdpc3RyeRIRLnNvcmFtdXgudjEuRW1wdHkaIy5zb3JhbXV4LnYxLkxpc3RBY3BSZWdpc3RyeVJlc3BvbnNlEloKD0xpc3RBY3BSZWdpc3RyeRIiLnNvcmFtdXgudjEuTGlzdEFjcFJlZ2lzdHJ5UmVxdWVzdBojLnNvcmFtdXgudjEuTGlzdEFjcFJlZ2lzdHJ5UmVzcG9uc2USZgoTSW5zdGFsbEFnZW50QWRhcHRlchImLnNvcmFtdXgudjEuSW5zdGFsbEFnZW50QWRhcHRlclJlcXVlc3QaJy5zb3JhbXV4LnYxLkluc3RhbGxBZ2VudEFkYXB0ZXJSZXNwb25zZRJWChFVcHNlcnRDdXN0b21BZ2VudBIkLnNvcmFtdXgudjEuVXBzZXJ0Q3VzdG9tQWdlbnRSZXF1ZXN0Ghsuc29yYW11eC52MS5BZ2VudENhcGFiaWxpdHkSTAoRUmVtb3ZlQ3VzdG9tQWdlbnQSJC5zb3JhbXV4LnYxLlJlbW92ZUN1c3RvbUFnZW50UmVxdWVzdBoRLnNvcmFtdXgudjEuRW1wdHkSUQoRUmVsb2FkQWdlbnRDb25maWcSES5zb3JhbXV4LnYxLkVtcHR5Gikuc29yYW11eC52MS5MaXN0QWdlbnRDYXBhYmlsaXRpZXNSZXNwb25zZRJNChBCb290c3RyYXBTc2hQZWVyEiMuc29yYW11eC52MS5Cb290c3RyYXBTc2hQZWVyUmVxdWVzdBoULnNvcmFtdXgudjEuUGVlck5vZGUSagoZQ3JlYXRlTW9iaWxlUGFpcmluZ0ludml0ZRIsLnNvcmFtdXgudjEuQ3JlYXRlTW9iaWxlUGFpcmluZ0ludml0ZVJlcXVlc3QaHy5zb3JhbXV4LnYxLk1vYmlsZVBhaXJpbmdJbnZpdGUSTQoRTGlzdFBhaXJlZERldmljZXMSES5zb3JhbXV4LnYxLkVtcHR5GiUuc29yYW11eC52MS5MaXN0UGFpcmVkRGV2aWNlc1Jlc3BvbnNlEk4KElJldm9rZVBhaXJlZERldmljZRIlLnNvcmFtdXgudjEuUmV2b2tlUGFpcmVkRGV2aWNlUmVxdWVzdBoRLnNvcmFtdXgudjEuRW1wdHkSSgoRR2V0VmFwaWRQdWJsaWNLZXkSES5zb3JhbXV4LnYxLkVtcHR5GiIuc29yYW11eC52MS5WYXBpZFB1YmxpY0tleVJlc3BvbnNlEloKGFJlZ2lzdGVyUHVzaFN1YnNjcmlwdGlvbhIrLnNvcmFtdXgudjEuUmVnaXN0ZXJQdXNoU3Vic2NyaXB0aW9uUmVxdWVzdBoRLnNvcmFtdXgudjEuRW1wdHkSXgoaVW5yZWdpc3RlclB1c2hTdWJzY3JpcHRpb24SLS5zb3JhbXV4LnYxLlVucmVnaXN0ZXJQdXNoU3Vic2NyaXB0aW9uUmVxdWVzdBoRLnNvcmFtdXgudjEuRW1wdHliBnByb3RvMw", [file_soramux_v1_common]);
 
 /**
  * @generated from message soramux.v1.ClusterInfoResponse
@@ -933,6 +933,242 @@ export const PingResponseSchema: GenMessage<PingResponse> = /*@__PURE__*/
   messageDesc(file_soramux_v1_cluster, 21);
 
 /**
+ * @generated from message soramux.v1.BootstrapSshPeerRequest
+ */
+export type BootstrapSshPeerRequest = Message<"soramux.v1.BootstrapSshPeerRequest"> & {
+  /**
+   * e.g. "keiko@devbox.tailnet"
+   *
+   * @generated from field: string ssh_destination = 1;
+   */
+  sshDestination: string;
+
+  /**
+   * 0 = default (22 / ~/.ssh/config)
+   *
+   * @generated from field: uint32 ssh_port = 2;
+   */
+  sshPort: number;
+
+  /**
+   * @generated from field: string alias = 3;
+   */
+  alias: string;
+
+  /**
+   * @generated from field: soramux.v1.SshPeerMode mode = 4;
+   */
+  mode: SshPeerMode;
+
+  /**
+   * Used when mode == DIRECT_MTLS
+   *
+   * @generated from field: string remote_peer_listen_addr = 5;
+   */
+  remotePeerListenAddr: string;
+
+  /**
+   * @generated from field: bool install_if_missing = 6;
+   */
+  installIfMissing: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.BootstrapSshPeerRequest.
+ * Use `create(BootstrapSshPeerRequestSchema)` to create a new message.
+ */
+export const BootstrapSshPeerRequestSchema: GenMessage<BootstrapSshPeerRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 22);
+
+/**
+ * @generated from message soramux.v1.CreateMobilePairingInviteRequest
+ */
+export type CreateMobilePairingInviteRequest = Message<"soramux.v1.CreateMobilePairingInviteRequest"> & {
+  /**
+   * @generated from field: string device_label = 1;
+   */
+  deviceLabel: string;
+
+  /**
+   * One-time pairing link TTL, default 300s, max 900s
+   *
+   * @generated from field: uint32 ttl_seconds = 2;
+   */
+  ttlSeconds: number;
+};
+
+/**
+ * Describes the message soramux.v1.CreateMobilePairingInviteRequest.
+ * Use `create(CreateMobilePairingInviteRequestSchema)` to create a new message.
+ */
+export const CreateMobilePairingInviteRequestSchema: GenMessage<CreateMobilePairingInviteRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 23);
+
+/**
+ * @generated from message soramux.v1.MobilePairingInvite
+ */
+export type MobilePairingInvite = Message<"soramux.v1.MobilePairingInvite"> & {
+  /**
+   * @generated from field: string invite_id = 1;
+   */
+  inviteId: string;
+
+  /**
+   * @generated from field: string pairing_url = 2;
+   */
+  pairingUrl: string;
+
+  /**
+   * @generated from field: int64 expires_unix_ms = 3;
+   */
+  expiresUnixMs: bigint;
+};
+
+/**
+ * Describes the message soramux.v1.MobilePairingInvite.
+ * Use `create(MobilePairingInviteSchema)` to create a new message.
+ */
+export const MobilePairingInviteSchema: GenMessage<MobilePairingInvite> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 24);
+
+/**
+ * @generated from message soramux.v1.PairedDevice
+ */
+export type PairedDevice = Message<"soramux.v1.PairedDevice"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+
+  /**
+   * @generated from field: string device_label = 2;
+   */
+  deviceLabel: string;
+
+  /**
+   * @generated from field: int64 paired_unix_ms = 3;
+   */
+  pairedUnixMs: bigint;
+
+  /**
+   * @generated from field: int64 last_seen_unix_ms = 4;
+   */
+  lastSeenUnixMs: bigint;
+
+  /**
+   * @generated from field: bool push_enabled = 5;
+   */
+  pushEnabled: boolean;
+};
+
+/**
+ * Describes the message soramux.v1.PairedDevice.
+ * Use `create(PairedDeviceSchema)` to create a new message.
+ */
+export const PairedDeviceSchema: GenMessage<PairedDevice> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 25);
+
+/**
+ * @generated from message soramux.v1.ListPairedDevicesResponse
+ */
+export type ListPairedDevicesResponse = Message<"soramux.v1.ListPairedDevicesResponse"> & {
+  /**
+   * @generated from field: repeated soramux.v1.PairedDevice devices = 1;
+   */
+  devices: PairedDevice[];
+};
+
+/**
+ * Describes the message soramux.v1.ListPairedDevicesResponse.
+ * Use `create(ListPairedDevicesResponseSchema)` to create a new message.
+ */
+export const ListPairedDevicesResponseSchema: GenMessage<ListPairedDevicesResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 26);
+
+/**
+ * @generated from message soramux.v1.RevokePairedDeviceRequest
+ */
+export type RevokePairedDeviceRequest = Message<"soramux.v1.RevokePairedDeviceRequest"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+};
+
+/**
+ * Describes the message soramux.v1.RevokePairedDeviceRequest.
+ * Use `create(RevokePairedDeviceRequestSchema)` to create a new message.
+ */
+export const RevokePairedDeviceRequestSchema: GenMessage<RevokePairedDeviceRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 27);
+
+/**
+ * @generated from message soramux.v1.VapidPublicKeyResponse
+ */
+export type VapidPublicKeyResponse = Message<"soramux.v1.VapidPublicKeyResponse"> & {
+  /**
+   * @generated from field: string public_key_base64url = 1;
+   */
+  publicKeyBase64url: string;
+};
+
+/**
+ * Describes the message soramux.v1.VapidPublicKeyResponse.
+ * Use `create(VapidPublicKeyResponseSchema)` to create a new message.
+ */
+export const VapidPublicKeyResponseSchema: GenMessage<VapidPublicKeyResponse> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 28);
+
+/**
+ * @generated from message soramux.v1.RegisterPushSubscriptionRequest
+ */
+export type RegisterPushSubscriptionRequest = Message<"soramux.v1.RegisterPushSubscriptionRequest"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+
+  /**
+   * @generated from field: string endpoint = 2;
+   */
+  endpoint: string;
+
+  /**
+   * @generated from field: string p256dh_base64url = 3;
+   */
+  p256dhBase64url: string;
+
+  /**
+   * @generated from field: string auth_base64url = 4;
+   */
+  authBase64url: string;
+};
+
+/**
+ * Describes the message soramux.v1.RegisterPushSubscriptionRequest.
+ * Use `create(RegisterPushSubscriptionRequestSchema)` to create a new message.
+ */
+export const RegisterPushSubscriptionRequestSchema: GenMessage<RegisterPushSubscriptionRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 29);
+
+/**
+ * @generated from message soramux.v1.UnregisterPushSubscriptionRequest
+ */
+export type UnregisterPushSubscriptionRequest = Message<"soramux.v1.UnregisterPushSubscriptionRequest"> & {
+  /**
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+};
+
+/**
+ * Describes the message soramux.v1.UnregisterPushSubscriptionRequest.
+ * Use `create(UnregisterPushSubscriptionRequestSchema)` to create a new message.
+ */
+export const UnregisterPushSubscriptionRequestSchema: GenMessage<UnregisterPushSubscriptionRequest> = /*@__PURE__*/
+  messageDesc(file_soramux_v1_cluster, 30);
+
+/**
  * Provenance of discovered model/effort capabilities, ordered by precedence rank.
  *
  * @generated from enum soramux.v1.CapabilitySource
@@ -1027,6 +1263,38 @@ export enum AdapterInstallState {
  */
 export const AdapterInstallStateSchema: GenEnum<AdapterInstallState> = /*@__PURE__*/
   enumDesc(file_soramux_v1_cluster, 1);
+
+/**
+ * @generated from enum soramux.v1.SshPeerMode
+ */
+export enum SshPeerMode {
+  /**
+   * Auto: SSH_TUNNEL by default; DIRECT_MTLS when remote_peer_listen_addr set
+   *
+   * @generated from enum value: SSH_PEER_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Zero remote TCP ports; forwards remote UDS over ssh
+   *
+   * @generated from enum value: SSH_PEER_MODE_SSH_TUNNEL = 1;
+   */
+  SSH_TUNNEL = 1,
+
+  /**
+   * Connects remote --peer-listen over X25519MLKEM768 mTLS
+   *
+   * @generated from enum value: SSH_PEER_MODE_DIRECT_MTLS = 2;
+   */
+  DIRECT_MTLS = 2,
+}
+
+/**
+ * Describes the enum soramux.v1.SshPeerMode.
+ */
+export const SshPeerModeSchema: GenEnum<SshPeerMode> = /*@__PURE__*/
+  enumDesc(file_soramux_v1_cluster, 2);
 
 /**
  * @generated from service soramux.v1.ClusterService
@@ -1145,6 +1413,66 @@ export const ClusterService: GenService<{
     methodKind: "unary";
     input: typeof EmptySchema;
     output: typeof ListAgentCapabilitiesResponseSchema;
+  },
+  /**
+   * Zero-config remote SSH peer bootstrap (operator only, ADR 0021).
+   *
+   * @generated from rpc soramux.v1.ClusterService.BootstrapSshPeer
+   */
+  bootstrapSshPeer: {
+    methodKind: "unary";
+    input: typeof BootstrapSshPeerRequestSchema;
+    output: typeof PeerNodeSchema;
+  },
+  /**
+   * Mobile pairing & VAPID Web Push subscriptions (operator only, ADR 0021).
+   *
+   * @generated from rpc soramux.v1.ClusterService.CreateMobilePairingInvite
+   */
+  createMobilePairingInvite: {
+    methodKind: "unary";
+    input: typeof CreateMobilePairingInviteRequestSchema;
+    output: typeof MobilePairingInviteSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.ClusterService.ListPairedDevices
+   */
+  listPairedDevices: {
+    methodKind: "unary";
+    input: typeof EmptySchema;
+    output: typeof ListPairedDevicesResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.ClusterService.RevokePairedDevice
+   */
+  revokePairedDevice: {
+    methodKind: "unary";
+    input: typeof RevokePairedDeviceRequestSchema;
+    output: typeof EmptySchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.ClusterService.GetVapidPublicKey
+   */
+  getVapidPublicKey: {
+    methodKind: "unary";
+    input: typeof EmptySchema;
+    output: typeof VapidPublicKeyResponseSchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.ClusterService.RegisterPushSubscription
+   */
+  registerPushSubscription: {
+    methodKind: "unary";
+    input: typeof RegisterPushSubscriptionRequestSchema;
+    output: typeof EmptySchema;
+  },
+  /**
+   * @generated from rpc soramux.v1.ClusterService.UnregisterPushSubscription
+   */
+  unregisterPushSubscription: {
+    methodKind: "unary";
+    input: typeof UnregisterPushSubscriptionRequestSchema;
+    output: typeof EmptySchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_soramux_v1_cluster, 0);

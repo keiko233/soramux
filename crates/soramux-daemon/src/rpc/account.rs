@@ -20,7 +20,7 @@ use crate::rpc::rpc;
 /// `AccountService` implementation.
 #[derive(Debug)]
 pub struct AccountRpc {
-    ctx: SharedCtx,
+    pub(crate) ctx: SharedCtx,
 }
 
 impl AccountRpc {
@@ -34,6 +34,23 @@ impl AccountRpc {
     reason = "handlers return owned response messages, which implement Encodable"
 )]
 impl AccountService for AccountRpc {
+    async fn get_account_failover_policies(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_core::proto::GetAccountFailoverPoliciesResponse> {
+        self.handle_get_account_failover_policies(&ctx, request)
+            .await
+    }
+
+    async fn set_account_failover_policy(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::AccountFailoverPolicy>,
+    ) -> ServiceResult<soramux_core::proto::AccountFailoverPolicy> {
+        self.handle_set_account_failover_policy(&ctx, request).await
+    }
+
     async fn list_accounts(
         &self,
         _ctx: RequestContext,

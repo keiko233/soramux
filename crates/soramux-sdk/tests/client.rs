@@ -86,6 +86,62 @@ struct TestCluster {
     reason = "test handlers return owned messages and stay async for trait parity"
 )]
 impl ClusterService for TestCluster {
+    async fn bootstrap_ssh_peer(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::BootstrapSshPeerRequest>,
+    ) -> ServiceResult<soramux_proto::v1::PeerNode> {
+        Err(ConnectError::unimplemented("not implemented in test"))
+    }
+
+    async fn create_mobile_pairing_invite(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::CreateMobilePairingInviteRequest>,
+    ) -> ServiceResult<soramux_proto::v1::MobilePairingInvite> {
+        Err(ConnectError::unimplemented("not implemented in test"))
+    }
+
+    async fn list_paired_devices(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::ListPairedDevicesResponse> {
+        Err(ConnectError::unimplemented("not implemented in test"))
+    }
+
+    async fn revoke_paired_device(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RevokePairedDeviceRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(ConnectError::unimplemented("not implemented in test"))
+    }
+
+    async fn get_vapid_public_key(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_proto::v1::VapidPublicKeyResponse> {
+        Err(ConnectError::unimplemented("not implemented in test"))
+    }
+
+    async fn register_push_subscription(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RegisterPushSubscriptionRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(ConnectError::unimplemented("not implemented in test"))
+    }
+
+    async fn unregister_push_subscription(
+        &self,
+        _context: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::UnregisterPushSubscriptionRequest>,
+    ) -> ServiceResult<Empty> {
+        Err(ConnectError::unimplemented("not implemented in test"))
+    }
+
     async fn get_cluster_info(
         &self,
         _context: RequestContext,
@@ -246,6 +302,70 @@ impl ClusterService for TestCluster {
     reason = "test handlers return owned messages and stay async for trait parity"
 )]
 impl CoordinationService for TestCoordination {
+    async fn upsert_task_spec(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::UpsertTaskSpecRequest>,
+    ) -> ServiceResult<soramux_proto::v1::TaskSpec> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn get_task_spec(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetTaskSpecRequest>,
+    ) -> ServiceResult<soramux_proto::v1::TaskSpec> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn list_task_specs(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ListTaskSpecsRequest>,
+    ) -> ServiceResult<soramux_proto::v1::ListTaskSpecsResponse> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn execute_task_spec(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ExecuteTaskSpecRequest>,
+    ) -> ServiceResult<soramux_proto::v1::TaskSpec> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn start_race(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::StartRaceRequest>,
+    ) -> ServiceResult<soramux_proto::v1::RaceGroup> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn get_race_group(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetRaceGroupRequest>,
+    ) -> ServiceResult<soramux_proto::v1::RaceGroup> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn list_race_groups(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ListRaceGroupsRequest>,
+    ) -> ServiceResult<soramux_proto::v1::ListRaceGroupsResponse> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn select_race_winner(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::SelectRaceWinnerRequest>,
+    ) -> ServiceResult<soramux_proto::v1::RaceGroup> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
     async fn ask_human(
         &self,
         context: RequestContext,
@@ -442,6 +562,86 @@ struct TestSessions {
     reason = "test handlers return owned messages and stay async for trait parity"
 )]
 impl SessionService for TestSessions {
+    async fn list_checkpoints(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ListCheckpointsRequest>,
+    ) -> ServiceResult<soramux_proto::v1::ListCheckpointsResponse> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn rewind_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::RewindSessionRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn enqueue_prompt(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::EnqueuePromptRequest>,
+    ) -> ServiceResult<soramux_proto::v1::PromptQueueState> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn update_queued_prompt(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::UpdateQueuedPromptRequest>,
+    ) -> ServiceResult<soramux_proto::v1::PromptQueueState> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn delete_queued_prompt(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::DeleteQueuedPromptRequest>,
+    ) -> ServiceResult<soramux_proto::v1::PromptQueueState> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn get_prompt_queue(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GetPromptQueueRequest>,
+    ) -> ServiceResult<soramux_proto::v1::PromptQueueState> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn set_session_goal(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::SetSessionGoalRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn fork_session(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::ForkSessionRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn generate_session_text(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::GenerateSessionTextRequest>,
+    ) -> ServiceResult<soramux_proto::v1::GenerateSessionTextResponse> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
+    async fn handoff_to_worktree(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, soramux_proto::v1::HandoffToWorktreeRequest>,
+    ) -> ServiceResult<soramux_proto::v1::Session> {
+        Err(ConnectError::unimplemented("not mocked"))
+    }
+
     async fn rename_session(
         &self,
         _context: RequestContext,

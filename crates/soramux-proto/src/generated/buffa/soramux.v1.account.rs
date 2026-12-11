@@ -7146,3 +7146,626 @@ pub const __APPLY_PROVIDER_INTEGRATION_REQUEST_JSON_ANY: ::buffa::type_registry:
     from_json: ::buffa::type_registry::any_from_json::<ApplyProviderIntegrationRequest>,
     is_wkt: false,
 };
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AccountFailoverPolicy {
+    /// "*" for global default, or canonical provider_id
+    ///
+    /// Field 1: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 2: `auto_switch_on_rate_limit`
+    #[serde(
+        rename = "autoSwitchOnRateLimit",
+        alias = "auto_switch_on_rate_limit",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub auto_switch_on_rate_limit: bool,
+    /// Field 3: `fallback_profile_ids`
+    #[serde(
+        rename = "fallbackProfileIds",
+        alias = "fallback_profile_ids",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub fallback_profile_ids: ::buffa::alloc::vec::Vec<::buffa::alloc::string::String>,
+    /// 0 = only on hard 429 / 100%
+    ///
+    /// Field 4: `proactive_threshold_percent`
+    #[serde(
+        rename = "proactiveThresholdPercent",
+        alias = "proactive_threshold_percent",
+        with = "::buffa::json_helpers::double",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_f64"
+    )]
+    pub proactive_threshold_percent: f64,
+    /// Field 5: `auto_resume_on_reset`
+    #[serde(
+        rename = "autoResumeOnReset",
+        alias = "auto_resume_on_reset",
+        with = "::buffa::json_helpers::proto_bool",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
+    )]
+    pub auto_resume_on_reset: bool,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for AccountFailoverPolicy {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("AccountFailoverPolicy")
+            .field("provider_id", &self.provider_id)
+            .field("auto_switch_on_rate_limit", &self.auto_switch_on_rate_limit)
+            .field("fallback_profile_ids", &self.fallback_profile_ids)
+            .field("proactive_threshold_percent", &self.proactive_threshold_percent)
+            .field("auto_resume_on_reset", &self.auto_resume_on_reset)
+            .finish()
+    }
+}
+impl AccountFailoverPolicy {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AccountFailoverPolicy";
+}
+::buffa::impl_default_instance!(AccountFailoverPolicy);
+impl ::buffa::MessageName for AccountFailoverPolicy {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "AccountFailoverPolicy";
+    const FULL_NAME: &'static str = "soramux.v1.AccountFailoverPolicy";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.AccountFailoverPolicy";
+}
+impl ::buffa::Message for AccountFailoverPolicy {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        if self.auto_switch_on_rate_limit {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        for v in &self.fallback_profile_ids {
+            size += 1u64 + ::buffa::types::string_encoded_len(v) as u64;
+        }
+        if self.proactive_threshold_percent.to_bits() != 0u64 {
+            size += 1u64 + ::buffa::types::FIXED64_ENCODED_LEN as u64;
+        }
+        if self.auto_resume_on_reset {
+            size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.provider_id, buf);
+        }
+        if self.auto_switch_on_rate_limit {
+            ::buffa::types::put_bool_field(2u32, self.auto_switch_on_rate_limit, buf);
+        }
+        for v in &self.fallback_profile_ids {
+            ::buffa::types::put_string_field(3u32, v, buf);
+        }
+        if self.proactive_threshold_percent.to_bits() != 0u64 {
+            ::buffa::types::put_double_field(
+                4u32,
+                self.proactive_threshold_percent,
+                buf,
+            );
+        }
+        if self.auto_resume_on_reset {
+            ::buffa::types::put_bool_field(5u32, self.auto_resume_on_reset, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.auto_switch_on_rate_limit = ::buffa::types::decode_bool(buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let __elem = ::buffa::types::decode_string(buf)?;
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&__elem),
+                )?;
+                self.fallback_profile_ids.push(__elem);
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Fixed64,
+                )?;
+                self.proactive_threshold_percent = ::buffa::types::decode_double(buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.auto_resume_on_reset = ::buffa::types::decode_bool(buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.provider_id.clear();
+        self.auto_switch_on_rate_limit = false;
+        self.fallback_profile_ids.clear();
+        self.proactive_threshold_percent = 0f64;
+        self.auto_resume_on_reset = false;
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for AccountFailoverPolicy {
+    const PROTO_FQN: &'static str = "soramux.v1.AccountFailoverPolicy";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for AccountFailoverPolicy {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __ACCOUNT_FAILOVER_POLICY_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.AccountFailoverPolicy",
+    to_json: ::buffa::type_registry::any_to_json::<AccountFailoverPolicy>,
+    from_json: ::buffa::type_registry::any_from_json::<AccountFailoverPolicy>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GetAccountFailoverPoliciesResponse {
+    /// Field 1: `policies`
+    #[serde(
+        rename = "policies",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_vec",
+        deserialize_with = "::buffa::json_helpers::null_as_default"
+    )]
+    pub policies: ::buffa::alloc::vec::Vec<AccountFailoverPolicy>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for GetAccountFailoverPoliciesResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("GetAccountFailoverPoliciesResponse")
+            .field("policies", &self.policies)
+            .finish()
+    }
+}
+impl GetAccountFailoverPoliciesResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetAccountFailoverPoliciesResponse";
+}
+::buffa::impl_default_instance!(GetAccountFailoverPoliciesResponse);
+impl ::buffa::MessageName for GetAccountFailoverPoliciesResponse {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "GetAccountFailoverPoliciesResponse";
+    const FULL_NAME: &'static str = "soramux.v1.GetAccountFailoverPoliciesResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.GetAccountFailoverPoliciesResponse";
+}
+impl ::buffa::Message for GetAccountFailoverPoliciesResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        for v in &self.policies {
+            let __slot = __cache.reserve();
+            let inner_size = v.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        for v in &self.policies {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            v.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                let mut elem = ::core::default::Default::default();
+                ctx.register_element_memory(
+                    ::buffa::__private::element_footprint(&elem),
+                )?;
+                ::buffa::Message::merge_length_delimited(&mut elem, buf, ctx)?;
+                self.policies.push(elem);
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.policies.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for GetAccountFailoverPoliciesResponse {
+    const PROTO_FQN: &'static str = "soramux.v1.GetAccountFailoverPoliciesResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for GetAccountFailoverPoliciesResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __GET_ACCOUNT_FAILOVER_POLICIES_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.GetAccountFailoverPoliciesResponse",
+    to_json: ::buffa::type_registry::any_to_json::<GetAccountFailoverPoliciesResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<
+        GetAccountFailoverPoliciesResponse,
+    >,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuotaFailoverTriggered {
+    /// Field 1: `session_id`
+    #[serde(
+        rename = "sessionId",
+        alias = "session_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub session_id: ::buffa::alloc::string::String,
+    /// Field 2: `provider_id`
+    #[serde(
+        rename = "providerId",
+        alias = "provider_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub provider_id: ::buffa::alloc::string::String,
+    /// Field 3: `from_profile_id`
+    #[serde(
+        rename = "fromProfileId",
+        alias = "from_profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub from_profile_id: ::buffa::alloc::string::String,
+    /// Empty when paused awaiting resets_at_unix_ms
+    ///
+    /// Field 4: `to_profile_id`
+    #[serde(
+        rename = "toProfileId",
+        alias = "to_profile_id",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub to_profile_id: ::buffa::alloc::string::String,
+    /// Field 5: `scheduled_resume_unix_ms`
+    #[serde(
+        rename = "scheduledResumeUnixMs",
+        alias = "scheduled_resume_unix_ms",
+        with = "::buffa::json_helpers::int64",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_zero_i64"
+    )]
+    pub scheduled_resume_unix_ms: i64,
+    /// Field 6: `reason`
+    #[serde(
+        rename = "reason",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub reason: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for QuotaFailoverTriggered {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("QuotaFailoverTriggered")
+            .field("session_id", &self.session_id)
+            .field("provider_id", &self.provider_id)
+            .field("from_profile_id", &self.from_profile_id)
+            .field("to_profile_id", &self.to_profile_id)
+            .field("scheduled_resume_unix_ms", &self.scheduled_resume_unix_ms)
+            .field("reason", &self.reason)
+            .finish()
+    }
+}
+impl QuotaFailoverTriggered {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.QuotaFailoverTriggered";
+}
+::buffa::impl_default_instance!(QuotaFailoverTriggered);
+impl ::buffa::MessageName for QuotaFailoverTriggered {
+    const PACKAGE: &'static str = "soramux.v1";
+    const NAME: &'static str = "QuotaFailoverTriggered";
+    const FULL_NAME: &'static str = "soramux.v1.QuotaFailoverTriggered";
+    const TYPE_URL: &'static str = "type.googleapis.com/soramux.v1.QuotaFailoverTriggered";
+}
+impl ::buffa::Message for QuotaFailoverTriggered {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.session_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.session_id) as u64;
+        }
+        if !self.provider_id.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.provider_id) as u64;
+        }
+        if !self.from_profile_id.is_empty() {
+            size
+                += 1u64
+                    + ::buffa::types::string_encoded_len(&self.from_profile_id) as u64;
+        }
+        if !self.to_profile_id.is_empty() {
+            size
+                += 1u64 + ::buffa::types::string_encoded_len(&self.to_profile_id) as u64;
+        }
+        if self.scheduled_resume_unix_ms != 0i64 {
+            size
+                += 1u64
+                    + ::buffa::types::int64_encoded_len(self.scheduled_resume_unix_ms)
+                        as u64;
+        }
+        if !self.reason.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.reason) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.session_id.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.session_id, buf);
+        }
+        if !self.provider_id.is_empty() {
+            ::buffa::types::put_string_field(2u32, &self.provider_id, buf);
+        }
+        if !self.from_profile_id.is_empty() {
+            ::buffa::types::put_string_field(3u32, &self.from_profile_id, buf);
+        }
+        if !self.to_profile_id.is_empty() {
+            ::buffa::types::put_string_field(4u32, &self.to_profile_id, buf);
+        }
+        if self.scheduled_resume_unix_ms != 0i64 {
+            ::buffa::types::put_int64_field(5u32, self.scheduled_resume_unix_ms, buf);
+        }
+        if !self.reason.is_empty() {
+            ::buffa::types::put_string_field(6u32, &self.reason, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.session_id, buf)?;
+            }
+            2u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.provider_id, buf)?;
+            }
+            3u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.from_profile_id, buf)?;
+            }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.to_profile_id, buf)?;
+            }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                self.scheduled_resume_unix_ms = ::buffa::types::decode_int64(buf)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.reason, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.session_id.clear();
+        self.provider_id.clear();
+        self.from_profile_id.clear();
+        self.to_profile_id.clear();
+        self.scheduled_resume_unix_ms = 0i64;
+        self.reason.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for QuotaFailoverTriggered {
+    const PROTO_FQN: &'static str = "soramux.v1.QuotaFailoverTriggered";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for QuotaFailoverTriggered {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __QUOTA_FAILOVER_TRIGGERED_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/soramux.v1.QuotaFailoverTriggered",
+    to_json: ::buffa::type_registry::any_to_json::<QuotaFailoverTriggered>,
+    from_json: ::buffa::type_registry::any_from_json::<QuotaFailoverTriggered>,
+    is_wkt: false,
+};

@@ -3,6 +3,7 @@
 include!("soramux.v1.common.rs");
 include!("soramux.v1.account.rs");
 include!("soramux.v1.acp.rs");
+include!("soramux.v1.automation.rs");
 include!("soramux.v1.cluster.rs");
 include!("soramux.v1.coordination.rs");
 include!("soramux.v1.pty.rs");
@@ -28,6 +29,7 @@ pub mod __buffa {
         include!("soramux.v1.common.__view.rs");
         include!("soramux.v1.account.__view.rs");
         include!("soramux.v1.acp.__view.rs");
+        include!("soramux.v1.automation.__view.rs");
         include!("soramux.v1.cluster.__view.rs");
         include!("soramux.v1.coordination.__view.rs");
         include!("soramux.v1.pty.__view.rs");
@@ -75,8 +77,30 @@ pub mod __buffa {
         reg.register_json_any(super::__PROVIDER_INTEGRATION_STATUS_JSON_ANY);
         reg.register_json_any(super::__GET_PROVIDER_INTEGRATION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__APPLY_PROVIDER_INTEGRATION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__ACCOUNT_FAILOVER_POLICY_JSON_ANY);
+        reg.register_json_any(super::__GET_ACCOUNT_FAILOVER_POLICIES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__QUOTA_FAILOVER_TRIGGERED_JSON_ANY);
         reg.register_json_any(super::__ACP_UPDATE_JSON_ANY);
         reg.register_json_any(super::__PROMPT_TURN_ENDED_JSON_ANY);
+        reg.register_json_any(super::__AUTOMATION_BOT_JSON_ANY);
+        reg.register_json_any(super::__LIST_BOTS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_BOTS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__UPSERT_BOT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DELETE_BOT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_BOT_MEMORY_FILES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__UPDATE_BOT_MEMORY_FILES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__BOT_MEMORY_FILES_JSON_ANY);
+        reg.register_json_any(super::__TRIGGER_BOT_NOW_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__AUTOMATION_RUN_JSON_ANY);
+        reg.register_json_any(super::__LIST_AUTOMATION_RUNS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_AUTOMATION_RUNS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__EXTERNAL_ISSUE_JSON_ANY);
+        reg.register_json_any(super::__LIST_PROJECT_ISSUES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_PROJECT_ISSUES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__START_SESSION_FROM_ISSUE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__START_SESSION_FROM_ISSUE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SET_SESSION_PR_WATCH_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__PR_WATCH_STATUS_JSON_ANY);
         reg.register_json_any(super::__CLUSTER_INFO_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__DETECTED_AGENT_JSON_ANY);
         reg.register_json_any(super::__MODEL_OPTION_JSON_ANY);
@@ -99,6 +123,15 @@ pub mod __buffa {
         reg.register_json_any(super::__REMOVE_PEER_REQUEST_JSON_ANY);
         reg.register_json_any(super::__PING_REQUEST_JSON_ANY);
         reg.register_json_any(super::__PING_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__BOOTSTRAP_SSH_PEER_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CREATE_MOBILE_PAIRING_INVITE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__MOBILE_PAIRING_INVITE_JSON_ANY);
+        reg.register_json_any(super::__PAIRED_DEVICE_JSON_ANY);
+        reg.register_json_any(super::__LIST_PAIRED_DEVICES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__REVOKE_PAIRED_DEVICE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__VAPID_PUBLIC_KEY_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__REGISTER_PUSH_SUBSCRIPTION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__UNREGISTER_PUSH_SUBSCRIPTION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__ASK_HUMAN_REQUEST_JSON_ANY);
         reg.register_json_any(super::__ASK_OPTION_JSON_ANY);
         reg.register_json_any(super::__ASK_REQUEST_JSON_ANY);
@@ -131,6 +164,21 @@ pub mod __buffa {
         reg.register_json_any(super::__CANCEL_MANAGED_SESSION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__REPORT_TASK_STATUS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__TASK_REPORT_JSON_ANY);
+        reg.register_json_any(super::__TASK_TICKET_JSON_ANY);
+        reg.register_json_any(super::__TASK_SPEC_JSON_ANY);
+        reg.register_json_any(super::__UPSERT_TASK_SPEC_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_TASK_SPEC_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_TASK_SPECS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_TASK_SPECS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__EXECUTE_TASK_SPEC_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__RACE_CONTENDER_SPEC_JSON_ANY);
+        reg.register_json_any(super::__RACE_CONTENDER_STATUS_JSON_ANY);
+        reg.register_json_any(super::__RACE_GROUP_JSON_ANY);
+        reg.register_json_any(super::__START_RACE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_RACE_GROUP_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_RACE_GROUPS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_RACE_GROUPS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SELECT_RACE_WINNER_REQUEST_JSON_ANY);
         reg.register_json_any(super::__WS_CLIENT_FRAME_JSON_ANY);
         reg.register_json_any(super::__WS_SERVER_FRAME_JSON_ANY);
         reg.register_json_any(super::__AUTH_HANDSHAKE_JSON_ANY);
@@ -173,6 +221,34 @@ pub mod __buffa {
         reg.register_json_any(super::__SAVE_WORKSPACE_LAYOUT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__DELETE_WORKSPACE_LAYOUT_REQUEST_JSON_ANY);
         reg.register_json_any(super::__WORKSPACE_LAYOUT_CHANGED_JSON_ANY);
+        reg.register_json_any(super::__WRITE_FILE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__WRITE_FILE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__STAGE_GIT_CHANGES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__UNSTAGE_GIT_CHANGES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DISCARD_GIT_CHANGES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GIT_COMMIT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GIT_COMMIT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GIT_PUSH_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GIT_PUSH_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__CREATE_PULL_REQUEST_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__VIEWED_FILE_RECORD_JSON_ANY);
+        reg.register_json_any(super::__SET_FILE_VIEWED_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_FILE_VIEWED_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__LIST_VIEWED_FILES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_VIEWED_FILES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__PREVIEW_ENDPOINT_JSON_ANY);
+        reg.register_json_any(super::__LIST_PREVIEW_ENDPOINTS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_PREVIEW_ENDPOINTS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__OPEN_PREVIEW_TUNNEL_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CLOSE_PREVIEW_TUNNEL_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__PREVIEW_ENDPOINT_UPDATED_JSON_ANY);
+        reg.register_json_any(super::__PROJECT_REPOSITORY_JSON_ANY);
+        reg.register_json_any(super::__ADD_PROJECT_REPOSITORY_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__REMOVE_PROJECT_REPOSITORY_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__APPROVE_PROJECT_CONFIG_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__RUN_PROJECT_ACTION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__STOP_PROJECT_ACTION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__PROJECT_ACTION_STATE_JSON_ANY);
         reg.register_json_any(super::__SESSION_JSON_ANY);
         reg.register_json_any(super::__CREATE_SESSION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__LIST_SESSIONS_REQUEST_JSON_ANY);
@@ -196,6 +272,21 @@ pub mod __buffa {
         reg.register_json_any(super::__GET_ATTACHMENT_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__WATCH_EVENTS_REQUEST_JSON_ANY);
         reg.register_json_any(super::__DAEMON_EVENT_JSON_ANY);
+        reg.register_json_any(super::__SESSION_CHECKPOINT_JSON_ANY);
+        reg.register_json_any(super::__LIST_CHECKPOINTS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_CHECKPOINTS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__REWIND_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__QUEUED_PROMPT_ITEM_JSON_ANY);
+        reg.register_json_any(super::__PROMPT_QUEUE_STATE_JSON_ANY);
+        reg.register_json_any(super::__ENQUEUE_PROMPT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__UPDATE_QUEUED_PROMPT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DELETE_QUEUED_PROMPT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_PROMPT_QUEUE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_SESSION_GOAL_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__FORK_SESSION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GENERATE_SESSION_TEXT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GENERATE_SESSION_TEXT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__HANDOFF_TO_WORKTREE_REQUEST_JSON_ANY);
     }
 }
 #[doc(inline)]
@@ -307,6 +398,18 @@ pub use self::__buffa::view::ApplyProviderIntegrationRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::ApplyProviderIntegrationRequestOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::AccountFailoverPolicyView;
+#[doc(inline)]
+pub use self::__buffa::view::AccountFailoverPolicyOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAccountFailoverPoliciesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAccountFailoverPoliciesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::QuotaFailoverTriggeredView;
+#[doc(inline)]
+pub use self::__buffa::view::QuotaFailoverTriggeredOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::AcpUpdateView;
 #[doc(inline)]
 pub use self::__buffa::view::AcpUpdateOwnedView;
@@ -314,6 +417,82 @@ pub use self::__buffa::view::AcpUpdateOwnedView;
 pub use self::__buffa::view::PromptTurnEndedView;
 #[doc(inline)]
 pub use self::__buffa::view::PromptTurnEndedOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AutomationBotView;
+#[doc(inline)]
+pub use self::__buffa::view::AutomationBotOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListBotsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListBotsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListBotsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListBotsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UpsertBotRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UpsertBotRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteBotRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteBotRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetBotMemoryFilesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetBotMemoryFilesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UpdateBotMemoryFilesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UpdateBotMemoryFilesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::BotMemoryFilesView;
+#[doc(inline)]
+pub use self::__buffa::view::BotMemoryFilesOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::TriggerBotNowRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::TriggerBotNowRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AutomationRunView;
+#[doc(inline)]
+pub use self::__buffa::view::AutomationRunOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAutomationRunsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAutomationRunsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAutomationRunsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListAutomationRunsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ExternalIssueView;
+#[doc(inline)]
+pub use self::__buffa::view::ExternalIssueOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListProjectIssuesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListProjectIssuesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListProjectIssuesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListProjectIssuesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::StartSessionFromIssueRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::StartSessionFromIssueRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::StartSessionFromIssueResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::StartSessionFromIssueResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionPrWatchRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionPrWatchRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PrWatchStatusView;
+#[doc(inline)]
+pub use self::__buffa::view::PrWatchStatusOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::ClusterInfoResponseView;
 #[doc(inline)]
@@ -402,6 +581,42 @@ pub use self::__buffa::view::PingRequestOwnedView;
 pub use self::__buffa::view::PingResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::PingResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::BootstrapSshPeerRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::BootstrapSshPeerRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CreateMobilePairingInviteRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CreateMobilePairingInviteRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::MobilePairingInviteView;
+#[doc(inline)]
+pub use self::__buffa::view::MobilePairingInviteOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PairedDeviceView;
+#[doc(inline)]
+pub use self::__buffa::view::PairedDeviceOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListPairedDevicesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListPairedDevicesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RevokePairedDeviceRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RevokePairedDeviceRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::VapidPublicKeyResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::VapidPublicKeyResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RegisterPushSubscriptionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RegisterPushSubscriptionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UnregisterPushSubscriptionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UnregisterPushSubscriptionRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::AskHumanRequestView;
 #[doc(inline)]
@@ -530,6 +745,66 @@ pub use self::__buffa::view::ReportTaskStatusRequestOwnedView;
 pub use self::__buffa::view::TaskReportView;
 #[doc(inline)]
 pub use self::__buffa::view::TaskReportOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::TaskTicketView;
+#[doc(inline)]
+pub use self::__buffa::view::TaskTicketOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::TaskSpecView;
+#[doc(inline)]
+pub use self::__buffa::view::TaskSpecOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UpsertTaskSpecRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UpsertTaskSpecRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTaskSpecRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetTaskSpecRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListTaskSpecsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListTaskSpecsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListTaskSpecsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListTaskSpecsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ExecuteTaskSpecRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ExecuteTaskSpecRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RaceContenderSpecView;
+#[doc(inline)]
+pub use self::__buffa::view::RaceContenderSpecOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RaceContenderStatusView;
+#[doc(inline)]
+pub use self::__buffa::view::RaceContenderStatusOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RaceGroupView;
+#[doc(inline)]
+pub use self::__buffa::view::RaceGroupOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::StartRaceRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::StartRaceRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetRaceGroupRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetRaceGroupRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListRaceGroupsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListRaceGroupsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListRaceGroupsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListRaceGroupsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SelectRaceWinnerRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SelectRaceWinnerRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::WsClientFrameView;
 #[doc(inline)]
@@ -699,6 +974,118 @@ pub use self::__buffa::view::WorkspaceLayoutChangedView;
 #[doc(inline)]
 pub use self::__buffa::view::WorkspaceLayoutChangedOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::WriteFileRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::WriteFileRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WriteFileResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::WriteFileResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::StageGitChangesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::StageGitChangesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UnstageGitChangesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UnstageGitChangesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DiscardGitChangesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DiscardGitChangesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GitCommitRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GitCommitRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GitCommitResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GitCommitResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GitPushRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GitPushRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GitPushResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GitPushResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CreatePullRequestRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CreatePullRequestRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ViewedFileRecordView;
+#[doc(inline)]
+pub use self::__buffa::view::ViewedFileRecordOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetFileViewedRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetFileViewedRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetFileViewedResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SetFileViewedResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListViewedFilesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListViewedFilesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListViewedFilesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListViewedFilesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PreviewEndpointView;
+#[doc(inline)]
+pub use self::__buffa::view::PreviewEndpointOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListPreviewEndpointsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListPreviewEndpointsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListPreviewEndpointsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListPreviewEndpointsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::OpenPreviewTunnelRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::OpenPreviewTunnelRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ClosePreviewTunnelRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ClosePreviewTunnelRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PreviewEndpointUpdatedView;
+#[doc(inline)]
+pub use self::__buffa::view::PreviewEndpointUpdatedOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ProjectRepositoryView;
+#[doc(inline)]
+pub use self::__buffa::view::ProjectRepositoryOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AddProjectRepositoryRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AddProjectRepositoryRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveProjectRepositoryRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveProjectRepositoryRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ApproveProjectConfigRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ApproveProjectConfigRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RunProjectActionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RunProjectActionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::StopProjectActionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::StopProjectActionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ProjectActionStateView;
+#[doc(inline)]
+pub use self::__buffa::view::ProjectActionStateOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::SessionView;
 #[doc(inline)]
 pub use self::__buffa::view::SessionOwnedView;
@@ -790,5 +1177,65 @@ pub use self::__buffa::view::WatchEventsRequestOwnedView;
 pub use self::__buffa::view::DaemonEventView;
 #[doc(inline)]
 pub use self::__buffa::view::DaemonEventOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SessionCheckpointView;
+#[doc(inline)]
+pub use self::__buffa::view::SessionCheckpointOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListCheckpointsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListCheckpointsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListCheckpointsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListCheckpointsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RewindSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RewindSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::QueuedPromptItemView;
+#[doc(inline)]
+pub use self::__buffa::view::QueuedPromptItemOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::PromptQueueStateView;
+#[doc(inline)]
+pub use self::__buffa::view::PromptQueueStateOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::EnqueuePromptRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::EnqueuePromptRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UpdateQueuedPromptRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UpdateQueuedPromptRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteQueuedPromptRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DeleteQueuedPromptRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetPromptQueueRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetPromptQueueRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionGoalRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetSessionGoalRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ForkSessionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ForkSessionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GenerateSessionTextRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GenerateSessionTextRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GenerateSessionTextResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GenerateSessionTextResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::HandoffToWorktreeRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::HandoffToWorktreeRequestOwnedView;
 #[doc(inline)]
 pub use self::__buffa::register_types;

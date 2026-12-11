@@ -47,7 +47,7 @@ fn parse_optional_provider(value: EnumValue<AgentProvider>) -> DaemonResult<Opti
 /// `ClusterService` implementation.
 #[derive(Debug)]
 pub struct ClusterRpc {
-    ctx: SharedCtx,
+    pub(crate) ctx: SharedCtx,
 }
 
 impl ClusterRpc {
@@ -417,6 +417,64 @@ impl ClusterRpc {
     reason = "handlers return owned response messages, which implement Encodable"
 )]
 impl ClusterService for ClusterRpc {
+    async fn bootstrap_ssh_peer(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::BootstrapSshPeerRequest>,
+    ) -> ServiceResult<PeerNode> {
+        self.handle_bootstrap_ssh_peer(&ctx, request).await
+    }
+
+    async fn create_mobile_pairing_invite(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::CreateMobilePairingInviteRequest>,
+    ) -> ServiceResult<soramux_core::proto::MobilePairingInvite> {
+        self.handle_create_mobile_pairing_invite(&ctx, request)
+            .await
+    }
+
+    async fn list_paired_devices(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_core::proto::ListPairedDevicesResponse> {
+        self.handle_list_paired_devices(&ctx, request).await
+    }
+
+    async fn revoke_paired_device(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::RevokePairedDeviceRequest>,
+    ) -> ServiceResult<Empty> {
+        self.handle_revoke_paired_device(&ctx, request).await
+    }
+
+    async fn get_vapid_public_key(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, Empty>,
+    ) -> ServiceResult<soramux_core::proto::VapidPublicKeyResponse> {
+        self.handle_get_vapid_public_key(&ctx, request).await
+    }
+
+    async fn register_push_subscription(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::RegisterPushSubscriptionRequest>,
+    ) -> ServiceResult<Empty> {
+        self.handle_register_push_subscription(&ctx, request).await
+    }
+
+    async fn unregister_push_subscription(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::UnregisterPushSubscriptionRequest>,
+    ) -> ServiceResult<Empty> {
+        self.handle_unregister_push_subscription(&ctx, request)
+            .await
+    }
+
     async fn get_cluster_info(
         &self,
         _ctx: RequestContext,

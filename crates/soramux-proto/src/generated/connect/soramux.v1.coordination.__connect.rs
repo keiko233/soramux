@@ -114,6 +114,54 @@ pub type OwnedSendToSessionRequestView = ::buffa::view::OwnedView<
 pub type OwnedCancelManagedSessionRequestView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::CancelManagedSessionRequestView<'static>,
 >;
+///Shorthand for `OwnedView<UpsertTaskSpecRequestView<'static>>`.
+pub type OwnedUpsertTaskSpecRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::UpsertTaskSpecRequestView<'static>,
+>;
+///Shorthand for `OwnedView<TaskSpecView<'static>>`.
+pub type OwnedTaskSpecView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+>;
+///Shorthand for `OwnedView<GetTaskSpecRequestView<'static>>`.
+pub type OwnedGetTaskSpecRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetTaskSpecRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListTaskSpecsRequestView<'static>>`.
+pub type OwnedListTaskSpecsRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListTaskSpecsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListTaskSpecsResponseView<'static>>`.
+pub type OwnedListTaskSpecsResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListTaskSpecsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ExecuteTaskSpecRequestView<'static>>`.
+pub type OwnedExecuteTaskSpecRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ExecuteTaskSpecRequestView<'static>,
+>;
+///Shorthand for `OwnedView<StartRaceRequestView<'static>>`.
+pub type OwnedStartRaceRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::StartRaceRequestView<'static>,
+>;
+///Shorthand for `OwnedView<RaceGroupView<'static>>`.
+pub type OwnedRaceGroupView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+>;
+///Shorthand for `OwnedView<GetRaceGroupRequestView<'static>>`.
+pub type OwnedGetRaceGroupRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetRaceGroupRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListRaceGroupsRequestView<'static>>`.
+pub type OwnedListRaceGroupsRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListRaceGroupsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListRaceGroupsResponseView<'static>>`.
+pub type OwnedListRaceGroupsResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListRaceGroupsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<SelectRaceWinnerRequestView<'static>>`.
+pub type OwnedSelectRaceWinnerRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SelectRaceWinnerRequestView<'static>,
+>;
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::AskRequest>
 for crate::proto::soramux::v1::__buffa::view::AskRequestView<'_> {
     fn encode(
@@ -564,6 +612,142 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::TaskSpec>
+for crate::proto::soramux::v1::__buffa::view::TaskSpecView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::TaskSpec>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListTaskSpecsResponse>
+for crate::proto::soramux::v1::__buffa::view::ListTaskSpecsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListTaskSpecsResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListTaskSpecsResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::RaceGroup>
+for crate::proto::soramux::v1::__buffa::view::RaceGroupView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::RaceGroup>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListRaceGroupsResponse>
+for crate::proto::soramux::v1::__buffa::view::ListRaceGroupsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListRaceGroupsResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListRaceGroupsResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const COORDINATION_SERVICE_SERVICE_NAME: &str = "soramux.v1.CoordinationService";
 /// Static [`Spec`](::connectrpc::Spec) for the `AskHuman` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
@@ -659,6 +843,54 @@ pub const COORDINATION_SERVICE_SEND_TO_SESSION_SPEC: ::connectrpc::Spec = ::conn
 /// Static [`Spec`](::connectrpc::Spec) for the `CancelManagedSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.CoordinationService/CancelManagedSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UpsertTaskSpec` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_UPSERT_TASK_SPEC_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/UpsertTaskSpec",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetTaskSpec` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_GET_TASK_SPEC_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/GetTaskSpec",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListTaskSpecs` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_LIST_TASK_SPECS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/ListTaskSpecs",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ExecuteTaskSpec` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_EXECUTE_TASK_SPEC_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/ExecuteTaskSpec",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `StartRace` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_START_RACE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/StartRace",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetRaceGroup` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_GET_RACE_GROUP_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/GetRaceGroup",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListRaceGroups` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_LIST_RACE_GROUPS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/ListRaceGroups",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SelectRaceWinner` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const COORDINATION_SERVICE_SELECT_RACE_WINNER_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.CoordinationService/SelectRaceWinner",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -1075,6 +1307,190 @@ pub trait CoordinationService: Send + Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 crate::proto::soramux::v1::ManagedSessionSummary,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Shared TaskSpec artifacts & cross-provider review (ADR 0020).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn upsert_task_spec<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::UpsertTaskSpecRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::TaskSpec,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GetTaskSpec RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_task_spec<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GetTaskSpecRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::TaskSpec,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ListTaskSpecs RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_task_specs<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ListTaskSpecsRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListTaskSpecsResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ExecuteTaskSpec RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn execute_task_spec<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ExecuteTaskSpecRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::TaskSpec,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Parallel N-worktree Race Mode (operator only, ADR 0020).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn start_race<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::StartRaceRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::RaceGroup,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GetRaceGroup RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_race_group<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GetRaceGroupRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::RaceGroup,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the ListRaceGroups RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_race_groups<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ListRaceGroupsRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListRaceGroupsResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the SelectRaceWinner RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn select_race_winner<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::SelectRaceWinnerRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::RaceGroup,
             > + Send + use<'a, Self>,
         >,
     > + Send;
@@ -1560,6 +1976,226 @@ impl<S: CoordinationService> CoordinationServiceExt for S {
                 },
             )
             .with_spec(COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "UpsertTaskSpec",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::UpsertTaskSpecRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::UpsertTaskSpecRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.upsert_task_spec(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::TaskSpec>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_UPSERT_TASK_SPEC_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "GetTaskSpec",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GetTaskSpecRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GetTaskSpecRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_task_spec(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::TaskSpec>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_GET_TASK_SPEC_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "ListTaskSpecs",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ListTaskSpecsRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ListTaskSpecsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_task_specs(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListTaskSpecsResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_LIST_TASK_SPECS_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "ExecuteTaskSpec",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ExecuteTaskSpecRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ExecuteTaskSpecRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.execute_task_spec(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::TaskSpec>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_EXECUTE_TASK_SPEC_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "StartRace",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::StartRaceRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::StartRaceRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.start_race(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::RaceGroup>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_START_RACE_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "GetRaceGroup",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GetRaceGroupRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GetRaceGroupRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_race_group(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::RaceGroup>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_GET_RACE_GROUP_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "ListRaceGroups",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ListRaceGroupsRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ListRaceGroupsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_race_groups(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListRaceGroupsResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_LIST_RACE_GROUPS_SPEC)
+            .route_view(
+                COORDINATION_SERVICE_SERVICE_NAME,
+                "SelectRaceWinner",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::SelectRaceWinnerRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::SelectRaceWinnerRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.select_race_winner(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::RaceGroup>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(COORDINATION_SERVICE_SELECT_RACE_WINNER_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -1712,6 +2348,54 @@ impl<T: CoordinationService> ::connectrpc::Dispatcher for CoordinationServiceSer
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC),
+                )
+            }
+            "UpsertTaskSpec" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_UPSERT_TASK_SPEC_SPEC),
+                )
+            }
+            "GetTaskSpec" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_GET_TASK_SPEC_SPEC),
+                )
+            }
+            "ListTaskSpecs" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_LIST_TASK_SPECS_SPEC),
+                )
+            }
+            "ExecuteTaskSpec" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_EXECUTE_TASK_SPEC_SPEC),
+                )
+            }
+            "StartRace" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_START_RACE_SPEC),
+                )
+            }
+            "GetRaceGroup" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_GET_RACE_GROUP_SPEC),
+                )
+            }
+            "ListRaceGroups" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_LIST_RACE_GROUPS_SPEC),
+                )
+            }
+            "SelectRaceWinner" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(COORDINATION_SERVICE_SELECT_RACE_WINNER_SPEC),
                 )
             }
             _ => None,
@@ -2063,6 +2747,170 @@ impl<T: CoordinationService> ::connectrpc::Dispatcher for CoordinationServiceSer
                         .encode::<
                             crate::proto::soramux::v1::ManagedSessionSummary,
                         >(format)
+                })
+            }
+            "UpsertTaskSpec" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::UpsertTaskSpecRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::UpsertTaskSpecRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::UpsertTaskSpecRequest,
+                    >::from_parts(&req, &body);
+                    svc.upsert_task_spec(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::TaskSpec>(format)
+                })
+            }
+            "GetTaskSpec" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GetTaskSpecRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GetTaskSpecRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GetTaskSpecRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_task_spec(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::TaskSpec>(format)
+                })
+            }
+            "ListTaskSpecs" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ListTaskSpecsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ListTaskSpecsRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ListTaskSpecsRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_task_specs(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListTaskSpecsResponse,
+                        >(format)
+                })
+            }
+            "ExecuteTaskSpec" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ExecuteTaskSpecRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ExecuteTaskSpecRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ExecuteTaskSpecRequest,
+                    >::from_parts(&req, &body);
+                    svc.execute_task_spec(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::TaskSpec>(format)
+                })
+            }
+            "StartRace" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::StartRaceRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::StartRaceRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::StartRaceRequest,
+                    >::from_parts(&req, &body);
+                    svc.start_race(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::RaceGroup>(format)
+                })
+            }
+            "GetRaceGroup" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GetRaceGroupRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GetRaceGroupRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GetRaceGroupRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_race_group(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::RaceGroup>(format)
+                })
+            }
+            "ListRaceGroups" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ListRaceGroupsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ListRaceGroupsRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ListRaceGroupsRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_race_groups(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListRaceGroupsResponse,
+                        >(format)
+                })
+            }
+            "SelectRaceWinner" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::SelectRaceWinnerRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::SelectRaceWinnerRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::SelectRaceWinnerRequest,
+                    >::from_parts(&req, &body);
+                    svc.select_race_winner(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::RaceGroup>(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -2883,6 +3731,342 @@ where
                 &self.transport,
                 &self.config,
                 COORDINATION_SERVICE_CANCEL_MANAGED_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the UpsertTaskSpec RPC. Sends a request to /soramux.v1.CoordinationService/UpsertTaskSpec.
+    pub async fn upsert_task_spec(
+        &self,
+        request: crate::proto::soramux::v1::UpsertTaskSpecRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.upsert_task_spec_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UpsertTaskSpec RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn upsert_task_spec_with_options(
+        &self,
+        request: crate::proto::soramux::v1::UpsertTaskSpecRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_UPSERT_TASK_SPEC_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetTaskSpec RPC. Sends a request to /soramux.v1.CoordinationService/GetTaskSpec.
+    pub async fn get_task_spec(
+        &self,
+        request: crate::proto::soramux::v1::GetTaskSpecRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_task_spec_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetTaskSpec RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_task_spec_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GetTaskSpecRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_GET_TASK_SPEC_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListTaskSpecs RPC. Sends a request to /soramux.v1.CoordinationService/ListTaskSpecs.
+    pub async fn list_task_specs(
+        &self,
+        request: crate::proto::soramux::v1::ListTaskSpecsRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListTaskSpecsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_task_specs_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListTaskSpecs RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_task_specs_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ListTaskSpecsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListTaskSpecsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_LIST_TASK_SPECS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ExecuteTaskSpec RPC. Sends a request to /soramux.v1.CoordinationService/ExecuteTaskSpec.
+    pub async fn execute_task_spec(
+        &self,
+        request: crate::proto::soramux::v1::ExecuteTaskSpecRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.execute_task_spec_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ExecuteTaskSpec RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn execute_task_spec_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ExecuteTaskSpecRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::TaskSpecView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_EXECUTE_TASK_SPEC_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the StartRace RPC. Sends a request to /soramux.v1.CoordinationService/StartRace.
+    pub async fn start_race(
+        &self,
+        request: crate::proto::soramux::v1::StartRaceRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.start_race_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the StartRace RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn start_race_with_options(
+        &self,
+        request: crate::proto::soramux::v1::StartRaceRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_START_RACE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetRaceGroup RPC. Sends a request to /soramux.v1.CoordinationService/GetRaceGroup.
+    pub async fn get_race_group(
+        &self,
+        request: crate::proto::soramux::v1::GetRaceGroupRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_race_group_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetRaceGroup RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_race_group_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GetRaceGroupRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_GET_RACE_GROUP_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListRaceGroups RPC. Sends a request to /soramux.v1.CoordinationService/ListRaceGroups.
+    pub async fn list_race_groups(
+        &self,
+        request: crate::proto::soramux::v1::ListRaceGroupsRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListRaceGroupsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_race_groups_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListRaceGroups RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_race_groups_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ListRaceGroupsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListRaceGroupsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_LIST_RACE_GROUPS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SelectRaceWinner RPC. Sends a request to /soramux.v1.CoordinationService/SelectRaceWinner.
+    pub async fn select_race_winner(
+        &self,
+        request: crate::proto::soramux::v1::SelectRaceWinnerRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.select_race_winner_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SelectRaceWinner RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn select_race_winner_with_options(
+        &self,
+        request: crate::proto::soramux::v1::SelectRaceWinnerRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::RaceGroupView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                COORDINATION_SERVICE_SELECT_RACE_WINNER_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

@@ -143,10 +143,21 @@ fn concerned_sessions(
             t.parent_session_id.clone(),
             t.child_session_id.clone(),
         ]),
+        Payload::CheckpointCreated(c) => Some(vec![c.session_id.clone()]),
+        Payload::PromptQueueUpdated(q) => Some(vec![q.session_id.clone()]),
+        Payload::PreviewEndpointUpdated(p) => Some(vec![p.session_id.clone()]),
+        Payload::ProjectActionUpdated(a) => Some(vec![a.session_id.clone()]),
+        Payload::QuotaFailoverTriggered(f) => Some(vec![f.session_id.clone()]),
+        Payload::AutomationRunUpdated(r) if !r.session_id.is_empty() => {
+            Some(vec![r.session_id.clone()])
+        }
         Payload::CapabilityUpdated(_)
         | Payload::AdapterInstallUpdated(_)
         | Payload::AccountStatusUpdated(_)
-        | Payload::WorkspaceLayoutChanged(_) => None,
+        | Payload::WorkspaceLayoutChanged(_)
+        | Payload::AutomationRunUpdated(_)
+        | Payload::TaskSpecUpdated(_)
+        | Payload::RaceGroupUpdated(_) => None,
     }
 }
 

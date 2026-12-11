@@ -90,6 +90,58 @@ pub type OwnedWatchEventsRequestView = ::buffa::view::OwnedView<
 pub type OwnedDaemonEventView = ::buffa::view::OwnedView<
     crate::proto::soramux::v1::__buffa::view::DaemonEventView<'static>,
 >;
+///Shorthand for `OwnedView<ListCheckpointsRequestView<'static>>`.
+pub type OwnedListCheckpointsRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListCheckpointsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListCheckpointsResponseView<'static>>`.
+pub type OwnedListCheckpointsResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListCheckpointsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<RewindSessionRequestView<'static>>`.
+pub type OwnedRewindSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::RewindSessionRequestView<'static>,
+>;
+///Shorthand for `OwnedView<EnqueuePromptRequestView<'static>>`.
+pub type OwnedEnqueuePromptRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::EnqueuePromptRequestView<'static>,
+>;
+///Shorthand for `OwnedView<PromptQueueStateView<'static>>`.
+pub type OwnedPromptQueueStateView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+>;
+///Shorthand for `OwnedView<UpdateQueuedPromptRequestView<'static>>`.
+pub type OwnedUpdateQueuedPromptRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::UpdateQueuedPromptRequestView<'static>,
+>;
+///Shorthand for `OwnedView<DeleteQueuedPromptRequestView<'static>>`.
+pub type OwnedDeleteQueuedPromptRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::DeleteQueuedPromptRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetPromptQueueRequestView<'static>>`.
+pub type OwnedGetPromptQueueRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GetPromptQueueRequestView<'static>,
+>;
+///Shorthand for `OwnedView<SetSessionGoalRequestView<'static>>`.
+pub type OwnedSetSessionGoalRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::SetSessionGoalRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ForkSessionRequestView<'static>>`.
+pub type OwnedForkSessionRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ForkSessionRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GenerateSessionTextRequestView<'static>>`.
+pub type OwnedGenerateSessionTextRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GenerateSessionTextRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GenerateSessionTextResponseView<'static>>`.
+pub type OwnedGenerateSessionTextResponseView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GenerateSessionTextResponseView<'static>,
+>;
+///Shorthand for `OwnedView<HandoffToWorktreeRequestView<'static>>`.
+pub type OwnedHandoffToWorktreeRequestView = ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::HandoffToWorktreeRequestView<'static>,
+>;
 impl ::connectrpc::Encodable<crate::proto::soramux::v1::Session>
 for crate::proto::soramux::v1::__buffa::view::SessionView<'_> {
     fn encode(
@@ -294,6 +346,108 @@ for ::buffa::view::OwnedView<
         )
     }
 }
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListCheckpointsResponse>
+for crate::proto::soramux::v1::__buffa::view::ListCheckpointsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::ListCheckpointsResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::ListCheckpointsResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::PromptQueueState>
+for crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::PromptQueueState>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::GenerateSessionTextResponse>
+for crate::proto::soramux::v1::__buffa::view::GenerateSessionTextResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<crate::proto::soramux::v1::GenerateSessionTextResponse>
+for ::buffa::view::OwnedView<
+    crate::proto::soramux::v1::__buffa::view::GenerateSessionTextResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const SESSION_SERVICE_SERVICE_NAME: &str = "soramux.v1.SessionService";
 /// Static [`Spec`](::connectrpc::Spec) for the `CreateSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
@@ -396,6 +550,66 @@ pub const SESSION_SERVICE_GET_ATTACHMENT_SPEC: ::connectrpc::Spec = ::connectrpc
 pub const SESSION_SERVICE_WATCH_EVENTS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/soramux.v1.SessionService/WatchEvents",
         ::connectrpc::StreamType::ServerStream,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListCheckpoints` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_LIST_CHECKPOINTS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/ListCheckpoints",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RewindSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_REWIND_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/RewindSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `EnqueuePrompt` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_ENQUEUE_PROMPT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/EnqueuePrompt",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UpdateQueuedPrompt` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_UPDATE_QUEUED_PROMPT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/UpdateQueuedPrompt",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `DeleteQueuedPrompt` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_DELETE_QUEUED_PROMPT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/DeleteQueuedPrompt",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetPromptQueue` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_GET_PROMPT_QUEUE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/GetPromptQueue",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SetSessionGoal` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_SET_SESSION_GOAL_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/SetSessionGoal",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ForkSession` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_FORK_SESSION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/ForkSession",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GenerateSessionText` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_GENERATE_SESSION_TEXT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/GenerateSessionText",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `HandoffToWorktree` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const SESSION_SERVICE_HANDOFF_TO_WORKTREE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/soramux.v1.SessionService/HandoffToWorktree",
+        ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Server trait for SessionService.
@@ -842,6 +1056,236 @@ pub trait SessionService: Send + Sync + 'static {
                     crate::proto::soramux::v1::DaemonEvent,
                 > + Send + use<Self>,
             >,
+        >,
+    > + Send;
+    /// Turn Checkpoints & Rewind (ADR 0017).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_checkpoints<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ListCheckpointsRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::ListCheckpointsResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the RewindSession RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn rewind_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::RewindSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Session,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Server-Side Prompt Queue, Steering & Goal Loop (ADR 0017).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn enqueue_prompt<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::EnqueuePromptRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::PromptQueueState,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the UpdateQueuedPrompt RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn update_queued_prompt<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::UpdateQueuedPromptRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::PromptQueueState,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the DeleteQueuedPrompt RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn delete_queued_prompt<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::DeleteQueuedPromptRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::PromptQueueState,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GetPromptQueue RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_prompt_queue<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GetPromptQueueRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::PromptQueueState,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the SetSessionGoal RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn set_session_goal<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::SetSessionGoalRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Session,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Forking, Portable Handoff, Side Chats & Worktree Handoff (ADR 0017, ADR 0019).
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn fork_session<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::ForkSessionRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Session,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the GenerateSessionText RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn generate_session_text<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::GenerateSessionTextRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::GenerateSessionTextResponse,
+            > + Send + use<'a, Self>,
+        >,
+    > + Send;
+    /// Handle the HandoffToWorktree RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn handoff_to_worktree<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<
+            '_,
+            crate::proto::soramux::v1::HandoffToWorktreeRequest,
+        >,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                crate::proto::soramux::v1::Session,
+            > + Send + use<'a, Self>,
         >,
     > + Send;
 }
@@ -1342,6 +1786,288 @@ impl<S: SessionService> SessionServiceExt for S {
                 }),
             )
             .with_spec(SESSION_SERVICE_WATCH_EVENTS_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "ListCheckpoints",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ListCheckpointsRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ListCheckpointsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_checkpoints(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::ListCheckpointsResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_LIST_CHECKPOINTS_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "RewindSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::RewindSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::RewindSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.rewind_session(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Session>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_REWIND_SESSION_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "EnqueuePrompt",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::EnqueuePromptRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::EnqueuePromptRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.enqueue_prompt(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::PromptQueueState,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_ENQUEUE_PROMPT_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "UpdateQueuedPrompt",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::UpdateQueuedPromptRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::UpdateQueuedPromptRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.update_queued_prompt(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::PromptQueueState,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_UPDATE_QUEUED_PROMPT_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "DeleteQueuedPrompt",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::DeleteQueuedPromptRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::DeleteQueuedPromptRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.delete_queued_prompt(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::PromptQueueState,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_DELETE_QUEUED_PROMPT_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "GetPromptQueue",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GetPromptQueueRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GetPromptQueueRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_prompt_queue(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::PromptQueueState,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_GET_PROMPT_QUEUE_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "SetSessionGoal",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::SetSessionGoalRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::SetSessionGoalRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.set_session_goal(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Session>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_SET_SESSION_GOAL_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "ForkSession",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::ForkSessionRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::ForkSessionRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.fork_session(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Session>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_FORK_SESSION_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "GenerateSessionText",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::GenerateSessionTextRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::GenerateSessionTextRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.generate_session_text(ctx, sreq)
+                                .await?
+                                .encode::<
+                                    crate::proto::soramux::v1::GenerateSessionTextResponse,
+                                >(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_GENERATE_SESSION_TEXT_SPEC)
+            .route_view(
+                SESSION_SERVICE_SERVICE_NAME,
+                "HandoffToWorktree",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            crate::proto::soramux::v1::__buffa::view::HandoffToWorktreeRequestView<
+                                'static,
+                            >,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                crate::proto::soramux::v1::HandoffToWorktreeRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.handoff_to_worktree(ctx, sreq)
+                                .await?
+                                .encode::<crate::proto::soramux::v1::Session>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(SESSION_SERVICE_HANDOFF_TO_WORKTREE_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -1496,6 +2222,66 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                 Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::server_streaming()
                         .with_spec(SESSION_SERVICE_WATCH_EVENTS_SPEC),
+                )
+            }
+            "ListCheckpoints" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_LIST_CHECKPOINTS_SPEC),
+                )
+            }
+            "RewindSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_REWIND_SESSION_SPEC),
+                )
+            }
+            "EnqueuePrompt" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_ENQUEUE_PROMPT_SPEC),
+                )
+            }
+            "UpdateQueuedPrompt" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_UPDATE_QUEUED_PROMPT_SPEC),
+                )
+            }
+            "DeleteQueuedPrompt" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_DELETE_QUEUED_PROMPT_SPEC),
+                )
+            }
+            "GetPromptQueue" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_GET_PROMPT_QUEUE_SPEC),
+                )
+            }
+            "SetSessionGoal" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_SET_SESSION_GOAL_SPEC),
+                )
+            }
+            "ForkSession" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_FORK_SESSION_SPEC),
+                )
+            }
+            "GenerateSessionText" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_GENERATE_SESSION_TEXT_SPEC),
+                )
+            }
+            "HandoffToWorktree" => {
+                Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(SESSION_SERVICE_HANDOFF_TO_WORKTREE_SPEC),
                 )
             }
             _ => None,
@@ -1837,6 +2623,210 @@ impl<T: SessionService> ::connectrpc::Dispatcher for SessionServiceServer<T> {
                         .encode::<
                             crate::proto::soramux::v1::GetAttachmentResponse,
                         >(format)
+                })
+            }
+            "ListCheckpoints" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ListCheckpointsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ListCheckpointsRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ListCheckpointsRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_checkpoints(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::ListCheckpointsResponse,
+                        >(format)
+                })
+            }
+            "RewindSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::RewindSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::RewindSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::RewindSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.rewind_session(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Session>(format)
+                })
+            }
+            "EnqueuePrompt" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::EnqueuePromptRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::EnqueuePromptRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::EnqueuePromptRequest,
+                    >::from_parts(&req, &body);
+                    svc.enqueue_prompt(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::PromptQueueState>(format)
+                })
+            }
+            "UpdateQueuedPrompt" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::UpdateQueuedPromptRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::UpdateQueuedPromptRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::UpdateQueuedPromptRequest,
+                    >::from_parts(&req, &body);
+                    svc.update_queued_prompt(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::PromptQueueState>(format)
+                })
+            }
+            "DeleteQueuedPrompt" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::DeleteQueuedPromptRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::DeleteQueuedPromptRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::DeleteQueuedPromptRequest,
+                    >::from_parts(&req, &body);
+                    svc.delete_queued_prompt(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::PromptQueueState>(format)
+                })
+            }
+            "GetPromptQueue" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GetPromptQueueRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GetPromptQueueRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GetPromptQueueRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_prompt_queue(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::PromptQueueState>(format)
+                })
+            }
+            "SetSessionGoal" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::SetSessionGoalRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::SetSessionGoalRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::SetSessionGoalRequest,
+                    >::from_parts(&req, &body);
+                    svc.set_session_goal(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Session>(format)
+                })
+            }
+            "ForkSession" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::ForkSessionRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::ForkSessionRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::ForkSessionRequest,
+                    >::from_parts(&req, &body);
+                    svc.fork_session(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Session>(format)
+                })
+            }
+            "GenerateSessionText" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::GenerateSessionTextRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::GenerateSessionTextRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::GenerateSessionTextRequest,
+                    >::from_parts(&req, &body);
+                    svc.generate_session_text(ctx, req)
+                        .await?
+                        .encode::<
+                            crate::proto::soramux::v1::GenerateSessionTextResponse,
+                        >(format)
+                })
+            }
+            "HandoffToWorktree" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        crate::proto::soramux::v1::HandoffToWorktreeRequest,
+                    >(request.encoded()?, format)?;
+                    let req: crate::proto::soramux::v1::__buffa::view::HandoffToWorktreeRequestView<
+                        '_,
+                    > = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        crate::proto::soramux::v1::HandoffToWorktreeRequest,
+                    >::from_parts(&req, &body);
+                    svc.handoff_to_worktree(ctx, req)
+                        .await?
+                        .encode::<crate::proto::soramux::v1::Session>(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -2694,6 +3684,424 @@ where
                 &self.transport,
                 &self.config,
                 SESSION_SERVICE_WATCH_EVENTS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListCheckpoints RPC. Sends a request to /soramux.v1.SessionService/ListCheckpoints.
+    pub async fn list_checkpoints(
+        &self,
+        request: crate::proto::soramux::v1::ListCheckpointsRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListCheckpointsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_checkpoints_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListCheckpoints RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_checkpoints_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ListCheckpointsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::ListCheckpointsResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_LIST_CHECKPOINTS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RewindSession RPC. Sends a request to /soramux.v1.SessionService/RewindSession.
+    pub async fn rewind_session(
+        &self,
+        request: crate::proto::soramux::v1::RewindSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.rewind_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RewindSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn rewind_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::RewindSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_REWIND_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the EnqueuePrompt RPC. Sends a request to /soramux.v1.SessionService/EnqueuePrompt.
+    pub async fn enqueue_prompt(
+        &self,
+        request: crate::proto::soramux::v1::EnqueuePromptRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.enqueue_prompt_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the EnqueuePrompt RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn enqueue_prompt_with_options(
+        &self,
+        request: crate::proto::soramux::v1::EnqueuePromptRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_ENQUEUE_PROMPT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the UpdateQueuedPrompt RPC. Sends a request to /soramux.v1.SessionService/UpdateQueuedPrompt.
+    pub async fn update_queued_prompt(
+        &self,
+        request: crate::proto::soramux::v1::UpdateQueuedPromptRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.update_queued_prompt_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UpdateQueuedPrompt RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn update_queued_prompt_with_options(
+        &self,
+        request: crate::proto::soramux::v1::UpdateQueuedPromptRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_UPDATE_QUEUED_PROMPT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the DeleteQueuedPrompt RPC. Sends a request to /soramux.v1.SessionService/DeleteQueuedPrompt.
+    pub async fn delete_queued_prompt(
+        &self,
+        request: crate::proto::soramux::v1::DeleteQueuedPromptRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.delete_queued_prompt_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the DeleteQueuedPrompt RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn delete_queued_prompt_with_options(
+        &self,
+        request: crate::proto::soramux::v1::DeleteQueuedPromptRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_DELETE_QUEUED_PROMPT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetPromptQueue RPC. Sends a request to /soramux.v1.SessionService/GetPromptQueue.
+    pub async fn get_prompt_queue(
+        &self,
+        request: crate::proto::soramux::v1::GetPromptQueueRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_prompt_queue_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetPromptQueue RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_prompt_queue_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GetPromptQueueRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::PromptQueueStateView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_GET_PROMPT_QUEUE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SetSessionGoal RPC. Sends a request to /soramux.v1.SessionService/SetSessionGoal.
+    pub async fn set_session_goal(
+        &self,
+        request: crate::proto::soramux::v1::SetSessionGoalRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.set_session_goal_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SetSessionGoal RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn set_session_goal_with_options(
+        &self,
+        request: crate::proto::soramux::v1::SetSessionGoalRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_SET_SESSION_GOAL_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ForkSession RPC. Sends a request to /soramux.v1.SessionService/ForkSession.
+    pub async fn fork_session(
+        &self,
+        request: crate::proto::soramux::v1::ForkSessionRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.fork_session_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ForkSession RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn fork_session_with_options(
+        &self,
+        request: crate::proto::soramux::v1::ForkSessionRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_FORK_SESSION_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GenerateSessionText RPC. Sends a request to /soramux.v1.SessionService/GenerateSessionText.
+    pub async fn generate_session_text(
+        &self,
+        request: crate::proto::soramux::v1::GenerateSessionTextRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GenerateSessionTextResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.generate_session_text_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GenerateSessionText RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn generate_session_text_with_options(
+        &self,
+        request: crate::proto::soramux::v1::GenerateSessionTextRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::GenerateSessionTextResponseView<
+                    'static,
+                >,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_GENERATE_SESSION_TEXT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the HandoffToWorktree RPC. Sends a request to /soramux.v1.SessionService/HandoffToWorktree.
+    pub async fn handoff_to_worktree(
+        &self,
+        request: crate::proto::soramux::v1::HandoffToWorktreeRequest,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.handoff_to_worktree_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the HandoffToWorktree RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn handoff_to_worktree_with_options(
+        &self,
+        request: crate::proto::soramux::v1::HandoffToWorktreeRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                crate::proto::soramux::v1::__buffa::view::SessionView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                SESSION_SERVICE_HANDOFF_TO_WORKTREE_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

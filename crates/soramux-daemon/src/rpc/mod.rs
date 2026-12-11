@@ -34,12 +34,19 @@
 
 mod account;
 pub(crate) mod agent_proxy;
+mod automation;
 mod cluster;
+mod cluster_remote;
 pub(crate) mod cluster_router;
 mod coordination;
+mod coordination_specs;
+mod multi_repo_and_failover;
 mod session;
+mod session_turns;
 mod web_static;
 mod workspace;
+mod workspace_git;
+mod workspace_preview;
 mod ws_pty;
 
 use std::path::PathBuf;
@@ -53,8 +60,8 @@ use connectrpc::{ConnectError, ConnectRpcService, RequestContext};
 use http::{HeaderMap, Method};
 use soramux_core::auth::{SessionTokenClaims, is_procedure_allowed_for_agent};
 use soramux_proto::connect::soramux::v1::{
-    AccountServiceExt as _, ClusterServiceExt as _, CoordinationServiceExt as _,
-    SessionServiceExt as _, WorkspaceServiceExt as _,
+    AccountServiceExt as _, AutomationServiceExt as _, ClusterServiceExt as _,
+    CoordinationServiceExt as _, SessionServiceExt as _, WorkspaceServiceExt as _,
 };
 use soramux_transport::peer::SignedPeerHeaders;
 use soramux_transport::{PeerPublicKey, PeerTlsIdentity, TransportKind};
@@ -335,6 +342,7 @@ pub(crate) fn connect_services(ctx: &SharedCtx) -> ConnectRpcService {
     let connect = Arc::new(session::SessionRpc::new(ctx)).register(connect);
     let connect = Arc::new(coordination::CoordinationRpc::new(ctx)).register(connect);
     let connect = Arc::new(workspace::WorkspaceRpc::new(ctx)).register(connect);
+    let connect = Arc::new(automation::AutomationRpc::new(ctx)).register(connect);
     // Attachment uploads carry a 16 MiB payload plus protobuf framing; the connect-rust
     // default (4 MiB) would reject legitimate uploads before the handler can validate them.
     ConnectRpcService::new(connect).with_limits(

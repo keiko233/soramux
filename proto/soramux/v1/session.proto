@@ -9,6 +9,7 @@ package soramux.v1;
 
 import "soramux/v1/account.proto";
 import "soramux/v1/acp.proto";
+import "soramux/v1/automation.proto";
 import "soramux/v1/cluster.proto";
 import "soramux/v1/common.proto";
 import "soramux/v1/coordination.proto";
@@ -43,6 +44,22 @@ service SessionService {
 
   // ConnectRPC Server Streaming: replaces SSE with cursor-resumable typed events
   rpc WatchEvents(WatchEventsRequest) returns (stream DaemonEvent);
+
+  // Turn Checkpoints & Rewind (ADR 0017).
+  rpc ListCheckpoints(ListCheckpointsRequest) returns (ListCheckpointsResponse);
+  rpc RewindSession(RewindSessionRequest) returns (Session);
+
+  // Server-Side Prompt Queue, Steering & Goal Loop (ADR 0017).
+  rpc EnqueuePrompt(EnqueuePromptRequest) returns (PromptQueueState);
+  rpc UpdateQueuedPrompt(UpdateQueuedPromptRequest) returns (PromptQueueState);
+  rpc DeleteQueuedPrompt(DeleteQueuedPromptRequest) returns (PromptQueueState);
+  rpc GetPromptQueue(GetPromptQueueRequest) returns (PromptQueueState);
+  rpc SetSessionGoal(SetSessionGoalRequest) returns (Session);
+
+  // Forking, Portable Handoff, Side Chats & Worktree Handoff (ADR 0017, ADR 0019).
+  rpc ForkSession(ForkSessionRequest) returns (Session);
+  rpc GenerateSessionText(GenerateSessionTextRequest) returns (GenerateSessionTextResponse);
+  rpc HandoffToWorktree(HandoffToWorktreeRequest) returns (Session);
 }
 
 message Session {
@@ -73,6 +90,13 @@ message Session {
   ToolIntegrationMode tool_integration_mode = 25; // Requested mode (UNSPECIFIED = auto)
   ToolIntegrationMode effective_tool_integration_mode = 26; // Resolved mode after runtime degradation
   repeated string integration_warnings = 27; // Explicit degradation / advisory notices
+  string goal = 28; // Active bounded /goal statement (ADR 0017)
+  uint32 goal_iteration = 29;
+  uint32 goal_max_iterations = 30;
+  bool goal_paused = 31;
+  bool is_side_chat = 32; // True for read-only ephemeral /side threads (ADR 0017)
+  string forked_from_session_id = 33;
+  string external_issue_url = 34; // Linked GitHub/GitLab/Linear issue URL (ADR 0020)
 }
 
 message CreateSessionRequest {
@@ -228,5 +252,131 @@ message DaemonEvent {
     AccountStatus account_status_updated = 22;
     WorkspaceInvalidated workspace_invalidated = 23;
     WorkspaceLayoutChanged workspace_layout_changed = 24;
+    SessionCheckpoint checkpoint_created = 25;
+    PromptQueueState prompt_queue_updated = 26;
+    PreviewEndpointUpdated preview_endpoint_updated = 27;
+    ProjectActionState project_action_updated = 28;
+    QuotaFailoverTriggered quota_failover_triggered = 29;
+    AutomationRun automation_run_updated = 30;
+    TaskSpec task_spec_updated = 31;
+    RaceGroup race_group_updated = 32;
   }
+}
+
+enum PromptDispatchMode {
+  PROMPT_DISPATCH_MODE_UNSPECIFIED = 0; // Immediate if IDLE, else QUEUE
+  PROMPT_DISPATCH_MODE_QUEUE = 1;
+  PROMPT_DISPATCH_MODE_STEER = 2; // Interrupt/steer active turn immediately
+}
+
+message SessionCheckpoint {
+  string checkpoint_id = 1;
+  string session_id = 2;
+  uint32 turn_number = 3;
+  string phase = 4; // "pre_turn" | "post_turn" | "pre_rewind"
+  string tree_oid = 5;
+  string commit_oid = 6;
+  uint64 transcript_index = 7;
+  string prompt_excerpt = 8;
+  uint32 files_changed = 9;
+  uint32 insertions = 10;
+  uint32 deletions = 11;
+  int64 created_unix_ms = 12;
+}
+
+message ListCheckpointsRequest {
+  string session_id = 1;
+}
+
+message ListCheckpointsResponse {
+  repeated SessionCheckpoint checkpoints = 1;
+}
+
+message RewindSessionRequest {
+  string session_id = 1;
+  string checkpoint_id = 2;
+  bool restore_files = 3;
+}
+
+message QueuedPromptItem {
+  string queue_id = 1;
+  string session_id = 2;
+  uint32 position = 3;
+  string text = 4;
+  repeated string attachment_ids = 5;
+  repeated string resource_paths = 6;
+  int64 created_unix_ms = 7;
+}
+
+message PromptQueueState {
+  string session_id = 1;
+  repeated QueuedPromptItem items = 2;
+}
+
+message EnqueuePromptRequest {
+  string session_id = 1;
+  string text = 2;
+  repeated string attachment_ids = 3;
+  repeated string resource_paths = 4;
+  PromptDispatchMode mode = 5;
+}
+
+message UpdateQueuedPromptRequest {
+  string session_id = 1;
+  string queue_id = 2;
+  optional string text = 3;
+  optional uint32 new_position = 4;
+  bool steer_now = 5;
+}
+
+message DeleteQueuedPromptRequest {
+  string session_id = 1;
+  string queue_id = 2;
+}
+
+message GetPromptQueueRequest {
+  string session_id = 1;
+}
+
+message SetSessionGoalRequest {
+  string session_id = 1;
+  string goal = 2;
+  uint32 max_iterations = 3;
+  bool paused = 4;
+}
+
+message ForkSessionRequest {
+  string source_session_id = 1;
+  string checkpoint_id = 2;
+  string target_provider_id = 3;
+  string target_profile_id = 4;
+  string target_model_id = 5;
+  string target_reasoning_effort = 6;
+  bool create_worktree = 7;
+  bool is_side_chat = 8;
+  string initial_prompt = 9;
+}
+
+enum GeneratedTextKind {
+  GENERATED_TEXT_KIND_UNSPECIFIED = 0;
+  GENERATED_TEXT_KIND_SESSION_TITLE = 1;
+  GENERATED_TEXT_KIND_COMMIT_MESSAGE = 2;
+  GENERATED_TEXT_KIND_PR_DESCRIPTION = 3;
+  GENERATED_TEXT_KIND_BRANCH_NAME = 4;
+}
+
+message GenerateSessionTextRequest {
+  string session_id = 1;
+  GeneratedTextKind kind = 2;
+}
+
+message GenerateSessionTextResponse {
+  string title = 1;
+  string body = 2;
+}
+
+message HandoffToWorktreeRequest {
+  string session_id = 1;
+  bool to_worktree = 2;
+  string branch_name = 3;
 }

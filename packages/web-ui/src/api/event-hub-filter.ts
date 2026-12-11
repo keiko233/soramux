@@ -25,6 +25,12 @@ export function eventSessionId(event: DaemonEvent): string | undefined {
       return event.payload.value.sessionId;
     case "delegatedTaskUpdated":
       return event.payload.value.parentSessionId;
+    case "checkpointCreated":
+    case "promptQueueUpdated":
+    case "previewEndpointUpdated":
+    case "projectActionUpdated":
+    case "quotaFailoverTriggered":
+      return event.payload.value.sessionId;
     default:
       return undefined;
   }

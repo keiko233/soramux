@@ -62,7 +62,7 @@ fn validate_title(title: &str) -> DaemonResult<String> {
 /// `SessionService` implementation.
 #[derive(Debug)]
 pub struct SessionRpc {
-    ctx: SharedCtx,
+    pub(crate) ctx: SharedCtx,
 }
 
 /// Resolves the live actor of `session_id`, distinguishing "stopped" from "unknown".
@@ -354,6 +354,86 @@ impl SessionRpc {
     reason = "handlers return owned response messages, which implement Encodable"
 )]
 impl SessionService for SessionRpc {
+    async fn list_checkpoints(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ListCheckpointsRequest>,
+    ) -> ServiceResult<soramux_core::proto::ListCheckpointsResponse> {
+        self.handle_list_checkpoints(&ctx, request).await
+    }
+
+    async fn rewind_session(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::RewindSessionRequest>,
+    ) -> ServiceResult<Session> {
+        self.handle_rewind_session(&ctx, request).await
+    }
+
+    async fn enqueue_prompt(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::EnqueuePromptRequest>,
+    ) -> ServiceResult<soramux_core::proto::PromptQueueState> {
+        self.handle_enqueue_prompt(&ctx, request).await
+    }
+
+    async fn update_queued_prompt(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::UpdateQueuedPromptRequest>,
+    ) -> ServiceResult<soramux_core::proto::PromptQueueState> {
+        self.handle_update_queued_prompt(&ctx, request).await
+    }
+
+    async fn delete_queued_prompt(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::DeleteQueuedPromptRequest>,
+    ) -> ServiceResult<soramux_core::proto::PromptQueueState> {
+        self.handle_delete_queued_prompt(&ctx, request).await
+    }
+
+    async fn get_prompt_queue(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::GetPromptQueueRequest>,
+    ) -> ServiceResult<soramux_core::proto::PromptQueueState> {
+        self.handle_get_prompt_queue(&ctx, request).await
+    }
+
+    async fn set_session_goal(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::SetSessionGoalRequest>,
+    ) -> ServiceResult<Session> {
+        self.handle_set_session_goal(&ctx, request).await
+    }
+
+    async fn fork_session(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::ForkSessionRequest>,
+    ) -> ServiceResult<Session> {
+        self.handle_fork_session(&ctx, request).await
+    }
+
+    async fn generate_session_text(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::GenerateSessionTextRequest>,
+    ) -> ServiceResult<soramux_core::proto::GenerateSessionTextResponse> {
+        self.handle_generate_session_text(&ctx, request).await
+    }
+
+    async fn handoff_to_worktree(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, soramux_core::proto::HandoffToWorktreeRequest>,
+    ) -> ServiceResult<Session> {
+        self.handle_handoff_to_worktree(&ctx, request).await
+    }
+
     async fn create_session(
         &self,
         _ctx: RequestContext,

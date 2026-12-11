@@ -77,5 +77,45 @@ pub mod daemon_event {
                 super::super::super::super::__buffa::view::WorkspaceLayoutChangedView<'a>,
             >,
         ),
+        CheckpointCreated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::SessionCheckpointView<'a>,
+            >,
+        ),
+        PromptQueueUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::PromptQueueStateView<'a>,
+            >,
+        ),
+        PreviewEndpointUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::PreviewEndpointUpdatedView<'a>,
+            >,
+        ),
+        ProjectActionUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::ProjectActionStateView<'a>,
+            >,
+        ),
+        QuotaFailoverTriggered(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::QuotaFailoverTriggeredView<'a>,
+            >,
+        ),
+        AutomationRunUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::AutomationRunView<'a>,
+            >,
+        ),
+        TaskSpecUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::TaskSpecView<'a>,
+            >,
+        ),
+        RaceGroupUpdated(
+            ::buffa::alloc::boxed::Box<
+                super::super::super::super::__buffa::view::RaceGroupView<'a>,
+            >,
+        ),
     }
 }
