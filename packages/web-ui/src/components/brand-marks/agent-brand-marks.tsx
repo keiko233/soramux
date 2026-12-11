@@ -80,3 +80,161 @@ export function ClineBrandMark({ className }: AgentBrandMarkProps) {
     </svg>
   );
 }
+
+/** Aider emerald terminal prompt chevron + A-frame mark. */
+export function AiderBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#064e3b" />
+      <path
+        fill="none"
+        stroke="#34d399"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5.5 8.5L9.5 12l-4 3.5M12.5 16.5L15.75 7.5L19 16.5M13.6 13.8h4.3"
+      />
+    </svg>
+  );
+}
+
+/** Roo Code warm amber geometric crest mark. */
+export function RooCodeBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#451a03" />
+      <path
+        fill="#fb923c"
+        d="M7 5h6.5a4.5 4.5 0 0 1 2.8 8.03L19.4 19h-3.1l-2.7-5.4H9.8V19H7V5zm2.8 2.6v3.6h3.5a1.8 1.8 0 0 0 0-3.6H9.8z"
+      />
+    </svg>
+  );
+}
+
+/** Kilo Code electric yellow/amber K-bolt mark. */
+export function KiloCodeBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#3b2f05" />
+      <path
+        fill="#facc15"
+        d="M6.5 4.5h3v6.2l5.8-6.2h3.7l-6.3 6.6l6.7 8.4h-3.7l-5.2-6.6v6.6h-3v-15z"
+      />
+    </svg>
+  );
+}
+
+/** Charmbracelet Crush magenta-violet terminal block mark. */
+export function CrushBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#3b0764" />
+      <path fill="#e879f9" d="M16.8 8.2a5.5 5.5 0 1 0 0 7.6l2 2a8.3 8.3 0 1 1 0-11.6l-2 2z" />
+      <circle cx="13.5" cy="12" r="2.1" fill="#f0abfc" />
+    </svg>
+  );
+}
+
+/** Moonshot Kimi cyan-blue crescent & K mark. */
+export function KimiBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#082f49" />
+      <path
+        fill="#38bdf8"
+        d="M7 5.5h2.8v5.6l5.2-5.6h3.5L12.7 11.6l6.1 6.9h-3.6L9.8 12.2v6.3H7V5.5z"
+      />
+      <circle cx="18.2" cy="6.2" r="1.6" fill="#7dd3fc" />
+    </svg>
+  );
+}
+
+/** Sourcegraph Amp vivid orange-coral lightning waveform mark. */
+export function AmpBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#431407" />
+      <path fill="#ff5543" d="M13.6 3.5L6.2 13.4h5.1l-1 7.1l7.5-9.9h-5.1l.9-7.1z" />
+    </svg>
+  );
+}
+
+/** Factory Droid crisp geometric visor mark. */
+export function DroidBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#18181b" />
+      <rect
+        x="4.5"
+        y="6.5"
+        width="15"
+        height="11"
+        rx="3"
+        fill="none"
+        stroke="#f4f4f5"
+        strokeWidth="2"
+      />
+      <circle cx="9.5" cy="12" r="1.6" fill="#f97316" />
+      <circle cx="14.5" cy="12" r="1.6" fill="#f97316" />
+    </svg>
+  );
+}
+
+/** Augment Code Auggie indigo-violet delta prism mark. */
+export function AuggieBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#1e1b4b" />
+      <path
+        fill="#818cf8"
+        d="M12 4.2L4.6 19.2h3.1l1.5-3.2h5.6l1.5 3.2h3.1L12 4.2zm0 5.4l1.8 3.9h-3.6L12 9.6z"
+      />
+    </svg>
+  );
+}
+
+/** OpenHands golden-amber dual-palm / circuit ring mark. */
+export function OpenHandsBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#27272a" />
+      <circle cx="12" cy="12" r="6.5" fill="none" stroke="#fbbf24" strokeWidth="2.2" />
+      <circle cx="12" cy="12" r="2.4" fill="#fde68a" />
+    </svg>
+  );
+}
+
+/** Zed ACP geometric Z-frame mark. */
+export function ZedBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#0f172a" />
+      <path
+        fill="none"
+        stroke="#60a5fa"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M6.5 7h11L6.5 17h11"
+      />
+    </svg>
+  );
+}
+
+/** Plandex layered plan nodes mark. */
+export function PlandexBrandMark({ className }: AgentBrandMarkProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="4" fill="#134e4a" />
+      <path
+        fill="none"
+        stroke="#2dd4bf"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M7 7.5h10M7 12h7M7 16.5h4.5"
+      />
+      <circle cx="17" cy="16.5" r="1.8" fill="#5eead4" />
+    </svg>
+  );
+}

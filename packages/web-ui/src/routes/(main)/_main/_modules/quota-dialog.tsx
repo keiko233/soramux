@@ -18,6 +18,10 @@ import {
   useUsageSummary,
 } from "../../../../api/accounts";
 import { describeConnectError } from "../../../../api/errors";
+import {
+  useAccountFailoverPolicies,
+  useSetAccountFailoverPolicy,
+} from "../../../../api/multi-repo-and-failover";
 import { AgentLogo } from "../../../../components/agent-logo";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
@@ -33,6 +37,10 @@ import {
 } from "../../../../components/ui/dialog";
 import { Progress } from "../../../../components/ui/progress";
 import { Switch } from "../../../../components/ui/switch";
+import {
+  promoteFallbackProfile,
+  resolveEffectiveFailoverPolicy,
+} from "../../../../features/inspector/project-actions-bar";
 import { m } from "../../../../paraglide/messages.js";
 import { useLocale } from "../../../../platform/locale";
 import { useWindowHost } from "../../../../platform/window-host-provider";
@@ -62,6 +70,49 @@ const PROVIDER_ORDER: readonly AgentProvider[] = [
   AgentProvider.CUSTOM,
   AgentProvider.UNSPECIFIED,
 ];
+
+const THRESHOLD_PRESETS: readonly number[] = [0, 85, 90, 95, 98];
+
+function canonicalProviderScope(provider: AgentProvider, account?: AccountProfile): string {
+  const fromAccount = account?.providerId.trim() ?? "";
+  if (fromAccount.length > 0) {
+    return fromAccount;
+  }
+  switch (provider) {
+    case AgentProvider.CLAUDE_CODE:
+      return "claude_code";
+    case AgentProvider.CODEX:
+      return "codex";
+    case AgentProvider.ANTIGRAVITY:
+      return "antigravity";
+    case AgentProvider.OPENCODE:
+      return "opencode";
+    case AgentProvider.CURSOR:
+      return "cursor";
+    default:
+      return "*";
+  }
+}
+
+function providerScopeDisplayLabel(scope: string): string {
+  if (scope === "*") {
+    return m.spec04_failover_global_default();
+  }
+  switch (scope) {
+    case "claude_code":
+      return "Claude Code";
+    case "codex":
+      return "Codex";
+    case "antigravity":
+      return "Antigravity";
+    case "opencode":
+      return "OpenCode";
+    case "cursor":
+      return "Cursor";
+    default:
+      return scope.replace(/^registry:|^custom:/, "");
+  }
+}
 
 /** Drops spend/credit pseudo-windows the CLI reports alongside real rate-limit windows. */
 function isRateWindow(window: QuotaWindow): boolean {
@@ -276,7 +327,11 @@ function AccountQuotaCard({
   return (
     <div className="flex flex-col gap-2 bg-s1 px-3 py-2.5">
       <div className="flex items-center gap-2.5">
-        <AgentLogo provider={account.provider} className="size-4 shrink-0" />
+        <AgentLogo
+          providerId={account.providerId}
+          provider={account.provider}
+          className="size-4 shrink-0"
+        />
         <span className="min-w-0 truncate text-sm font-medium text-tx">{account.name}</span>
         {tier.length > 0 ? (
           <Badge variant="ac" className="h-5 shrink-0 px-1.5">
@@ -378,9 +433,10 @@ export function QuotaDialog({
   const accounts = useAccounts();
   const snapshots = useQuotaSnapshots([]);
   const refreshAll = useRefreshAllQuotas();
+  const failoverPolicies = useAccountFailoverPolicies(open);
+  const saveFailoverPolicy = useSetAccountFailoverPolicy();
   const locale = useLocale();
-  const [autoSwitch, setAutoSwitch] = useState(true);
-  // TODO(wave-2): persist auto-switch once the daemon exposes an account policy.
+  const [selectedScope, setSelectedScope] = useState<string>("*");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const autoRefreshAttempted = useRef(false);
 
@@ -434,6 +490,72 @@ export function QuotaDialog({
     }).filter((group) => group.rows.length > 0);
   }, [accounts.data?.accounts, snapshots.data?.snapshots]);
 
+  const availableScopes = useMemo(() => {
+    const scopes: string[] = ["*"];
+    for (const group of groups) {
+      const id = canonicalProviderScope(group.provider, group.rows[0]?.account);
+      if (id !== "*" && !scopes.includes(id)) {
+        scopes.push(id);
+      }
+    }
+    return scopes;
+  }, [groups]);
+
+  const activeScope = availableScopes.includes(selectedScope) ? selectedScope : "*";
+
+  const scopeAccounts = useMemo(() => {
+    if (activeScope === "*") {
+      return [];
+    }
+    return (accounts.data?.accounts ?? []).filter(
+      (account) =>
+        account.enabled && canonicalProviderScope(account.provider, account) === activeScope,
+    );
+  }, [accounts.data?.accounts, activeScope]);
+
+  const effectivePolicy = useMemo(
+    () => resolveEffectiveFailoverPolicy(failoverPolicies.data?.policies ?? [], activeScope),
+    [failoverPolicies.data?.policies, activeScope],
+  );
+
+  const orderedFallbackAccounts = useMemo(() => {
+    if (scopeAccounts.length <= 1) {
+      return [];
+    }
+    const rank = new Map(
+      effectivePolicy.fallbackProfileIds.map((profileId, idx) => [profileId, idx]),
+    );
+    return [...scopeAccounts].sort((left, right) => {
+      const leftRank = rank.get(left.profileId) ?? Number.MAX_SAFE_INTEGER;
+      const rightRank = rank.get(right.profileId) ?? Number.MAX_SAFE_INTEGER;
+      return leftRank - rightRank;
+    });
+  }, [effectivePolicy.fallbackProfileIds, scopeAccounts]);
+
+  const persistPolicy = (patch: {
+    readonly autoSwitchOnRateLimit?: boolean;
+    readonly autoResumeOnReset?: boolean;
+    readonly proactiveThresholdPercent?: number;
+    readonly fallbackProfileIds?: readonly string[];
+  }) => {
+    const defaultOrder = orderedFallbackAccounts.map((acct) => acct.profileId);
+    const fallbackIds =
+      patch.fallbackProfileIds ??
+      (effectivePolicy.fallbackProfileIds.length > 0
+        ? effectivePolicy.fallbackProfileIds
+        : defaultOrder);
+    void saveFailoverPolicy
+      .mutateAsync({
+        providerId: activeScope,
+        autoSwitchOnRateLimit: patch.autoSwitchOnRateLimit ?? effectivePolicy.autoSwitchOnRateLimit,
+        autoResumeOnReset: patch.autoResumeOnReset ?? effectivePolicy.autoResumeOnReset,
+        proactiveThresholdPercent:
+          patch.proactiveThresholdPercent ?? effectivePolicy.proactiveThresholdPercent,
+        fallbackProfileIds: [...fallbackIds],
+      })
+      .catch(() => undefined);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="max-h-[90vh] gap-0 p-0 sm:max-w-[680px]">
@@ -477,7 +599,7 @@ export function QuotaDialog({
           <DialogDescription>{m.quota_description()}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex max-h-[min(560px,65vh)] flex-col gap-2 overflow-y-auto px-6 pb-3">
+        <div className="flex max-h-[min(420px,50vh)] flex-col gap-2 overflow-y-auto px-6 pb-3">
           {accounts.isPending || snapshots.isPending ? (
             <p className="px-1 py-3 text-xs text-tx3">{m.quota_loading()}</p>
           ) : null}
@@ -503,20 +625,123 @@ export function QuotaDialog({
           )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-background px-6 py-2.5">
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[13px] font-medium text-tx">{m.quota_auto_switch()}</span>
-            <span className="text-xs text-tx3">{m.quota_auto_switch_description()}</span>
+        <div className="flex flex-col gap-2.5 border-t border-background px-6 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold tracking-[0.06em] text-tx3 uppercase">
+              {m.spec04_failover_heading()}
+            </span>
+            <div
+              className="flex flex-wrap items-center gap-1"
+              aria-label={m.spec04_failover_provider_label()}
+            >
+              {availableScopes.map((scope) => (
+                <Button
+                  key={scope}
+                  variant={scope === activeScope ? "primary" : "secondary"}
+                  size="xs"
+                  onClick={() => {
+                    setSelectedScope(scope);
+                  }}
+                >
+                  {providerScopeDisplayLabel(scope)}
+                </Button>
+              ))}
+            </div>
           </div>
-          <Switch
-            checked={autoSwitch}
-            onCheckedChange={setAutoSwitch}
-            aria-label={m.quota_auto_switch()}
-          />
+
+          <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[13px] font-medium text-tx">{m.quota_auto_switch()}</span>
+              <span className="text-xs text-tx3">{m.quota_auto_switch_description()}</span>
+            </div>
+            <Switch
+              checked={effectivePolicy.autoSwitchOnRateLimit}
+              disabled={saveFailoverPolicy.isPending}
+              onCheckedChange={(checked) => {
+                persistPolicy({ autoSwitchOnRateLimit: checked });
+              }}
+              aria-label={m.quota_auto_switch()}
+            />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[13px] font-medium text-tx">
+                {m.spec04_failover_auto_resume()}
+              </span>
+              <span className="text-xs text-tx3">{m.spec04_failover_auto_resume_desc()}</span>
+            </div>
+            <Switch
+              checked={effectivePolicy.autoResumeOnReset}
+              disabled={saveFailoverPolicy.isPending}
+              onCheckedChange={(checked) => {
+                persistPolicy({ autoResumeOnReset: checked });
+              }}
+              aria-label={m.spec04_failover_auto_resume()}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span className="text-xs text-tx2">{m.spec04_failover_threshold()}</span>
+            <div className="flex items-center gap-1">
+              {THRESHOLD_PRESETS.map((preset) => {
+                const selected = Math.round(effectivePolicy.proactiveThresholdPercent) === preset;
+                return (
+                  <Button
+                    key={preset}
+                    variant={selected ? "primary" : "secondary"}
+                    size="xs"
+                    disabled={saveFailoverPolicy.isPending}
+                    onClick={() => {
+                      persistPolicy({ proactiveThresholdPercent: preset });
+                    }}
+                  >
+                    {preset === 0 ? m.spec04_failover_threshold_hard_only() : `${preset}%`}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+
+          {activeScope === "*" ? null : (
+            <div className="flex flex-col gap-1.5 pt-0.5">
+              <span className="text-xs text-tx2">{m.spec04_failover_fallbacks()}</span>
+              {orderedFallbackAccounts.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {orderedFallbackAccounts.map((acct, index) => (
+                    <button
+                      key={acct.profileId}
+                      type="button"
+                      disabled={saveFailoverPolicy.isPending || index === 0}
+                      title={m.spec04_failover_promote({ name: acct.name })}
+                      aria-label={m.spec04_failover_promote({ name: acct.name })}
+                      onClick={() => {
+                        const currentIds = orderedFallbackAccounts.map((item) => item.profileId);
+                        const nextOrder = promoteFallbackProfile(currentIds, acct.profileId);
+                        persistPolicy({ fallbackProfileIds: nextOrder });
+                      }}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 bg-s1 px-2 py-1 text-xs text-tx transition-colors",
+                        index === 0 ? "cursor-default" : "hover:bg-s2",
+                      )}
+                    >
+                      <Badge variant={index === 0 ? "ac" : "muted"}>#{index + 1}</Badge>
+                      <span className="truncate font-medium">{acct.name}</span>
+                      {index > 0 ? <span className="text-[10px] text-tx3">↑</span> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-tx3">{m.spec04_failover_no_fallbacks()}</p>
+              )}
+            </div>
+          )}
         </div>
 
-        {refreshAll.error ? (
-          <p className="px-6 pt-2 text-xs text-err">{describeConnectError(refreshAll.error)}</p>
+        {refreshAll.error || saveFailoverPolicy.error ? (
+          <p className="px-6 pt-2 text-xs text-err">
+            {describeConnectError(refreshAll.error ?? saveFailoverPolicy.error)}
+          </p>
         ) : null}
 
         <DialogFooter className="items-center justify-between px-6 py-3">

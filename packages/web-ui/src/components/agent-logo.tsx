@@ -8,11 +8,22 @@ import CodexIcon from "~icons/devicon/codex";
 import QwenIcon from "~icons/logos/qwen-icon";
 import TerminalIcon from "~icons/solar/code-square-linear";
 import {
+  AiderBrandMark,
+  AmpBrandMark,
+  AuggieBrandMark,
   ClineBrandMark,
+  CrushBrandMark,
   CursorBrandMark,
+  DroidBrandMark,
   GeminiBrandMark,
   GooseBrandMark,
+  KiloCodeBrandMark,
+  KimiBrandMark,
   OpenCodeBrandMark,
+  OpenHandsBrandMark,
+  PlandexBrandMark,
+  RooCodeBrandMark,
+  ZedBrandMark,
 } from "./brand-marks/agent-brand-marks";
 import { cn } from "./ui/cn";
 
@@ -23,17 +34,28 @@ export interface AgentLogoProps {
 }
 
 export type AgentMark =
+  | "aider"
+  | "amp"
   | "antigravity"
+  | "auggie"
   | "claude"
   | "cline"
   | "codex"
+  | "crush"
   | "cursor"
+  | "droid"
   | "gemini"
   | "goose"
+  | "kilo_code"
+  | "kimi"
   | "opencode"
+  | "openhands"
+  | "plandex"
   | "qwen"
+  | "roo_code"
   | "terminal"
-  | "unknown";
+  | "unknown"
+  | "zed";
 
 /**
  * Resolve the brand mark from canonical `providerId` first (handling registry,
@@ -49,12 +71,31 @@ export function resolveAgentMark(providerId?: string, provider?: AgentProvider):
     if (normalized.includes("claude")) return "claude";
     if (normalized.includes("codex") || normalized.includes("openai")) return "codex";
     if (normalized.includes("opencode")) return "opencode";
+    if (normalized.includes("openhands")) return "openhands";
     if (normalized.includes("qwen")) return "qwen";
+    if (normalized.includes("kimi")) return "kimi";
     if (normalized.includes("gemini")) return "gemini";
     if (normalized.includes("antigravity") || normalized === "agy") return "antigravity";
     if (normalized.includes("cursor")) return "cursor";
     if (normalized.includes("cline")) return "cline";
     if (normalized.includes("goose")) return "goose";
+    if (normalized.includes("aider")) return "aider";
+    if (normalized.includes("roo_code") || normalized.includes("roo-code") || normalized === "roo")
+      return "roo_code";
+    if (
+      normalized.includes("kilo_code") ||
+      normalized.includes("kilo-code") ||
+      normalized.includes("kilocode")
+    )
+      return "kilo_code";
+    if (normalized.includes("crush")) return "crush";
+    if (normalized === "amp" || normalized.startsWith("amp_") || normalized.startsWith("amp-"))
+      return "amp";
+    if (normalized.includes("droid") || normalized.includes("factory")) return "droid";
+    if (normalized.includes("auggie") || normalized.includes("augment")) return "auggie";
+    if (normalized === "zed" || normalized.startsWith("zed_") || normalized.startsWith("zed-"))
+      return "zed";
+    if (normalized.includes("plandex")) return "plandex";
   }
 
   switch (provider) {
@@ -101,6 +142,28 @@ function renderMark(mark: AgentMark, providerId?: string): ReactElement {
       return <ClineBrandMark className={iconClassName} />;
     case "goose":
       return <GooseBrandMark className={iconClassName} />;
+    case "aider":
+      return <AiderBrandMark className={iconClassName} />;
+    case "roo_code":
+      return <RooCodeBrandMark className={iconClassName} />;
+    case "kilo_code":
+      return <KiloCodeBrandMark className={iconClassName} />;
+    case "crush":
+      return <CrushBrandMark className={iconClassName} />;
+    case "kimi":
+      return <KimiBrandMark className={iconClassName} />;
+    case "amp":
+      return <AmpBrandMark className={iconClassName} />;
+    case "droid":
+      return <DroidBrandMark className={iconClassName} />;
+    case "auggie":
+      return <AuggieBrandMark className={iconClassName} />;
+    case "openhands":
+      return <OpenHandsBrandMark className={iconClassName} />;
+    case "zed":
+      return <ZedBrandMark className={iconClassName} />;
+    case "plandex":
+      return <PlandexBrandMark className={iconClassName} />;
     case "terminal":
       return <TerminalIcon className={iconClassName} aria-hidden="true" />;
     case "unknown":

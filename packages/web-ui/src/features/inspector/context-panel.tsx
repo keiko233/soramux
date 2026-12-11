@@ -7,6 +7,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { m } from "../../paraglide/messages.js";
 import { getActiveLocale, useLocale } from "../../platform/locale";
 import { extractLatestTokenUsage, formatTokenCount } from "./git-diff-parser";
+import { ProjectActionsBar } from "./project-actions-bar";
 
 export function ContextPanel({ sessionId }: { readonly sessionId: string }) {
   useLocale();
@@ -33,6 +34,8 @@ export function ContextPanel({ sessionId }: { readonly sessionId: string }) {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <ProjectActionsBar sessionId={sessionId} />
+
       {usage !== undefined ? (
         <div className="flex flex-col gap-3 bg-card p-4">
           <div className="flex items-center justify-between gap-2">

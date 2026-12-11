@@ -11,12 +11,33 @@ describe("resolveAgentMark", () => {
     ["codex", "codex"],
     ["registry:opencode", "opencode"],
     ["qwen_code", "qwen"],
+    ["registry:qwen_code", "qwen"],
     ["registry:gemini-cli", "gemini"],
     ["antigravity", "antigravity"],
     ["agy", "antigravity"],
     ["cursor", "cursor"],
     ["registry:cline", "cline"],
     ["registry:goose", "goose"],
+    ["aider", "aider"],
+    ["registry:aider", "aider"],
+    ["roo_code", "roo_code"],
+    ["registry:roo-code", "roo_code"],
+    ["kilo_code", "kilo_code"],
+    ["registry:kilocode", "kilo_code"],
+    ["crush", "crush"],
+    ["registry:crush", "crush"],
+    ["kimi_cli", "kimi"],
+    ["registry:kimi_cli", "kimi"],
+    ["amp", "amp"],
+    ["registry:amp", "amp"],
+    ["droid", "droid"],
+    ["registry:factory_droid", "droid"],
+    ["auggie", "auggie"],
+    ["registry:auggie", "auggie"],
+    ["openhands", "openhands"],
+    ["registry:openhands", "openhands"],
+    ["zed_acp", "zed"],
+    ["plandex", "plandex"],
     ["terminal", "terminal"],
   ])("maps %s to %s", (providerId, expected) => {
     expect(resolveAgentMark(providerId)).toBe(expected);
@@ -24,6 +45,7 @@ describe("resolveAgentMark", () => {
 
   it("is case-insensitive for registry ids", () => {
     expect(resolveAgentMark("Registry:Goose")).toBe("goose");
+    expect(resolveAgentMark("Registry:OpenHands")).toBe("openhands");
   });
 
   it("falls back to the AgentProvider enum", () => {
@@ -33,6 +55,7 @@ describe("resolveAgentMark", () => {
 
   it("returns the letter-tile mark for unknown and custom agents", () => {
     expect(resolveAgentMark("custom:my-helper", AgentProvider.CUSTOM)).toBe("unknown");
+    expect(resolveAgentMark("custom:sample-bot", AgentProvider.CUSTOM)).toBe("unknown");
     expect(resolveAgentMark(undefined, AgentProvider.UNSPECIFIED)).toBe("unknown");
   });
 });
