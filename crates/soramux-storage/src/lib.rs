@@ -6,6 +6,11 @@
 
 pub mod hot;
 pub mod sqlite;
+pub mod sqlite_automations_and_specs;
+pub mod sqlite_checkpoints_and_queue;
+pub mod sqlite_multi_repo_and_failover;
+pub mod sqlite_viewed_files;
+pub mod sqlite_web_push;
 
 pub use hot::HotStore;
 pub use sqlite::SqliteStore;
