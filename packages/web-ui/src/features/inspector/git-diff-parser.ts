@@ -18,7 +18,27 @@ export type DiffLineKind = "hunk" | "added" | "removed" | "meta" | "context";
 export interface DiffRow {
   readonly kind: DiffLineKind;
   readonly number?: number;
+  readonly oldNumber?: number;
+  readonly newNumber?: number;
   readonly text: string;
+}
+
+export interface ParsedDiffHunk {
+  readonly header: string;
+  readonly oldStart: number;
+  readonly oldLines: number;
+  readonly newStart: number;
+  readonly newLines: number;
+  readonly lines: readonly string[];
+  readonly rows: readonly DiffRow[];
+}
+
+export interface SplitDiffPair {
+  readonly hunkIndex?: number;
+  readonly hunkHeader?: string;
+  readonly metaText?: string;
+  readonly left?: DiffRow;
+  readonly right?: DiffRow;
 }
 
 export function splitPathParts(filePath: string): SplitPath {
@@ -165,7 +185,7 @@ export function classifyDiffLine(line: string): DiffLineKind {
   return "context";
 }
 
-const HUNK_HEADER_PATTERN = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const HUNK_HEADER_FULL_PATTERN = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
 
 /**
  * Splits a per-file unified diff into display rows, tracking the old/new line
@@ -181,10 +201,10 @@ export function parseDiffRows(diff: string): DiffRow[] {
   let newLine = 0;
   for (const line of diff.split("\n")) {
     if (line.startsWith("@@")) {
-      const match = HUNK_HEADER_PATTERN.exec(line);
+      const match = HUNK_HEADER_FULL_PATTERN.exec(line);
       if (match !== null) {
         oldLine = Number(match[1]);
-        newLine = Number(match[2]);
+        newLine = Number(match[3]);
       }
       rows.push({ kind: "hunk", text: line });
       continue;
@@ -206,15 +226,15 @@ export function parseDiffRows(diff: string): DiffRow[] {
     const kind = classifyDiffLine(line);
     switch (kind) {
       case "added":
-        rows.push({ kind, number: newLine, text: line });
+        rows.push({ kind, number: newLine, newNumber: newLine, text: line });
         newLine += 1;
         break;
       case "removed":
-        rows.push({ kind, number: oldLine, text: line });
+        rows.push({ kind, number: oldLine, oldNumber: oldLine, text: line });
         oldLine += 1;
         break;
       case "context":
-        rows.push({ kind, number: newLine, text: line });
+        rows.push({ kind, number: newLine, oldNumber: oldLine, newNumber: newLine, text: line });
         oldLine += 1;
         newLine += 1;
         break;
@@ -224,6 +244,198 @@ export function parseDiffRows(diff: string): DiffRow[] {
     }
   }
   return rows;
+}
+
+/**
+ * Parses a per-file unified diff into individual hunks so the UI can stage,
+ * unstage, or discard a single hunk independently (ADR 0016).
+ */
+export function parseDiffHunks(fileDiff: string): ParsedDiffHunk[] {
+  if (fileDiff.trim().length === 0) {
+    return [];
+  }
+  const hunks: ParsedDiffHunk[] = [];
+  let currentHeader: string | undefined;
+  let oldStart = 0;
+  let oldLines = 0;
+  let newStart = 0;
+  let newLines = 0;
+  let currentLines: string[] = [];
+
+  const flush = () => {
+    if (currentHeader === undefined) {
+      return;
+    }
+    const hunkText = [currentHeader, ...currentLines].join("\n");
+    hunks.push({
+      header: currentHeader,
+      oldStart,
+      oldLines,
+      newStart,
+      newLines,
+      lines: currentLines,
+      rows: parseDiffRows(hunkText),
+    });
+  };
+
+  for (const line of fileDiff.split("\n")) {
+    const match = HUNK_HEADER_FULL_PATTERN.exec(line);
+    if (match !== null) {
+      flush();
+      currentHeader = line;
+      oldStart = Number(match[1]);
+      oldLines = match[2] === undefined ? 1 : Number(match[2]);
+      newStart = Number(match[3]);
+      newLines = match[4] === undefined ? 1 : Number(match[4]);
+      currentLines = [];
+      continue;
+    }
+    if (currentHeader !== undefined) {
+      const ch = line.charAt(0);
+      if (ch === "+" || ch === "-" || ch === " " || ch === "\\") {
+        currentLines.push(line);
+      }
+    }
+  }
+  flush();
+  return hunks;
+}
+
+/**
+ * Serializes a single parsed hunk into a self-contained unified patch accepted
+ * by `git apply --cached --unidiff-zero` / `git apply --reverse --unidiff-zero`.
+ */
+export function serializeHunkPatch(
+  file: {
+    readonly path: string;
+    readonly oldPath?: string;
+    readonly status?: string;
+  },
+  hunk: ParsedDiffHunk,
+): string {
+  const normalizedPath = file.path.replace(/\\/g, "/");
+  const normalizedOld =
+    file.oldPath !== undefined && file.oldPath.length > 0
+      ? file.oldPath.replace(/\\/g, "/")
+      : normalizedPath;
+  const isNewFile =
+    (file.status === "A" || file.status === "?") && hunk.oldStart === 0 && hunk.oldLines === 0;
+  const isDeletedFile = file.status === "D" && hunk.newStart === 0 && hunk.newLines === 0;
+
+  let actualOldCount = 0;
+  let actualNewCount = 0;
+  for (const line of hunk.lines) {
+    if (line.startsWith("\\")) {
+      continue;
+    }
+    if (line.startsWith("-")) {
+      actualOldCount += 1;
+    } else if (line.startsWith("+")) {
+      actualNewCount += 1;
+    } else {
+      actualOldCount += 1;
+      actualNewCount += 1;
+    }
+  }
+
+  const fromHeader = isNewFile ? "--- /dev/null" : `--- a/${normalizedOld}`;
+  const toHeader = isDeletedFile ? "+++ /dev/null" : `+++ b/${normalizedPath}`;
+  const rangeHeader = `@@ -${hunk.oldStart},${actualOldCount} +${hunk.newStart},${actualNewCount} @@`;
+
+  return `${[fromHeader, toHeader, rangeHeader, ...hunk.lines].join("\n")}\n`;
+}
+
+/**
+ * Pairs unified diff rows into side-by-side Split view columns (`left` = old,
+ * `right` = new), pairing consecutive removed/added blocks line-by-line.
+ */
+export function pairDiffRowsForSplitView(rows: readonly DiffRow[]): SplitDiffPair[] {
+  const pairs: SplitDiffPair[] = [];
+  let hunkCounter = -1;
+  let index = 0;
+
+  while (index < rows.length) {
+    const row = rows[index];
+    if (row === undefined) {
+      index += 1;
+      continue;
+    }
+    if (row.kind === "hunk") {
+      hunkCounter += 1;
+      pairs.push({ hunkIndex: hunkCounter, hunkHeader: row.text });
+      index += 1;
+      continue;
+    }
+    if (row.kind === "meta") {
+      pairs.push({ metaText: row.text });
+      index += 1;
+      continue;
+    }
+    if (row.kind === "context") {
+      pairs.push({ left: row, right: row });
+      index += 1;
+      continue;
+    }
+    if (row.kind === "removed") {
+      const removedBlock: DiffRow[] = [];
+      while (index < rows.length && rows[index]?.kind === "removed") {
+        const item = rows[index];
+        if (item !== undefined) {
+          removedBlock.push(item);
+        }
+        index += 1;
+      }
+      const addedBlock: DiffRow[] = [];
+      while (index < rows.length && rows[index]?.kind === "added") {
+        const item = rows[index];
+        if (item !== undefined) {
+          addedBlock.push(item);
+        }
+        index += 1;
+      }
+      const pairCount = Math.max(removedBlock.length, addedBlock.length);
+      for (let offset = 0; offset < pairCount; offset += 1) {
+        const left = removedBlock[offset];
+        const right = addedBlock[offset];
+        pairs.push({
+          ...(left === undefined ? {} : { left }),
+          ...(right === undefined ? {} : { right }),
+        });
+      }
+      continue;
+    }
+    if (row.kind === "added") {
+      pairs.push({ right: row });
+      index += 1;
+      continue;
+    }
+    index += 1;
+  }
+
+  return pairs;
+}
+
+/**
+ * Computes a deterministic 64-bit FNV-1a hex content hash over a file's current
+ * diff hunks and status metadata so viewed-file state automatically resets when
+ * subsequent agent turns modify the file.
+ */
+export function computeDiffContentHash(
+  diffText: string,
+  file?: Pick<GitFileChange, "status" | "insertions" | "deletions" | "staged" | "unstaged">,
+): string {
+  const payload =
+    diffText.length > 0
+      ? diffText
+      : `${file?.status ?? ""}:${file?.insertions ?? 0}:${file?.deletions ?? 0}:${String(file?.staged ?? false)}:${String(file?.unstaged ?? false)}`;
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  for (let i = 0; i < payload.length; i += 1) {
+    hash ^= BigInt(payload.charCodeAt(i));
+    hash = (hash * prime) & mask;
+  }
+  return hash.toString(16).padStart(16, "0");
 }
 
 export function formatWorktreeDisplayPath(worktreePath: string): string {

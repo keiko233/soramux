@@ -8,11 +8,15 @@ import {
   buildCommitPrompt,
   buildCreatePrPrompt,
   classifyDiffLine,
+  computeDiffContentHash,
   extractFileDiff,
   extractLatestTokenUsage,
   formatTokenCount,
   formatWorktreeDisplayPath,
+  pairDiffRowsForSplitView,
+  parseDiffHunks,
   parseDiffRows,
+  serializeHunkPatch,
   sortDirEntries,
   splitPathParts,
 } from "./git-diff-parser";
@@ -86,11 +90,78 @@ describe("git-diff-parser", () => {
       "meta",
     ]);
     expect(rows.map((row) => row.number)).toEqual([undefined, 1, 2, 2, 3, 4, undefined]);
+    expect(rows[1]?.oldNumber).toBe(1);
+    expect(rows[1]?.newNumber).toBe(1);
+    expect(rows[2]?.oldNumber).toBe(2);
+    expect(rows[3]?.newNumber).toBe(2);
     expect(rows[2]?.text).toBe("-  return useQuery(listAccounts);");
     expect(parseDiffRows("Binary files a/logo.png and b/logo.png differ")).toEqual([
       { kind: "meta", text: "Binary files a/logo.png and b/logo.png differ" },
     ]);
     expect(parseDiffRows("")).toEqual([]);
+  });
+
+  it("parses multiple hunks and serializes single-hunk unified patches", () => {
+    const multiHunk = `@@ -1,3 +1,3 @@
+ const a = 1;
+-const b = 2;
++const b = 20;
+ const c = 3;
+@@ -10,2 +10,3 @@
+ const x = 10;
++const y = 11;
+ const z = 12;`;
+
+    const hunks = parseDiffHunks(multiHunk);
+    expect(hunks).toHaveLength(2);
+    expect(hunks[0]?.oldStart).toBe(1);
+    expect(hunks[1]?.newStart).toBe(10);
+
+    const patch1 = serializeHunkPatch({ path: "src/app.ts", status: "M" }, hunks[0]!);
+    expect(patch1).toBe(
+      `--- a/src/app.ts
++++ b/src/app.ts
+@@ -1,3 +1,3 @@
+ const a = 1;
+-const b = 2;
++const b = 20;
+ const c = 3;
+`,
+    );
+
+    const newFileHunks = parseDiffHunks(`@@ -0,0 +1,2 @@
++line1
++line2`);
+    const addedPatch = serializeHunkPatch({ path: "src/new.ts", status: "?" }, newFileHunks[0]!);
+    expect(addedPatch).toContain("--- /dev/null");
+    expect(addedPatch).toContain("+++ b/src/new.ts");
+  });
+
+  it("pairs removed and added blocks side-by-side for Split view", () => {
+    const rows = parseDiffRows(`@@ -1,3 +1,4 @@
+ keep
+-old1
++new1
++new2
+ end`);
+    const pairs = pairDiffRowsForSplitView(rows);
+    expect(pairs).toHaveLength(5);
+    expect(pairs[0]?.hunkHeader).toBe("@@ -1,3 +1,4 @@");
+    expect(pairs[1]?.left?.text).toBe(" keep");
+    expect(pairs[1]?.right?.text).toBe(" keep");
+    expect(pairs[2]?.left?.text).toBe("-old1");
+    expect(pairs[2]?.right?.text).toBe("+new1");
+    expect(pairs[3]?.left).toBeUndefined();
+    expect(pairs[3]?.right?.text).toBe("+new2");
+    expect(pairs[4]?.left?.text).toBe(" end");
+  });
+
+  it("changes content hash deterministically when file diff changes", () => {
+    const h1 = computeDiffContentHash("@@ -1 +1 @@\n-a\n+b\n");
+    const h2 = computeDiffContentHash("@@ -1 +1 @@\n-a\n+b\n");
+    const h3 = computeDiffContentHash("@@ -1 +1 @@\n-a\n+c\n");
+    expect(h1).toBe(h2);
+    expect(h1).not.toBe(h3);
   });
 
   it("formats worktree paths concisely", () => {

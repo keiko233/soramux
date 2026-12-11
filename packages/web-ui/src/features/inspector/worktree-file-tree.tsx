@@ -9,23 +9,16 @@ import Folder from "~icons/solar/folder-2-linear";
 import GitBranch from "~icons/solar/git-branch-linear";
 import RefreshCw from "~icons/solar/refresh-linear";
 import { describeConnectError } from "../../api/errors";
-import {
-  invalidateSessionWorkspace,
-  useGitStatus,
-  useListDirectory,
-  useReadFile,
-} from "../../api/workspace";
+import { invalidateSessionWorkspace, useGitStatus, useListDirectory } from "../../api/workspace";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../components/ui/cn";
 import { m } from "../../paraglide/messages.js";
-import { DiffCode } from "./diff-view";
 import {
   buildChangedDirectorySet,
   formatWorktreeDisplayPath,
   sortDirEntries,
-  splitPathParts,
-  type DiffRow,
 } from "./git-diff-parser";
+import { InlineFileEditor } from "./inline-file-editor";
 
 const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
   bash: "Shell",
@@ -248,86 +241,6 @@ function DirectoryBranch({
   );
 }
 
-function FilePreview({ sessionId, path }: { readonly sessionId: string; readonly path: string }) {
-  const file = useReadFile(sessionId, path, { maxBytes: 65_536, enabled: true });
-
-  const preview = useMemo(() => {
-    if (file.data === undefined || file.data.isBinary) {
-      return { lines: [] as string[], rows: [] as readonly DiffRow[] };
-    }
-    const lines = new TextDecoder().decode(file.data.content).split("\n");
-    if (lines.length > 0 && lines[lines.length - 1] === "") {
-      lines.pop();
-    }
-    return {
-      lines,
-      rows: lines.map((line, index) => ({
-        kind: "context" as const,
-        number: index + 1,
-        text: line,
-      })),
-    };
-  }, [file.data]);
-
-  const parts = splitPathParts(path);
-  const lineLabel =
-    preview.lines.length === 1
-      ? m.inspector_file_lines_one({ count: preview.lines.length })
-      : m.inspector_file_lines_other({ count: preview.lines.length });
-
-  let body;
-  if (file.isPending) {
-    body = (
-      <div className="flex flex-1 items-center justify-center p-6 text-xs text-tx3">
-        {m.inspector_loading_file_preview()}
-      </div>
-    );
-  } else if (file.isError) {
-    body = (
-      <div className="flex flex-1 items-center justify-center p-6 text-xs text-destructive">
-        {describeConnectError(file.error)}
-      </div>
-    );
-  } else if (file.data?.isBinary) {
-    body = (
-      <div className="flex flex-1 items-center justify-center p-6 text-xs text-tx3">
-        {m.inspector_binary_preview()}
-      </div>
-    );
-  } else if (preview.rows.length === 0) {
-    body = (
-      <div className="flex flex-1 items-center justify-center p-6 text-xs text-tx3">
-        {m.inspector_empty_file()}
-      </div>
-    );
-  } else {
-    body = (
-      <div className="min-h-0 flex-1 overflow-auto bg-background py-1.5">
-        <DiffCode rows={preview.rows} className="bg-background" />
-        {file.data?.truncated ? (
-          <p className="px-3.5 py-2.5 text-[11px] text-tx3">{m.inspector_preview_truncated()}</p>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center gap-2 px-3.5 py-2.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={path}>
-          {parts.name}
-        </span>
-        {file.data !== undefined && !file.data.isBinary ? (
-          <span className="inline-flex h-5 shrink-0 items-center bg-s3 px-1 text-[11px] leading-none text-tx2">
-            {fileLanguage(path)} · {lineLabel}
-          </span>
-        ) : null}
-      </div>
-      {body}
-    </div>
-  );
-}
-
 export function WorktreeFileTree({ sessionId }: { readonly sessionId: string }) {
   const gitStatus = useGitStatus(sessionId);
   const [selectedPath, setSelectedPath] = useState<string | undefined>(undefined);
@@ -387,7 +300,11 @@ export function WorktreeFileTree({ sessionId }: { readonly sessionId: string }) 
         />
       </div>
       {selectedPath !== undefined ? (
-        <FilePreview sessionId={sessionId} path={selectedPath} />
+        <InlineFileEditor
+          sessionId={sessionId}
+          path={selectedPath}
+          languageLabel={fileLanguage(selectedPath)}
+        />
       ) : null}
     </div>
   );
