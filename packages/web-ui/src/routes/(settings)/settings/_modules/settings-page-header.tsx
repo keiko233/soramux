@@ -28,6 +28,10 @@ const SETTINGS_PAGE_META: Record<string, () => { title: string; description: str
     title: m.settings_page_worktrees_title(),
     description: m.settings_page_worktrees_description(),
   }),
+  "/settings/automations": () => ({
+    title: m.spec05_page_title(),
+    description: m.spec05_page_description(),
+  }),
 };
 
 function settingsPageMeta(pathname: string): { title: string; description: string } {

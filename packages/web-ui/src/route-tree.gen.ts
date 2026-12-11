@@ -16,6 +16,7 @@ import { Route as mainMainIndexRouteImport } from './routes/(main)/_main/index'
 import { Route as popoutWindowWindowIdRouteImport } from './routes/(popout)/window.$windowId'
 import { Route as settingsSettingsIndexRouteImport } from './routes/(settings)/settings/index'
 import { Route as settingsSettingsAgentsRouteImport } from './routes/(settings)/settings/agents'
+import { Route as settingsSettingsAutomationsRouteImport } from './routes/(settings)/settings/automations'
 import { Route as settingsSettingsPeersRouteImport } from './routes/(settings)/settings/peers'
 import { Route as settingsSettingsWorktreesRouteImport } from './routes/(settings)/settings/worktrees'
 import { Route as inspectorInspectorSessionIdIndexRouteImport } from './routes/(inspector)/inspector/$sessionId/index'
@@ -61,6 +62,12 @@ const settingsSettingsAgentsRoute = settingsSettingsAgentsRouteImport.update({
   path: '/agents',
   getParentRoute: () => settingsSettingsRoute,
 } as any)
+const settingsSettingsAutomationsRoute =
+  settingsSettingsAutomationsRouteImport.update({
+    id: '/automations',
+    path: '/automations',
+    getParentRoute: () => settingsSettingsRoute,
+  } as any)
 const settingsSettingsPeersRoute = settingsSettingsPeersRouteImport.update({
   id: '/peers',
   path: '/peers',
@@ -127,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof settingsSettingsRouteWithChildren
   '/window/$windowId': typeof popoutWindowWindowIdRoute
   '/settings/agents': typeof settingsSettingsAgentsRoute
+  '/settings/automations': typeof settingsSettingsAutomationsRoute
   '/settings/peers': typeof settingsSettingsPeersRoute
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/settings/': typeof settingsSettingsIndexRoute
@@ -143,6 +151,7 @@ export interface FileRoutesByTo {
   '/inspector': typeof inspectorInspectorRouteWithChildren
   '/window/$windowId': typeof popoutWindowWindowIdRoute
   '/settings/agents': typeof settingsSettingsAgentsRoute
+  '/settings/automations': typeof settingsSettingsAutomationsRoute
   '/settings/peers': typeof settingsSettingsPeersRoute
   '/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/': typeof mainMainIndexRoute
@@ -163,6 +172,7 @@ export interface FileRoutesById {
   '/(settings)/settings': typeof settingsSettingsRouteWithChildren
   '/(popout)/window/$windowId': typeof popoutWindowWindowIdRoute
   '/(settings)/settings/agents': typeof settingsSettingsAgentsRoute
+  '/(settings)/settings/automations': typeof settingsSettingsAutomationsRoute
   '/(settings)/settings/peers': typeof settingsSettingsPeersRoute
   '/(settings)/settings/worktrees': typeof settingsSettingsWorktreesRoute
   '/(main)/_main/': typeof mainMainIndexRoute
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/window/$windowId'
     | '/settings/agents'
+    | '/settings/automations'
     | '/settings/peers'
     | '/settings/worktrees'
     | '/settings/'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/inspector'
     | '/window/$windowId'
     | '/settings/agents'
+    | '/settings/automations'
     | '/settings/peers'
     | '/settings/worktrees'
     | '/'
@@ -219,6 +231,7 @@ export interface FileRouteTypes {
     | '/(settings)/settings'
     | '/(popout)/window/$windowId'
     | '/(settings)/settings/agents'
+    | '/(settings)/settings/automations'
     | '/(settings)/settings/peers'
     | '/(settings)/settings/worktrees'
     | '/(main)/_main/'
@@ -289,6 +302,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/settings/agents'
       preLoaderRoute: typeof settingsSettingsAgentsRouteImport
+      parentRoute: typeof settingsSettingsRoute
+    }
+    '/(settings)/settings/automations': {
+      id: '/(settings)/settings/automations'
+      path: '/automations'
+      fullPath: '/settings/automations'
+      preLoaderRoute: typeof settingsSettingsAutomationsRouteImport
       parentRoute: typeof settingsSettingsRoute
     }
     '/(settings)/settings/peers': {
@@ -402,6 +422,7 @@ const mainMainRouteWithChildren = mainMainRoute._addFileChildren(
 
 interface settingsSettingsRouteChildren {
   settingsSettingsAgentsRoute: typeof settingsSettingsAgentsRoute
+  settingsSettingsAutomationsRoute: typeof settingsSettingsAutomationsRoute
   settingsSettingsPeersRoute: typeof settingsSettingsPeersRoute
   settingsSettingsWorktreesRoute: typeof settingsSettingsWorktreesRoute
   settingsSettingsIndexRoute: typeof settingsSettingsIndexRoute
@@ -411,6 +432,7 @@ interface settingsSettingsRouteChildren {
 
 const settingsSettingsRouteChildren: settingsSettingsRouteChildren = {
   settingsSettingsAgentsRoute: settingsSettingsAgentsRoute,
+  settingsSettingsAutomationsRoute: settingsSettingsAutomationsRoute,
   settingsSettingsPeersRoute: settingsSettingsPeersRoute,
   settingsSettingsWorktreesRoute: settingsSettingsWorktreesRoute,
   settingsSettingsIndexRoute: settingsSettingsIndexRoute,

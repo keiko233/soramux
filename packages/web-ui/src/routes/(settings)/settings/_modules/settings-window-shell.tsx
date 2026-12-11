@@ -3,6 +3,7 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import Boxes from "~icons/solar/layers-linear";
+import Command from "~icons/solar/command-linear";
 import GitBranch from "~icons/solar/git-branch-linear";
 import Server from "~icons/solar/server-square-linear";
 import Bot from "~icons/solar/bot-linear";
@@ -15,7 +16,7 @@ import type { SettingsPath } from "../../../../platform/window-spec";
 import { SettingsPageHeader } from "./settings-page-header";
 
 interface NavItem {
-  readonly to: SettingsPath;
+  readonly to: SettingsPath | "/settings/automations";
   readonly label: string;
   readonly icon: ComponentType<{ readonly className?: string }>;
   readonly exact?: boolean;
@@ -51,6 +52,13 @@ const NAV_ITEMS: readonly NavItem[] = [
     },
     icon: GitBranch,
   },
+  {
+    to: "/settings/automations",
+    get label() {
+      return m.spec05_nav_automations();
+    },
+    icon: Command,
+  },
 ];
 
 const PROVIDER_PATHS = new Set([
@@ -63,6 +71,7 @@ const PROVIDER_PATHS = new Set([
 const PAGE_MAX_WIDTH: Record<string, string> = {
   "/settings/peers": "max-w-[800px]",
   "/settings/worktrees": "max-w-[860px]",
+  "/settings/automations": "max-w-[960px]",
 };
 
 /**
