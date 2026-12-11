@@ -38,6 +38,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p soramux-daemon --features embed-web --all-targets -- -D warnings
 cargo test --workspace                  # includes the real-`soramuxd`-binary boot smoke test
 cargo xtask ledger                      # layering, core purity, prohibited crates/npm packages
+cargo deny check licenses bans sources  # when Cargo.lock changes (advisories: see ci.md)
 
 # Protobuf (after editing proto/)
 pnpm proto:lint                         # buf lint + buf format check
@@ -89,7 +90,8 @@ One-time setup for codegen: `cargo install --locked protoc-gen-buffa protoc-gen-
 
 ## Working conventions
 
-- Standards: [rust-style.md](docs/standards/rust-style.md), [frontend-style.md](docs/standards/frontend-style.md).
+- Standards: [rust-style.md](docs/standards/rust-style.md), [frontend-style.md](docs/standards/frontend-style.md),
+  [ci.md](docs/standards/ci.md) (CI layout, CI-safe test rules, what to do when `main` is red).
 - Keep docs in sync: if you change behavior described in `docs/`, update the doc in the same change.
 - Worktrees created by soramux live in `<repo>/.worktree/<slug>/` (git-ignored). Don't put
   worktrees elsewhere.

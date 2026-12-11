@@ -1,70 +1,160 @@
-# Verification gates from docs/SPEC.md §8 and AGENTS.md.
+# Merge gates. Conventions live in docs/standards/ci.md; read it before editing this file.
+#
+# - The Linux Rust job runs `cargo xtask check`, the same entrypoint developers run locally, so the
+#   gate list lives in exactly one place (xtask/src/main.rs).
+# - On pull requests, jobs whose inputs did not change are skipped. On `main` everything runs.
+# - Branch protection requires only the `CI OK` job; it fails if any job failed or was cancelled.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Never cancel runs on main: every commit there gets a full verdict.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: -D warnings
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: short
 
 jobs:
-  rust:
-    name: Rust (fmt, clippy, test, ledger)
+  changes:
+    name: Detect changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.filter.outputs.rust == 'true' || github.event_name != 'pull_request' }}
+      proto: ${{ steps.filter.outputs.proto == 'true' || github.event_name != 'pull_request' }}
+      frontend: ${{ steps.filter.outputs.frontend == 'true' || github.event_name != 'pull_request' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+      - uses: dorny/paths-filter@v4
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            ci: &ci
+              - .github/workflows/ci.yml
+            rust:
+              - *ci
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "crates/**"
+              - "xtask/**"
+              - "proto/**"
+              - ".cargo/**"
+              - "rust-toolchain.toml"
+              - "rustfmt.toml"
+              - "clippy.toml"
+              - "deny.toml"
+            proto:
+              - *ci
+              - "proto/**"
+              - "buf.yaml"
+              - "buf.gen.yaml"
+              - "crates/soramux-proto/**"
+              - "packages/proto-ts/**"
+              - "package.json"
+              - "pnpm-lock.yaml"
+            frontend:
+              - *ci
+              - "packages/**"
+              - "apps/**"
+              - "proto/**"
+              - "package.json"
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "knip.json"
+              - "tsconfig.base.json"
+              - ".oxlintrc*"
+              - ".prettier*"
+
+  rust:
+    name: Rust (cargo xtask check)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - name: soramux-core builds on its own (no feature unification)
-        run: cargo check -p soramux-core --locked
-      - name: Architecture ledger
-        run: cargo xtask ledger
+        with:
+          shared-key: linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # fmt, clippy (workspace + embed-web), core standalone, tests (incl. soramuxd boot smoke), ledger.
+      - run: cargo xtask check
 
   rust-cross:
-    name: Rust check (${{ matrix.os }})
+    name: Rust clippy (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Catches cfg(unix)/cfg(windows) drift that the Linux job cannot see.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  proto:
-    name: Protobuf (lint, format, breaking, codegen drift)
+  cargo-deny:
+    name: Dependency policy (licenses, bans, sources)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
         with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+          tool: cargo-deny
+      # Advisories are checked in audit.yml so a new RustSec entry cannot block unrelated PRs.
+      - run: cargo deny --locked check licenses bans sources
+
+  proto:
+    name: Protobuf (lint, breaking, codegen drift)
+    needs: changes
+    if: needs.changes.outputs.proto == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: rustup show active-toolchain || rustup toolchain install
-      - uses: taiki-e/cache-cargo-install-action@v2
+      - uses: taiki-e/cache-cargo-install-action@v3
         with:
           tool: protoc-gen-buffa@0.9.2
-      - uses: taiki-e/cache-cargo-install-action@v2
+      - uses: taiki-e/cache-cargo-install-action@v3
         with:
           tool: protoc-gen-buffa-packaging@0.9.2
-      - uses: taiki-e/cache-cargo-install-action@v2
+      - uses: taiki-e/cache-cargo-install-action@v3
         with:
           tool: connectrpc-codegen@0.9.0
       - run: pnpm proto:lint
@@ -77,12 +167,15 @@ jobs:
           git diff --exit-code -- crates/soramux-proto/src/generated packages/proto-ts/src/gen
 
   frontend:
-    name: Frontend (build, typecheck, oxlint, knip, vitest, prettier)
+    name: Frontend (build, typecheck, oxlint, knip, vitest)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -92,13 +185,37 @@ jobs:
       - run: pnpm lint
       - run: pnpm knip
       - run: pnpm test
+
+  # Prettier covers Markdown, YAML and JSON across the repo, so it runs on every change.
+  format:
+    name: Format (prettier)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
 
-  advisories:
-    name: RustSec advisories
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [changes, rust, rust-cross, cargo-deny, proto, frontend, format]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check advisories
+      - name: All required jobs passed or were skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "::error::a required job finished as '$r'"; exit 1 ;;
+            esac
+          done

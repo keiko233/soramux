@@ -1,0 +1,13 @@
+# Keeps GitHub Actions on current major tags (docs/standards/ci.md § Workflow conventions).
+# Cargo and npm dependencies are bumped deliberately, not by bot.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

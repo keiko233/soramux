@@ -1,0 +1,36 @@
+# RustSec advisories (docs/standards/ci.md § Security advisories).
+#
+# Runs when the dependency graph changes and once a day. The daily run catches advisories
+# published against an unchanged Cargo.lock; it is deliberately not part of `CI OK`, so a new
+# advisory does not block unrelated pull requests. Fix it with `cargo update -p <crate>` or a
+# reasoned `ignore` entry in deny.toml.
+name: Audit
+
+on:
+  push:
+    branches: [main]
+    paths: ["**/Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: ["**/Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/audit.yml"]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  advisories:
+    name: RustSec advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check advisories
