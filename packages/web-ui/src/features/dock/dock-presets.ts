@@ -46,6 +46,13 @@ export const BUILTIN_WORKSPACE_PRESETS: readonly WorkspacePreset[] = [
     schemaVersion: 1,
     layout: buildTerminalFocusLayout(),
   },
+  {
+    id: "frontend",
+    name: "Frontend",
+    source: "builtin",
+    schemaVersion: 1,
+    layout: buildFrontendLayout(),
+  },
 ];
 
 const BUILTIN_WORKSPACE_PRESET_IDS: readonly WorkspacePresetId[] = BUILTIN_WORKSPACE_PRESETS.map(
@@ -275,6 +282,51 @@ function buildTerminalFocusLayout(): SerializedDockview {
       "terminal:terminal": panel("terminal", BUILTIN_SESSION_ID),
       "changes:changes": panel("changes", BUILTIN_SESSION_ID),
       "files:files": panel("files", BUILTIN_SESSION_ID),
+    },
+    activeGroup: "transcript",
+  };
+}
+
+function buildFrontendLayout(): SerializedDockview {
+  const right = {
+    type: "branch" as const,
+    data: [
+      {
+        type: "leaf" as const,
+        data: group("preview", ["iframe:iframe"], "iframe:iframe"),
+        size: 500,
+      },
+      {
+        type: "leaf" as const,
+        data: group("inspector", ["changes:changes", "terminal:terminal"], "changes:changes"),
+        size: 300,
+      },
+    ],
+    size: 580,
+  };
+  return {
+    grid: {
+      root: {
+        type: "branch",
+        data: [
+          {
+            type: "leaf",
+            data: group("transcript", ["transcript:transcript"], "transcript:transcript"),
+            size: 420,
+          },
+          right,
+        ],
+        size: 1000,
+      },
+      height: 800,
+      width: 1000,
+      orientation: HORIZONTAL,
+    },
+    panels: {
+      "transcript:transcript": panel("transcript", BUILTIN_SESSION_ID),
+      "iframe:iframe": panel("iframe", BUILTIN_SESSION_ID),
+      "changes:changes": panel("changes", BUILTIN_SESSION_ID),
+      "terminal:terminal": panel("terminal", BUILTIN_SESSION_ID),
     },
     activeGroup: "transcript",
   };

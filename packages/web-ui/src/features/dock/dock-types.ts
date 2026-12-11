@@ -17,13 +17,14 @@ const DOCK_PANEL_KINDS: readonly DockPanelKind[] = [
   "iframe",
 ];
 
-/** Kinds offered in the session strip `Panels` menu (no future-only iframe). */
-export const USER_DOCK_PANEL_KINDS: readonly Exclude<DockPanelKind, "iframe">[] = [
+/** Kinds offered in the Dock toolbar `Panels` menu (including Live Preview). */
+export const USER_DOCK_PANEL_KINDS: readonly DockPanelKind[] = [
   "transcript",
   "changes",
   "files",
   "context",
   "terminal",
+  "iframe",
 ];
 
 export interface DockPanelParams {
@@ -41,7 +42,8 @@ export interface DockPanelParams {
   readonly title?: string;
 }
 
-export type WorkspacePresetId = "default" | "review" | "terminal-focus" | (string & {});
+export type WorkspacePresetId =
+  "default" | "review" | "terminal-focus" | "frontend" | (string & {});
 
 type WorkspacePresetSource = "builtin" | "custom";
 
@@ -110,7 +112,7 @@ export function toDockPanelParams(params: unknown): DockPanelParams | undefined 
   if (!isRecord(params)) {
     return undefined;
   }
-  const kind = params.kind;
+  const kind = params.kind === "preview" ? "iframe" : params.kind;
   const sessionId = params.sessionId;
   const instanceId = params.instanceId;
   if (

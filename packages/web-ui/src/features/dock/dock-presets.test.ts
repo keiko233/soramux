@@ -104,11 +104,12 @@ function customPreset(overrides?: Partial<WorkspacePreset>): WorkspacePreset {
 }
 
 describe("built-in workspace presets", () => {
-  it("exposes the three Adobe-style presets in order", () => {
+  it("exposes the four built-in workspace presets in order", () => {
     expect(BUILTIN_WORKSPACE_PRESETS.map((preset) => preset.id)).toEqual([
       "default",
       "review",
       "terminal-focus",
+      "frontend",
     ]);
     expect(BUILTIN_WORKSPACE_PRESETS.every((preset) => preset.source === "builtin")).toBe(true);
   });
@@ -161,9 +162,22 @@ describe("built-in workspace presets", () => {
     expect(layoutContainsPanelKind(layout, "files")).toBe(true);
   });
 
+  it("lays Frontend out as transcript left, Preview top-right, Changes and Terminal bottom-right", () => {
+    const layout = loadBuiltinPreset("frontend").layout;
+    const root = asBranch(layout.grid.root);
+    expect((root.data[0] as { size?: number }).size).toBe(420);
+    const right = asBranch(root.data[1]);
+    expect(leafViews(right.data[0])).toEqual(["iframe:iframe"]);
+    expect(leafViews(right.data[1])).toEqual(["changes:changes", "terminal:terminal"]);
+    expect(layoutContainsPanelKind(layout, "iframe")).toBe(true);
+    expect(layoutContainsPanelKind(layout, "changes")).toBe(true);
+    expect(layoutContainsPanelKind(layout, "terminal")).toBe(true);
+  });
+
   it("identifies built-in ids and rejects unknown presets", () => {
     expect(isBuiltinPresetId("default")).toBe(true);
     expect(isBuiltinPresetId("review")).toBe(true);
+    expect(isBuiltinPresetId("frontend")).toBe(true);
     expect(isBuiltinPresetId("custom-review")).toBe(false);
     expect(findBuiltinPreset("review")?.name).toBe("Review");
     expect(findBuiltinPreset("missing")).toBeUndefined();
@@ -245,10 +259,11 @@ describe("preset serialization and validation", () => {
       "default",
       "review",
       "terminal-focus",
+      "frontend",
       "custom-review",
     ]);
-    expect(allWorkspacePresets([custom]).length).toBe(4);
-    expect(workspacePresetSummaries([custom])[3]).toEqual({
+    expect(allWorkspacePresets([custom]).length).toBe(5);
+    expect(workspacePresetSummaries([custom])[4]).toEqual({
       id: "custom-review",
       name: "My review",
       source: "custom",

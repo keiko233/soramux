@@ -53,6 +53,12 @@ vi.mock("../inspector/session-terminal-panel", () => ({
   ),
 }));
 
+vi.mock("../preview/preview-panel", () => ({
+  PreviewPanel: ({ sessionId }: { readonly sessionId: string }) => (
+    <div data-testid="mock-preview">preview:{sessionId}</div>
+  ),
+}));
+
 vi.mock("../../api/workspace", () => ({
   useGitStatus: () => ({ data: undefined, isError: false, error: undefined }),
 }));
@@ -356,11 +362,12 @@ describe("DockWorkspace", () => {
     });
   });
 
-  it("exposes all three built-in presets through the toolbar", () => {
+  it("exposes all four built-in presets through the toolbar including frontend", () => {
     expect(BUILTIN_WORKSPACE_PRESETS.map((preset) => preset.id)).toEqual([
       "default",
       "review",
       "terminal-focus",
+      "frontend",
     ]);
   });
 

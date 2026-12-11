@@ -26,6 +26,7 @@ import { ChangesPanel } from "../inspector/changes-panel";
 import { ContextPanel } from "../inspector/context-panel";
 import { SessionTerminalPanel } from "../inspector/session-terminal-panel";
 import { WorktreeFileTree } from "../inspector/worktree-file-tree";
+import { PreviewPanel } from "../preview/preview-panel";
 import {
   DOCK_ITEM_MIME,
   toDockPanelParams,
@@ -113,20 +114,10 @@ function makePanelComponent(kind: DockPanelKind) {
           </div>
         );
       case "iframe":
-        if (params.iframeUrl === undefined || params.iframeUrl.length === 0) {
-          return (
-            <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center bg-side p-6 text-xs text-tx3">
-              {m.dock_iframe_unavailable()}
-            </div>
-          );
-        }
         return (
-          <iframe
-            title={params.title ?? m.dock_iframe_title()}
-            src={params.iframeUrl}
-            className="block h-full w-full flex-1 border-0 bg-background"
-            sandbox="allow-same-origin allow-forms"
-          />
+          <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-side">
+            <PreviewPanel sessionId={params.sessionId} initialUrl={params.iframeUrl} />
+          </div>
         );
     }
   };

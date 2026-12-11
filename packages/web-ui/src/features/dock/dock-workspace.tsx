@@ -380,6 +380,8 @@ function presetDisplayName(id: string, fallback: string): string {
       return m.dock_preset_review();
     case "terminal-focus":
       return m.dock_preset_terminal_focus();
+    case "frontend":
+      return m.spec03_preset_frontend();
     default:
       return fallback;
   }
