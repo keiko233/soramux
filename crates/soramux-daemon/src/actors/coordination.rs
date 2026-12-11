@@ -113,6 +113,8 @@ pub const TASK_STATES: [&str; 4] = ["progress", "done", "blocked", "failed"];
 pub const MAX_MESSAGE_LIMIT: u32 = 1_000;
 /// Default `ListMessages.limit`.
 pub const DEFAULT_MESSAGE_LIMIT: u32 = 100;
+/// Persisted placeholder stored in SQLite `asks` and `redb` events for `ASK_KIND_SECRET` (ADR 0017).
+pub const REDACTED_SECRET_ANSWER: &str = "[REDACTED]";
 
 /// Messages accepted by [`CoordinationActor`].
 #[derive(Debug)]
@@ -327,15 +329,35 @@ impl CoordinationState {
             return Err(DaemonError::invalid("question is required"));
         }
         require_session(&self.ctx, &request.session_id).await?;
+        let kind = match request
+            .kind
+            .as_known()
+            .unwrap_or(AskKind::ASK_KIND_UNSPECIFIED)
+        {
+            AskKind::ASK_KIND_UNSPECIFIED | AskKind::ASK_KIND_QUESTION => {
+                AskKind::ASK_KIND_QUESTION
+            }
+            AskKind::ASK_KIND_SECRET => AskKind::ASK_KIND_SECRET,
+            AskKind::ASK_KIND_ELICITATION => AskKind::ASK_KIND_ELICITATION,
+            AskKind::ASK_KIND_PERMISSION => {
+                return Err(DaemonError::invalid(
+                    "ASK_KIND_PERMISSION is reserved for ACP tool permission prompts",
+                ));
+            }
+        };
         let ask = AskRequest {
             ask_id: AskId::new().to_string(),
             cluster_id: self.ctx.cluster.cluster_id.clone(),
             session_id: request.session_id,
             question: request.question,
-            suggested_options: request.suggested_options,
+            suggested_options: if kind == AskKind::ASK_KIND_SECRET {
+                Vec::new()
+            } else {
+                request.suggested_options
+            },
             created_unix_ms: now_ms(),
             resolved: false,
-            kind: AskKind::ASK_KIND_QUESTION.into(),
+            kind: kind.into(),
             ..Default::default()
         };
         self.ctx.sqlite.insert_ask(&ask, request.blocking).await?;
@@ -354,6 +376,11 @@ impl CoordinationState {
             return Err(DaemonError::precondition("ask is already resolved"));
         }
         let kind = ask.kind.as_known().unwrap_or(AskKind::ASK_KIND_QUESTION);
+        if kind == AskKind::ASK_KIND_SECRET && !request.cancelled && request.answer.is_empty() {
+            return Err(DaemonError::invalid(
+                "secret answer must not be empty unless cancelled",
+            ));
+        }
         let permission = if kind == AskKind::ASK_KIND_PERMISSION {
             Some(if request.cancelled {
                 AcpPermissionDecision::Cancelled
@@ -376,12 +403,18 @@ impl CoordinationState {
         } else {
             request.resolved_by_client.clone()
         };
-        let resolution = self
+        // ADR 0017 §5.2: NEVER persist raw ASK_KIND_SECRET answers to SQLite or redb.
+        let persisted_answer = if kind == AskKind::ASK_KIND_SECRET {
+            REDACTED_SECRET_ANSWER
+        } else {
+            request.answer.as_str()
+        };
+        let persisted_resolution = self
             .ctx
             .sqlite
             .resolve_ask(
                 &ask.ask_id,
-                &request.answer,
+                persisted_answer,
                 &request.selected_option_id,
                 request.cancelled,
                 &resolved_by,
@@ -389,13 +422,31 @@ impl CoordinationState {
             )
             .await?
             .ok_or_else(|| DaemonError::not_found(format!("ask `{}` not found", ask.ask_id)))?;
+
+        if kind == AskKind::ASK_KIND_SECRET {
+            let in_memory_resolution = AskResolution {
+                answer: if request.cancelled {
+                    String::new()
+                } else {
+                    request.answer
+                },
+                ..persisted_resolution.clone()
+            };
+            let _ = deliver_to_waiters(
+                self.waiters.remove(&persisted_resolution.ask_id),
+                &in_memory_resolution,
+            );
+            self.ctx.publish(persisted_resolution.clone().into());
+            return Ok(persisted_resolution);
+        }
+
         // Record and announce first, then unblock the agent: `ask_resolved` always precedes
         // anything the agent does with the decision.
-        self.announce(resolution.clone()).await;
+        self.announce(persisted_resolution.clone()).await;
         if let Some(decision) = permission {
             self.route_permission(&ask, decision).await;
         }
-        Ok(resolution)
+        Ok(persisted_resolution)
     }
 
     /// Forwards a permission decision to the owning session (fire-and-forget).
@@ -747,12 +798,17 @@ impl CoordinationState {
         resolution: AskResolution,
     ) -> DaemonResult<()> {
         self.ctx.sqlite.insert_ask(&ask, false).await?;
+        let answer = if ask.kind.as_known() == Some(AskKind::ASK_KIND_SECRET) {
+            REDACTED_SECRET_ANSWER
+        } else {
+            resolution.answer.as_str()
+        };
         let resolved = self
             .ctx
             .sqlite
             .resolve_ask(
                 &ask.ask_id,
-                &resolution.answer,
+                answer,
                 &resolution.selected_option_id,
                 resolution.cancelled,
                 "soramuxd (runtime mode)",
@@ -1861,10 +1917,30 @@ impl Actor for CoordinationActor {
                 cancelled,
                 resolved_by,
             } => {
+                let is_secret = state
+                    .ctx
+                    .sqlite
+                    .get_ask(&ask_id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some_and(|a| a.kind.as_known() == Some(AskKind::ASK_KIND_SECRET));
+                let stored_answer = if is_secret {
+                    REDACTED_SECRET_ANSWER
+                } else {
+                    ""
+                };
                 match state
                     .ctx
                     .sqlite
-                    .resolve_ask(&ask_id, "", "", cancelled, &resolved_by, now_ms())
+                    .resolve_ask(
+                        &ask_id,
+                        stored_answer,
+                        "",
+                        cancelled,
+                        &resolved_by,
+                        now_ms(),
+                    )
                     .await
                 {
                     Ok(Some(resolution)) => state.announce(resolution).await,
@@ -2564,5 +2640,125 @@ mod tests {
         apply_remote_delegation_inheritance(&claude_parent, &mut explicit);
         assert_eq!(explicit.provider_id, "custom:reviewer");
         assert_eq!(explicit.provider, AgentProvider::AGENT_PROVIDER_CUSTOM);
+    }
+
+    #[tokio::test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "end-to-end verification across in-memory waiter, SQLite, redb ring, and raw file bytes"
+    )]
+    async fn secret_ask_delivers_real_secret_in_memory_and_persists_only_redacted_to_sqlite_and_redb()
+     {
+        use buffa::Message as _;
+        use soramux_core::proto::__buffa::oneof::daemon_event::Payload;
+        use soramux_core::proto::DaemonEvent;
+        use soramux_core::storage::EventLog as _;
+
+        use crate::actors::event_bus::{EventBusActor, EventBusMsg};
+        use crate::context::{ActorKind, call};
+
+        let dir = tempfile::tempdir().unwrap();
+        let sqlite = store_with(dir.path(), &[stored_session("top", "")]).await;
+        let ctx = test_ctx(dir.path(), sqlite).await;
+
+        let (bus, _bus_join) = Actor::spawn(
+            Some(ctx.actor_name(ActorKind::EventBus)),
+            EventBusActor,
+            Arc::clone(&ctx),
+        )
+        .await
+        .unwrap();
+        let (coord, _coord_join) = Actor::spawn(
+            Some(ctx.actor_name(ActorKind::Coordination)),
+            CoordinationActor,
+            Arc::clone(&ctx),
+        )
+        .await
+        .unwrap();
+
+        let (secret_tx, secret_rx) = oneshot::channel::<AskResolution>();
+        let created = call(
+            &coord,
+            |r| CoordinationMsg::AskHuman {
+                request: AskHumanRequest {
+                    session_id: "top".to_owned(),
+                    question: "Provide ephemeral STRIPE_SECRET_KEY".to_owned(),
+                    blocking: true,
+                    kind: AskKind::ASK_KIND_SECRET.into(),
+                    ..Default::default()
+                },
+                waiter: Some(secret_tx),
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(created.kind, AskKind::ASK_KIND_SECRET);
+
+        let sentinel = "sk-live-9942-ephemeral-zero-disk-secret";
+        let rpc_resolution = call(
+            &coord,
+            |r| CoordinationMsg::Resolve {
+                request: ResolveAskRequest {
+                    ask_id: created.ask_id.clone(),
+                    answer: sentinel.to_owned(),
+                    resolved_by_client: "web-ui".to_owned(),
+                    ..Default::default()
+                },
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+
+        // 1. Caller waiting in memory receives the actual secret value.
+        let in_memory = secret_rx.await.expect("in-memory waiter woken");
+        assert_eq!(in_memory.answer, sentinel);
+
+        // 2. RPC return value and SQLite row contain ONLY `[REDACTED]`.
+        assert_eq!(rpc_resolution.answer, REDACTED_SECRET_ANSWER);
+        let stored_ask = ctx
+            .sqlite
+            .get_ask(&created.ask_id)
+            .await
+            .unwrap()
+            .expect("ask persisted");
+        assert!(stored_ask.resolved);
+        assert_eq!(stored_ask.resolution.answer, REDACTED_SECRET_ANSWER);
+
+        // 3. Flush EventBus and verify redb event ring records `[REDACTED]`.
+        let _latest = call(&bus, |r| EventBusMsg::LatestSeq { reply: r }, None)
+            .await
+            .unwrap();
+        let batch = ctx.hot.replay_after(0, 100).await.unwrap().unwrap();
+        let mut saw_resolved = false;
+        for (_seq, bytes) in batch {
+            let decoded = DaemonEvent::decode_from_slice(&bytes).unwrap();
+            if let Some(Payload::AskResolved(res)) = decoded.payload
+                && res.ask_id == created.ask_id
+            {
+                assert_eq!(res.answer, REDACTED_SECRET_ANSWER);
+                saw_resolved = true;
+            }
+        }
+        assert!(saw_resolved, "AskResolved event must be recorded in redb");
+
+        coord.stop(None);
+        bus.stop(None);
+        ctx.sqlite.close().await.unwrap();
+
+        // 4. Raw on-disk byte audit across soramux.db (+ WAL/SHM if present) and hot.redb.
+        for file_name in ["soramux.db", "soramux.db-wal", "soramux.db-shm", "hot.redb"] {
+            let path = dir.path().join(file_name);
+            if let Ok(raw) = tokio::fs::read(&path).await {
+                assert!(
+                    !raw.windows(sentinel.len())
+                        .any(|window| window == sentinel.as_bytes()),
+                    "sentinel secret leaked into raw bytes of {file_name}"
+                );
+            }
+        }
     }
 }

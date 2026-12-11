@@ -294,11 +294,48 @@ pub enum SessionMsg {
         /// Turn result.
         result: Result<PromptTurnEnded, RuntimeError>,
     },
+    /// Interrupts an active ACP turn (if any) and dispatches a mid-turn steering prompt (ADR 0017).
+    SteerPrompt {
+        /// Steering prompt payload.
+        request: SendPromptRequest,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<()>>,
+    },
+    /// Quiesces an active ACP turn and resets transcript replay context for `RewindSession`.
+    PrepareRewind {
+        /// Truncated transcript index boundary.
+        target_transcript_index: u64,
+        /// Portable replay digest prepended to the next prompt turn.
+        replay_primer: Option<String>,
+        /// Reply port.
+        reply: RpcReplyPort<DaemonResult<()>>,
+    },
+    /// Hydrates `goal` / `fork` metadata from SQLite onto the live in-memory `Session`.
+    SyncTurnMeta {
+        /// Reply with the refreshed snapshot.
+        reply: RpcReplyPort<Session>,
+    },
+    /// Drains the head of the server-side FIFO prompt queue when the session is idle.
+    DrainPromptQueue,
+    /// Attaches a portable handoff digest to be prepended on the first user turn of a forked session.
+    SetForkPrimer {
+        /// Synthesized handoff packet.
+        primer: String,
+    },
     /// Internal: the PTY child exited.
     PtyExited {
         /// Exit code (`-1` when killed by a signal).
         exit_code: i32,
     },
+}
+
+/// Pre-turn Git checkpoint metadata paired with the post-turn diff stat calculation (ADR 0017).
+#[derive(Debug, Clone)]
+struct ActiveTurnCheckpoint {
+    turn_number: u32,
+    tree_oid: String,
+    commit_oid: String,
+    prompt_excerpt: String,
 }
 
 /// Resolved environment layers carried from `SessionSupervisor` into [`SessionActor`] so child
@@ -453,6 +490,12 @@ pub struct SessionState {
     primer_native: bool,
     /// `true` when the primer has already reached the agent (`sessions.primer_delivered`).
     primer_delivered: bool,
+    /// Pre-turn Git checkpoint captured before the active ACP turn dispatched.
+    active_turn_checkpoint: Option<ActiveTurnCheckpoint>,
+    /// Queued mid-turn operator steering request waiting for `session/cancel` to settle.
+    pending_steer: Option<SendPromptRequest>,
+    /// One-shot cross-provider fork / rewind replay digest prepended to the next user turn.
+    fork_primer: Option<String>,
 }
 
 impl std::fmt::Debug for SessionState {
@@ -765,6 +808,11 @@ impl SessionState {
     }
 
     async fn persist_and_publish(&mut self, stopped_unix_ms: Option<i64>) {
+        let _ = self
+            .ctx
+            .sqlite
+            .hydrate_session_turn_meta(&mut self.session)
+            .await;
         if let Err(error) = self
             .ctx
             .sqlite
@@ -2130,6 +2178,10 @@ impl SessionState {
         ))
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "linear PTY/ACP validation, primer injection, pre-turn checkpointing, and dispatch"
+    )]
     async fn send_prompt(&mut self, mut request: SendPromptRequest) -> DaemonResult<()> {
         if self.is_terminal_transport() {
             return Err(DaemonError::precondition(
@@ -2174,6 +2226,14 @@ impl SessionState {
                 "a prompt turn is already in progress; cancel it or wait for turn_ended",
             ));
         }
+        let raw_user_text = request.text.clone();
+        if let Some(fork_primer) = self.fork_primer.take() {
+            request.text = if request.text.trim().is_empty() {
+                fork_primer
+            } else {
+                format!("{fork_primer}\n\n{}", request.text)
+            };
+        }
         let (text, carried_primer) = self.first_turn_text(request.text);
         request.text = text;
         if request.text.is_empty()
@@ -2190,6 +2250,24 @@ impl SessionState {
             self.ensure_attachment_exclude().await;
         }
         let (user_updates, dispatch) = Self::user_prompt_updates(&request, &attachments)?;
+        self.active_turn_checkpoint = self
+            .ctx
+            .capture_turn_checkpoint(
+                &self.session.session_id,
+                &self.working_dir(),
+                "pre_turn",
+                None,
+                None,
+                None,
+                &raw_user_text,
+            )
+            .await
+            .map(|ckpt| ActiveTurnCheckpoint {
+                turn_number: ckpt.turn_number,
+                tree_oid: ckpt.tree_oid,
+                commit_oid: ckpt.commit_oid,
+                prompt_excerpt: ckpt.prompt_excerpt,
+            });
         let start = handle.reserve_transcript_indices(user_updates.len());
         for (offset, update_json) in user_updates.into_iter().enumerate() {
             let update = soramux_core::proto::AcpUpdate {
@@ -2424,10 +2502,25 @@ impl SessionState {
             },
         };
         self.cancel_pending("turn ended");
-        let failed = ended
+        if let Some(pre) = self.active_turn_checkpoint.take() {
+            let _ = self
+                .ctx
+                .capture_turn_checkpoint(
+                    &self.session.session_id,
+                    &self.working_dir(),
+                    "post_turn",
+                    Some(pre.turn_number),
+                    Some(&pre.tree_oid),
+                    Some(&pre.commit_oid),
+                    &pre.prompt_excerpt,
+                )
+                .await;
+        }
+        let stop_reason = ended
             .stop_reason
             .as_known()
-            .is_some_and(|reason| reason == PromptStopReason::PROMPT_STOP_REASON_ERROR);
+            .unwrap_or(PromptStopReason::PROMPT_STOP_REASON_UNSPECIFIED);
+        let failed = stop_reason == PromptStopReason::PROMPT_STOP_REASON_ERROR;
         self.ctx.publish(ended.into());
         self.publish_workspace_invalidated("turn_ended");
         if let Some(status) = self.settled_status()
@@ -2444,6 +2537,7 @@ impl SessionState {
             });
         }
         self.deliver_pending_wakeups().await;
+        self.drain_after_turn_settle(stop_reason).await;
         self.maybe_refresh_quota_after_turn();
     }
 
@@ -2526,6 +2620,161 @@ impl SessionState {
         };
         if let Err(error) = self.send_prompt(request).await {
             tracing::warn!(session_id = %self.session.session_id, %error, "child-task wakeup not delivered");
+        }
+    }
+
+    fn can_auto_dispatch_acp_turn(&self) -> bool {
+        !self.stopping
+            && !self.turn_in_flight
+            && self.pending.is_empty()
+            && matches!(self.channel, Channel::Acp { .. })
+            && !is_terminal_status(status_of(&self.session))
+    }
+
+    async fn steer_prompt(&mut self, mut request: SendPromptRequest) -> DaemonResult<()> {
+        if !matches!(self.channel, Channel::Acp { .. }) {
+            return Err(DaemonError::precondition(
+                "mid-turn steering is only supported for running ACP sessions",
+            ));
+        }
+        if !request.text.trim().is_empty()
+            && !request.text.starts_with("[Operator mid-turn steer]:")
+        {
+            request.text = format!("[Operator mid-turn steer]: {}", request.text);
+        }
+        if !self.turn_in_flight && self.pending.is_empty() {
+            return self.send_prompt(request).await;
+        }
+        self.pending_steer = Some(request);
+        if let Channel::Acp { handle, .. } = &self.channel {
+            let _ = handle.cancel();
+        }
+        self.cancel_pending("mid-turn steer");
+        Ok(())
+    }
+
+    async fn drain_prompt_queue(&mut self) -> bool {
+        if !self.can_auto_dispatch_acp_turn() {
+            return false;
+        }
+        let popped = match self
+            .ctx
+            .sqlite
+            .pop_next_queued_prompt(&self.session.session_id)
+            .await
+        {
+            Ok(Some(popped)) => popped,
+            Ok(None) => return false,
+            Err(error) => {
+                tracing::warn!(session_id = %self.session.session_id, %error, "failed to pop prompt queue");
+                return false;
+            }
+        };
+        let (item, remaining) = popped;
+        self.ctx.publish(remaining.into());
+        let req = SendPromptRequest {
+            session_id: self.session.session_id.clone(),
+            text: item.text,
+            attachment_ids: item.attachment_ids,
+            resource_paths: item.resource_paths,
+            ..Default::default()
+        };
+        if let Err(error) = self.send_prompt(req).await {
+            tracing::warn!(session_id = %self.session.session_id, %error, "queued prompt dispatch failed");
+            return false;
+        }
+        true
+    }
+
+    async fn maybe_step_goal_loop(&mut self) {
+        if !self.can_auto_dispatch_acp_turn() {
+            return;
+        }
+        let Ok(Some(meta)) = self
+            .ctx
+            .sqlite
+            .get_session_goal_meta(&self.session.session_id)
+            .await
+        else {
+            return;
+        };
+        if meta.goal.is_empty() || meta.goal_paused {
+            return;
+        }
+        if self
+            .ctx
+            .is_session_goal_satisfied(&self.session.session_id, meta.updated_unix_ms)
+            .await
+        {
+            let _ = self
+                .ctx
+                .sqlite
+                .set_session_goal(&self.session.session_id, "", 0, false, now_ms())
+                .await;
+            self.persist_and_publish(None).await;
+            return;
+        }
+        if meta.goal_iteration >= meta.goal_max_iterations {
+            let _ = self
+                .ctx
+                .sqlite
+                .advance_session_goal_iteration(&self.session.session_id, false, true, now_ms())
+                .await;
+            self.persist_and_publish(None).await;
+            return;
+        }
+        let Some(updated_meta) = self
+            .ctx
+            .sqlite
+            .advance_session_goal_iteration(&self.session.session_id, true, false, now_ms())
+            .await
+            .ok()
+            .flatten()
+        else {
+            return;
+        };
+        self.persist_and_publish(None).await;
+        let check_prompt = format!(
+            "[Autonomous /goal check ({}/{})]: Verify progress toward goal: `{}`. If all criteria are verified complete, include `[GOAL_COMPLETE]` in your response; otherwise continue remaining work.",
+            updated_meta.goal_iteration, updated_meta.goal_max_iterations, updated_meta.goal
+        );
+        let req = SendPromptRequest {
+            session_id: self.session.session_id.clone(),
+            text: check_prompt,
+            ..Default::default()
+        };
+        if let Err(error) = self.send_prompt(req).await {
+            tracing::warn!(session_id = %self.session.session_id, %error, "goal verification turn not delivered");
+        }
+    }
+
+    async fn drain_after_turn_settle(&mut self, stop_reason: PromptStopReason) {
+        if !self.can_auto_dispatch_acp_turn() {
+            return;
+        }
+        if let Some(steer_req) = self.pending_steer.take() {
+            if let Err(error) = self.send_prompt(steer_req).await {
+                tracing::warn!(session_id = %self.session.session_id, %error, "mid-turn steer dispatch failed");
+            }
+            return;
+        }
+        match stop_reason {
+            PromptStopReason::PROMPT_STOP_REASON_END_TURN => {
+                if !self.drain_prompt_queue().await {
+                    self.maybe_step_goal_loop().await;
+                }
+            }
+            PromptStopReason::PROMPT_STOP_REASON_ERROR => {
+                if let Ok(Some(_)) = self
+                    .ctx
+                    .sqlite
+                    .advance_session_goal_iteration(&self.session.session_id, false, true, now_ms())
+                    .await
+                {
+                    self.persist_and_publish(None).await;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -2646,6 +2895,9 @@ impl Actor for SessionActor {
             primer_prompt: args.primer.prompt,
             primer_native: false,
             primer_delivered: false,
+            active_turn_checkpoint: None,
+            pending_steer: None,
+            fork_primer: None,
         }))
     }
 
@@ -3073,6 +3325,43 @@ impl Actor for SessionActor {
             }
             SessionMsg::AskResolvedWakeup { text } => {
                 state.ask_resolved_wakeup(text).await;
+            }
+            SessionMsg::SteerPrompt {
+                request,
+                reply: port,
+            } => {
+                reply(port, state.steer_prompt(request).await);
+            }
+            SessionMsg::PrepareRewind {
+                target_transcript_index,
+                replay_primer,
+                reply: port,
+            } => {
+                state.pending_steer = None;
+                state.active_turn_checkpoint = None;
+                if state.turn_in_flight
+                    && let Channel::Acp { handle, .. } = &state.channel
+                {
+                    let _ = handle.cancel();
+                }
+                state.cancel_pending("session rewound");
+                state.next_index = target_transcript_index.saturating_add(1);
+                state.fork_primer = replay_primer;
+                reply(port, Ok(()));
+            }
+            SessionMsg::SyncTurnMeta { reply: port } => {
+                let _ = state
+                    .ctx
+                    .sqlite
+                    .hydrate_session_turn_meta(&mut state.session)
+                    .await;
+                reply(port, state.session.clone());
+            }
+            SessionMsg::DrainPromptQueue => {
+                let _ = state.drain_prompt_queue().await;
+            }
+            SessionMsg::SetForkPrimer { primer } => {
+                state.fork_primer = (!primer.trim().is_empty()).then_some(primer);
             }
             SessionMsg::Acp { generation, event } => {
                 if generation != state.generation {
