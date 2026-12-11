@@ -9,13 +9,25 @@ import {
   type AcpUpdate,
   type AgentCapability,
   type AskRequest,
+  type AutomationRun,
   type DaemonEvent,
   type DelegatedTask,
   type GetTranscriptResponse,
+  type ListAutomationRunsResponse,
+  type ListCheckpointsResponse,
   type ListPendingAsksResponse,
+  type ListPreviewEndpointsResponse,
+  type ListRaceGroupsResponse,
   type ListSessionsResponse,
+  type ListTaskSpecsResponse,
+  type PreviewEndpointUpdated,
+  type PromptQueueState,
+  type QuotaFailoverTriggered,
   type QuotaSnapshot,
+  type RaceGroup,
   type Session,
+  type SessionCheckpoint,
+  type TaskSpec,
 } from "@soramux/proto-ts";
 import { backoffDelay } from "./backoff";
 import { recordAdapterInstallEvent } from "./adapter-installs";
@@ -35,6 +47,8 @@ const SESSION_SERVICE = "soramux.v1.SessionService";
 const COORDINATION_SERVICE = "soramux.v1.CoordinationService";
 const ACCOUNT_SERVICE = "soramux.v1.AccountService";
 const CLUSTER_SERVICE = "soramux.v1.ClusterService";
+const WORKSPACE_SERVICE = "soramux.v1.WorkspaceService";
+const AUTOMATION_SERVICE = "soramux.v1.AutomationService";
 
 interface ConnectQueryMeta {
   readonly serviceName?: string;
@@ -381,6 +395,172 @@ function patchSessionRemoved(
   }
 }
 
+function patchCheckpointCreated(
+  queryClient: QueryClient,
+  checkpoint: SessionCheckpoint,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "ListCheckpoints", clusterId)) {
+    if (queryInput(query.queryKey).sessionId !== checkpoint.sessionId) {
+      continue;
+    }
+    queryClient.setQueryData<ListCheckpointsResponse>(query.queryKey, (previous) => {
+      if (previous === undefined) {
+        return previous;
+      }
+      const next = upsertById(previous.checkpoints, checkpoint, (item) => item.checkpointId).sort(
+        (left, right) => {
+          if (left.createdUnixMs !== right.createdUnixMs) {
+            return left.createdUnixMs < right.createdUnixMs ? -1 : 1;
+          }
+          return left.turnNumber - right.turnNumber;
+        },
+      );
+      return { ...previous, checkpoints: next };
+    });
+  }
+}
+
+function patchPromptQueueUpdated(
+  queryClient: QueryClient,
+  state: PromptQueueState,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(queryClient, SESSION_SERVICE, "GetPromptQueue", clusterId)) {
+    if (queryInput(query.queryKey).sessionId !== state.sessionId) {
+      continue;
+    }
+    queryClient.setQueryData<PromptQueueState>(query.queryKey, state);
+  }
+}
+
+function patchPreviewEndpointUpdated(
+  queryClient: QueryClient,
+  update: PreviewEndpointUpdated,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(
+    queryClient,
+    WORKSPACE_SERVICE,
+    "ListPreviewEndpoints",
+    clusterId,
+  )) {
+    if (queryInput(query.queryKey).sessionId !== update.sessionId) {
+      continue;
+    }
+    queryClient.setQueryData<ListPreviewEndpointsResponse>(query.queryKey, (previous) =>
+      previous === undefined ? previous : { ...previous, endpoints: [...update.endpoints] },
+    );
+  }
+}
+
+function patchProjectActionUpdated(queryClient: QueryClient, clusterId?: string): void {
+  for (const query of findQueries(queryClient, WORKSPACE_SERVICE, "ListProjects", clusterId)) {
+    void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
+}
+
+function patchQuotaFailoverTriggered(
+  queryClient: QueryClient,
+  failover: QuotaFailoverTriggered,
+  clusterId?: string,
+): void {
+  if (failover.toProfileId.length > 0) {
+    const updateSession = (session: Session): Session =>
+      session.sessionId === failover.sessionId
+        ? { ...session, profileId: failover.toProfileId }
+        : session;
+    for (const query of findQueries(queryClient, SESSION_SERVICE, "ListSessions", clusterId)) {
+      queryClient.setQueryData<ListSessionsResponse>(query.queryKey, (previous) =>
+        previous === undefined
+          ? previous
+          : { ...previous, sessions: previous.sessions.map((item) => updateSession(item)) },
+      );
+    }
+    for (const query of findQueries(queryClient, SESSION_SERVICE, "GetSession", clusterId)) {
+      if (queryInput(query.queryKey).sessionId === failover.sessionId) {
+        queryClient.setQueryData<Session>(query.queryKey, (previous) =>
+          previous === undefined ? previous : updateSession(previous),
+        );
+      }
+    }
+  }
+  for (const query of findQueries(
+    queryClient,
+    ACCOUNT_SERVICE,
+    "GetAccountFailoverPolicies",
+    clusterId,
+  )) {
+    void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
+}
+
+function patchAutomationRunUpdated(
+  queryClient: QueryClient,
+  run: AutomationRun,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(
+    queryClient,
+    AUTOMATION_SERVICE,
+    "ListAutomationRuns",
+    clusterId,
+  )) {
+    const filterBotId = queryInput(query.queryKey).botId;
+    if (typeof filterBotId === "string" && filterBotId.length > 0 && filterBotId !== run.botId) {
+      continue;
+    }
+    queryClient.setQueryData<ListAutomationRunsResponse>(query.queryKey, (previous) =>
+      previous === undefined
+        ? previous
+        : { ...previous, runs: upsertById(previous.runs, run, (item) => item.runId) },
+    );
+  }
+  for (const query of findQueries(queryClient, AUTOMATION_SERVICE, "ListBots", clusterId)) {
+    void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
+}
+
+function patchTaskSpecUpdated(queryClient: QueryClient, spec: TaskSpec, clusterId?: string): void {
+  for (const query of findQueries(queryClient, COORDINATION_SERVICE, "ListTaskSpecs", clusterId)) {
+    const filterProjectId = queryInput(query.queryKey).projectId;
+    if (
+      typeof filterProjectId === "string" &&
+      filterProjectId.length > 0 &&
+      filterProjectId !== spec.projectId
+    ) {
+      continue;
+    }
+    queryClient.setQueryData<ListTaskSpecsResponse>(query.queryKey, (previous) =>
+      previous === undefined
+        ? previous
+        : { ...previous, specs: upsertById(previous.specs, spec, (item) => item.specId) },
+    );
+  }
+}
+
+function patchRaceGroupUpdated(
+  queryClient: QueryClient,
+  race: RaceGroup,
+  clusterId?: string,
+): void {
+  for (const query of findQueries(queryClient, COORDINATION_SERVICE, "ListRaceGroups", clusterId)) {
+    const filterProjectId = queryInput(query.queryKey).projectId;
+    if (
+      typeof filterProjectId === "string" &&
+      filterProjectId.length > 0 &&
+      filterProjectId !== race.projectId
+    ) {
+      continue;
+    }
+    queryClient.setQueryData<ListRaceGroupsResponse>(query.queryKey, (previous) =>
+      previous === undefined
+        ? previous
+        : { ...previous, races: upsertById(previous.races, race, (item) => item.raceId) },
+    );
+  }
+}
+
 /**
  * Applies one daemon event to the connect-query cache. Exported for focused
  * unit tests; `EventStreamManager` is the production caller.
@@ -438,6 +618,30 @@ export function patchQueryCache(
       );
       break;
     }
+    case "checkpointCreated":
+      patchCheckpointCreated(queryClient, event.payload.value, clusterId);
+      break;
+    case "promptQueueUpdated":
+      patchPromptQueueUpdated(queryClient, event.payload.value, clusterId);
+      break;
+    case "previewEndpointUpdated":
+      patchPreviewEndpointUpdated(queryClient, event.payload.value, clusterId);
+      break;
+    case "projectActionUpdated":
+      patchProjectActionUpdated(queryClient, clusterId);
+      break;
+    case "quotaFailoverTriggered":
+      patchQuotaFailoverTriggered(queryClient, event.payload.value, clusterId);
+      break;
+    case "automationRunUpdated":
+      patchAutomationRunUpdated(queryClient, event.payload.value, clusterId);
+      break;
+    case "taskSpecUpdated":
+      patchTaskSpecUpdated(queryClient, event.payload.value, clusterId);
+      break;
+    case "raceGroupUpdated":
+      patchRaceGroupUpdated(queryClient, event.payload.value, clusterId);
+      break;
     default:
       break;
   }

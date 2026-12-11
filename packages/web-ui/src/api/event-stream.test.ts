@@ -25,6 +25,20 @@ import {
   SessionSchema,
   SessionStatus,
   TaskWorkState,
+  AutomationRunSchema,
+  ListAutomationRunsResponseSchema,
+  ListCheckpointsResponseSchema,
+  ListPreviewEndpointsResponseSchema,
+  ListRaceGroupsResponseSchema,
+  ListTaskSpecsResponseSchema,
+  PreviewEndpointSchema,
+  PreviewEndpointUpdatedSchema,
+  PromptQueueStateSchema,
+  QueuedPromptItemSchema,
+  QuotaFailoverTriggeredSchema,
+  RaceGroupSchema,
+  SessionCheckpointSchema,
+  TaskSpecSchema,
   WorkspaceLayoutChangedSchema,
   WorkspaceLayoutPresetSchema,
   type WorkspaceLayoutPreset,
@@ -741,5 +755,190 @@ describe("patchQueryCache", () => {
     expect(client.getQueryData<{ presets: WorkspaceLayoutPreset[] }>(webKey)?.presets).toHaveLength(
       0,
     );
+  });
+
+  it("patches checkpoints, prompt queues, preview endpoints, and quota failover across ADR 0017-0019 events", () => {
+    const client = queryClient();
+    const cpKey = queryKey("soramux.v1.SessionService", "ListCheckpoints", { sessionId: "s1" });
+    const pqKey = queryKey("soramux.v1.SessionService", "GetPromptQueue", { sessionId: "s1" });
+    const pvKey = queryKey("soramux.v1.WorkspaceService", "ListPreviewEndpoints", {
+      sessionId: "s1",
+    });
+    const sessKey = queryKey("soramux.v1.SessionService", "GetSession", { sessionId: "s1" });
+
+    client.setQueryData(cpKey, create(ListCheckpointsResponseSchema, { checkpoints: [] }));
+    client.setQueryData(pqKey, create(PromptQueueStateSchema, { sessionId: "s1", items: [] }));
+    client.setQueryData(pvKey, create(ListPreviewEndpointsResponseSchema, { endpoints: [] }));
+    client.setQueryData(
+      sessKey,
+      create(SessionSchema, { sessionId: "s1", profileId: "claude-personal" }),
+    );
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 20n,
+        payload: {
+          case: "checkpointCreated",
+          value: create(SessionCheckpointSchema, {
+            checkpointId: "cp-1",
+            sessionId: "s1",
+            turnNumber: 1,
+            createdUnixMs: 100n,
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(
+      client
+        .getQueryData<{ checkpoints: { checkpointId: string }[] }>(cpKey)
+        ?.checkpoints.map((item) => item.checkpointId),
+    ).toEqual(["cp-1"]);
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 21n,
+        payload: {
+          case: "promptQueueUpdated",
+          value: create(PromptQueueStateSchema, {
+            sessionId: "s1",
+            items: [
+              create(QueuedPromptItemSchema, {
+                queueId: "q-1",
+                sessionId: "s1",
+                position: 0,
+                text: "Fix flaky tests",
+              }),
+            ],
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(client.getQueryData<{ items: { text: string }[] }>(pqKey)?.items[0]?.text).toBe(
+      "Fix flaky tests",
+    );
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 22n,
+        payload: {
+          case: "previewEndpointUpdated",
+          value: create(PreviewEndpointUpdatedSchema, {
+            sessionId: "s1",
+            endpoints: [
+              create(PreviewEndpointSchema, {
+                tunnelId: "tun-1",
+                sessionId: "s1",
+                targetPort: 5173,
+              }),
+            ],
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(
+      client.getQueryData<{ endpoints: { targetPort: number }[] }>(pvKey)?.endpoints[0]?.targetPort,
+    ).toBe(5173);
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 23n,
+        payload: {
+          case: "quotaFailoverTriggered",
+          value: create(QuotaFailoverTriggeredSchema, {
+            sessionId: "s1",
+            fromProfileId: "claude-personal",
+            toProfileId: "claude-work",
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(client.getQueryData<{ profileId: string }>(sessKey)?.profileId).toBe("claude-work");
+  });
+
+  it("upserts automation runs, TaskSpecs, and RaceGroups from ADR 0020 events respecting project/bot filters", () => {
+    const client = queryClient();
+    const allRunsKey = queryKey("soramux.v1.AutomationService", "ListAutomationRuns", {
+      botId: "",
+    });
+    const botBKey = queryKey("soramux.v1.AutomationService", "ListAutomationRuns", {
+      botId: "bot-b",
+    });
+    const specsKey = queryKey("soramux.v1.CoordinationService", "ListTaskSpecs", {
+      projectId: "proj-1",
+    });
+    const racesKey = queryKey("soramux.v1.CoordinationService", "ListRaceGroups", {
+      projectId: "proj-1",
+    });
+
+    client.setQueryData(allRunsKey, create(ListAutomationRunsResponseSchema, { runs: [] }));
+    client.setQueryData(botBKey, create(ListAutomationRunsResponseSchema, { runs: [] }));
+    client.setQueryData(specsKey, create(ListTaskSpecsResponseSchema, { specs: [] }));
+    client.setQueryData(racesKey, create(ListRaceGroupsResponseSchema, { races: [] }));
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 24n,
+        payload: {
+          case: "automationRunUpdated",
+          value: create(AutomationRunSchema, {
+            runId: "run-1",
+            botId: "bot-a",
+            status: "running",
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(
+      client.getQueryData<{ runs: { runId: string }[] }>(allRunsKey)?.runs.map((r) => r.runId),
+    ).toEqual(["run-1"]);
+    expect(client.getQueryData<{ runs: unknown[] }>(botBKey)?.runs).toHaveLength(0);
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 25n,
+        payload: {
+          case: "taskSpecUpdated",
+          value: create(TaskSpecSchema, {
+            specId: "spec-1",
+            projectId: "proj-1",
+            title: "Unified diff review",
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(
+      client.getQueryData<{ specs: { specId: string }[] }>(specsKey)?.specs.map((s) => s.specId),
+    ).toEqual(["spec-1"]);
+
+    patchQueryCache(
+      client,
+      create(DaemonEventSchema, {
+        seq: 26n,
+        payload: {
+          case: "raceGroupUpdated",
+          value: create(RaceGroupSchema, {
+            raceId: "race-1",
+            projectId: "proj-1",
+            prompt: "Optimize SQLite queries",
+          }),
+        },
+      }),
+      "local",
+    );
+    expect(
+      client.getQueryData<{ races: { raceId: string }[] }>(racesKey)?.races.map((r) => r.raceId),
+    ).toEqual(["race-1"]);
   });
 });
