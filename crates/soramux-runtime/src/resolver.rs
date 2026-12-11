@@ -1046,8 +1046,9 @@ mod tests {
     use super::*;
     use soramux_core::agent::{
         AgentCatalog, PINNED_CLAUDE_ADAPTER_PACKAGE, PINNED_CLAUDE_ADAPTER_VERSION,
-        PINNED_CODEX_ADAPTER_PACKAGE, PINNED_CODEX_ADAPTER_VERSION,
     };
+    #[cfg(unix)]
+    use soramux_core::agent::{PINNED_CODEX_ADAPTER_PACKAGE, PINNED_CODEX_ADAPTER_VERSION};
 
     #[cfg(unix)]
     fn make_exec(dir: &Path, name: &str) -> PathBuf {
@@ -1066,6 +1067,7 @@ mod tests {
         std::fs::write(path, content).unwrap();
     }
 
+    #[cfg(unix)]
     fn installed_npm_record(
         agent_id: &str,
         provider_id: &str,

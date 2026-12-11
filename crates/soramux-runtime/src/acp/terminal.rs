@@ -257,6 +257,13 @@ impl TerminalManager {
     }
 }
 
+#[cfg_attr(
+    not(unix),
+    allow(
+        clippy::large_enum_variant,
+        reason = "Windows `PipedProcess` is larger; one helper per terminal, never stored in bulk"
+    )
+)]
 enum Helper {
     Host(crate::host::PipedProcess),
     Oci(OciExecProcess),

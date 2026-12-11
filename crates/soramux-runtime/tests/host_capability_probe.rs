@@ -422,8 +422,12 @@ mod cases {
     #[cfg(unix)]
     use std::time::Duration;
 
-    use soramux_core::agent::{ResolvedAcpEntrypoint, builtin_provider_id};
-    use soramux_core::proto::{AgentProvider, CapabilitySource, ResolutionSource, RuntimeKind};
+    #[cfg(unix)]
+    use soramux_core::agent::ResolvedAcpEntrypoint;
+    use soramux_core::agent::builtin_provider_id;
+    use soramux_core::proto::{AgentProvider, RuntimeKind};
+    #[cfg(unix)]
+    use soramux_core::proto::{CapabilitySource, ResolutionSource};
     use soramux_runtime::capability::{
         CapabilityProbe as _, CapabilityProbeError, CapabilityProbeRequest, HostCapabilityProbe,
     };

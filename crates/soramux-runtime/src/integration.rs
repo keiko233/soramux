@@ -26,6 +26,7 @@ pub const MANAGED_MARKER_FILE: &str = ".soramux-managed.json";
 const TEMP_DIR_PREFIX: &str = ".soramux-tmp-";
 
 /// Mode applied to managed skill directories on Unix.
+#[cfg(unix)]
 const SKILL_DIR_MODE: u32 = 0o700;
 
 /// `managed_by` value stamped into every marker file.
@@ -492,7 +493,7 @@ async fn set_dir_mode(path: &Path) -> Result<(), RuntimeError> {
 }
 
 #[cfg(not(unix))]
-fn set_dir_mode(path: &Path) -> impl std::future::Future<Output = Result<(), RuntimeError>> {
+fn set_dir_mode(path: &Path) -> impl Future<Output = Result<(), RuntimeError>> {
     let _ = path;
     std::future::ready(Ok(()))
 }
@@ -641,6 +642,7 @@ pub async fn cli_bin_shim_state(
     }
 }
 
+#[cfg(unix)]
 async fn resolve_binary(path: &Path) -> PathBuf {
     tokio::fs::canonicalize(path)
         .await

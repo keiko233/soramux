@@ -792,6 +792,10 @@ fn set_file_mode(path: &Path, mode: u32) -> Result<(), RuntimeError> {
 }
 
 #[cfg(not(unix))]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "keeps the same fallible signature as the Unix implementation"
+)]
 fn set_file_mode(_path: &Path, _mode: u32) -> Result<(), RuntimeError> {
     Ok(())
 }

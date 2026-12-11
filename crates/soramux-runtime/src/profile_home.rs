@@ -25,6 +25,7 @@ use crate::RuntimeError;
 use crate::integration;
 
 /// Mode applied to the isolated profile directory on Unix.
+#[cfg(unix)]
 const PRIVATE_DIR_MODE: u32 = 0o700;
 
 /// OS metadata files that are never shared.
@@ -42,6 +43,7 @@ const ANTIGRAVITY_CREDENTIAL_ENTRIES: &[&str] = &["oauth_creds.json", "google_ac
 const CODEX_CONFIG_TOML: &str = "cli_auth_credentials_store = \"file\"\n";
 
 /// Mode applied to real merge directories on Unix.
+#[cfg(unix)]
 const MERGE_DIR_MODE: u32 = 0o700;
 
 /// Names that are never projected as user skills.
@@ -457,7 +459,11 @@ async fn set_private_permissions(path: &Path) -> Result<(), RuntimeError> {
 }
 
 #[cfg(not(unix))]
-fn set_private_permissions(path: &Path) -> Result<(), RuntimeError> {
+#[allow(
+    clippy::unused_async,
+    reason = "keeps the same async signature as the Unix implementation"
+)]
+async fn set_private_permissions(path: &Path) -> Result<(), RuntimeError> {
     let _ = path;
     Ok(())
 }
@@ -944,7 +950,7 @@ async fn set_merge_dir_mode(path: &Path) -> Result<(), RuntimeError> {
 }
 
 #[cfg(not(unix))]
-fn set_merge_dir_mode(path: &Path) -> impl std::future::Future<Output = Result<(), RuntimeError>> {
+fn set_merge_dir_mode(path: &Path) -> impl Future<Output = Result<(), RuntimeError>> {
     let _ = path;
     std::future::ready(Ok(()))
 }
