@@ -252,6 +252,13 @@ function draftReference(attachment: DraftAttachment): PromptReference {
   };
 }
 
+interface RunningDispatchActions {
+  readonly canDispatch: boolean;
+  readonly busy: boolean;
+  readonly onQueue: () => void;
+  readonly onSteerNow: () => void;
+}
+
 export interface PromptEditorProps {
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -266,6 +273,8 @@ export interface PromptEditorProps {
   readonly className?: string;
   readonly minHeightClassName?: string;
   readonly footer?: ReactNode;
+  readonly queueDrawer?: ReactNode;
+  readonly runningActions?: RunningDispatchActions;
   readonly autoFocus?: boolean;
 }
 
@@ -296,6 +305,8 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
     className,
     minHeightClassName = "min-h-12",
     footer,
+    queueDrawer,
+    runningActions,
     autoFocus = false,
   },
   ref,
@@ -566,10 +577,25 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
         return;
       }
     }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && event.shiftKey) {
+      if (runningActions !== undefined) {
+        event.preventDefault();
+        if (!disabled && runningActions.canDispatch && !runningActions.busy) {
+          runningActions.onSteerNow();
+        }
+        return;
+      }
+    }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       if (!disabled) {
-        onSubmit();
+        if (runningActions !== undefined && !value.trimStart().startsWith("/")) {
+          if (runningActions.canDispatch && !runningActions.busy) {
+            runningActions.onQueue();
+          }
+        } else {
+          onSubmit();
+        }
       }
     }
   };
@@ -630,6 +656,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
         >
+          {queueDrawer}
           <div
             ref={editorRef}
             role="textbox"
@@ -728,7 +755,36 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
             </Button>
             <span className="mx-1 h-4 w-px bg-bg" aria-hidden="true" />
             {footer}
+            {runningActions !== undefined ? (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  disabled={disabled || !runningActions.canDispatch || runningActions.busy}
+                  onClick={runningActions.onQueue}
+                >
+                  {m.spec02_queue_button()}
+                  <Kbd>⏎</Kbd>
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={disabled || !runningActions.canDispatch || runningActions.busy}
+                  onClick={runningActions.onSteerNow}
+                >
+                  {m.spec02_steer_now_button()}
+                  <Kbd>⌘⇧⏎</Kbd>
+                </Button>
+              </div>
+            ) : null}
           </div>
+          {sessionId !== undefined && value.trimStart().startsWith("/") ? (
+            <p className="px-4 pb-2.5 font-mono text-[11px] leading-4 text-tx3">
+              {m.spec02_slash_hint()}
+            </p>
+          ) : null}
           {dragging ? (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1.5 border border-dashed border-ac bg-ac-soft text-[13px] font-medium text-foreground">
               <Download className="size-5 text-ac" aria-hidden="true" />

@@ -4,6 +4,7 @@ import {
   AgentProvider,
   AskKind,
   PermissionOptionKind,
+  PromptDispatchMode,
   SessionStatus,
   type AskOption,
   type AskRequest,
@@ -32,6 +33,15 @@ import { usePendingAsks, useResolveAsk } from "../../api/asks";
 import { useSubagents } from "../../api/coordination";
 import { describeConnectError } from "../../api/errors";
 import {
+  useCheckpoints,
+  useDeleteQueuedPrompt,
+  useEnqueuePrompt,
+  usePromptQueue,
+  useRewindSession,
+  useSetSessionGoal,
+  useUpdateQueuedPrompt,
+} from "../../api/session-turns";
+import {
   useCancelPrompt,
   useSendPrompt,
   useSetSessionMode,
@@ -58,6 +68,15 @@ import { groupToolCalls, type ToolGroupCategory } from "./tool-groups";
 import { useScrollFollow } from "./use-scroll-follow";
 import { TranscriptAttachmentStrip, UserPromptText } from "./transcript-attachments";
 import { SubagentTaskCard } from "../subagents/subagent-task-card";
+import {
+  CheckpointStrip,
+  mapUserItemsToCheckpoints,
+  summarizeTurnCheckpoints,
+  type TurnCheckpointSummary,
+} from "./checkpoint-strip";
+import { ForkSessionDialog } from "./fork-session-dialog";
+import { PromptQueueDrawer, parseComposerSlashCommand } from "./prompt-queue-drawer";
+import { SecretAskInput } from "./secret-ask-input";
 
 interface ModeOption {
   readonly id: string;
@@ -525,12 +544,18 @@ function AskCard({
   const allowOptions = orderedOptions.filter((option) => !isRejectOption(option));
   const rejectOptions = orderedOptions.filter(isRejectOption);
 
-  const resolve = async (request: { selectedOptionId?: string; answer?: string }) => {
+  const isSecret = ask.kind === AskKind.SECRET;
+  const resolve = async (request: {
+    selectedOptionId?: string;
+    answer?: string;
+    cancelled?: boolean;
+  }) => {
     try {
       await resolveAsk.mutateAsync({
         askId: ask.askId,
         selectedOptionId: request.selectedOptionId ?? "",
         answer: request.answer ?? "",
+        cancelled: request.cancelled ?? false,
         resolvedByClient: "web-ui",
       });
     } catch {
@@ -576,7 +601,13 @@ function AskCard({
         </div>
       ) : null}
 
-      {ask.options.length > 0 ? (
+      {isSecret ? (
+        <SecretAskInput
+          busy={busy}
+          onSubmitSecret={(secretValue) => resolve({ answer: secretValue })}
+          onDismiss={() => resolve({ cancelled: true })}
+        />
+      ) : ask.options.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 px-4 py-3.5">
           {allowOptions.map((option) => (
             <PermissionButton
@@ -693,17 +724,101 @@ function toolCallCommand(rawJson: string): string | undefined {
   return undefined;
 }
 
-function AssistantRow({ item }: { readonly item: TranscriptItem }) {
+function GoalBanner({ session }: { readonly session: Session }) {
+  const setGoal = useSetSessionGoal();
+  if (session.goal.trim().length === 0) {
+    return null;
+  }
+  const maxIters = session.goalMaxIterations > 0 ? session.goalMaxIterations : 5;
+  return (
+    <section
+      aria-label={m.spec02_goal_banner_title({
+        iteration: session.goalIteration,
+        max: maxIters,
+      })}
+      className="flex flex-wrap items-center gap-2.5 bg-s2 px-3.5 py-2.5 shadow-[inset_2px_0_0_var(--ac)]"
+    >
+      <span className="font-mono text-[11px] font-semibold tracking-[0.04em] text-ac uppercase">
+        {m.spec02_goal_banner_title({
+          iteration: session.goalIteration,
+          max: maxIters,
+        })}
+      </span>
+      {session.goalPaused ? (
+        <span className="bg-s3 px-1.5 py-0.5 text-[11px] text-warn">
+          {m.spec02_goal_paused_badge()}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">{session.goal}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={setGoal.isPending}
+        onClick={() => {
+          void setGoal.mutateAsync({
+            sessionId: session.sessionId,
+            goal: session.goal,
+            maxIterations: maxIters,
+            paused: !session.goalPaused,
+          });
+        }}
+        className="h-6 px-2 text-[11.5px]"
+      >
+        {session.goalPaused ? m.spec02_goal_resume() : m.spec02_goal_pause()}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={setGoal.isPending}
+        onClick={() => {
+          void setGoal.mutateAsync({
+            sessionId: session.sessionId,
+            goal: "",
+            maxIterations: 0,
+            paused: false,
+          });
+        }}
+        className="h-6 px-2 text-[11.5px] text-tx3 hover:text-err"
+      >
+        {m.spec02_goal_clear()}
+      </Button>
+    </section>
+  );
+}
+
+function AssistantRow({
+  item,
+  checkpoint,
+  rewindDisabled = false,
+  onRewind,
+  onFork,
+}: {
+  readonly item: TranscriptItem;
+  readonly checkpoint?: TurnCheckpointSummary | undefined;
+  readonly rewindDisabled?: boolean;
+  readonly onRewind?: ((checkpointId: string, restoreFiles: boolean) => void) | undefined;
+  readonly onFork?: ((checkpointId: string, isSideChat: boolean) => void) | undefined;
+}) {
   switch (item.kind) {
     case "user":
       return (
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex flex-col items-end gap-1.5">
           <TranscriptAttachmentStrip attachments={item.attachments} />
           {item.text.length === 0 ? null : (
             <div className="max-w-[78%] bg-s3 px-4 py-3 text-[14px] leading-[22px] break-words whitespace-pre-wrap">
               <UserPromptText text={item.text} />
             </div>
           )}
+          {checkpoint !== undefined && onRewind !== undefined && onFork !== undefined ? (
+            <CheckpointStrip
+              summary={checkpoint}
+              disabled={rewindDisabled}
+              onRewind={onRewind}
+              onFork={onFork}
+            />
+          ) : null}
         </div>
       );
     case "message":
@@ -721,10 +836,25 @@ function AssistantRow({ item }: { readonly item: TranscriptItem }) {
   }
 }
 
-function Composer({ session }: { readonly session: Session }) {
+function Composer({
+  session,
+  onOpenForkDialog,
+}: {
+  readonly session: Session;
+  readonly onOpenForkDialog: (options: {
+    readonly checkpointId: string;
+    readonly isSideChat: boolean;
+    readonly defaultPrompt: string;
+  }) => void;
+}) {
   const sendPrompt = useSendPrompt();
   const cancelPrompt = useCancelPrompt();
   const setMode = useSetSessionMode();
+  const promptQueue = usePromptQueue(session.sessionId);
+  const enqueuePrompt = useEnqueuePrompt();
+  const updateQueuedPrompt = useUpdateQueuedPrompt();
+  const deleteQueuedPrompt = useDeleteQueuedPrompt();
+  const setSessionGoal = useSetSessionGoal();
   const [prompt, setPrompt] = useState("");
   const draft = useComposerAttachments(prompt, setPrompt);
   const editorRef = useRef<PromptEditorHandle>(null);
@@ -741,16 +871,95 @@ function Composer({ session }: { readonly session: Session }) {
   // selector only for agents that advertise additional modes.
   const hasExtraModes = modeInfo.modes.some((mode) => mode.id !== "default" && mode.id !== "plan");
 
+  const uploading = draft.attachments.some((attachment) => attachment.status === "uploading");
+
+  const handleSlashIfPresent = async (): Promise<boolean> => {
+    const parsed = parseComposerSlashCommand(prompt);
+    if (parsed.kind === "none") {
+      return false;
+    }
+    if (parsed.kind === "goal-set") {
+      await setSessionGoal.mutateAsync({
+        sessionId: session.sessionId,
+        goal: parsed.goal,
+        maxIterations: 5,
+        paused: false,
+      });
+      setPrompt("");
+      draft.reset();
+      return true;
+    }
+    if (parsed.kind === "goal-clear") {
+      await setSessionGoal.mutateAsync({
+        sessionId: session.sessionId,
+        goal: "",
+        maxIterations: 0,
+        paused: false,
+      });
+      setPrompt("");
+      draft.reset();
+      return true;
+    }
+    if (parsed.kind === "fork" || parsed.kind === "side") {
+      onOpenForkDialog({
+        checkpointId: "",
+        isSideChat: parsed.kind === "side",
+        defaultPrompt: parsed.initialPrompt,
+      });
+      setPrompt("");
+      draft.reset();
+      return true;
+    }
+    return false;
+  };
+
+  const dispatchQueuedOrSteer = async (mode: PromptDispatchMode) => {
+    if (terminal || uploading) {
+      return;
+    }
+    try {
+      if (await handleSlashIfPresent()) {
+        return;
+      }
+      const text = prompt.trim();
+      const attachmentIds = draft.attachmentIdsFor(prompt);
+      const resourcePaths = draft.resourcePathsFor(prompt);
+      if (text.length === 0 && attachmentIds.length === 0 && resourcePaths.length === 0) {
+        return;
+      }
+      await enqueuePrompt.mutateAsync({
+        sessionId: session.sessionId,
+        text,
+        attachmentIds,
+        resourcePaths,
+        mode,
+      });
+      setPrompt("");
+      draft.reset();
+    } catch {
+      // Mutation error rendered below.
+    }
+  };
+
   const submit = async () => {
+    if (terminal || uploading) {
+      return;
+    }
+    try {
+      if (await handleSlashIfPresent()) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    if (running) {
+      await dispatchQueuedOrSteer(PromptDispatchMode.QUEUE);
+      return;
+    }
     const text = prompt.trim();
     const attachmentIds = draft.attachmentIdsFor(prompt);
     const resourcePaths = draft.resourcePathsFor(prompt);
-    if (
-      (text.length === 0 && attachmentIds.length === 0 && resourcePaths.length === 0) ||
-      terminal ||
-      running ||
-      draft.attachments.some((attachment) => attachment.status === "uploading")
-    ) {
+    if (text.length === 0 && attachmentIds.length === 0 && resourcePaths.length === 0) {
       return;
     }
     try {
@@ -813,6 +1022,38 @@ function Composer({ session }: { readonly session: Session }) {
           onAttachmentsChange={draft.setAttachments}
           onSubmit={() => void submit()}
           disabled={terminal}
+          queueDrawer={
+            <PromptQueueDrawer
+              items={promptQueue.data?.items ?? []}
+              busy={updateQueuedPrompt.isPending || deleteQueuedPrompt.isPending}
+              canSteer={!terminal}
+              onUpdate={(req) => {
+                void updateQueuedPrompt.mutateAsync({
+                  sessionId: session.sessionId,
+                  queueId: req.queueId,
+                  ...(req.text === undefined ? {} : { text: req.text }),
+                  ...(req.newPosition === undefined ? {} : { newPosition: req.newPosition }),
+                  steerNow: req.steerNow ?? false,
+                });
+              }}
+              onDelete={(queueId) => {
+                void deleteQueuedPrompt.mutateAsync({
+                  sessionId: session.sessionId,
+                  queueId,
+                });
+              }}
+            />
+          }
+          {...(running
+            ? {
+                runningActions: {
+                  canDispatch: draft.canSubmit && !uploading,
+                  busy: enqueuePrompt.isPending || setSessionGoal.isPending,
+                  onQueue: () => void dispatchQueuedOrSteer(PromptDispatchMode.QUEUE),
+                  onSteerNow: () => void dispatchQueuedOrSteer(PromptDispatchMode.STEER),
+                },
+              }
+            : {})}
           labelledBy="session-followup-label"
           sessionId={session.sessionId}
           {...(projectId.length === 0 ? {} : { projectId })}
@@ -906,6 +1147,16 @@ function Composer({ session }: { readonly session: Session }) {
       {setMode.error ? (
         <p className="mt-1.5 px-1 text-[11px] text-err">{describeConnectError(setMode.error)}</p>
       ) : null}
+      {enqueuePrompt.error ? (
+        <p className="mt-1.5 px-1 text-[11px] text-err">
+          {describeConnectError(enqueuePrompt.error)}
+        </p>
+      ) : null}
+      {setSessionGoal.error ? (
+        <p className="mt-1.5 px-1 text-[11px] text-err">
+          {describeConnectError(setSessionGoal.error)}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -916,13 +1167,31 @@ interface AcpTranscriptPanelProps {
 
 export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
   const transcriptQuery = useTranscript(session.sessionId);
+  const checkpointsQuery = useCheckpoints(session.sessionId);
+  const rewindSession = useRewindSession();
   const asks = usePendingAsks();
   const subagents = useSubagents(session.sessionId, true);
+  const [forkDialog, setForkDialog] = useState<{
+    readonly open: boolean;
+    readonly checkpointId: string;
+    readonly isSideChat: boolean;
+    readonly defaultPrompt: string;
+  }>({
+    open: false,
+    checkpointId: "",
+    isSideChat: false,
+    defaultPrompt: "",
+  });
   const items = useMemo(
     () => foldTranscript(transcriptQuery.data?.updates ?? []),
     [transcriptQuery.data?.updates],
   );
   const rows = useMemo(() => groupToolCalls(items), [items]);
+  const checkpointByUserItemId = useMemo(() => {
+    const summaries = summarizeTurnCheckpoints(checkpointsQuery.data?.checkpoints ?? []);
+    const userItemIds = items.filter((item) => item.kind === "user").map((item) => item.id);
+    return mapUserItemsToCheckpoints(userItemIds, summaries);
+  }, [checkpointsQuery.data?.checkpoints, items]);
   const sessionAsks = useMemo(
     () => (asks.data?.asks ?? []).filter((ask) => ask.sessionId === session.sessionId),
     [asks.data?.asks, session.sessionId],
@@ -941,6 +1210,12 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
           className="min-h-0 w-full flex-1 overflow-auto px-8 pt-6 pb-3"
         >
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
+            <GoalBanner session={session} />
+            {rewindSession.error ? (
+              <p className="bg-s2 px-3 py-2 text-[12px] text-err">
+                {describeConnectError(rewindSession.error)}
+              </p>
+            ) : null}
             {transcriptQuery.isPending ? (
               <p className="text-[13px] text-tx3">{m.transcript_loading()}</p>
             ) : null}
@@ -973,7 +1248,29 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
                   tools={row.tools}
                 />
               ) : (
-                <AssistantRow key={row.item.id} item={row.item} />
+                <AssistantRow
+                  key={row.item.id}
+                  item={row.item}
+                  checkpoint={
+                    row.item.kind === "user" ? checkpointByUserItemId.get(row.item.id) : undefined
+                  }
+                  rewindDisabled={rewindSession.isPending}
+                  onRewind={(checkpointId, restoreFiles) => {
+                    void rewindSession.mutateAsync({
+                      sessionId: session.sessionId,
+                      checkpointId,
+                      restoreFiles,
+                    });
+                  }}
+                  onFork={(checkpointId, isSideChat) => {
+                    setForkDialog({
+                      open: true,
+                      checkpointId,
+                      isSideChat,
+                      defaultPrompt: "",
+                    });
+                  }}
+                />
               ),
             )}
 
@@ -1015,9 +1312,28 @@ export function AcpTranscriptPanel({ session }: AcpTranscriptPanelProps) {
               total={sessionAsks.length}
             />
           ))}
-          <Composer session={session} />
+          <Composer
+            session={session}
+            onOpenForkDialog={({ checkpointId, isSideChat, defaultPrompt }) => {
+              setForkDialog({
+                open: true,
+                checkpointId,
+                isSideChat,
+                defaultPrompt,
+              });
+            }}
+          />
         </div>
       </div>
+      <ForkSessionDialog
+        open={forkDialog.open}
+        onOpenChange={(open) => setForkDialog((prev) => ({ ...prev, open }))}
+        session={session}
+        providerName={providerName}
+        checkpointId={forkDialog.checkpointId}
+        isSideChat={forkDialog.isSideChat}
+        defaultPrompt={forkDialog.defaultPrompt}
+      />
     </div>
   );
 }
