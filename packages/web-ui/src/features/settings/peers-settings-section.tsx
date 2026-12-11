@@ -21,6 +21,7 @@ import {
 } from "../../components/ui/select";
 import { m } from "../../paraglide/messages.js";
 import { switchClusterAcrossWindows } from "../../platform/use-window-lifecycle";
+import { RemoteAndMobilePairingCards } from "../mobile/remote-and-mobile-pairing-cards";
 import {
   SettingsCard,
   SettingsCardHeader,
@@ -171,6 +172,8 @@ export function PeersSettingsSection() {
           </>
         ) : null}
       </SettingsCard>
+
+      <RemoteAndMobilePairingCards />
 
       {activeClusterId !== LOCAL_CLUSTER_ID ? (
         <div className="flex flex-wrap items-center gap-3">

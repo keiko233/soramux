@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useNavigate } from "@tanstack/react-router";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type CSSProperties,
@@ -11,6 +13,11 @@ import {
 } from "react";
 import DangerCircle from "~icons/solar/danger-circle-linear";
 import { useClusterInfo } from "../../../../api/cluster";
+import { useSessions } from "../../../../api/sessions";
+import {
+  countAttentionSessions,
+  selectNextAttentionSession,
+} from "../../../../features/mobile/unread-attention-jump";
 import { Button } from "../../../../components/ui/button";
 import { cn } from "../../../../components/ui/cn";
 import { SidebarProvider } from "../../../../components/ui/sidebar";
@@ -70,6 +77,34 @@ export function MainShell({
   readonly className?: string;
 }) {
   const sidebar = useSidebarCollapsed();
+  const navigate = useNavigate();
+  const sessionsQuery = useSessions(true);
+  const allSessions = useMemo(
+    () => sessionsQuery.data?.sessions ?? [],
+    [sessionsQuery.data?.sessions],
+  );
+  const attentionCount = useMemo(() => countAttentionSessions(allSessions), [allSessions]);
+  const jumpToNextAttention = useCallback(() => {
+    const next = selectNextAttentionSession(allSessions, selectedSessionId);
+    if (next !== undefined) {
+      void navigate({
+        to: "/session/$sessionId",
+        params: { sessionId: next.sessionId },
+      });
+    }
+  }, [allSessions, navigate, selectedSessionId]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "u") {
+        event.preventDefault();
+        jumpToNextAttention();
+      }
+    };
+    globalThis.addEventListener("keydown", onKeyDown);
+    return () => globalThis.removeEventListener("keydown", onKeyDown);
+  }, [jumpToNextAttention]);
+
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [projectPickerMode, setProjectPickerMode] = useState<ProjectPickerMode>("list");
   const [quotaOpen, setQuotaOpen] = useState(false);
@@ -105,8 +140,24 @@ export function MainShell({
             onOpenQuota={() => setQuotaOpen(true)}
             {...(selectedSessionId === undefined ? {} : { selectedSessionId })}
           />
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <DaemonOfflineBanner />
+            {attentionCount > 0 ? (
+              <div className="pointer-events-none fixed right-3 bottom-3 z-30 md:top-2.5 md:bottom-auto">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="pointer-events-auto h-7 gap-1.5 shadow-md"
+                  onClick={jumpToNextAttention}
+                  title="Cmd/Ctrl+Shift+U"
+                >
+                  <span>{m.spec06_pad_4()}</span>
+                  <span className="rounded bg-ac-ink/15 px-1.5 font-mono text-[11px]">
+                    {attentionCount}
+                  </span>
+                </Button>
+              </div>
+            ) : null}
             {children}
           </main>
         </SidebarProvider>

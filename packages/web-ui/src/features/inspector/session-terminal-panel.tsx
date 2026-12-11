@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { PtyKind } from "@soramux/proto-ts";
+import { useRef } from "react";
 import { describeConnectError } from "../../api/errors";
 import { useSession } from "../../api/sessions";
 import { EmptyState } from "../../components/ui/empty-state";
 import { m } from "../../paraglide/messages.js";
+import { MobileTerminalKeybar } from "../mobile/mobile-terminal-keybar";
 import { PtyTerminalPanel } from "../terminal/pty-terminal-panel";
 
 /**
@@ -14,6 +16,7 @@ import { PtyTerminalPanel } from "../terminal/pty-terminal-panel";
  */
 export function SessionTerminalPanel({ sessionId }: { readonly sessionId: string }) {
   const session = useSession(sessionId);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   if (session.isPending) {
     return (
@@ -38,8 +41,14 @@ export function SessionTerminalPanel({ sessionId }: { readonly sessionId: string
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-side">
-      <PtyTerminalPanel session={session.data} ptyKind={PtyKind.TERMINAL} />
+    <div
+      ref={containerRef}
+      className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-side"
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <PtyTerminalPanel session={session.data} ptyKind={PtyKind.TERMINAL} />
+      </div>
+      <MobileTerminalKeybar containerRef={containerRef} />
     </div>
   );
 }
