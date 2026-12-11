@@ -32,6 +32,7 @@ clap.workspace = true
 connectrpc = { workspace = true, features = ["axum", "json"] }
 directories.workspace = true
 futures.workspace = true
+hmac.workspace = true
 http.workspace = true
 http-body-util.workspace = true
 hyper = { workspace = true, features = ["client", "http1", "http2"] }
