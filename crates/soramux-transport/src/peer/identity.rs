@@ -304,6 +304,13 @@ fn self_signed_certificate(
 }
 
 /// Ensures an existing key file is owner-only (`0600`).
+#[cfg_attr(
+    not(unix),
+    allow(
+        clippy::unnecessary_wraps,
+        reason = "Unix inspects and restricts key file permissions and may fail with I/O errors"
+    )
+)]
 fn restrict_permissions(path: &Path) -> Result<(), TransportError> {
     #[cfg(unix)]
     {

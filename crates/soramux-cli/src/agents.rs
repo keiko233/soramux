@@ -441,6 +441,10 @@ async fn attach_stdio(connection: &mut soramux_sdk::PtyConnection) -> anyhow::Re
 }
 
 #[cfg(not(unix))]
+#[allow(
+    clippy::unused_async,
+    reason = "matches the Unix async attach_stdio signature"
+)]
 async fn attach_stdio(_connection: &mut soramux_sdk::PtyConnection) -> anyhow::Result<()> {
     bail!("`soramux session attach` is currently implemented for Unix terminals only")
 }

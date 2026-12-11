@@ -1,6 +1,7 @@
 //! Client configuration and endpoint resolution.
 
 use std::fmt;
+#[cfg(unix)]
 use std::path::PathBuf;
 
 use soramux_core::ids::ClusterId;

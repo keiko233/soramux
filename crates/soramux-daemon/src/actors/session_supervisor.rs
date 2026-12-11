@@ -1746,10 +1746,13 @@ pub async fn recover_stale_sessions(ctx: &SharedCtx) -> DaemonResult<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::*;
+    #[cfg(unix)]
     use crate::agent_config::{
         AgentsTomlConfig, build_agent_catalog_for_target, parse_agents_toml,
     };
+    #[cfg(unix)]
     use soramux_core::agent::{
         AdapterDistributionKind, InstalledAdapterRecord, PINNED_CLAUDE_ADAPTER_VERSION,
         PINNED_CODEX_ADAPTER_VERSION,
