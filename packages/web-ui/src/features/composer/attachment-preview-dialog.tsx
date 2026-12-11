@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Attachment } from "@soramux/proto-ts";
+import { useState } from "react";
+import Check from "~icons/solar/check-linear";
+import CopyIcon from "~icons/solar/copy-linear";
 import Download from "~icons/solar/download-minimalistic-linear";
 import FileText from "~icons/solar/document-text-linear";
 import Loader2 from "~icons/solar/refresh-circle-linear";
-import { useAttachment, useAttachmentObjectUrl } from "../../api/attachments";
+import PenIcon from "~icons/solar/pen-new-square-linear";
+import { useAttachment, useAttachmentObjectUrl, useUploadAttachment } from "../../api/attachments";
 import { describeConnectError } from "../../api/errors";
 import { Button } from "../../components/ui/button";
 import {
@@ -16,7 +20,8 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { m } from "../../paraglide/messages.js";
-import { formatFileSize } from "./attachment-ref";
+import { ImageMarkupCanvas } from "../preview/image-markup-canvas";
+import { formatAttachmentRef, formatFileSize } from "./attachment-ref";
 
 export interface AttachmentPreview {
   readonly kind?: "attachment" | "workspace";
@@ -38,6 +43,16 @@ function previewFromAttachment(attachment: Attachment): AttachmentPreview {
     sizeBytes: Number(attachment.sizeBytes),
     isImage: attachment.isImage,
   };
+}
+
+function downloadBytes(bytes: Uint8Array, name: string, mimeType: string): void {
+  const blob = new Blob([new Uint8Array(bytes)], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 function FileMetadata({
@@ -75,10 +90,20 @@ function PreviewBody({
   preview,
   data,
   error,
+  annotating,
+  isSavingAnnotation,
+  onSaveAnnotatedCopy,
 }: {
   readonly preview: AttachmentPreview;
   readonly data: Uint8Array | undefined;
   readonly error: Error | undefined;
+  readonly annotating: boolean;
+  readonly isSavingAnnotation: boolean;
+  readonly onSaveAnnotatedCopy: (payload: {
+    readonly name: string;
+    readonly mimeType: "image/png";
+    readonly data: Uint8Array;
+  }) => Promise<void>;
 }) {
   const objectUrl = useAttachmentObjectUrl(preview.isImage ? preview.attachmentId : undefined);
   if (error !== undefined) {
@@ -99,6 +124,16 @@ function PreviewBody({
       </div>
     );
   }
+  if (annotating) {
+    return (
+      <ImageMarkupCanvas
+        imageUrl={objectUrl.url}
+        fileName={preview.name}
+        isSaving={isSavingAnnotation}
+        onSaveAnnotatedCopy={onSaveAnnotatedCopy}
+      />
+    );
+  }
   return (
     <div className="flex max-h-[65vh] items-center justify-center overflow-hidden bg-[#050506]">
       <img
@@ -112,41 +147,94 @@ function PreviewBody({
 
 /**
  * Radix Dialog lightbox for one uploaded attachment. Image payloads are streamed through
- * `GetAttachment` into a cached object URL; other files show metadata and a download action.
+ * `GetAttachment` into a cached object URL and support non-destructive `<canvas>` markup
+ * (`Rectangle`, `Arrow`, `Text` callout, `Undo`, `Save Annotated Copy`); other files show
+ * metadata and a download action.
  */
 export function AttachmentPreviewDialog({
   preview,
   open,
   onOpenChange,
+  onAnnotatedSaved,
 }: {
   readonly preview: AttachmentPreview | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly onAnnotatedSaved?: ((attachment: Attachment) => void) | undefined;
 }) {
   const attachmentId = preview?.attachmentId;
   const isWorkspace = preview?.kind === "workspace";
   const query = useAttachment(open && !isWorkspace ? attachmentId : undefined);
+  const uploadAttachment = useUploadAttachment();
+
+  const [annotating, setAnnotating] = useState(false);
+  const [savedAttachmentRef, setSavedAttachmentRef] = useState<string | undefined>(undefined);
+  const [copiedRef, setCopiedRef] = useState(false);
+
   const resolved =
     query.data?.attachment === undefined ? preview : previewFromAttachment(query.data.attachment);
   const data = query.data?.data;
+  const canAnnotate = !isWorkspace && resolved?.isImage === true;
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setAnnotating(false);
+      setSavedAttachmentRef(undefined);
+      setCopiedRef(false);
+    }
+    onOpenChange(nextOpen);
+  };
+
   const download = () => {
     if (data === undefined || resolved === undefined || isWorkspace) {
       return;
     }
-    const blob = new Blob([new Uint8Array(data)], {
-      type: resolved.mimeType ?? "application/octet-stream",
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = resolved.name;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadBytes(data, resolved.name, resolved.mimeType ?? "application/octet-stream");
   };
+
+  const handleSaveAnnotatedCopy = async (payload: {
+    readonly name: string;
+    readonly mimeType: "image/png";
+    readonly data: Uint8Array;
+  }) => {
+    try {
+      const uploaded = await uploadAttachment.mutateAsync({
+        name: payload.name,
+        mimeType: payload.mimeType,
+        data: payload.data,
+      });
+      if (uploaded.attachmentId.length > 0) {
+        const refToken = formatAttachmentRef({
+          attachmentId: uploaded.attachmentId,
+          name: uploaded.name,
+          isImage: true,
+        });
+        setSavedAttachmentRef(refToken);
+        await globalThis.navigator?.clipboard?.writeText(refToken);
+        onAnnotatedSaved?.(uploaded);
+        setAnnotating(false);
+        return;
+      }
+    } catch {
+      // Fall back to direct browser download if upload fails while offline.
+    }
+    downloadBytes(payload.data, payload.name, payload.mimeType);
+    setAnnotating(false);
+  };
+
+  const handleCopySavedRef = async () => {
+    if (savedAttachmentRef === undefined) {
+      return;
+    }
+    await globalThis.navigator?.clipboard?.writeText(savedAttachmentRef);
+    setCopiedRef(true);
+    setTimeout(() => setCopiedRef(false), 1_500);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       {resolved === undefined ? null : (
-        <DialogContent className="max-w-2xl gap-3 p-4">
+        <DialogContent className="max-w-3xl gap-3 p-4">
           <DialogHeader className="px-0 pt-0 pb-0">
             <DialogTitle className="truncate">{resolved.name}</DialogTitle>
             <DialogDescription>
@@ -156,8 +244,50 @@ export function AttachmentPreviewDialog({
               {resolved.sizeBytes === undefined ? "" : ` · ${formatFileSize(resolved.sizeBytes)}`}
             </DialogDescription>
           </DialogHeader>
-          <PreviewBody preview={resolved} data={data} error={query.error ?? undefined} />
+
+          <PreviewBody
+            preview={resolved}
+            data={data}
+            error={query.error ?? undefined}
+            annotating={annotating}
+            isSavingAnnotation={uploadAttachment.isPending}
+            onSaveAnnotatedCopy={handleSaveAnnotatedCopy}
+          />
+
+          {savedAttachmentRef !== undefined ? (
+            <div className="flex items-center justify-between gap-2 bg-s2 px-3 py-2 text-xs">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-foreground">{m.spec03_markup_saved_notice()}</p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-tx2">
+                  {savedAttachmentRef}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={() => void handleCopySavedRef()}
+                className="gap-1"
+              >
+                {copiedRef ? <Check className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+                {copiedRef ? m.spec03_picked_copied() : m.spec03_markup_copy_ref()}
+              </Button>
+            </div>
+          ) : null}
+
           <DialogFooter className="bg-transparent px-0 py-0">
+            {canAnnotate ? (
+              <Button
+                type="button"
+                variant={annotating ? "default" : "secondary"}
+                size="sm"
+                aria-pressed={annotating}
+                onClick={() => setAnnotating((current) => !current)}
+              >
+                <PenIcon className="size-4" />
+                {m.spec03_markup_toggle()}
+              </Button>
+            ) : null}
             <Button
               variant="secondary"
               size="sm"
