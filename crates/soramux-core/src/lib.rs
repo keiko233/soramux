@@ -10,6 +10,7 @@ pub mod agent;
 pub mod attachment;
 pub mod auth;
 pub mod capability;
+pub mod cron;
 pub mod error;
 pub mod ids;
 pub mod integration;
