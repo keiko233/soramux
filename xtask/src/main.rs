@@ -1,5 +1,8 @@
 //! `cargo xtask <command>` — repository tooling.
 //!
+//! `cargo xtask check` runs every CI gate locally (fmt, clippy incl. `embed-web`, tests incl. the
+//! `soramuxd` boot smoke test, ledger; `--frontend` adds pnpm).
+//!
 //! `cargo xtask ledger` enforces docs/standards/architecture-ledger.md:
 //! 1. internal crate layering,
 //! 2. `anyhow` only in binaries,
@@ -94,8 +97,9 @@ fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some("ledger") => run_ledger(),
         Some("dev") => run_dev(),
+        Some("check") => run_check(&std::env::args().skip(2).collect::<Vec<_>>()),
         _ => {
-            eprintln!("usage: cargo xtask <ledger|dev>");
+            eprintln!("usage: cargo xtask <ledger|dev|check [--no-test] [--frontend]>");
             ExitCode::FAILURE
         }
     }
@@ -119,6 +123,147 @@ fn run_ledger() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// One verification gate: a label plus the program and arguments that implement it.
+struct Gate {
+    label: &'static str,
+    program: &'static str,
+    args: &'static [&'static str],
+}
+
+/// The Rust gates, in the same order and with the same arguments as `.github/workflows/ci.yml`.
+/// Keep both in sync: a green `cargo xtask check` must mean the CI Rust job is green.
+const RUST_GATES: &[Gate] = &[
+    Gate {
+        label: "rustfmt",
+        program: "cargo",
+        args: &["fmt", "--all", "--check"],
+    },
+    Gate {
+        label: "clippy (workspace, all targets)",
+        program: "cargo",
+        args: &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    },
+    // `embed-web` is off by default, so the plain clippy run above never compiles its code.
+    Gate {
+        label: "clippy (soramux-daemon, embed-web)",
+        program: "cargo",
+        args: &[
+            "clippy",
+            "-p",
+            "soramux-daemon",
+            "--features",
+            "embed-web",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    },
+    Gate {
+        label: "soramux-core builds on its own",
+        program: "cargo",
+        args: &["check", "-p", "soramux-core", "--locked"],
+    },
+];
+
+/// Runs `cargo test --workspace`, which includes the `soramuxd` binary boot smoke test.
+const TEST_GATE: Gate = Gate {
+    label: "tests (workspace, includes the soramuxd boot smoke test)",
+    program: "cargo",
+    args: &["test", "--workspace", "--locked"],
+};
+
+const FRONTEND_GATES: &[Gate] = &[
+    Gate {
+        label: "pnpm build",
+        program: "pnpm",
+        args: &["build"],
+    },
+    Gate {
+        label: "pnpm typecheck",
+        program: "pnpm",
+        args: &["typecheck"],
+    },
+    Gate {
+        label: "pnpm lint",
+        program: "pnpm",
+        args: &["lint"],
+    },
+    Gate {
+        label: "pnpm knip",
+        program: "pnpm",
+        args: &["knip"],
+    },
+    Gate {
+        label: "pnpm test",
+        program: "pnpm",
+        args: &["test"],
+    },
+    Gate {
+        label: "pnpm format:check",
+        program: "pnpm",
+        args: &["format:check"],
+    },
+];
+
+/// `cargo xtask check [--no-test] [--frontend]`: runs every CI gate locally and stops at the
+/// first failure. `--no-test` skips `cargo test`; `--frontend` also runs the pnpm gates.
+fn run_check(flags: &[String]) -> ExitCode {
+    let mut with_tests = true;
+    let mut with_frontend = false;
+    for flag in flags {
+        match flag.as_str() {
+            "--no-test" => with_tests = false,
+            "--frontend" => with_frontend = true,
+            other => {
+                eprintln!("xtask check: unknown flag `{other}` (expected --no-test, --frontend)");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let mut gates: Vec<&Gate> = RUST_GATES.iter().collect();
+    if with_tests {
+        gates.push(&TEST_GATE);
+    }
+    if with_frontend {
+        gates.extend(FRONTEND_GATES);
+    }
+    for gate in gates {
+        eprintln!(
+            "==> {}: {} {}",
+            gate.label,
+            gate.program,
+            gate.args.join(" ")
+        );
+        match Command::new(gate.program).args(gate.args).status() {
+            Ok(status) if status.success() => {}
+            Ok(status) => {
+                eprintln!("xtask check: `{}` failed ({status})", gate.label);
+                return ExitCode::FAILURE;
+            }
+            Err(e) => {
+                eprintln!("xtask check: cannot run `{}`: {e}", gate.program);
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    eprintln!("==> architecture ledger");
+    let ledger = run_ledger();
+    if ledger == ExitCode::SUCCESS {
+        eprintln!("xtask check: all gates passed");
+    }
+    ledger
 }
 
 fn run_dev() -> ExitCode {

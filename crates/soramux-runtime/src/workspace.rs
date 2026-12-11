@@ -1321,8 +1321,8 @@ fn count_text_lines(bytes: &[u8]) -> u32 {
 /// Runs `gh pr view --json number,title,url,state,statusCheckRollup` in `working_dir` and
 /// summarizes the PR plus CI state.
 ///
-/// Missing `gh`, a branch with no associated PR, and non-GitHub remotes all return
-/// `has_pr = false` instead of failing the RPC. Malformed or timed-out `gh` output is a
+/// Missing or unauthenticated `gh`, a branch with no associated PR, and non-GitHub remotes all
+/// return `has_pr = false` instead of failing the RPC. Malformed or timed-out `gh` output is a
 /// [`RuntimeError`] so callers learn that the probe, not the repository, failed.
 ///
 /// # Errors
@@ -1422,6 +1422,15 @@ async fn run_gh_pr_view_with_timeout(
             );
             return Ok(GetPrStatusResponse::default());
         }
+        if gh_reports_unauthenticated(status.code(), stderr) {
+            // An installed-but-logged-out `gh` cannot answer; that is the same as `gh` being
+            // absent and must not turn a passive status probe into an RPC failure.
+            tracing::debug!(
+                dir = %working_dir.display(),
+                "`gh` is not authenticated; reporting no PR"
+            );
+            return Ok(GetPrStatusResponse::default());
+        }
         return Err(RuntimeError::Gh {
             args: "pr view --json number,title,url,state,statusCheckRollup".to_owned(),
             code: status.code(),
@@ -1475,6 +1484,12 @@ fn gh_reports_no_pr(stderr: &str) -> bool {
         || lower.contains("no git remotes found")
         || lower.contains("point to a known github host")
         || lower.contains("could not determine base repository")
+}
+
+/// `gh` exits with code 4 and points at `gh auth login` / `GH_TOKEN` when it has no credentials.
+fn gh_reports_unauthenticated(code: Option<i32>, stderr: &str) -> bool {
+    let lower = stderr.to_ascii_lowercase();
+    code == Some(4) || lower.contains("gh auth login") || lower.contains("gh_token")
 }
 
 fn normalize_pr_state(state: &str) -> String {
@@ -3254,6 +3269,28 @@ mod tests {
         std::fs::write(
             &script,
             "#!/bin/sh\necho 'no pull requests found for branch' >&2\nexit 1\n",
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mut perms = std::fs::metadata(&script).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&script, perms).unwrap();
+            let status = run_gh_pr_view(tmp.path(), &script.to_string_lossy())
+                .await
+                .unwrap();
+            assert!(!status.has_pr);
+        }
+    }
+
+    #[tokio::test]
+    async fn unauthenticated_gh_reports_no_pr() {
+        let tmp = tempfile::tempdir().unwrap();
+        let script = tmp.path().join("gh");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4\n",
         )
         .unwrap();
         #[cfg(unix)]

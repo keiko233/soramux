@@ -2543,7 +2543,10 @@ async fn adr0010_standalone_terminal_session_profiles_ws_pty_and_exit() {
         ),
     )
     .await;
-    let out1 = ws_read_until(&mut ws1, "TAG=same-pty-ok").await;
+    // Wait for the fully expanded output line. The PTY echoes the typed command first, and that
+    // echo already contains `TAG=same-pty-ok` (from `SHARED_SHELL_TAG=same-pty-ok`), so matching
+    // only the tag returns before the shell has printed anything.
+    let out1 = ws_read_until(&mut ws1, "TOK=NONE SOCK=NONE TAG=same-pty-ok").await;
     assert!(out1.contains("TOK=NONE"), "session token leaked: {out1}");
     assert!(out1.contains("SOCK=NONE"), "soramux socket leaked: {out1}");
 
@@ -2638,7 +2641,8 @@ async fn adr0010_standalone_terminal_session_profiles_ws_pty_and_exit() {
         ),
     )
     .await;
-    let expected_ch = format!("CH={}", codex_profile.isolated_config_dir);
+    // Match the whole expanded line (not the echoed `${...}` command) so `TOK=` is already read.
+    let expected_ch = format!("CH={} TOK=NONE", codex_profile.isolated_config_dir);
     let out_codex = ws_read_until(&mut ws_codex, &expected_ch).await;
     assert!(
         out_codex.contains("TOK=NONE"),
@@ -2696,7 +2700,7 @@ async fn adr0010_standalone_terminal_session_profiles_ws_pty_and_exit() {
         ),
     )
     .await;
-    let out_env = ws_read_until(&mut ws_env, "FLAG=custom-term-val").await;
+    let out_env = ws_read_until(&mut ws_env, "FLAG=custom-term-val TOK=NONE").await;
     assert!(
         out_env.contains("TOK=NONE"),
         "session token leaked in custom terminal: {out_env}"

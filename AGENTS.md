@@ -29,10 +29,14 @@ CLI/MCP server (`soramux`) and a minimal Web UI.
 ## Commands (all must pass before you hand work back)
 
 ```sh
+# One-shot: every CI gate below (`--no-test` skips tests, `--frontend` adds the pnpm gates)
+cargo xtask check
+
 # Rust (toolchain pinned by rust-toolchain.toml: stable 1.100.1)
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy -p soramux-daemon --features embed-web --all-targets -- -D warnings
+cargo test --workspace                  # includes the real-`soramuxd`-binary boot smoke test
 cargo xtask ledger                      # layering, core purity, prohibited crates/npm packages
 
 # Protobuf (after editing proto/)

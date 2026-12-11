@@ -1749,6 +1749,94 @@ pub(crate) fn validate_failover_policy_input(
     clippy::too_many_lines,
     reason = "evaluates failover policy, rotates live or stored session account, schedules jiff reset timer, and emits event"
 )]
+/// Spawns the deferred "quota window reset" wake-up for a session.
+///
+/// This is deliberately a plain (non-`async`) function rather than an inline
+/// `tokio::spawn` inside [`evaluate_quota_failover`]: the spawned task calls
+/// `evaluate_quota_failover` again, and spawning it from within that async
+/// function's own body makes the compiler unable to prove the recursive future
+/// is `Send` (auto-trait cycle). Keeping the spawn behind a sync fn boundary
+/// breaks the cycle.
+fn spawn_quota_reset_timer(
+    ctx: &SharedCtx,
+    session_id: String,
+    provider_id: String,
+    from_profile_id: String,
+    sleep_dur: Duration,
+) {
+    let ctx_timer = SharedCtx::clone(ctx);
+    let shutdown = ctx.shutdown.clone();
+    tokio::spawn(async move {
+        tokio::select! {
+            () = shutdown.cancelled() => {}
+            () = tokio::time::sleep(sleep_dur) => {
+                let wake_now = jiff::Timestamp::now();
+                // Attempt to fail over to any newly reset profile or notify wakeup.
+                if let Ok(None) = evaluate_quota_failover(
+                    &ctx_timer,
+                    &session_id,
+                    "quota window reset timer elapsed",
+                    wake_now,
+                ).await {
+                    ctx_timer.publish(Payload::QuotaFailoverTriggered(Box::new(
+                        QuotaFailoverTriggered {
+                            session_id,
+                            provider_id,
+                            from_profile_id: from_profile_id.clone(),
+                            to_profile_id: from_profile_id,
+                            scheduled_resume_unix_ms: wake_now.as_millisecond(),
+                            reason: "quota reset timer elapsed; resuming session".to_owned(),
+                            ..Default::default()
+                        },
+                    )));
+                }
+            }
+        }
+    });
+}
+
+/// Loads the enabled account profiles for `provider_id` plus their cached quota
+/// snapshots (including the session's current profile, which may be disabled).
+async fn load_failover_candidates(
+    ctx: &SharedCtx,
+    provider_id: &str,
+    current_profile_id: &str,
+) -> DaemonResult<(Vec<AccountProfile>, HashMap<String, QuotaSnapshot>)> {
+    let profiles = if let Ok(accounts_actor) = ctx.accounts() {
+        call(
+            &accounts_actor,
+            |r| AccountQuotaMsg::ListProfiles {
+                provider_filter: None,
+                provider_id_filter: Some(provider_id.to_owned()),
+                enabled_only: true,
+                reply: r,
+            },
+            None,
+        )
+        .await
+        .unwrap_or_default()
+    } else {
+        ctx.sqlite.list_profiles(None).await?
+    };
+
+    let mut snapshots_by_profile = HashMap::new();
+    for prof in &profiles {
+        if let Ok(Some(entry)) = ctx.hot.get_quota_cache(&prof.profile_id).await
+            && let Ok(decoded) = QuotaSnapshot::decode_from_slice(&entry.encoded_snapshot)
+        {
+            snapshots_by_profile.insert(prof.profile_id.clone(), decoded);
+        }
+    }
+    if !current_profile_id.is_empty()
+        && !snapshots_by_profile.contains_key(current_profile_id)
+        && let Ok(Some(entry)) = ctx.hot.get_quota_cache(current_profile_id).await
+        && let Ok(decoded) = QuotaSnapshot::decode_from_slice(&entry.encoded_snapshot)
+    {
+        snapshots_by_profile.insert(current_profile_id.to_owned(), decoded);
+    }
+    Ok((profiles, snapshots_by_profile))
+}
+
 pub(crate) async fn evaluate_quota_failover(
     ctx: &SharedCtx,
     session_id: &str,
@@ -1782,38 +1870,8 @@ pub(crate) async fn evaluate_quota_failover(
         return Ok(None);
     };
 
-    let profiles = if let Ok(accounts_actor) = ctx.accounts() {
-        call(
-            &accounts_actor,
-            |r| AccountQuotaMsg::ListProfiles {
-                provider_filter: None,
-                provider_id_filter: Some(provider_id.clone()),
-                enabled_only: true,
-                reply: r,
-            },
-            None,
-        )
-        .await
-        .unwrap_or_default()
-    } else {
-        ctx.sqlite.list_profiles(None).await?
-    };
-
-    let mut snapshots_by_profile = HashMap::new();
-    for prof in &profiles {
-        if let Ok(Some(entry)) = ctx.hot.get_quota_cache(&prof.profile_id).await
-            && let Ok(decoded) = QuotaSnapshot::decode_from_slice(&entry.encoded_snapshot)
-        {
-            snapshots_by_profile.insert(prof.profile_id.clone(), decoded);
-        }
-    }
-    if !session.profile_id.is_empty()
-        && !snapshots_by_profile.contains_key(&session.profile_id)
-        && let Ok(Some(entry)) = ctx.hot.get_quota_cache(&session.profile_id).await
-        && let Ok(decoded) = QuotaSnapshot::decode_from_slice(&entry.encoded_snapshot)
-    {
-        snapshots_by_profile.insert(session.profile_id.clone(), decoded);
-    }
+    let (profiles, snapshots_by_profile) =
+        load_failover_candidates(ctx, &provider_id, &session.profile_id).await?;
 
     let from_profile_id = session.profile_id.clone();
     match plan_quota_failover(
@@ -1867,38 +1925,13 @@ pub(crate) async fn evaluate_quota_failover(
             let signed_delay = resume_at.duration_since(now_ts);
             let sleep_dur = Duration::try_from(signed_delay).unwrap_or(Duration::ZERO);
 
-            let ctx_timer = SharedCtx::clone(ctx);
-            let sess_id = session_id.to_owned();
-            let prov_id = provider_id.clone();
-            let from_prof = from_profile_id.clone();
-            let shutdown = ctx.shutdown.clone();
-            tokio::spawn(async move {
-                tokio::select! {
-                    () = shutdown.cancelled() => {}
-                    () = tokio::time::sleep(sleep_dur) => {
-                        let wake_now = jiff::Timestamp::now();
-                        // Attempt to fail over to any newly reset profile or notify wakeup.
-                        if let Ok(None) = evaluate_quota_failover(
-                            &ctx_timer,
-                            &sess_id,
-                            "quota window reset timer elapsed",
-                            wake_now,
-                        ).await {
-                            ctx_timer.publish(Payload::QuotaFailoverTriggered(Box::new(
-                                QuotaFailoverTriggered {
-                                    session_id: sess_id,
-                                    provider_id: prov_id,
-                                    from_profile_id: from_prof.clone(),
-                                    to_profile_id: from_prof,
-                                    scheduled_resume_unix_ms: wake_now.as_millisecond(),
-                                    reason: "quota reset timer elapsed; resuming session".to_owned(),
-                                    ..Default::default()
-                                },
-                            )));
-                        }
-                    }
-                }
-            });
+            spawn_quota_reset_timer(
+                ctx,
+                session_id.to_owned(),
+                provider_id.clone(),
+                from_profile_id.clone(),
+                sleep_dur,
+            );
 
             let event = QuotaFailoverTriggered {
                 session_id: session_id.to_owned(),
