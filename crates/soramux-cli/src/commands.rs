@@ -19,7 +19,7 @@ use crate::cli::{
     AskArgs, AskCommand, CapabilitiesArgs, ClusterCommand, Command, DelegateArgs,
     DelegateInputJson, GlobalOptions, LockArgs, ManagedSessionCommand, MsgCommand,
     OrchestratorCommand, PairArgs, PruneArgs, ReportArgs, SendArgs, SessionLaunchInputJson,
-    TaskCommand, UnlockArgs, WorktreeCommand, read_input_json,
+    SshBootstrapArgs, TaskCommand, UnlockArgs, WorktreeCommand, read_input_json,
 };
 use crate::output::format_bytes;
 
@@ -123,7 +123,49 @@ async fn handle_cluster(
         ClusterCommand::Capabilities(args) => {
             handle_cluster_capabilities(client, options, args).await
         }
+        ClusterCommand::SshBootstrap(args) => {
+            handle_cluster_ssh_bootstrap(client, options, args).await
+        }
     }
+}
+
+async fn handle_cluster_ssh_bootstrap(
+    client: &SoramuxClient,
+    options: &GlobalOptions,
+    args: SshBootstrapArgs,
+) -> anyhow::Result<()> {
+    if let Some(alias) = &args.alias {
+        soramux_sdk::ClusterId::parse(alias)
+            .map_err(|error| SdkError::InvalidArgument(error.to_string()))?;
+    }
+    let mode = args.mode.map_or(
+        soramux_sdk::v1::SshPeerMode::SSH_PEER_MODE_UNSPECIFIED,
+        crate::cli::SshPeerModeArg::to_proto,
+    );
+    let peer = client
+        .bootstrap_ssh_peer(soramux_sdk::v1::BootstrapSshPeerRequest {
+            ssh_destination: args.destination.clone(),
+            ssh_port: args.port,
+            alias: args.alias.unwrap_or_default(),
+            mode: mode.into(),
+            remote_peer_listen_addr: args.remote_peer_listen.unwrap_or_default(),
+            install_if_missing: args.install_if_missing,
+            ..Default::default()
+        })
+        .await?;
+    if options.json {
+        return print_json(&peer);
+    }
+    let r = peer.r#ref.as_option().cloned().unwrap_or_default();
+    println!(
+        "bootstrapped SSH peer {} ({}) via {}",
+        r.cluster_id, peer.endpoint_url, args.destination
+    );
+    if !peer.ed25519_pubkey.is_empty() {
+        let (fingerprint, short) = fingerprints(&peer.ed25519_pubkey);
+        println!("fingerprint: {fingerprint} ({short})");
+    }
+    Ok(())
 }
 
 /// `ed25519-…` fingerprint plus the short form operators compare out of band.

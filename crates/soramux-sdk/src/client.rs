@@ -387,6 +387,21 @@ impl SoramuxClient {
             .map_err(SdkError::from)
     }
 
+    /// Bootstraps and pairs a remote SSH peer (operator only, ADR 0021).
+    ///
+    /// # Errors
+    /// Returns a typed [`SdkError`] for transport and RPC failures.
+    pub async fn bootstrap_ssh_peer(
+        &self,
+        request: soramux_proto::v1::BootstrapSshPeerRequest,
+    ) -> Result<PeerNode, SdkError> {
+        self.cluster()
+            .bootstrap_ssh_peer(request)
+            .await
+            .map(connectrpc::UnaryResponse::into_owned)
+            .map_err(SdkError::from)
+    }
+
     /// Forgets a peer (operator only).
     ///
     /// # Errors

@@ -337,6 +337,53 @@ pub enum ClusterCommand {
     Ping,
     /// Show discovered per-profile agent models/efforts and capability provenance.
     Capabilities(CapabilitiesArgs),
+    /// Bootstrap and pair a remote host over SSH in one step (ADR 0021).
+    #[command(name = "ssh-bootstrap")]
+    SshBootstrap(SshBootstrapArgs),
+}
+
+/// Transport mode for `soramux cluster ssh-bootstrap`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SshPeerModeArg {
+    /// Forward remote UDS over an SSH tunnel (zero remote TCP ports).
+    Tunnel,
+    /// Connect to a remote `--peer-listen` endpoint over `X25519MLKEM768` mTLS.
+    #[value(name = "direct-mtls")]
+    DirectMtls,
+}
+
+impl SshPeerModeArg {
+    /// Maps the CLI flag to the protobuf `SshPeerMode` enum.
+    #[must_use]
+    pub const fn to_proto(self) -> v1::SshPeerMode {
+        match self {
+            Self::Tunnel => v1::SshPeerMode::SSH_PEER_MODE_SSH_TUNNEL,
+            Self::DirectMtls => v1::SshPeerMode::SSH_PEER_MODE_DIRECT_MTLS,
+        }
+    }
+}
+
+/// `soramux cluster ssh-bootstrap`.
+#[derive(Debug, Args)]
+pub struct SshBootstrapArgs {
+    /// SSH destination (`user@host` or `~/.ssh/config` host alias).
+    #[arg(value_name = "DESTINATION")]
+    pub destination: String,
+    /// Optional SSH port override (`0` uses `~/.ssh/config` / default 22).
+    #[arg(long, default_value_t = 0, value_name = "PORT")]
+    pub port: u32,
+    /// Local alias for the peer (usable as `--cluster` / `x-cluster-id`).
+    #[arg(long, value_name = "NAME")]
+    pub alias: Option<String>,
+    /// Connection topology (`tunnel` or `direct-mtls`).
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub mode: Option<SshPeerModeArg>,
+    /// Remote `--peer-listen` address when `--mode direct-mtls` is selected.
+    #[arg(long = "remote-peer-listen", value_name = "ADDR")]
+    pub remote_peer_listen: Option<String>,
+    /// Automatically install `soramuxd` on the remote host if missing.
+    #[arg(long = "install-if-missing")]
+    pub install_if_missing: bool,
 }
 
 /// `soramux cluster capabilities`.
@@ -2148,6 +2195,34 @@ pub fn read_input_json(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_cluster_ssh_bootstrap_command_and_flags() {
+        let cli = Cli::try_parse_from([
+            "soramux",
+            "cluster",
+            "ssh-bootstrap",
+            "keiko@devbox.tailnet",
+            "--port",
+            "2222",
+            "--alias",
+            "devbox",
+            "--mode",
+            "tunnel",
+            "--install-if-missing",
+        ])
+        .expect("parse ssh-bootstrap");
+        match cli.command {
+            Command::Cluster(ClusterCommand::SshBootstrap(args)) => {
+                assert_eq!(args.destination, "keiko@devbox.tailnet");
+                assert_eq!(args.port, 2222);
+                assert_eq!(args.alias.as_deref(), Some("devbox"));
+                assert_eq!(args.mode, Some(SshPeerModeArg::Tunnel));
+                assert!(args.install_if_missing);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+    }
 
     fn no_env(_: &str) -> Option<String> {
         None
