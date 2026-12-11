@@ -41,7 +41,11 @@ impl WorkspaceRpc {
     }
 
     /// Loads the session after scoping the caller to it.
-    async fn scoped_session(&self, caller: &Caller, session_id: &str) -> DaemonResult<Session> {
+    pub(crate) async fn scoped_session(
+        &self,
+        caller: &Caller,
+        session_id: &str,
+    ) -> DaemonResult<Session> {
         let session_id = caller.scope_session(session_id)?;
         if session_id.is_empty() {
             return Err(DaemonError::invalid("session_id is required"));
@@ -384,7 +388,7 @@ impl WorkspaceService for WorkspaceRpc {
             let dir = self
                 .session_dir(&Caller::of(&ctx), &request.session_id)
                 .await?;
-            Ok(workspace::get_git_diff(&dir, request.staged).await?)
+            Ok(workspace::get_git_diff_scoped(&dir, &request).await?)
         }
         .await;
         rpc(result)
