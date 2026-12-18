@@ -10,12 +10,17 @@
 //! 4. prohibited Rust crates and npm packages (docs/SPEC.md §4.2).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead as _, BufReader, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitCode};
+use std::process::{Child, Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use anyhow::Context as _;
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand};
+use clap::{Args, Parser, Subcommand};
 
 /// Internal crates each workspace crate may depend on (any dependency kind).
 const LAYERING: &[(&str, &[&str])] = &[
@@ -93,15 +98,59 @@ const PROHIBITED_NPM: &[&str] = &[
     "@rspc/",
 ];
 
+#[derive(Debug, Parser)]
+#[command(name = "xtask", about = "Repository tooling for soramux")]
+struct Cli {
+    #[command(subcommand)]
+    command: CommandKind,
+}
+
+#[derive(Debug, Subcommand)]
+enum CommandKind {
+    /// Enforce architecture layering, core purity, and prohibited dependencies.
+    Ledger,
+    /// Run `soramuxd` (auto-rebuild/restart) and `@soramux/web-ui` with prefixed logs.
+    Dev(DevArgs),
+    /// Run CI gates locally and stop at the first failure.
+    Check(CheckArgs),
+}
+
+#[derive(Debug, Args)]
+struct DevArgs {
+    /// Run only `soramuxd` with auto-rebuild/restart.
+    #[arg(long, conflicts_with = "web_only")]
+    daemon_only: bool,
+
+    /// Run only `@soramux/web-ui` (`vite`).
+    #[arg(long, conflicts_with = "daemon_only")]
+    web_only: bool,
+
+    /// Loopback port for `soramuxd --web`.
+    #[arg(long, env = "SORAMUX_DEV_BACKEND_PORT", default_value_t = 17443)]
+    backend_port: u16,
+
+    /// Extra arguments forwarded to `vite` (e.g. `--host`).
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    vite_args: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+struct CheckArgs {
+    /// Skip `cargo test --workspace`.
+    #[arg(long)]
+    no_test: bool,
+
+    /// Also run frontend pnpm gates.
+    #[arg(long)]
+    frontend: bool,
+}
+
 fn main() -> ExitCode {
-    match std::env::args().nth(1).as_deref() {
-        Some("ledger") => run_ledger(),
-        Some("dev") => run_dev(),
-        Some("check") => run_check(&std::env::args().skip(2).collect::<Vec<_>>()),
-        _ => {
-            eprintln!("usage: cargo xtask <ledger|dev|check [--no-test] [--frontend]>");
-            ExitCode::FAILURE
-        }
+    let cli = Cli::parse();
+    match cli.command {
+        CommandKind::Ledger => run_ledger(),
+        CommandKind::Dev(args) => run_dev(&args),
+        CommandKind::Check(args) => run_check(&args),
     }
 }
 
@@ -219,24 +268,12 @@ const FRONTEND_GATES: &[Gate] = &[
 
 /// `cargo xtask check [--no-test] [--frontend]`: runs every CI gate locally and stops at the
 /// first failure. `--no-test` skips `cargo test`; `--frontend` also runs the pnpm gates.
-fn run_check(flags: &[String]) -> ExitCode {
-    let mut with_tests = true;
-    let mut with_frontend = false;
-    for flag in flags {
-        match flag.as_str() {
-            "--no-test" => with_tests = false,
-            "--frontend" => with_frontend = true,
-            other => {
-                eprintln!("xtask check: unknown flag `{other}` (expected --no-test, --frontend)");
-                return ExitCode::FAILURE;
-            }
-        }
-    }
+fn run_check(args: &CheckArgs) -> ExitCode {
     let mut gates: Vec<&Gate> = RUST_GATES.iter().collect();
-    if with_tests {
+    if !args.no_test {
         gates.push(&TEST_GATE);
     }
-    if with_frontend {
+    if args.frontend {
         gates.extend(FRONTEND_GATES);
     }
     for gate in gates {
@@ -266,9 +303,159 @@ fn run_check(flags: &[String]) -> ExitCode {
     ledger
 }
 
-fn run_dev() -> ExitCode {
-    match dev_loop() {
-        Ok(()) => ExitCode::SUCCESS,
+#[derive(Clone)]
+struct LogPrinter {
+    lock: Arc<Mutex<()>>,
+    color: bool,
+}
+
+impl LogPrinter {
+    fn new() -> Self {
+        let color = std::env::var_os("NO_COLOR").is_none()
+            && (std::io::stdout().is_terminal() || std::env::var_os("FORCE_COLOR").is_some());
+        Self {
+            lock: Arc::new(Mutex::new(())),
+            color,
+        }
+    }
+
+    fn log(&self, label: &str, ansi_color: &str, is_stderr: bool, line: &str) {
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if is_stderr {
+            let mut out = std::io::stderr().lock();
+            if self.color {
+                let _ = writeln!(out, "{ansi_color}{label:<6} |\x1b[0m {line}");
+            } else {
+                let _ = writeln!(out, "{label:<6} | {line}");
+            }
+            let _ = out.flush();
+        } else {
+            let mut out = std::io::stdout().lock();
+            if self.color {
+                let _ = writeln!(out, "{ansi_color}{label:<6} |\x1b[0m {line}");
+            } else {
+                let _ = writeln!(out, "{label:<6} | {line}");
+            }
+            let _ = out.flush();
+        }
+    }
+
+    fn info(&self, msg: &str) {
+        self.log("xtask", "\x1b[33m", true, msg);
+    }
+}
+
+struct ManagedChild {
+    child: Child,
+    exited: bool,
+    stdout_thread: Option<JoinHandle<()>>,
+    stderr_thread: Option<JoinHandle<()>>,
+}
+
+impl ManagedChild {
+    fn spawn(
+        cmd: &mut Command,
+        label: &'static str,
+        ansi_color: &'static str,
+        printer: &LogPrinter,
+    ) -> anyhow::Result<Self> {
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        if printer.color {
+            cmd.env("CARGO_TERM_COLOR", "always")
+                .env("FORCE_COLOR", "1");
+        }
+        let mut child = cmd.spawn().with_context(|| format!("spawning {label}"))?;
+        let stdout_thread = child.stdout.take().map(|stream| {
+            let p = printer.clone();
+            std::thread::spawn(move || forward_lines(stream, label, ansi_color, false, &p))
+        });
+        let stderr_thread = child.stderr.take().map(|stream| {
+            let p = printer.clone();
+            std::thread::spawn(move || forward_lines(stream, label, ansi_color, true, &p))
+        });
+        Ok(Self {
+            child,
+            exited: false,
+            stdout_thread,
+            stderr_thread,
+        })
+    }
+
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        let status = self.child.try_wait()?;
+        if status.is_some() {
+            self.exited = true;
+        }
+        Ok(status)
+    }
+
+    fn wait_and_join(mut self) -> std::io::Result<std::process::ExitStatus> {
+        let status = self.child.wait();
+        self.exited = true;
+        self.join_readers();
+        status
+    }
+
+    fn kill_and_wait(mut self) {
+        if !self.exited {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+            self.exited = true;
+        }
+        self.join_readers();
+    }
+
+    fn join_readers(&mut self) {
+        if let Some(handle) = self.stdout_thread.take() {
+            let _ = handle.join();
+        }
+        if let Some(handle) = self.stderr_thread.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for ManagedChild {
+    fn drop(&mut self) {
+        if !self.exited {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+            self.exited = true;
+        }
+        self.join_readers();
+    }
+}
+
+fn forward_lines<R: std::io::Read>(
+    stream: R,
+    label: &str,
+    ansi_color: &str,
+    is_stderr: bool,
+    printer: &LogPrinter,
+) {
+    let mut reader = BufReader::new(stream);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                while matches!(buf.last(), Some(b'\n' | b'\r')) {
+                    buf.pop();
+                }
+                let line = String::from_utf8_lossy(&buf);
+                printer.log(label, ansi_color, is_stderr, &line);
+            }
+        }
+    }
+}
+
+fn run_dev(args: &DevArgs) -> ExitCode {
+    match dev_runner(args) {
+        Ok(code) => code,
         Err(e) => {
             eprintln!("xtask dev failed: {e:#}");
             ExitCode::FAILURE
@@ -276,11 +463,18 @@ fn run_dev() -> ExitCode {
     }
 }
 
-/// Builds and runs `soramuxd --web --web-port <port> --web-no-auth`, rebuilding and restarting
-/// whenever a Rust source file or manifest under `crates/` or `Cargo.toml` changes.
-fn dev_loop() -> anyhow::Result<()> {
+/// Runs `soramuxd --web --web-port <port> --web-no-auth` (rebuilding and restarting on Rust
+/// changes) alongside `@soramux/web-ui` (`vite`), streaming prefixed interleaved logs.
+fn dev_runner(args: &DevArgs) -> anyhow::Result<ExitCode> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let port = std::env::var("SORAMUX_DEV_BACKEND_PORT").unwrap_or_else(|_| "17443".to_owned());
+    let pnpm = std::env::var("PNPM").unwrap_or_else(|_| {
+        if cfg!(windows) {
+            "pnpm.cmd".to_owned()
+        } else {
+            "pnpm".to_owned()
+        }
+    });
+    let port = args.backend_port.to_string();
     let meta = MetadataCommand::new()
         .no_deps()
         .exec()
@@ -296,42 +490,147 @@ fn dev_loop() -> anyhow::Result<()> {
             "soramuxd"
         });
 
-    let mut child: Option<Child> = None;
-    let mut last_stamp = latest_source_mtime(&root);
+    let printer = LogPrinter::new();
+    let stop = Arc::new(AtomicBool::new(false));
 
-    let rebuild_and_restart = |child: &mut Option<Child>| -> anyhow::Result<()> {
-        let status = Command::new(&cargo)
+    let daemon_handle = if args.web_only {
+        None
+    } else {
+        let root_d = root.clone();
+        let port_d = port.clone();
+        let printer_d = printer.clone();
+        let stop_d = Arc::clone(&stop);
+        Some(std::thread::spawn(move || {
+            daemon_loop(&root_d, &cargo, &bin, &port_d, &printer_d, &stop_d)
+        }))
+    };
+
+    let exit_code = if args.daemon_only {
+        ExitCode::SUCCESS
+    } else {
+        let mut cmd = Command::new(&pnpm);
+        cmd.args(["--filter", "@soramux/web-ui", "dev"])
+            .args(&args.vite_args)
+            .current_dir(&root);
+        if std::env::var_os("SORAMUX_DEV_API_TARGET").is_none() {
+            cmd.env("SORAMUX_DEV_API_TARGET", format!("http://127.0.0.1:{port}"));
+        }
+        printer.info(&format!(
+            "starting web-ui (proxy -> http://127.0.0.1:{port})"
+        ));
+        let web = ManagedChild::spawn(&mut cmd, "web", "\x1b[35m", &printer)?;
+        let status = web.wait_and_join().context("waiting for web-ui")?;
+        stop.store(true, Ordering::Release);
+        if status.success() {
+            ExitCode::SUCCESS
+        } else {
+            printer.info(&format!("web-ui exited ({status})"));
+            ExitCode::FAILURE
+        }
+    };
+
+    if let Some(handle) = daemon_handle {
+        match handle.join() {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                printer.info(&format!("daemon runner failed: {e:#}"));
+                return Ok(ExitCode::FAILURE);
+            }
+            Err(_) => {
+                printer.info("daemon runner thread panicked");
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+    }
+
+    Ok(exit_code)
+}
+
+fn daemon_loop(
+    root: &Path,
+    cargo: &str,
+    bin: &Path,
+    port: &str,
+    printer: &LogPrinter,
+    stop: &AtomicBool,
+) -> anyhow::Result<()> {
+    let mut child: Option<ManagedChild> = None;
+    let mut exit_reported = false;
+    let mut last_stamp = latest_source_mtime(root);
+
+    let rebuild_and_restart = |child: &mut Option<ManagedChild>,
+                               exit_reported: &mut bool|
+     -> anyhow::Result<()> {
+        printer.info("building soramuxd...");
+        let mut build_cmd = Command::new(cargo);
+        build_cmd
             .args(["build", "-p", "soramux-daemon"])
-            .current_dir(&root)
-            .status()
-            .context("running cargo build")?;
+            .current_dir(root);
+        let mut build_child = ManagedChild::spawn(&mut build_cmd, "daemon", "\x1b[36m", printer)?;
+        let status = loop {
+            if stop.load(Ordering::Acquire) {
+                build_child.kill_and_wait();
+                return Ok(());
+            }
+            if let Some(status) = build_child.try_wait().context("polling cargo build")? {
+                build_child.join_readers();
+                break status;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
         if !status.success() {
-            eprintln!("xtask dev: build failed, waiting for changes...");
+            printer.info("build failed, waiting for changes...");
             return Ok(());
         }
-        if let Some(mut running) = child.take() {
-            let _ = running.kill();
-            let _ = running.wait();
+        if let Some(running) = child.take() {
+            running.kill_and_wait();
         }
-        let spawned = Command::new(&bin)
-            .args(["--web", "--web-port", &port, "--web-no-auth"])
-            .current_dir(&root)
-            .spawn()
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        printer.info(&format!("starting soramuxd on 127.0.0.1:{port}"));
+        let mut daemon_cmd = Command::new(bin);
+        daemon_cmd
+            .args(["--web", "--web-port", port, "--web-no-auth"])
+            .current_dir(root);
+        let spawned = ManagedChild::spawn(&mut daemon_cmd, "daemon", "\x1b[36m", printer)
             .with_context(|| format!("spawning {}", bin.display()))?;
         *child = Some(spawned);
+        *exit_reported = false;
         Ok(())
     };
 
-    rebuild_and_restart(&mut child)?;
-    loop {
-        std::thread::sleep(Duration::from_millis(500));
-        let stamp = latest_source_mtime(&root);
+    rebuild_and_restart(&mut child, &mut exit_reported)?;
+    while !stop.load(Ordering::Acquire) {
+        for _ in 0..10 {
+            if stop.load(Ordering::Acquire) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+        if !exit_reported
+            && let Some(running) = child.as_mut()
+            && let Ok(Some(status)) = running.try_wait()
+        {
+            printer.info(&format!(
+                "soramuxd exited ({status}), waiting for changes..."
+            ));
+            exit_reported = true;
+        }
+        let stamp = latest_source_mtime(root);
         if stamp > last_stamp {
             last_stamp = stamp;
-            eprintln!("xtask dev: change detected, rebuilding soramuxd...");
-            rebuild_and_restart(&mut child)?;
+            printer.info("change detected, rebuilding soramuxd...");
+            rebuild_and_restart(&mut child, &mut exit_reported)?;
         }
     }
+    if let Some(running) = child.take() {
+        running.kill_and_wait();
+    }
+    Ok(())
 }
 
 #[expect(
