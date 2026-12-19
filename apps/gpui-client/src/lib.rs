@@ -4,5 +4,6 @@ extern crate gpui_kit as gpui;
 
 pub mod demo;
 pub mod model;
+pub mod panels;
 pub mod pty;
 pub mod store;
