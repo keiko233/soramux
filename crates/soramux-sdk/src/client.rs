@@ -819,6 +819,92 @@ impl SoramuxClient {
         SaveWorkspaceLayoutRequest,
         WorkspaceLayoutPreset
     );
+    unary_rpc!(write_file, workspace, WriteFileRequest, WriteFileResponse);
+    unary_rpc!(
+        set_file_viewed,
+        workspace,
+        SetFileViewedRequest,
+        SetFileViewedResponse
+    );
+    unary_rpc!(
+        list_viewed_files,
+        workspace,
+        ListViewedFilesRequest,
+        ListViewedFilesResponse
+    );
+    unary_rpc!(
+        stage_git_changes,
+        workspace,
+        StageGitChangesRequest,
+        GetGitStatusResponse
+    );
+    unary_rpc!(
+        unstage_git_changes,
+        workspace,
+        UnstageGitChangesRequest,
+        GetGitStatusResponse
+    );
+    unary_rpc!(
+        discard_git_changes,
+        workspace,
+        DiscardGitChangesRequest,
+        GetGitStatusResponse
+    );
+    unary_rpc!(git_commit, workspace, GitCommitRequest, GitCommitResponse);
+    unary_rpc!(git_push, workspace, GitPushRequest, GitPushResponse);
+    unary_rpc!(
+        create_pull_request,
+        workspace,
+        CreatePullRequestRequest,
+        GetPrStatusResponse
+    );
+    unary_rpc!(rename_session, session, RenameSessionRequest, Session);
+    unary_rpc!(archive_session, session, ArchiveSessionRequest, Session);
+    unary_rpc!(
+        list_checkpoints,
+        session,
+        ListCheckpointsRequest,
+        ListCheckpointsResponse
+    );
+    unary_rpc!(rewind_session, session, RewindSessionRequest, Session);
+    unary_rpc!(
+        enqueue_prompt,
+        session,
+        EnqueuePromptRequest,
+        PromptQueueState
+    );
+    unary_rpc!(
+        update_queued_prompt,
+        session,
+        UpdateQueuedPromptRequest,
+        PromptQueueState
+    );
+    unary_rpc!(
+        delete_queued_prompt,
+        session,
+        DeleteQueuedPromptRequest,
+        PromptQueueState
+    );
+    unary_rpc!(
+        get_prompt_queue,
+        session,
+        GetPromptQueueRequest,
+        PromptQueueState
+    );
+    unary_rpc!(set_session_goal, session, SetSessionGoalRequest, Session);
+    unary_rpc!(fork_session, session, ForkSessionRequest, Session);
+    unary_rpc!(
+        generate_session_text,
+        session,
+        GenerateSessionTextRequest,
+        GenerateSessionTextResponse
+    );
+    unary_rpc!(
+        handoff_to_worktree,
+        session,
+        HandoffToWorktreeRequest,
+        Session
+    );
 
     /// Deletes a daemon-persisted workspace layout preset.
     ///
