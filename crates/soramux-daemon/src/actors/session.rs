@@ -23,7 +23,7 @@ use agent_client_protocol::v1::schema::{
     SessionConfigOption, SessionUpdate, TextContent,
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
-use soramux_core::agent::is_valid_option_value;
+use soramux_core::agent::{AcpTransportFlavor, is_valid_option_value};
 use soramux_core::attachment::AttachmentRecord;
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::ids::AskId;
@@ -370,6 +370,8 @@ pub struct SessionArgs {
     pub base_argv: Vec<String>,
     /// Whether a profile `executable_path` may replace `argv[0]` (see `apply_profile_launch`).
     pub profile_executable: crate::actors::account::ProfileExecutable,
+    /// Wire protocol flavor (official ACP SDK vs built-in direct CLI bridge, ADR 0022).
+    pub acp_flavor: AcpTransportFlavor,
     /// Resolved environment layers (ADR 0010 §3.3.5).
     pub launch_env: LaunchEnv,
     /// Account profile (`None` is permitted only for standalone `AGENT_TRANSPORT_TERMINAL`
@@ -448,6 +450,8 @@ pub struct SessionState {
     argv: Vec<String>,
     base_argv: Vec<String>,
     profile_executable: crate::actors::account::ProfileExecutable,
+    acp_flavor: AcpTransportFlavor,
+    pending_claude_session_id: Option<String>,
     launch_env: LaunchEnv,
     profile: Option<AccountProfile>,
     project: Option<Project>,
@@ -1148,6 +1152,66 @@ impl SessionState {
         )]
     }
 
+    /// Builds the spawn argv for the current channel start. For direct `ClaudeStreamJson`
+    /// launches, appends `--input-format`/`--output-format`, `--mcp-config`, `--resume` /
+    /// `--session-id`, `--permission-mode`, `--model`, `--effort`, and `--append-system-prompt`
+    /// without mutating `self.argv` (so restarts and account switches rebuild cleanly).
+    fn prepare_launch_argv(
+        &mut self,
+        env: &BTreeMap<String, String>,
+        resume: Option<&str>,
+    ) -> Vec<String> {
+        if self.acp_flavor != AcpTransportFlavor::ClaudeStreamJson {
+            self.pending_claude_session_id = None;
+            return self.argv.clone();
+        }
+        let new_session_id = if resume.is_some_and(|s| !s.is_empty()) {
+            None
+        } else {
+            let id = uuid::Uuid::new_v4().to_string();
+            self.pending_claude_session_id = Some(id.clone());
+            Some(id)
+        };
+        let model = if !self.session.model_id.is_empty() {
+            Some(self.session.model_id.clone())
+        } else if !self.model_id.is_empty() {
+            Some(self.model_id.clone())
+        } else {
+            None
+        };
+        let effort = if !self.session.reasoning_effort.is_empty() {
+            Some(self.session.reasoning_effort.clone())
+        } else if !self.reasoning_effort.is_empty() {
+            Some(self.reasoning_effort.clone())
+        } else {
+            None
+        };
+        let mode_id = if self.mode_id.is_empty() {
+            None
+        } else {
+            Some(self.mode_id.clone())
+        };
+        let append_system_prompt = self
+            .integration
+            .uses_primer
+            .then(|| {
+                self.primer_prompt
+                    .clone()
+                    .or_else(|| self.render_mode_prompt())
+            })
+            .flatten();
+        let opts = soramux_runtime::direct::claude::ClaudeLaunchOptions {
+            resume_session_id: resume.map(str::to_owned),
+            new_session_id,
+            model,
+            effort,
+            mode_id,
+            append_system_prompt,
+            mcp_servers: self.mcp_servers(env),
+        };
+        soramux_runtime::direct::claude::build_launch_args(&self.argv, &opts)
+    }
+
     /// Spawns the agent and opens its channel. `resume` is a stored ACP session id.
     async fn start_channel(
         &mut self,
@@ -1170,9 +1234,10 @@ impl SessionState {
             };
         }
         let env = self.agent_env();
+        let argv = self.prepare_launch_argv(&env, resume.as_deref());
         let transport = self.transport();
         let spec = SpawnSpec {
-            argv: self.argv.clone(),
+            argv,
             cwd: self.working_dir(),
             env: env.clone(),
             transport,
@@ -1277,9 +1342,10 @@ impl SessionState {
         spec.network_mode.clone_from(&self.ctx.oci.network_mode);
         let driver = OciDriver::new(launch.engine.clone(), spec);
         let env = self.container_env(launch);
+        let argv = self.prepare_launch_argv(&env, resume.as_deref());
         let process = driver
             .spawn_agent(SpawnSpec {
-                argv: self.argv.clone(),
+                argv,
                 cwd: self.working_dir(),
                 env: env.clone(),
                 transport: self.transport(),
@@ -1392,9 +1458,10 @@ impl SessionState {
             None,
             false,
         );
+        let argv = self.prepare_launch_argv(&env, resume.as_deref());
         let process = driver
             .spawn_agent(SpawnSpec {
-                argv: self.argv.clone(),
+                argv,
                 cwd: self.working_dir(),
                 env: env.clone(),
                 transport: self.transport(),
@@ -1451,9 +1518,10 @@ impl SessionState {
         let driver = WslDriver::new(launch.config.clone(), self.working_dir())
             .map_err(|error| DaemonError::precondition(error.to_string()))?;
         let env = self.wsl_env(&driver)?;
+        let argv = self.prepare_launch_argv(&env, resume.as_deref());
         let process = driver
             .spawn_agent(SpawnSpec {
-                argv: self.argv.clone(),
+                argv,
                 cwd: self.working_dir(),
                 env: env.clone(),
                 transport: self.transport(),
@@ -1558,6 +1626,8 @@ impl SessionState {
         );
         config.first_index = self.next_index;
         config.resume_acp_session_id = resume;
+        config.flavor = self.acp_flavor;
+        config.preferred_session_id = self.pending_claude_session_id.take();
         config.mcp_servers = self.mcp_servers(&env);
         // Native ACP `SystemPrompt` (ADR 0015 §6.3): only when the plan uses a primer. The
         // runtime attaches it only when the agent advertises support and this is not a probe.
@@ -2866,6 +2936,8 @@ impl Actor for SessionActor {
             argv: args.argv,
             base_argv: args.base_argv,
             profile_executable: args.profile_executable,
+            acp_flavor: args.acp_flavor,
+            pending_claude_session_id: None,
             launch_env: args.launch_env,
             profile: args.profile,
             project: args.project,

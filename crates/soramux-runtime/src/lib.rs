@@ -20,6 +20,7 @@ pub mod acp;
 pub mod apple_container;
 pub mod archive;
 pub mod capability;
+pub mod direct;
 mod error;
 pub mod fs_sandbox;
 mod git;

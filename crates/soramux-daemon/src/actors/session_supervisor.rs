@@ -12,8 +12,8 @@ use std::time::Duration;
 use futures::future::join_all;
 use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
 use soramux_core::agent::{
-    AcpResolution, AgentCatalog, AgentCatalogEntry, ProviderId, TERMINAL_PROVIDER_ID,
-    builtin_provider_id, is_valid_option_value, pty_model_effort_args,
+    AcpResolution, AcpTransportFlavor, AgentCatalog, AgentCatalogEntry, ProviderId,
+    TERMINAL_PROVIDER_ID, builtin_provider_id, is_valid_option_value, pty_model_effort_args,
 };
 use soramux_core::ids::SessionId;
 use soramux_core::orchestration::{DEFAULT_HOST_RUNTIME_MODE, resolve_runtime_mode};
@@ -151,6 +151,7 @@ struct ResolvedLaunch {
     argv: Vec<String>,
     launch_env: LaunchEnv,
     resolution_source: Option<ResolutionSource>,
+    acp_flavor: AcpTransportFlavor,
     /// `true` when `argv[0]` is the provider's own CLI binary (TUI or a native `<cli> acp`
     /// entrypoint), so a profile `executable_path` may replace it. `false` for adapter
     /// launchers (`node <adapter>`, `npx`), custom commands, and shells.
@@ -370,6 +371,7 @@ fn resolve_terminal_launch(
             config_dir_env,
         },
         resolution_source: None,
+        acp_flavor: AcpTransportFlavor::NativeAcp,
         profile_executable: ProfileExecutable::Ignored,
     }
 }
@@ -458,6 +460,7 @@ fn resolve_launch(
                 ..LaunchEnv::default()
             },
             resolution_source: None,
+            acp_flavor: AcpTransportFlavor::NativeAcp,
             profile_executable: ProfileExecutable::Ignored,
         });
     }
@@ -485,6 +488,7 @@ fn resolve_launch(
             config_dir_env: entry.config_dir_env.clone(),
         },
         resolution_source: None,
+        acp_flavor: AcpTransportFlavor::NativeAcp,
         profile_executable: ProfileExecutable::Replaces,
     };
 
@@ -507,9 +511,14 @@ fn resolve_launch(
                 argv: ep.argv,
                 launch_env,
                 resolution_source: Some(source),
-                // Only a native `<cli> acp` entrypoint runs the provider's own binary; adapter
-                // launches (`node codex-acp`, `npx …`) must keep their own launcher.
-                profile_executable: if source == ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH {
+                acp_flavor: ep.flavor,
+                // Native `<cli> acp` and direct CLI bridges (`codex` / `claude`) run the
+                // provider's own binary; adapter launchers (`node codex-acp`, `npx …`) keep theirs.
+                profile_executable: if matches!(
+                    source,
+                    ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH
+                        | ResolutionSource::RESOLUTION_SOURCE_DIRECT_CLI
+                ) {
                     ProfileExecutable::Replaces
                 } else {
                     ProfileExecutable::Ignored
@@ -1032,6 +1041,7 @@ async fn prepare(
         argv,
         base_argv,
         profile_executable,
+        acp_flavor: resolved.acp_flavor,
         launch_env,
         profile,
         project,

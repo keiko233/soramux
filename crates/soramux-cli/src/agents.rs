@@ -550,6 +550,7 @@ fn resolution_label(source: Option<ResolutionSource>) -> &'static str {
         Some(ResolutionSource::NativePath) => "native_path",
         Some(ResolutionSource::RegistryCache) => "registry_cache",
         Some(ResolutionSource::Runner) => "runner",
+        Some(ResolutionSource::DirectCli) => "direct_cli",
         Some(ResolutionSource::Unavailable) => "unavailable",
         _ => "unspecified",
     }
@@ -777,6 +778,7 @@ mod tests {
             (ResolutionSource::NativePath, "native_path"),
             (ResolutionSource::RegistryCache, "registry_cache"),
             (ResolutionSource::Runner, "runner"),
+            (ResolutionSource::DirectCli, "direct_cli"),
             (ResolutionSource::Unavailable, "unavailable"),
             (ResolutionSource::Unspecified, "unspecified"),
         ] {

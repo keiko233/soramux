@@ -340,6 +340,8 @@ pub fn curated_preset_to_catalog_entry(preset: &CuratedCliPreset) -> AgentCatalo
         adapter_package: None,
         adapter_version_pin: None,
         use_host_codex_binary: false,
+        direct_cli_flavor: None,
+        direct_cli_enabled: false,
         installed_adapter: None,
         from_config_file: false,
     }

@@ -304,8 +304,42 @@ impl AdapterDistributionKind {
     }
 }
 
-/// Concrete ACP launch plan produced by the four-tier resolver and shared between session
-/// launches and capability probes (ADR 0010 §3.6.1).
+/// Wire protocol spoken by a resolved ACP-compatible entrypoint (ADR 0006, ADR 0022).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum AcpTransportFlavor {
+    /// Standard Agent Client Protocol v1 via the official `agent-client-protocol` SDK.
+    #[default]
+    NativeAcp,
+    /// Built-in Rust bridge driving `codex app-server --listen stdio://` directly (ADR 0022).
+    CodexAppServer,
+    /// Built-in Rust bridge driving `claude -p --input-format stream-json --output-format stream-json`
+    /// directly (ADR 0022).
+    ClaudeStreamJson,
+}
+
+impl AcpTransportFlavor {
+    /// Canonical lowercase identifier used in `adapter_identity` and logs.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NativeAcp => "native_acp",
+            Self::CodexAppServer => "codex_app_server",
+            Self::ClaudeStreamJson => "claude_stream_json",
+        }
+    }
+
+    /// Returns `true` when this flavor is a built-in direct CLI protocol bridge (ADR 0022).
+    #[must_use]
+    pub const fn is_direct_cli(self) -> bool {
+        !matches!(self, Self::NativeAcp)
+    }
+}
+
+/// Concrete ACP launch plan produced by the resolver and shared between session launches and
+/// capability probes (ADR 0010 §3.6.1, ADR 0022).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedAcpEntrypoint {
     /// Canonical provider id (`"claude_code"`, `"registry:goose"`, `"custom:my-agent"`).
@@ -322,8 +356,10 @@ pub struct ResolvedAcpEntrypoint {
     pub node_bin_dir: Option<PathBuf>,
     /// Resolution tier that produced this entrypoint.
     pub source: ResolutionSource,
+    /// Wire protocol flavor (official ACP SDK vs built-in direct CLI bridge).
+    pub flavor: AcpTransportFlavor,
     /// Stable adapter identity (e.g. `"npm:@agentclientprotocol/claude-agent-acp@0.114.0"`,
-    /// `"binary:goose@1.2.0"`, `"path"`).
+    /// `"direct-cli:codex-app-server"`, `"binary:goose@1.2.0"`, `"path"`).
     pub adapter_identity: String,
     /// Files whose `stat` metadata feeds `binary_fingerprint` (entry script, `node`, binary).
     pub fingerprint_paths: Vec<PathBuf>,
@@ -389,6 +425,9 @@ pub struct ProviderOverrideConfig {
     pub adapter_version: Option<String>,
     /// Opt-in to pass host `CODEX_PATH` to `codex-acp` (§3.3.3).
     pub use_host_codex_binary: bool,
+    /// Optional `[providers.<id>].direct_cli` toggle controlling the Tier 2.5 direct CLI bridge
+    /// (ADR 0022; `None` keeps the built-in default: enabled for `codex` and `claude_code`).
+    pub direct_cli: Option<bool>,
     /// Optional `[providers.<id>].tool_integration_mode` (`auto|hybrid|mcp|skill-cli|prompt-cli|disabled`).
     pub tool_integration_mode: Option<ToolIntegrationMode>,
     /// Optional `[providers.<id>].mcp_surface` (`auto|all|core|deferred`).
@@ -557,6 +596,12 @@ pub struct AgentCatalogEntry {
     pub adapter_version_pin: Option<String>,
     /// Whether host `CODEX_PATH` opt-in is enabled (§3.3.3).
     pub use_host_codex_binary: bool,
+    /// Tier 2.5 direct CLI bridge flavor (`codex app-server` / `claude stream-json`), if supported
+    /// by this provider (ADR 0022).
+    pub direct_cli_flavor: Option<AcpTransportFlavor>,
+    /// Whether the Tier 2.5 direct CLI bridge is enabled (defaults to `true` when
+    /// `direct_cli_flavor` is `Some`; overridable via `[providers.<id>].direct_cli`).
+    pub direct_cli_enabled: bool,
     /// Installed Tier 3 adapter record associated with this entry, if present.
     pub installed_adapter: Option<InstalledAdapterRecord>,
     /// `true` when this custom-agent entry is owned by read-only `agents.toml`.
@@ -601,17 +646,20 @@ impl AgentCatalog {
             let Some(provider_id) = builtin_provider_id(spec.provider) else {
                 continue;
             };
-            let (adapter_package, adapter_version_pin) = match spec.provider {
+            let (adapter_package, adapter_version_pin, direct_cli_flavor) = match spec.provider {
                 AgentProvider::AGENT_PROVIDER_CLAUDE_CODE => (
                     Some(PINNED_CLAUDE_ADAPTER_PACKAGE.to_owned()),
                     Some(PINNED_CLAUDE_ADAPTER_VERSION.to_owned()),
+                    Some(AcpTransportFlavor::ClaudeStreamJson),
                 ),
                 AgentProvider::AGENT_PROVIDER_CODEX => (
                     Some(PINNED_CODEX_ADAPTER_PACKAGE.to_owned()),
                     Some(PINNED_CODEX_ADAPTER_VERSION.to_owned()),
+                    Some(AcpTransportFlavor::CodexAppServer),
                 ),
-                _ => (None, None),
+                _ => (None, None, None),
             };
+            let direct_cli_enabled = direct_cli_flavor.is_some();
             entries.insert(
                 provider_id.to_owned(),
                 AgentCatalogEntry {
@@ -632,6 +680,8 @@ impl AgentCatalog {
                     adapter_package,
                     adapter_version_pin,
                     use_host_codex_binary: false,
+                    direct_cli_flavor,
+                    direct_cli_enabled,
                     installed_adapter: None,
                     from_config_file: false,
                 },

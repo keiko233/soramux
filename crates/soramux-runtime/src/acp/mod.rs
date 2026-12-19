@@ -49,6 +49,7 @@ use tokio::task::JoinHandle;
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
 use base64::Engine as _;
+use soramux_core::agent::AcpTransportFlavor;
 use soramux_core::capability::CapabilityProbeOutcome;
 use soramux_core::proto::{
     AcpUpdate, CapabilitySource, EffortOption, ModelOption, PromptStopReason, PromptTurnEnded,
@@ -113,6 +114,10 @@ pub struct AcpSessionConfig {
     /// `session/load` in `SystemPromptMode::Append` when the agent advertises
     /// `sessionCapabilities.systemPrompt` and this is not a probe.
     pub system_prompt: Option<String>,
+    /// Wire protocol flavor (official ACP SDK vs built-in direct CLI bridge, ADR 0022).
+    pub flavor: AcpTransportFlavor,
+    /// Preferred session id for direct CLI bridges that accept `--session-id` on spawn (Claude).
+    pub preferred_session_id: Option<String>,
 }
 
 impl AcpSessionConfig {
@@ -136,6 +141,8 @@ impl AcpSessionConfig {
             client_version: env!("CARGO_PKG_VERSION").to_owned(),
             probe_only: false,
             system_prompt: None,
+            flavor: AcpTransportFlavor::NativeAcp,
+            preferred_session_id: None,
         }
     }
 
@@ -489,6 +496,22 @@ pub struct AcpPermissionPrompt {
 }
 
 impl AcpPermissionPrompt {
+    pub(crate) fn new(
+        session_id: String,
+        acp_session_id: String,
+        tool_call_json: String,
+        options: Vec<AcpPermissionOption>,
+        reply: oneshot::Sender<AcpPermissionDecision>,
+    ) -> Self {
+        Self {
+            session_id,
+            acp_session_id,
+            tool_call_json,
+            options,
+            reply,
+        }
+    }
+
     /// Sends the decision to the agent.
     ///
     /// # Errors
@@ -808,10 +831,23 @@ fn to_acp_exit(info: terminal::ExitInfo) -> TerminalExitStatus {
         .signal(info.signal)
 }
 
-/// A live ACP session over one agent process. All methods take `&self` and the handle is
-/// `Send + Sync`, so it can be owned by an actor.
+/// A live ACP-compatible session over one agent process (official ACP SDK or a built-in direct
+/// CLI protocol bridge per ADR 0022). All methods take `&self` and the handle is `Send + Sync`,
+/// so it can be owned by an actor.
 #[derive(Debug)]
 pub struct AcpSessionHandle {
+    backend: AcpBackend,
+}
+
+#[derive(Debug)]
+enum AcpBackend {
+    Native(NativeAcpHandle),
+    Codex(crate::direct::codex::CodexAppServerHandle),
+    Claude(crate::direct::claude::ClaudeStreamJsonHandle),
+}
+
+#[derive(Debug)]
+struct NativeAcpHandle {
     cx: ConnectionTo<Agent>,
     acp_session_id: SessionId,
     close_session_supported: bool,
@@ -832,7 +868,7 @@ impl AcpSessionHandle {
         writer: W,
         reader: R,
         config: &AcpSessionConfig,
-    ) -> Result<(Self, mpsc::UnboundedReceiver<AcpClientEvent>), RuntimeError>
+    ) -> Result<(NativeAcpHandle, mpsc::UnboundedReceiver<AcpClientEvent>), RuntimeError>
     where
         W: AsyncWrite + Send + Unpin + 'static,
         R: AsyncRead + Send + Unpin + 'static,
@@ -954,7 +990,7 @@ impl AcpSessionHandle {
         };
 
         Ok((
-            Self {
+            NativeAcpHandle {
                 cx,
                 acp_session_id: SessionId::new(""),
                 close_session_supported: false,
@@ -967,10 +1003,9 @@ impl AcpSessionHandle {
         ))
     }
 
-    /// Opens the ACP connection over `writer` (agent stdin) / `reader` (agent stdout), runs
-    /// `initialize` (advertising `fs` + `terminal`, or all `false` when `config.probe_only`),
-    /// then `session/load` when resuming and supported (never in probe-only mode), otherwise
-    /// `session/new` with `cwd = working_dir` and the MCP servers (empty in probe-only mode).
+    /// Opens the ACP connection over `writer` (agent stdin) / `reader` (agent stdout), dispatching
+    /// to either the official `agent-client-protocol` SDK (`NativeAcp`) or a built-in direct CLI
+    /// bridge (`CodexAppServer`, `ClaudeStreamJson` — ADR 0022).
     ///
     /// # Errors
     /// [`RuntimeError::AcpAuthRequired`] if the agent needs a login,
@@ -985,25 +1020,102 @@ impl AcpSessionHandle {
         W: AsyncWrite + Send + Unpin + 'static,
         R: AsyncRead + Send + Unpin + 'static,
     {
-        let (mut handle, events_rx) = Self::start_connection(writer, reader, &config).await?;
-        let init = match handle.handshake_initialize(&config).await {
-            Ok(init) => init,
-            Err(err) => {
+        match config.flavor {
+            AcpTransportFlavor::NativeAcp => {
+                let (mut handle, events_rx) =
+                    Self::start_connection(writer, reader, &config).await?;
+                let init = match handle.handshake_initialize(&config).await {
+                    Ok(init) => init,
+                    Err(err) => {
+                        handle.shutdown().await;
+                        return Err(err);
+                    }
+                };
+                match handle.handshake_session(&config, init).await {
+                    Ok((acp_session_id, info)) => {
+                        handle.acp_session_id = acp_session_id;
+                        handle.close_session_supported = info.close_session_supported;
+                        handle.prompt_capabilities = info.prompt_capabilities;
+                        Ok((
+                            Self {
+                                backend: AcpBackend::Native(handle),
+                            },
+                            info,
+                            events_rx,
+                        ))
+                    }
+                    Err(err) => {
+                        handle.shutdown().await;
+                        Err(err)
+                    }
+                }
+            }
+            AcpTransportFlavor::CodexAppServer => {
+                let (handle, info, events_rx) =
+                    crate::direct::codex::CodexAppServerHandle::connect(writer, reader, config)
+                        .await?;
+                Ok((
+                    Self {
+                        backend: AcpBackend::Codex(handle),
+                    },
+                    info,
+                    events_rx,
+                ))
+            }
+            AcpTransportFlavor::ClaudeStreamJson => {
+                let (handle, info, events_rx) =
+                    crate::direct::claude::ClaudeStreamJsonHandle::connect(writer, reader, &config);
+                Ok((
+                    Self {
+                        backend: AcpBackend::Claude(handle),
+                    },
+                    info,
+                    events_rx,
+                ))
+            }
+        }
+    }
+
+    /// Runs a non-prompting capability probe using the specified wire protocol flavor.
+    ///
+    /// # Errors
+    /// Same as [`Self::probe`].
+    pub async fn probe_with_flavor<W, R>(
+        writer: W,
+        reader: R,
+        working_dir: impl Into<PathBuf>,
+        flavor: AcpTransportFlavor,
+    ) -> Result<AcpProbeResult, RuntimeError>
+    where
+        W: AsyncWrite + Send + Unpin + 'static,
+        R: AsyncRead + Send + Unpin + 'static,
+    {
+        if flavor == AcpTransportFlavor::NativeAcp {
+            return Self::probe(writer, reader, working_dir).await;
+        }
+        let mut config = AcpSessionConfig::probe_only("probe", working_dir);
+        config.flavor = flavor;
+        match Self::connect(writer, reader, config).await {
+            Ok((handle, info, _events)) => {
                 handle.shutdown().await;
-                return Err(err);
+                Ok(AcpProbeResult {
+                    auth_methods: info.auth_methods.clone(),
+                    auth_methods_json: info.auth_methods_json.clone(),
+                    init_info: Some(info),
+                    auth_required: false,
+                    auth_error: None,
+                    session_closed: false,
+                })
             }
-        };
-        match handle.handshake_session(&config, init).await {
-            Ok((acp_session_id, info)) => {
-                handle.acp_session_id = acp_session_id;
-                handle.close_session_supported = info.close_session_supported;
-                handle.prompt_capabilities = info.prompt_capabilities;
-                Ok((handle, info, events_rx))
-            }
-            Err(err) => {
-                handle.shutdown().await;
-                Err(err)
-            }
+            Err(RuntimeError::AcpAuthRequired(msg)) => Ok(AcpProbeResult {
+                init_info: None,
+                auth_methods: Vec::new(),
+                auth_methods_json: "[]".to_owned(),
+                auth_required: true,
+                auth_error: Some(msg),
+                session_closed: false,
+            }),
+            Err(err) => Err(err),
         }
     }
 
@@ -1103,6 +1215,173 @@ impl AcpSessionHandle {
         })
     }
 
+    /// The ACP session id (or Codex thread id / Claude session id for direct CLI bridges).
+    #[must_use]
+    pub fn acp_session_id(&self) -> &str {
+        match &self.backend {
+            AcpBackend::Native(h) => &h.acp_session_id.0,
+            AcpBackend::Codex(h) => h.acp_session_id(),
+            AcpBackend::Claude(h) => h.acp_session_id(),
+        }
+    }
+
+    /// Whether the agent advertised `promptCapabilities.image`.
+    #[must_use]
+    pub const fn prompt_image_supported(&self) -> bool {
+        match &self.backend {
+            AcpBackend::Native(h) => h.prompt_capabilities.image,
+            AcpBackend::Codex(h) => h.prompt_image_supported(),
+            AcpBackend::Claude(_) => true,
+        }
+    }
+
+    /// Whether the agent advertised `promptCapabilities.audio`.
+    #[must_use]
+    pub const fn prompt_audio_supported(&self) -> bool {
+        match &self.backend {
+            AcpBackend::Native(h) => h.prompt_capabilities.audio,
+            AcpBackend::Codex(h) => h.prompt_audio_supported(),
+            AcpBackend::Claude(_) => false,
+        }
+    }
+
+    /// Whether the agent advertised `promptCapabilities.embeddedContext`.
+    #[must_use]
+    pub const fn prompt_embedded_context_supported(&self) -> bool {
+        match &self.backend {
+            AcpBackend::Native(h) => h.prompt_capabilities.embedded_context,
+            AcpBackend::Codex(h) => h.prompt_embedded_context_supported(),
+            AcpBackend::Claude(_) => false,
+        }
+    }
+
+    /// Whether the agent advertised `sessionCapabilities.close` during `initialize`.
+    #[must_use]
+    pub const fn close_session_supported(&self) -> bool {
+        match &self.backend {
+            AcpBackend::Native(h) => h.close_session_supported,
+            AcpBackend::Codex(_) | AcpBackend::Claude(_) => false,
+        }
+    }
+
+    /// Sends `session/close` for this session.
+    ///
+    /// # Errors
+    /// Agent errors or [`RuntimeError::ConnectionClosed`].
+    pub async fn close_session(&self) -> Result<(), RuntimeError> {
+        match &self.backend {
+            AcpBackend::Native(h) => h.close_session().await,
+            AcpBackend::Codex(_) | AcpBackend::Claude(_) => Ok(()),
+        }
+    }
+
+    /// Sends `session/close` only if the agent advertised `sessionCapabilities.close`.
+    /// Returns `Ok(true)` if `session/close` was sent and succeeded, `Ok(false)` if unsupported.
+    ///
+    /// # Errors
+    /// Agent errors or [`RuntimeError::ConnectionClosed`] when `session/close` is supported
+    /// and fails.
+    pub async fn close_if_supported(&self) -> Result<bool, RuntimeError> {
+        match &self.backend {
+            AcpBackend::Native(h) => h.close_if_supported().await,
+            AcpBackend::Codex(_) | AcpBackend::Claude(_) => Ok(false),
+        }
+    }
+
+    /// Sends `session/prompt` and waits for the turn to end.
+    ///
+    /// # Errors
+    /// Same as [`Self::prompt_with_attachments`].
+    pub async fn prompt(
+        &self,
+        request: &SendPromptRequest,
+    ) -> Result<PromptTurnEnded, RuntimeError> {
+        self.prompt_with_attachments(request, &[]).await
+    }
+
+    /// Sends a prompt turn with resolved attachments and waits for the turn to end.
+    ///
+    /// # Errors
+    /// Invalid prompt, path escape, I/O error, or [`RuntimeError::ConnectionClosed`].
+    pub async fn prompt_with_attachments(
+        &self,
+        request: &SendPromptRequest,
+        attachments: &[ResolvedAttachment],
+    ) -> Result<PromptTurnEnded, RuntimeError> {
+        match &self.backend {
+            AcpBackend::Native(h) => h.prompt_with_attachments(request, attachments).await,
+            AcpBackend::Codex(h) => h.prompt_with_attachments(request, attachments).await,
+            AcpBackend::Claude(h) => h.prompt_with_attachments(request, attachments).await,
+        }
+    }
+
+    /// Reserves `count` contiguous transcript indices for daemon-emitted updates.
+    #[must_use]
+    pub fn reserve_transcript_indices(&self, count: usize) -> u64 {
+        match &self.backend {
+            AcpBackend::Native(h) => h.reserve_transcript_indices(count),
+            AcpBackend::Codex(h) => h.reserve_transcript_indices(count),
+            AcpBackend::Claude(h) => h.reserve_transcript_indices(count),
+        }
+    }
+
+    /// Sends `session/cancel` (or direct CLI interrupt) and cancels pending permission prompts.
+    ///
+    /// # Errors
+    /// [`RuntimeError::ConnectionClosed`] if the agent is gone.
+    pub fn cancel(&self) -> Result<(), RuntimeError> {
+        match &self.backend {
+            AcpBackend::Native(h) => h.cancel(),
+            AcpBackend::Codex(h) => {
+                h.cancel();
+                Ok(())
+            }
+            AcpBackend::Claude(h) => {
+                h.cancel();
+                Ok(())
+            }
+        }
+    }
+
+    /// Calls `session/set_mode` (or updates mode on the direct CLI bridge).
+    ///
+    /// # Errors
+    /// Agent errors (unknown mode id) or [`RuntimeError::ConnectionClosed`].
+    pub async fn set_mode(&self, mode_id: &str) -> Result<(), RuntimeError> {
+        match &self.backend {
+            AcpBackend::Native(h) => h.set_mode(mode_id).await,
+            AcpBackend::Codex(h) => h.set_mode(mode_id),
+            AcpBackend::Claude(h) => h.set_mode(mode_id).await,
+        }
+    }
+
+    /// Calls `session/set_config_option` (or updates model/effort on the direct CLI bridge).
+    ///
+    /// # Errors
+    /// Agent errors (unknown config id or invalid value) or [`RuntimeError::ConnectionClosed`].
+    pub async fn set_config_option(
+        &self,
+        config_id: &str,
+        value_id: &str,
+    ) -> Result<Vec<SessionConfigOption>, RuntimeError> {
+        match &self.backend {
+            AcpBackend::Native(h) => h.set_config_option(config_id, value_id).await,
+            AcpBackend::Codex(h) => h.set_config_option(config_id, value_id),
+            AcpBackend::Claude(h) => h.set_config_option(config_id, value_id).await,
+        }
+    }
+
+    /// Closes the connection and waits briefly for the I/O task. Idempotent.
+    pub async fn shutdown(&self) {
+        match &self.backend {
+            AcpBackend::Native(h) => h.shutdown().await,
+            AcpBackend::Codex(h) => h.shutdown().await,
+            AcpBackend::Claude(h) => h.shutdown().await,
+        }
+    }
+}
+
+impl NativeAcpHandle {
     async fn handshake_initialize(
         &self,
         config: &AcpSessionConfig,
@@ -1235,44 +1514,11 @@ impl AcpSessionHandle {
         Ok((acp_session_id, info))
     }
 
-    /// The ACP session id.
-    #[must_use]
-    pub fn acp_session_id(&self) -> &str {
-        &self.acp_session_id.0
-    }
-
-    /// Whether the agent advertised `promptCapabilities.image`.
-    #[must_use]
-    pub const fn prompt_image_supported(&self) -> bool {
-        self.prompt_capabilities.image
-    }
-
-    /// Whether the agent advertised `promptCapabilities.audio`.
-    #[must_use]
-    pub const fn prompt_audio_supported(&self) -> bool {
-        self.prompt_capabilities.audio
-    }
-
-    /// Whether the agent advertised `promptCapabilities.embeddedContext`.
-    #[must_use]
-    pub const fn prompt_embedded_context_supported(&self) -> bool {
-        self.prompt_capabilities.embedded_context
-    }
-
-    /// Whether the agent advertised `sessionCapabilities.close` during `initialize`.
-    #[must_use]
-    pub const fn close_session_supported(&self) -> bool {
-        self.close_session_supported
-    }
-
-    /// Sends `session/close` for this session.
-    ///
-    /// Callers should only invoke this when [`Self::close_session_supported`] is `true`
-    /// (or use [`Self::close_if_supported`]).
+    /// Calls `session/close` for this session.
     ///
     /// # Errors
     /// Agent errors or [`RuntimeError::ConnectionClosed`].
-    pub async fn close_session(&self) -> Result<(), RuntimeError> {
+    async fn close_session(&self) -> Result<(), RuntimeError> {
         self.cx
             .send_request(CloseSessionRequest::new(self.acp_session_id.clone()))
             .block_task()
@@ -1294,24 +1540,6 @@ impl AcpSessionHandle {
         self.close_session().await.map(|()| true)
     }
 
-    /// Sends `session/prompt` and waits for the turn to end. Agent-side JSON-RPC errors end
-    /// the turn with [`PromptStopReason::PROMPT_STOP_REASON_ERROR`].
-    ///
-    /// Content: `content_json` (a verbatim ACP `ContentBlock[]`) if set; otherwise a text block
-    /// for `text` plus one `resource_link` per `resource_paths` entry (confined to
-    /// `working_dir`).
-    ///
-    /// # Errors
-    /// [`RuntimeError::InvalidSpec`] for malformed `content_json`, an empty prompt, or when
-    /// called on a probe-only handle; [`RuntimeError::PathEscape`] for resource paths outside
-    /// the worktree; [`RuntimeError::ConnectionClosed`] if the agent is gone.
-    pub async fn prompt(
-        &self,
-        request: &SendPromptRequest,
-    ) -> Result<PromptTurnEnded, RuntimeError> {
-        self.prompt_with_attachments(request, &[]).await
-    }
-
     /// Sends `session/prompt` with resolved attachments and waits for the turn to end.
     ///
     /// `content_json` remains a verbatim override. Otherwise the text block is enriched with a
@@ -1320,9 +1548,11 @@ impl AcpSessionHandle {
     /// attachments are sent as `ResourceLink`s to their agent-visible paths.
     ///
     /// # Errors
-    /// Same as [`Self::prompt`], plus [`RuntimeError::Io`] when an attachment payload cannot be
-    /// read.
-    pub async fn prompt_with_attachments(
+    /// [`RuntimeError::InvalidSpec`] for malformed `content_json`, an empty prompt, or when
+    /// called on a probe-only handle; [`RuntimeError::PathEscape`] for resource paths outside
+    /// the worktree; [`RuntimeError::ConnectionClosed`] if the agent is gone; [`RuntimeError::Io`]
+    /// when an attachment payload cannot be read.
+    async fn prompt_with_attachments(
         &self,
         request: &SendPromptRequest,
         attachments: &[ResolvedAttachment],
@@ -1508,7 +1738,7 @@ impl AcpSessionHandle {
     }
 }
 
-impl Drop for AcpSessionHandle {
+impl Drop for NativeAcpHandle {
     fn drop(&mut self) {
         if let Some(tx) = self.shutdown_tx.get_mut().ok().and_then(Option::take) {
             let _ = tx.send(());
@@ -1529,7 +1759,7 @@ fn map_stop_reason(reason: StopReason) -> PromptStopReason {
 
 /// `file://` URI for an absolute path (RFC 8089), percent-encoding reserved bytes.
 /// Maps a confined host path under `working_dir` to the agent's view under `agent_root`.
-fn to_agent_path(
+pub(crate) fn to_agent_path(
     working_dir: &Path,
     agent_root: &Path,
     host: &Path,
@@ -1567,7 +1797,7 @@ fn file_uri(path: &Path) -> String {
     out
 }
 
-fn enrich_prompt_text(text: &str, attachments: &[ResolvedAttachment]) -> String {
+pub(crate) fn enrich_prompt_text(text: &str, attachments: &[ResolvedAttachment]) -> String {
     if attachments.is_empty() {
         return text.to_owned();
     }

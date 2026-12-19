@@ -130,6 +130,7 @@ struct RawProviderOverride {
     env: BTreeMap<String, String>,
     adapter_version: Option<String>,
     use_host_codex_binary: bool,
+    direct_cli: Option<bool>,
     tool_integration_mode: Option<String>,
     mcp_surface: Option<String>,
 }
@@ -312,6 +313,7 @@ pub fn parse_agents_toml(contents: &str) -> Result<AgentsTomlConfig, AgentConfig
                 env: ovr.env,
                 adapter_version,
                 use_host_codex_binary: ovr.use_host_codex_binary,
+                direct_cli: ovr.direct_cli,
                 tool_integration_mode: ovr
                     .tool_integration_mode
                     .map(|raw| {
@@ -572,6 +574,8 @@ pub fn build_agent_catalog_for_target(
                 adapter_package: None,
                 adapter_version_pin: None,
                 use_host_codex_binary: false,
+                direct_cli_flavor: None,
+                direct_cli_enabled: false,
                 installed_adapter: None,
                 from_config_file: cfg.from_config_file,
             },
@@ -639,6 +643,8 @@ pub fn build_agent_catalog_for_target(
                     adapter_package: None,
                     adapter_version_pin: expected_version,
                     use_host_codex_binary: false,
+                    direct_cli_flavor: None,
+                    direct_cli_enabled: false,
                     installed_adapter: Some(chosen),
                     from_config_file: false,
                 },
@@ -667,6 +673,8 @@ pub fn build_agent_catalog_for_target(
                     adapter_package: None,
                     adapter_version_pin: ovr.adapter_version.clone(),
                     use_host_codex_binary: false,
+                    direct_cli_flavor: None,
+                    direct_cli_enabled: false,
                     installed_adapter: None,
                     from_config_file: false,
                 },
@@ -686,6 +694,9 @@ pub fn build_agent_catalog_for_target(
                 entry.adapter_version_pin = Some(pin.clone());
             }
             entry.use_host_codex_binary = ovr.use_host_codex_binary;
+            if let Some(enabled) = ovr.direct_cli {
+                entry.direct_cli_enabled = enabled && entry.direct_cli_flavor.is_some();
+            }
         }
     }
 

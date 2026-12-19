@@ -12,7 +12,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use soramux_core::agent::{ProviderId, ResolvedAcpEntrypoint};
+use soramux_core::agent::{AcpTransportFlavor, ProviderId, ResolvedAcpEntrypoint};
 use soramux_core::capability::{
     CAPABILITY_PROBE_SOFT_TTL_MS, CachedCapabilityEnvelopeV1, CapabilityMergeContext,
     CapabilityProbeOutcome, merge_capability_outcome, truncate_error_message,
@@ -220,7 +220,10 @@ impl HostCapabilityProbe {
 
         // Step 3: resolved ACP entrypoint probe-only session (skipped when `None` or `RUNNER`).
         if let Some(ep) = effective_acp_entrypoint(request) {
-            return match self.run_acp_step(request, env, ep.argv.clone()).await {
+            return match self
+                .run_acp_step(request, env, ep.argv.clone(), ep.flavor)
+                .await
+            {
                 Ok(outcome) if has_acp_signal(&outcome) => Ok(outcome),
                 Ok(empty) => match last_error {
                     Some(err) => Err(err),
@@ -304,7 +307,8 @@ impl HostCapabilityProbe {
                 ..Default::default()
             });
         };
-        self.run_acp_step(request, env, ep.argv.clone()).await
+        self.run_acp_step(request, env, ep.argv.clone(), ep.flavor)
+            .await
     }
 
     /// Antigravity chain (ADR 0011 §2.1, ADR 0010 §3.6.2):
@@ -403,7 +407,7 @@ impl HostCapabilityProbe {
         let mut argv = ep.argv.clone();
         argv.extend(antigravity_isolation_args(&request.isolated_config_dir));
 
-        match self.run_acp_step(request, env, argv).await {
+        match self.run_acp_step(request, env, argv, ep.flavor).await {
             Ok(acp_outcome) => {
                 if let Some(cli_outcome) = cli_outcome {
                     Ok(merge_antigravity_outcomes(
@@ -489,7 +493,10 @@ impl HostCapabilityProbe {
 
         // Step 2: resolved ACP entrypoint probe-only session (skipped when `None` or `RUNNER`).
         if let Some(ep) = effective_acp_entrypoint(request) {
-            return match self.run_acp_step(request, env, ep.argv.clone()).await {
+            return match self
+                .run_acp_step(request, env, ep.argv.clone(), ep.flavor)
+                .await
+            {
                 Ok(outcome) if has_acp_signal(&outcome) => Ok(outcome),
                 Ok(empty) => match last_error {
                     Some(err) => Err(err),
@@ -522,7 +529,8 @@ impl HostCapabilityProbe {
                 ..Default::default()
             });
         };
-        self.run_acp_step(request, env, ep.argv.clone()).await
+        self.run_acp_step(request, env, ep.argv.clone(), ep.flavor)
+            .await
     }
 
     /// Runs a single bounded CLI helper inside a fresh `0700` scratch directory and removes the
@@ -568,6 +576,7 @@ impl HostCapabilityProbe {
         request: &CapabilityProbeRequest,
         env: &BTreeMap<String, String>,
         argv: Vec<String>,
+        flavor: AcpTransportFlavor,
     ) -> Result<CapabilityProbeOutcome, CapabilityProbeError> {
         let scratch = ProbeScratchDir::create(&request.data_dir).await?;
         let spec = SpawnSpec {
@@ -614,7 +623,12 @@ impl HostCapabilityProbe {
 
         let probe_res = tokio::time::timeout(
             self.acp_timeout,
-            AcpSessionHandle::probe(stdin, stdout, scratch.path().to_path_buf()),
+            AcpSessionHandle::probe_with_flavor(
+                stdin,
+                stdout,
+                scratch.path().to_path_buf(),
+                flavor,
+            ),
         )
         .await;
 
@@ -844,6 +858,14 @@ fn effective_acp_entrypoint(request: &CapabilityProbeRequest) -> Option<&Resolve
             provider_id = %request.provider_id,
             profile_id = %request.profile_id,
             "skipping ACP probe for Tier 4 runner entrypoint (ADR 0010 §3.6.3)"
+        );
+        return None;
+    }
+    if ep.flavor == AcpTransportFlavor::ClaudeStreamJson {
+        tracing::debug!(
+            provider_id = %request.provider_id,
+            profile_id = %request.profile_id,
+            "skipping cold ACP probe for direct Claude stream-json bridge (ADR 0022 §3)"
         );
         return None;
     }

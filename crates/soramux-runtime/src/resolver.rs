@@ -11,9 +11,9 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use soramux_core::agent::{
-    AcpCatalogSettings, AcpResolution, AdapterDistributionKind, AgentCatalogEntry,
-    InstalledAdapterRecord, ProviderId, ResolvedAcpEntrypoint, TERMINAL_PROVIDER_ID,
-    is_valid_identifier_segment,
+    AcpCatalogSettings, AcpResolution, AcpTransportFlavor, AdapterDistributionKind,
+    AgentCatalogEntry, InstalledAdapterRecord, ProviderId, ResolvedAcpEntrypoint,
+    TERMINAL_PROVIDER_ID, is_valid_identifier_segment,
 };
 use soramux_core::proto::{AgentProvider, AgentTransport, ResolutionSource, RuntimeKind};
 
@@ -149,6 +149,13 @@ pub fn resolve_acp_entrypoint(
         return AcpResolution::Resolved(resolved);
     }
 
+    // Tier 2.5: built-in direct CLI protocol bridge (codex app-server / claude stream-json).
+    // Takes precedence over Tier 3 REGISTRY_CACHE so locally installed CLIs work without
+    // Node/npm even when an older adapter cache exists (ADR 0022).
+    if let Some(resolved) = resolve_tier2_5_direct_cli_host(entry, settings, env) {
+        return AcpResolution::Resolved(resolved);
+    }
+
     // Tier 3: managed tool cache under <data_dir>/tools/.
     if let Some(resolved) = resolve_tier3_host(entry, settings, env) {
         return AcpResolution::Resolved(resolved);
@@ -168,16 +175,20 @@ pub fn resolve_acp_entrypoint(
     }
 }
 
-/// Extracts a probe-eligible [`ResolvedAcpEntrypoint`] from an [`AcpResolution`] (ADR 0010 §3.6.3).
+/// Extracts a probe-eligible [`ResolvedAcpEntrypoint`] from an [`AcpResolution`] (ADR 0010 §3.6.3,
+/// ADR 0022 §3).
 ///
-/// Tier 4 `RESOLUTION_SOURCE_RUNNER` entrypoints are never probed (background, warm-up, or forced),
-/// so this returns `None` for both `Unavailable` and `RUNNER` resolutions.
+/// Tier 4 `RESOLUTION_SOURCE_RUNNER` entrypoints and direct `ClaudeStreamJson` entrypoints are
+/// never cold-probed (background, warm-up, or forced).
 #[must_use]
 pub fn probe_entrypoint_for_resolution(
     resolution: &AcpResolution,
 ) -> Option<ResolvedAcpEntrypoint> {
     match resolution {
-        AcpResolution::Resolved(ep) if ep.source != ResolutionSource::RESOLUTION_SOURCE_RUNNER => {
+        AcpResolution::Resolved(ep)
+            if ep.source != ResolutionSource::RESOLUTION_SOURCE_RUNNER
+                && ep.flavor != AcpTransportFlavor::ClaudeStreamJson =>
+        {
             Some(ep.clone())
         }
         AcpResolution::Resolved(_) | AcpResolution::Unavailable { .. } => None,
@@ -287,6 +298,7 @@ pub const fn resolution_source_tag(source: ResolutionSource) -> &'static str {
         ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH => "native_path",
         ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE => "registry_cache",
         ResolutionSource::RESOLUTION_SOURCE_RUNNER => "runner",
+        ResolutionSource::RESOLUTION_SOURCE_DIRECT_CLI => "direct_cli",
         ResolutionSource::RESOLUTION_SOURCE_UNAVAILABLE => "unavailable",
         ResolutionSource::RESOLUTION_SOURCE_UNSPECIFIED => "unspecified",
     }
@@ -458,6 +470,7 @@ fn resolve_container_entrypoint(entry: &AgentCatalogEntry) -> AcpResolution {
             config_dir_env: entry.config_dir_env.clone(),
             node_bin_dir: None,
             source: ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+            flavor: AcpTransportFlavor::NativeAcp,
             adapter_identity: "container-override".to_owned(),
             fingerprint_paths: Vec::new(),
         });
@@ -474,6 +487,7 @@ fn resolve_container_entrypoint(entry: &AgentCatalogEntry) -> AcpResolution {
             config_dir_env: entry.config_dir_env.clone(),
             node_bin_dir: None,
             source: ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+            flavor: AcpTransportFlavor::NativeAcp,
             adapter_identity: "container-path".to_owned(),
             fingerprint_paths: Vec::new(),
         });
@@ -491,6 +505,7 @@ fn resolve_container_entrypoint(entry: &AgentCatalogEntry) -> AcpResolution {
             config_dir_env: entry.config_dir_env.clone(),
             node_bin_dir: None,
             source: ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+            flavor: AcpTransportFlavor::NativeAcp,
             adapter_identity: "container-override".to_owned(),
             fingerprint_paths: Vec::new(),
         });
@@ -529,6 +544,7 @@ fn resolve_tier1_host(
         config_dir_env: entry.config_dir_env.clone(),
         node_bin_dir: settings.node_bin_dir.clone(),
         source: ResolutionSource::RESOLUTION_SOURCE_USER_OVERRIDE,
+        flavor: AcpTransportFlavor::NativeAcp,
         adapter_identity: "override".to_owned(),
         fingerprint_paths: fingerprint,
     })
@@ -558,6 +574,7 @@ fn resolve_tier2_host(
             config_dir_env: entry.config_dir_env.clone(),
             node_bin_dir: settings.node_bin_dir.clone(),
             source: ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+            flavor: AcpTransportFlavor::NativeAcp,
             adapter_identity: "path".to_owned(),
             fingerprint_paths: vec![cursor_bin],
         });
@@ -581,7 +598,55 @@ fn resolve_tier2_host(
         config_dir_env: entry.config_dir_env.clone(),
         node_bin_dir: settings.node_bin_dir.clone(),
         source: ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH,
+        flavor: AcpTransportFlavor::NativeAcp,
         adapter_identity: "path".to_owned(),
+        fingerprint_paths: vec![resolved_bin],
+    })
+}
+
+fn resolve_tier2_5_direct_cli_host(
+    entry: &AgentCatalogEntry,
+    settings: &AcpCatalogSettings,
+    env: &ResolverEnv,
+) -> Option<ResolvedAcpEntrypoint> {
+    if !entry.direct_cli_enabled {
+        return None;
+    }
+    let flavor = entry.direct_cli_flavor?;
+    if !flavor.is_direct_cli() {
+        return None;
+    }
+    let resolved_bin = resolve_cli_binary(entry, settings, env)?;
+    let bin_str = resolved_bin.to_string_lossy().into_owned();
+    let (argv, adapter_identity) = match flavor {
+        AcpTransportFlavor::CodexAppServer => (
+            vec![
+                bin_str,
+                "app-server".to_owned(),
+                "--listen".to_owned(),
+                "stdio://".to_owned(),
+            ],
+            "direct-cli:codex-app-server".to_owned(),
+        ),
+        AcpTransportFlavor::ClaudeStreamJson => {
+            // Startup flags (`-p --input-format stream-json ... --mcp-config --resume`) are
+            // assembled per launch right before spawn in `SessionActor` via
+            // `direct::claude::build_launch_args`.
+            (vec![bin_str], "direct-cli:claude-stream-json".to_owned())
+        }
+        AcpTransportFlavor::NativeAcp => return None,
+    };
+
+    Some(ResolvedAcpEntrypoint {
+        provider_id: entry.provider_id.clone(),
+        argv,
+        env: host_provider_env(entry, settings, env),
+        override_env: entry.override_env.clone(),
+        config_dir_env: entry.config_dir_env.clone(),
+        node_bin_dir: settings.node_bin_dir.clone(),
+        source: ResolutionSource::RESOLUTION_SOURCE_DIRECT_CLI,
+        flavor,
+        adapter_identity,
         fingerprint_paths: vec![resolved_bin],
     })
 }
@@ -621,6 +686,7 @@ fn resolve_tier3_host(
         config_dir_env: entry.config_dir_env.clone(),
         node_bin_dir: settings.node_bin_dir.clone(),
         source: ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE,
+        flavor: AcpTransportFlavor::NativeAcp,
         adapter_identity,
         fingerprint_paths,
     })
@@ -720,6 +786,7 @@ fn resolve_tier4_host(
                 config_dir_env: entry.config_dir_env.clone(),
                 node_bin_dir: settings.node_bin_dir.clone(),
                 source: ResolutionSource::RESOLUTION_SOURCE_RUNNER,
+                flavor: AcpTransportFlavor::NativeAcp,
                 adapter_identity: format!("npm:{}@{}", spec.package, spec.version),
                 fingerprint_paths,
             })
@@ -744,6 +811,7 @@ fn resolve_tier4_host(
                 config_dir_env: entry.config_dir_env.clone(),
                 node_bin_dir: settings.node_bin_dir.clone(),
                 source: ResolutionSource::RESOLUTION_SOURCE_RUNNER,
+                flavor: AcpTransportFlavor::NativeAcp,
                 adapter_identity: format!("uvx:{}@{}", spec.package, spec.version),
                 fingerprint_paths: vec![uvx_bin],
             })
@@ -1196,6 +1264,78 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn tier2_5_direct_cli_beats_tier3_cache_and_respects_opt_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin_dir = tmp.path().join("bin");
+        let data_dir = tmp.path().join("data");
+        let codex_rel = format!(
+            "codex/{PINNED_CODEX_ADAPTER_VERSION}/npm/node_modules/@agentclientprotocol/codex-acp/dist/index.js"
+        );
+        make_file(&data_dir.join("tools").join(&codex_rel), "// entry");
+        let codex_bin = make_exec(&bin_dir, "codex");
+        let claude_bin = make_exec(&bin_dir, "claude");
+        let _node_bin = make_exec(&bin_dir, "node");
+
+        let settings = AcpCatalogSettings::default();
+        let env = ResolverEnv::with_path(bin_dir.as_os_str(), None, data_dir);
+
+        let mut codex = AgentCatalog::builtin_default()
+            .get("codex")
+            .unwrap()
+            .clone();
+        codex.installed_adapter = Some(installed_npm_record(
+            "codex",
+            "codex",
+            PINNED_CODEX_ADAPTER_VERSION,
+            &codex_rel,
+        ));
+
+        // Direct CLI wins ahead of Tier 3 REGISTRY_CACHE.
+        let ep = resolve_host(&codex, &settings, &env);
+        assert_eq!(ep.source, ResolutionSource::RESOLUTION_SOURCE_DIRECT_CLI);
+        assert_eq!(ep.flavor, AcpTransportFlavor::CodexAppServer);
+        assert_eq!(
+            ep.argv,
+            vec![
+                codex_bin.to_string_lossy().into_owned(),
+                "app-server".to_owned(),
+                "--listen".to_owned(),
+                "stdio://".to_owned(),
+            ]
+        );
+        assert_eq!(ep.adapter_identity, "direct-cli:codex-app-server");
+        assert_eq!(ep.fingerprint_paths, vec![codex_bin]);
+        assert!(probe_entrypoint_for_resolution(&AcpResolution::Resolved(ep)).is_some());
+
+        // Opting out falls back to Tier 3 REGISTRY_CACHE.
+        codex.direct_cli_enabled = false;
+        let ep_cache = resolve_host(&codex, &settings, &env);
+        assert_eq!(
+            ep_cache.source,
+            ResolutionSource::RESOLUTION_SOURCE_REGISTRY_CACHE
+        );
+        assert_eq!(ep_cache.flavor, AcpTransportFlavor::NativeAcp);
+
+        // Claude direct CLI resolves without npm/npx and is excluded from cold probing.
+        let claude = AgentCatalog::builtin_default()
+            .get("claude_code")
+            .unwrap()
+            .clone();
+        let claude_ep = resolve_host(&claude, &settings, &env);
+        assert_eq!(
+            claude_ep.source,
+            ResolutionSource::RESOLUTION_SOURCE_DIRECT_CLI
+        );
+        assert_eq!(claude_ep.flavor, AcpTransportFlavor::ClaudeStreamJson);
+        assert_eq!(
+            claude_ep.argv,
+            vec![claude_bin.to_string_lossy().into_owned()]
+        );
+        assert!(probe_entrypoint_for_resolution(&AcpResolution::Resolved(claude_ep)).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn runner_unavailable_without_npx_or_when_auto_runner_disabled() {
         let tmp = tempfile::tempdir().unwrap();
         let bin_dir = tmp.path().join("bin");
@@ -1386,6 +1526,8 @@ mod tests {
             adapter_package: None,
             adapter_version_pin: None,
             use_host_codex_binary: false,
+            direct_cli_flavor: None,
+            direct_cli_enabled: false,
             installed_adapter: Some(InstalledAdapterRecord {
                 agent_id: "goose".to_owned(),
                 provider_id: "registry:goose".to_owned(),
@@ -1456,6 +1598,8 @@ mod tests {
             .unwrap()
             .clone();
         codex.use_host_codex_binary = true;
+        // Disable Tier 2.5 direct CLI to exercise the Tier 4 npx runner path with CODEX_PATH.
+        codex.direct_cli_enabled = false;
         let AcpResolution::Resolved(ep) =
             resolve_acp_entrypoint(&codex, &settings, RuntimeKind::RUNTIME_KIND_HOST, &env)
         else {
@@ -1536,6 +1680,8 @@ mod tests {
             adapter_package: Some("uvx:py-agent".to_owned()),
             adapter_version_pin: Some("1.4.2".to_owned()),
             use_host_codex_binary: false,
+            direct_cli_flavor: None,
+            direct_cli_enabled: false,
             installed_adapter: None,
             from_config_file: false,
         };
@@ -1795,6 +1941,7 @@ mod tests {
                     config_dir_env: None,
                     node_bin_dir: None,
                     source,
+                    flavor: AcpTransportFlavor::NativeAcp,
                     adapter_identity: identity.to_owned(),
                     fingerprint_paths: vec![bin_a.clone()],
                 })

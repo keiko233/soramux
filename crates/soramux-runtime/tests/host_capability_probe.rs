@@ -482,6 +482,7 @@ mod cases {
             config_dir_env: None,
             node_bin_dir: None,
             source,
+            flavor: soramux_core::agent::AcpTransportFlavor::NativeAcp,
             adapter_identity: "test".to_owned(),
             fingerprint_paths: Vec::new(),
         }

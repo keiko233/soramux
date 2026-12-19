@@ -364,7 +364,7 @@ impl ::buffa::Enumeration for AgentTransport {
         ]
     }
 }
-/// Which tier resolved an agent's ACP entrypoint (ADR 0010).
+/// Which tier resolved an agent's ACP entrypoint (ADR 0010, ADR 0022).
 #[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(i32)]
@@ -380,6 +380,8 @@ pub enum ResolutionSource {
     RESOLUTION_SOURCE_RUNNER = 4i32,
     /// no ACP entrypoint resolved
     RESOLUTION_SOURCE_UNAVAILABLE = 5i32,
+    /// built-in direct CLI bridge (codex app-server, claude stream-json)
+    RESOLUTION_SOURCE_DIRECT_CLI = 6i32,
 }
 impl ResolutionSource {
     ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_UNSPECIFIED`]; `Debug` prints the variant name.
@@ -400,6 +402,9 @@ impl ResolutionSource {
     ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_UNAVAILABLE`]; `Debug` prints the variant name.
     #[allow(non_upper_case_globals)]
     pub const Unavailable: Self = Self::RESOLUTION_SOURCE_UNAVAILABLE;
+    ///Idiomatic alias for [`Self::RESOLUTION_SOURCE_DIRECT_CLI`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const DirectCli: Self = Self::RESOLUTION_SOURCE_DIRECT_CLI;
 }
 impl ::core::default::Default for ResolutionSource {
     fn default() -> Self {
@@ -503,6 +508,7 @@ impl ::buffa::Enumeration for ResolutionSource {
             3i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_REGISTRY_CACHE),
             4i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_RUNNER),
             5i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_UNAVAILABLE),
+            6i32 => ::core::option::Option::Some(Self::RESOLUTION_SOURCE_DIRECT_CLI),
             _ => ::core::option::Option::None,
         }
     }
@@ -517,6 +523,7 @@ impl ::buffa::Enumeration for ResolutionSource {
             Self::RESOLUTION_SOURCE_REGISTRY_CACHE => "RESOLUTION_SOURCE_REGISTRY_CACHE",
             Self::RESOLUTION_SOURCE_RUNNER => "RESOLUTION_SOURCE_RUNNER",
             Self::RESOLUTION_SOURCE_UNAVAILABLE => "RESOLUTION_SOURCE_UNAVAILABLE",
+            Self::RESOLUTION_SOURCE_DIRECT_CLI => "RESOLUTION_SOURCE_DIRECT_CLI",
         }
     }
     fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
@@ -539,6 +546,9 @@ impl ::buffa::Enumeration for ResolutionSource {
             "RESOLUTION_SOURCE_UNAVAILABLE" => {
                 ::core::option::Option::Some(Self::RESOLUTION_SOURCE_UNAVAILABLE)
             }
+            "RESOLUTION_SOURCE_DIRECT_CLI" => {
+                ::core::option::Option::Some(Self::RESOLUTION_SOURCE_DIRECT_CLI)
+            }
             _ => ::core::option::Option::None,
         }
     }
@@ -550,6 +560,7 @@ impl ::buffa::Enumeration for ResolutionSource {
             Self::RESOLUTION_SOURCE_REGISTRY_CACHE,
             Self::RESOLUTION_SOURCE_RUNNER,
             Self::RESOLUTION_SOURCE_UNAVAILABLE,
+            Self::RESOLUTION_SOURCE_DIRECT_CLI,
         ]
     }
 }

@@ -344,18 +344,28 @@ fn detect_single_entry(
     let (acp_available, acp_command, resolution_source, runner_available, install_hint) =
         match &resolution {
             AcpResolution::Resolved(ep) => {
-                let display_cmd = if ep.source == ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH {
-                    if let Some(native) = &entry.native_acp_command {
-                        native.join(" ")
-                    } else if entry.provider == AgentProvider::AGENT_PROVIDER_CURSOR
-                        || entry.provider_id == "cursor"
-                    {
-                        "cursor-agent acp".to_owned()
-                    } else {
-                        ep.argv.join(" ")
+                let display_cmd = match ep.source {
+                    ResolutionSource::RESOLUTION_SOURCE_NATIVE_PATH => {
+                        if let Some(native) = &entry.native_acp_command {
+                            native.join(" ")
+                        } else if entry.provider == AgentProvider::AGENT_PROVIDER_CURSOR
+                            || entry.provider_id == "cursor"
+                        {
+                            "cursor-agent acp".to_owned()
+                        } else {
+                            ep.argv.join(" ")
+                        }
                     }
-                } else {
-                    ep.argv.join(" ")
+                    ResolutionSource::RESOLUTION_SOURCE_DIRECT_CLI => match ep.flavor {
+                        soramux_core::agent::AcpTransportFlavor::CodexAppServer => {
+                            format!("{} app-server --listen stdio://", ep.argv[0])
+                        }
+                        soramux_core::agent::AcpTransportFlavor::ClaudeStreamJson => {
+                            format!("{} (stream-json)", ep.argv[0])
+                        }
+                        soramux_core::agent::AcpTransportFlavor::NativeAcp => ep.argv.join(" "),
+                    },
+                    _ => ep.argv.join(" "),
                 };
                 let runner_avail = !container
                     && (ep.source == ResolutionSource::RESOLUTION_SOURCE_RUNNER
@@ -636,16 +646,16 @@ mod tests {
         );
 
         let claude = by(P::AGENT_PROVIDER_CLAUDE_CODE);
-        assert!(!claude.acp_available && claude.pty_available);
-        assert_eq!(claude.acp_command, "");
+        assert!(claude.acp_available && claude.pty_available);
+        assert!(claude.acp_command.ends_with(" (stream-json)"));
         assert_eq!(claude.provider_id, "claude_code");
         assert_eq!(
             claude.resolution_source.as_known(),
-            Some(ResolutionSource::RESOLUTION_SOURCE_UNAVAILABLE)
+            Some(ResolutionSource::RESOLUTION_SOURCE_DIRECT_CLI)
         );
         assert!(claude.cli_installed);
         assert!(!claude.runner_available);
-        assert_ne!(claude.install_hint, "");
+        assert_eq!(claude.install_hint, "");
         assert_eq!(
             claude.registry_version,
             soramux_core::agent::PINNED_CLAUDE_ADAPTER_VERSION
@@ -653,7 +663,7 @@ mod tests {
         assert_eq!(claude.display_name, "Claude Code");
         assert_eq!(
             claude.default_transport.as_known(),
-            Some(AgentTransport::AGENT_TRANSPORT_UNSPECIFIED)
+            Some(AgentTransport::AGENT_TRANSPORT_ACP)
         );
 
         let codex = by(P::AGENT_PROVIDER_CODEX);
@@ -801,6 +811,8 @@ mod tests {
                 adapter_package: None,
                 adapter_version_pin: None,
                 use_host_codex_binary: false,
+                direct_cli_flavor: None,
+                direct_cli_enabled: false,
                 installed_adapter: None,
                 from_config_file: true,
             },
@@ -821,6 +833,8 @@ mod tests {
                 adapter_package: None,
                 adapter_version_pin: None,
                 use_host_codex_binary: false,
+                direct_cli_flavor: None,
+                direct_cli_enabled: false,
                 installed_adapter: None,
                 from_config_file: false,
             },

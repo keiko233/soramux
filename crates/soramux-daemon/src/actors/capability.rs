@@ -1684,6 +1684,7 @@ mod tests {
             config_dir_env: None,
             node_bin_dir: None,
             source,
+            flavor: soramux_core::agent::AcpTransportFlavor::NativeAcp,
             adapter_identity: format!("fake:{provider_id}"),
             fingerprint_paths: Vec::new(),
         }
@@ -2050,6 +2051,8 @@ mod tests {
                 adapter_package: None,
                 adapter_version_pin: None,
                 use_host_codex_binary: false,
+                direct_cli_flavor: None,
+                direct_cli_enabled: false,
                 installed_adapter: None,
                 from_config_file: false,
             },

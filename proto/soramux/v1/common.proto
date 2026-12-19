@@ -36,7 +36,7 @@ enum AgentTransport {
   AGENT_TRANSPORT_TERMINAL = 3; // Standalone operator interactive shell PTY (nullable profile_id)
 }
 
-// Which tier resolved an agent's ACP entrypoint (ADR 0010).
+// Which tier resolved an agent's ACP entrypoint (ADR 0010, ADR 0022).
 enum ResolutionSource {
   RESOLUTION_SOURCE_UNSPECIFIED = 0;
   RESOLUTION_SOURCE_USER_OVERRIDE = 1; // agents.toml / SQLite custom_agents
@@ -44,6 +44,7 @@ enum ResolutionSource {
   RESOLUTION_SOURCE_REGISTRY_CACHE = 3; // <data_dir>/tools/ verified install
   RESOLUTION_SOURCE_RUNNER = 4; // pinned npx / uvx fallback
   RESOLUTION_SOURCE_UNAVAILABLE = 5; // no ACP entrypoint resolved
+  RESOLUTION_SOURCE_DIRECT_CLI = 6; // built-in direct CLI bridge (codex app-server, claude stream-json)
 }
 
 enum RuntimeKind {
