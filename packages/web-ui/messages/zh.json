@@ -1056,7 +1056,7 @@
   "spec05_pad_4": "共享任务规范",
   "spec05_pad_5": "跨智能体交叉审查",
   "spec05_pad_6": "并行竞速模式",
-  "spec06_distribution_anchor": "移动 PWA、SSH 节点引导与桌面壳",
+  "spec06_distribution_anchor": "移动 PWA 与 SSH 节点引导",
   "spec06_ssh_title": "一键远程 SSH 节点引导",
   "spec06_ssh_description": "通过 SSH 自动配对远程 Linux 或 macOS 开发机，无需手动复制令牌。",
   "spec06_ssh_destination_label": "SSH 目标地址",
@@ -1082,6 +1082,5 @@
   "spec06_pad_2": "移动端二维码配对",
   "spec06_pad_3": "Web Push 推送通知",
   "spec06_pad_4": "跳转待处理会话",
-  "spec06_pad_5": "虚拟终端按键栏",
-  "spec06_pad_6": "桌面本地 IPC 已连接"
+  "spec06_pad_5": "虚拟终端按键栏"
 }

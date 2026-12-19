@@ -1,4 +1,4 @@
-# Embedded Single-Binary Distribution, SSH Peer Bootstrap, Tauri 2 Desktop & Mobile Web-Push PWA
+# Embedded Single-Binary Distribution, SSH Peer Bootstrap, and Mobile Web-Push PWA
 
 > Status: Proposed (ADR 0021) · Canonical source: `docs/SPEC.md` §1.1, §4.1, §6, §7, §8 (Phase 4) · Related: [ADR 0007](../adr/0007-multi-window-ui-architecture.md), [ADR 0013](../adr/0013-ml-kem-post-quantum-key-exchange.md), [ADR 0014](../adr/0014-flexible-multi-window-dock-architecture.md)
 
@@ -63,33 +63,15 @@ Bridge the UX gap between Orca's "Add SSH Host" and `soramux`'s post-quantum mTL
 
 ---
 
-## 5. Phase 4 Native Desktop Shell (`apps/desktop` via Tauri 2 + Zero-Port IPC)
+## 5. Deferred Phase 4 Native Desktop Client (Framework-Agnostic)
 
-Aligned with `SPEC.md` §7 & §8 (Phase 4) and the maintainer's battle-tested Rust + Tauri 2 expertise:
+Early development focuses exclusively on **Web + PWA** (`packages/web-ui`). A native desktop shell (previously prototyped on Tauri 2 under `apps/desktop`, now removed) is deferred to Phase 4 (`docs/SPEC.md` §7 & §8), where the client will bind directly to `soramux-sdk` / `proto-ts`, `packages/tokens`, and zero-port local UDS/Named Pipe IPC using whichever native framework is selected at kickoff.
 
-### 5.1 Zero-Port `soramux://` Custom Protocol Bridge (No Loopback TCP Needed!)
+Planned Phase 4 native desktop capabilities (to be implemented outside any Tauri coupling):
 
-- `apps/desktop/` wraps `@soramux/web-ui` inside a lightweight **Tauri 2** native shell (~8–12 MB binary, zero bundled Chromium overhead, reusing OS WebKit/WebView2/WebKitGTK).
-- **Zero TCP Ports Even in GUI Mode:**
-  - The Tauri Rust host spawns/attaches `soramuxd` over its default local UDS (`$XDG_RUNTIME_DIR/soramux.sock`) or Windows SDDL Named Pipe (`\\.\pipe\soramux-<user>`).
-  - Registers a custom Tauri URI scheme `soramux://localhost/rpc/...` (and Tauri IPC channel bridge for `WatchEvents` + `/ws/pty` binary frames) routed through `soramux-sdk` in-process!
-  - Result: **0 listening TCP ports on the user's laptop**, eliminating local firewall prompts and multi-user port snooping completely.
-- **Native Multi-Window Parity (`WindowBridge` Adapter):**
-  - `PopoutManager` (`ADR 0014`) detects Tauri runtime and opens native borderless/themed OS windows (`WebviewWindowBuilder`) for popped-out Dock panels and **Settings**, preserving cross-window tab drag-and-drop and single `WatchEvents` multiplexing!
-
-### 5.2 `cmux`-Class Attention Management, CLI Integration & Voice Dictation
-
-1. **Attention Surface & Global Shortcuts:**
-   - Unread / `WAITING_ASK` ring indicators on sidebar session items + macOS Dock / Windows Taskbar / System Tray badge count (`3 asks`).
-   - Global & in-app hotkeys:
-     - `Cmd+Shift+U` / `Ctrl+Shift+U`: Jump immediately to the oldest `WAITING_ASK` or newly `turn_ended` unread session across all projects and clusters!
-     - `Cmd+Alt+Space`: Summon quick-ask / floating scratch composer overlay from anywhere in the OS.
-   - Native OS Notifications with actionable **Allow Once** / **Reject** / **Open Diff** buttons wired directly to `CoordinationService.ResolveAsk`.
-2. **OS Shell Integration:**
-   - Drag-and-drop folders from macOS Finder / Windows Explorer onto the sidebar to `RegisterProject`.
-   - `soramux open [path]` CLI command focuses or launches the desktop app directly into a project/worktree.
-3. **Privacy-First Voice Dictation (`Cmd+Shift+D`):**
-   - Optional Web Speech / native OS Speech framework (`SFSpeechRecognizer` on macOS, Windows Speech, or local self-hosted Whisper HTTP endpoint configured alongside `TextGenerator`) streaming dictated text into `PromptEditor` and diff review comments, with optional custom project vocabulary list in `soramux.toml`.
+1. **Zero-Port Local IPC**: Connect directly to `$XDG_RUNTIME_DIR/soramux.sock` or `\\.\pipe\soramux-<user>` via `soramux-sdk` with zero listening TCP ports.
+2. **Attention Surface & Global Shortcuts**: Unread / `WAITING_ASK` dock/taskbar/tray badges, global `Cmd+Shift+U` / `Ctrl+Shift+U` attention jump (already available in-app in the Web UI), quick-ask overlay, and native actionable OS notifications wired to `CoordinationService.ResolveAsk`.
+3. **OS Shell Integration & Voice Dictation**: Finder/Explorer folder drag-to-open, `soramux open [path]`, and optional privacy-first voice dictation (`Cmd+Shift+D`).
 
 ---
 
@@ -196,5 +178,4 @@ message UnregisterPushSubscriptionRequest {
 
 1. **Embedded Single-Binary Smoke Test:** Build `cargo build --release -p soramux-daemon --features embed-web`, copy `target/release/soramuxd` to an empty `/tmp` directory with no repo checkout, launch `soramuxd --web`, and assert `GET /` and hashed JS/CSS assets return `200 OK` with expected CSP and Host/Origin protections.
 2. **SSH Tunnel Peer E2E Test:** Spin up a local `sshd` (or mock SSH transport wrapper) to a second `soramuxd` instance with **zero TCP listeners**; run `BootstrapSshPeer{mode: SSH_TUNNEL}` and assert `ListProjects`, `CreateSession`, and `/ws/pty` proxy across the UDS-over-SSH tunnel cleanly.
-3. **Desktop Zero-Port Assertion:** Launch `apps/desktop` (Tauri 2) and assert `ss -tulpn` / `lsof -iTCP -sTCP:LISTEN` shows **zero** TCP sockets owned by `soramux` or `soramuxd`.
-4. **RFC 8291 Web Push Encryption Test:** Verify P-256 ECDH + `aes128gcm` payload encryption and ES256 VAPID JWT generation on `aws-lc-rs` against standard RFC 8291 test vectors without introducing `ring` or `chrono`.
+3. **RFC 8291 Web Push Encryption Test:** Verify P-256 ECDH + `aes128gcm` payload encryption and ES256 VAPID JWT generation on `aws-lc-rs` against standard RFC 8291 test vectors without introducing `ring` or `chrono`.

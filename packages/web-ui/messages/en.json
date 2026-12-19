@@ -1056,7 +1056,7 @@
   "spec05_pad_4": "Shared task specs",
   "spec05_pad_5": "Cross-agent review",
   "spec05_pad_6": "Parallel race mode",
-  "spec06_distribution_anchor": "Mobile PWA, SSH Peer & Desktop",
+  "spec06_distribution_anchor": "Mobile PWA & SSH Peer",
   "spec06_ssh_title": "1-Click Remote SSH Peer Bootstrap",
   "spec06_ssh_description": "Pair a remote Linux or macOS devbox over SSH without manual token copying.",
   "spec06_ssh_destination_label": "SSH destination",
@@ -1082,6 +1082,5 @@
   "spec06_pad_2": "Mobile QR pairing",
   "spec06_pad_3": "Web Push notifications",
   "spec06_pad_4": "Unread attention jump",
-  "spec06_pad_5": "Virtual terminal keybar",
-  "spec06_pad_6": "Desktop IPC connected"
+  "spec06_pad_5": "Virtual terminal keybar"
 }

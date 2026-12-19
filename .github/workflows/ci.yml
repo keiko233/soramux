@@ -72,7 +72,6 @@ jobs:
             frontend:
               - *ci
               - "packages/**"
-              - "apps/**"
               - "proto/**"
               - "package.json"
               - "pnpm-lock.yaml"

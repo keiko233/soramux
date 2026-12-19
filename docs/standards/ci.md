@@ -35,15 +35,15 @@ have reached `main` before.
 
 ### `ci.yml` jobs
 
-| Job          | Runs when (on PRs)                         | What                                                           |
-| :----------- | :----------------------------------------- | :------------------------------------------------------------- |
-| `rust`       | Rust, proto or toolchain files changed     | `cargo xtask check` on Linux                                   |
-| `rust-cross` | same                                       | `cargo clippy --workspace --all-targets` on macOS + Windows    |
-| `cargo-deny` | same                                       | `cargo deny check licenses bans sources` (policy: `deny.toml`) |
-| `proto`      | `proto/`, buf config, generated code       | `buf lint`/format, `buf breaking` vs `main`, codegen drift     |
-| `frontend`   | `packages/`, `apps/`, `proto/`, pnpm files | build, typecheck, oxlint, knip, vitest                         |
-| `format`     | always                                     | `prettier --check .` (covers docs, YAML, JSON)                 |
-| `CI OK`      | always                                     | fails if any job above failed or was cancelled                 |
+| Job          | Runs when (on PRs)                     | What                                                           |
+| :----------- | :------------------------------------- | :------------------------------------------------------------- |
+| `rust`       | Rust, proto or toolchain files changed | `cargo xtask check` on Linux                                   |
+| `rust-cross` | same                                   | `cargo clippy --workspace --all-targets` on macOS + Windows    |
+| `cargo-deny` | same                                   | `cargo deny check licenses bans sources` (policy: `deny.toml`) |
+| `proto`      | `proto/`, buf config, generated code   | `buf lint`/format, `buf breaking` vs `main`, codegen drift     |
+| `frontend`   | `packages/`, `proto/`, pnpm files      | build, typecheck, oxlint, knip, vitest                         |
+| `format`     | always                                 | `prettier --check .` (covers docs, YAML, JSON)                 |
+| `CI OK`      | always                                 | fails if any job above failed or was cancelled                 |
 
 On pushes to `main` and in the merge queue, every job runs regardless of paths. Branch protection
 requires only **`CI OK`**, so adding or renaming jobs never needs a settings change. Add every new
